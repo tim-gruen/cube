@@ -50,9 +50,15 @@ export const plainTokens = (record: Pick<SolveRecord, "moves">): HeldToken[] =>
 export const solveTokens = (record: Pick<SolveRecord, "moves" | "startRotation" | "rotations">): HeldToken[] =>
   heldTokens(record) ?? plainTokens(record);
 
-/** One shown move — a run of the same quarter turn collapsed (U U = U2, U' U' = U2') — or a rotation. */
+/** A merged half turn as printed: always "U2", never "U2'" (collapseRun keeps the prime for the hands that turned it). */
+export const printedMove = (move: string): string => move.replace(/2'$/, "2");
+
+/** One shown move — a run of the same quarter turn collapsed (U U = U2, U' U' = U2 too) — or a rotation. */
 export interface DisplayItem {
+  /** As printed: a half turn is "U2", whichever way it was turned. */
   move: string;
+  /** As the replay turns it, when that differs from `move`: U' U' turns "U2'". */
+  turn?: string;
   rotation: boolean;
   /** Raw moves (record.moves indices) it stands for; a rotation: none (first > last). */
   first: number;
@@ -72,7 +78,10 @@ function collapseTokens(tokens: readonly HeldToken[], keep: (t: HeldToken) => bo
       const merged = collapseRun(run[0].move, run.length);
       const first = run[0];
       const last = run[run.length - 1];
-      if (merged) out.push({ move: merged, rotation: false, first: first.index, last: last.lastIndex ?? last.index, t: first.t });
+      if (merged) {
+        const move = printedMove(merged);
+        out.push({ move, ...(move !== merged && { turn: merged }), rotation: false, first: first.index, last: last.lastIndex ?? last.index, t: first.t });
+      }
     }
     run = [];
   };

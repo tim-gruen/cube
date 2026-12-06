@@ -11,14 +11,18 @@
  *
  * Each method's best line is shown with its steps; the per-colour lengths
  * pick another line; any line plays on the 3D cube. Opened from a solve
- * (Analyze in its analysis), the scramble comes filled in and your solve is
- * shown next to the lines.
+ * ("Explore this scramble" in its analysis), the scramble comes filled in
+ * and your solve is shown next to the lines.
+ *
+ * Only the method shown is computed: the others compute when their tab is
+ * first opened (for this scramble), then keep their result. The cross
+ * colours start on the ones your CFOP solves use.
  */
 
 import { openTab } from "../services/tabNav";
 import { getSolves } from "../services/solveStore";
 import { PageLabel } from "../components/PageLabel";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
 import type { Analysis, AnalysisStep, CrossAnalysis, RouxAnalysis, RouxAnalysisResult, RouxStep, ZZAnalysis, ZZAnalysisResult } from "@wodzik/cubecore/analyze";
 import { type Face, type Move, formatAlg, parseAlg } from "@wodzik/cubecore/core";
@@ -27,6 +31,7 @@ import { cubecoreSolver } from "../services/cubecoreSolver";
 import type { AnalyzeRequest } from "../services/analyzeNav";
 import { CubeVisualisation } from "../components/CubeVisualisation";
 import { formatTimeMs } from "../logic/statistics";
+import { defaultCrossColours } from "../logic/insights/crossColours";
 
 const COLOUR: Record<Face, [string, string]> = {
   U: ["White", "#f4f4f5"],
@@ -116,12 +121,22 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
   const hasSolves = useMemo(() => getSolves().length > 0, []);
   const [draft, setDraft] = useState(request?.scramble ?? "");
   const [solve, setSolve] = useState(request?.solve ?? null);
-  const [options, setOptions] = useState<Options>({ start: "cross", f2l: "optimal", colours: "all", zz: "eocross" });
+  const [options, setOptions] = useState<Options>(() => ({ start: "cross", f2l: "optimal", colours: defaultCrossColours(getSolves()), zz: "eocross" }));
   const [results, setResults] = useState<Results>({ cfop: null, roux: null, zz: null });
   const [busy, setBusy] = useState<Method[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** The method shown (a tab): its options, its line on the cube. */
   const [method, setMethod] = useState<Method>(() => (request?.solve?.method === "Roux" ? "roux" : "cfop"));
+  const methodRef = useRef(method);
+  methodRef.current = method;
+  /** The methods computed for this scramble: the tab shown, and every tab opened since. */
+  const [activated, setActivated] = useState<ReadonlySet<Method>>(() => new Set([request?.solve?.method === "Roux" ? "roux" : "cfop"]));
+  /** A new scramble: only the tab shown computes (the others' results are for the old one). */
+  const resetFor = (m: Method) => {
+    setActivated(new Set([m]));
+    setResults({ cfop: null, roux: null, zz: null });
+    setBusy([]);
+  };
   /** Per method, the alternative picked (cross colour / block side) — else its best. */
   const [picked, setPicked] = useState<Record<Method, Face | null>>({ cfop: null, roux: null, zz: null });
 
@@ -131,8 +146,11 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
     setScramble(request.scramble);
     setDraft(request.scramble);
     setSolve(request.solve ?? null);
-    if (request.solve?.method === "Roux") setMethod("roux");
-    else if (request.solve?.method === "CFOP") setMethod("cfop");
+    const m = request.solve?.method === "Roux" ? "roux" : request.solve?.method === "CFOP" ? "cfop" : null;
+    if (m) setMethod(m);
+    setActivated(new Set([m ?? methodRef.current]));
+    setResults({ cfop: null, roux: null, zz: null });
+    setBusy([]);
   }, [request]);
 
   const crosses = useMemo<Face[] | undefined>(() => (options.colours === "white" ? ["U"] : options.colours === "whiteYellow" ? ["U", "D"] : undefined), [options.colours]);
@@ -164,18 +182,21 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
     if (scramble.trim() && !valid) setError("Not a scramble — check the notation.");
     else setError(null);
   }, [scramble, valid]);
+  const cfopOn = activated.has("cfop");
+  const rouxOn = activated.has("roux");
+  const zzOn = activated.has("zz");
   useEffect(() => {
-    if (!valid) return;
+    if (!valid || !cfopOn) return;
     return run("cfop", () => cubecoreAnalyzer().analyze(valid, { start: options.start, f2l: options.f2l, crosses }), (v) => setResults((r) => ({ ...r, cfop: v })));
-  }, [valid, options.start, options.f2l, crosses, run]);
+  }, [valid, options.start, options.f2l, crosses, run, cfopOn]);
   useEffect(() => {
-    if (!valid) return;
+    if (!valid || !rouxOn) return;
     return run("roux", () => cubecoreAnalyzer().analyzeRoux(valid, { bottoms: crosses }), (v) => setResults((r) => ({ ...r, roux: v })));
-  }, [valid, crosses, run]);
+  }, [valid, crosses, run, rouxOn]);
   useEffect(() => {
-    if (!valid) return;
+    if (!valid || !zzOn) return;
     return run("zz", () => cubecoreAnalyzer().analyzeZZ(valid, { start: options.zz, crosses }), (v) => setResults((r) => ({ ...r, zz: v })));
-  }, [valid, options.zz, crosses, run]);
+  }, [valid, options.zz, crosses, run, zzOn]);
 
   const randomScramble = async () => {
     const r = await cubecoreSolver().randomScramble({ preset: "full" });
@@ -183,6 +204,7 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
     setDraft(s);
     setScramble(s);
     setSolve(null);
+    resetFor(method);
   };
 
   // Lines: every alternative, shortest first.
@@ -220,6 +242,7 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
         className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0"
         onSubmit={(e) => {
           e.preventDefault();
+          if (draft !== scramble) resetFor(method);
           setScramble(draft);
           setSolve(null);
         }}
@@ -242,7 +265,7 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
 
       {!scramble.trim() ? (
         <div className="text-sm text-gray-500 py-10 text-center flex flex-col items-center gap-2">
-          <p>Paste a scramble (or take a random one) — or open a solve's analysis and press Analyze.</p>
+          <p>Paste a scramble (or take a random one) — or open a solve's analysis and choose "Explore this scramble".</p>
           <button onClick={() => openTab("solve")} className="text-xs font-semibold text-[var(--accent-bright)] hover:underline">
             {hasSolves ? "Your solves are on the Solve tab →" : "No solves yet — make one on the Solve tab →"}
           </button>
@@ -268,17 +291,22 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
               <div className="flex items-center gap-1 bg-white/[0.04] rounded-xl p-1 w-fit" role="tablist">
                 {METHODS.map((m) => {
                   const best = lines[m][0];
+                  const on = activated.has(m);
                   return (
                     <button
                       key={m}
                       role="tab"
                       aria-selected={method === m}
-                      onClick={() => setMethod(m)}
+                      onClick={() => {
+                        setMethod(m);
+                        if (!on) setActivated((a) => new Set([...a, m]));
+                      }}
+                      title={on ? undefined : "Computes when opened — the first time builds its tables (about 10 s)"}
                       className={`flex items-baseline gap-2 px-4 py-1.5 rounded-lg text-sm font-bold transition-colors ${method === m ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200"}`}
                     >
                       {METHOD_LABEL[m]}
                       <span className="text-xs font-mono tabular-nums font-normal text-gray-500">
-                        {busy.includes(m) ? <RefreshCw size={11} className="animate-spin inline" /> : best ? `${best.length}` : ""}
+                        {!on ? "" : busy.includes(m) ? <RefreshCw size={11} className="animate-spin inline" /> : best ? `${best.length}` : ""}
                       </span>
                     </button>
                   );

@@ -20,6 +20,11 @@
      the pending gray, so it keeps the old indigo. */
   --move-current: #818cf8;
   --move-current-glow: rgba(99, 102, 241, 0.35);
+  /* Solve insights (SolveFeedback, SolveTimeline, the analysis): faster than
+     usual / slower than usual — lime / orange, never green / red, and never
+     the only signal (▼ − / ▲ +, pins, hollow, hatching go with them). */
+  --insight-fast: #a3e635; /* lime-400 — not a stage colour (OLL is sky, AUF emerald) */
+  --insight-slow: #fb923c; /* orange-400 */
 
   /* Neutral (hue-less) gray scale in place of Tailwind's slightly blue
      gray-NNN — every panel/border/text color in this app is written as a
@@ -76,6 +81,8 @@
   --accent-glow: rgba(0, 0, 0, 0.12);
   --move-current: #4f46e5;
   --move-current-glow: rgba(79, 70, 229, 0.25);
+  --insight-fast: #4d7c0f; /* lime-700 — not a stage colour */
+  --insight-slow: #c2410c; /* orange-700 */
 }
 
 .font-mono,
@@ -345,4 +352,79 @@
   .versus-scramble.versus-compact {
     --scramble-size: 1.2rem;
   }
+}
+
+/* Drag surfaces (a cube you turn, a bar you scrub — components/dragGuard.ts):
+   never a native drag source, never selected. Buttons inside still click. */
+.drag-surface,
+.drag-surface img,
+.drag-surface svg,
+.drag-surface canvas {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+.drag-surface canvas,
+.drag-surface.scrub-surface {
+  touch-action: none;
+}
+
+/* The step compare's second cube (analysis/StepCompare): fades in while the
+   replay's pane widens to make room for it. */
+@keyframes compare-in {
+  from {
+    opacity: 0;
+  }
+}
+.compare-in {
+  animation: compare-in 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .compare-in {
+    animation: none;
+  }
+}
+
+/* ─── Solve replay pills (Focus, Gyro) and cube-rotation marks ───
+   Tailwind's tinted text (indigo-200, amber-300) is not remapped for the
+   light theme and all but disappears on its near-white surfaces; these carry
+   a darker shade there. */
+.replay-pill {
+  @apply shrink-0 text-[10px] font-semibold uppercase tracking-wider rounded-md px-1.5 py-0.5 transition-colors;
+  background: color-mix(in srgb, var(--color-white) 6%, transparent);
+  color: var(--color-gray-400);
+}
+.replay-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-white) 10%, transparent);
+}
+.replay-pill:disabled {
+  @apply opacity-50 cursor-not-allowed;
+}
+.replay-pill[aria-pressed="true"] {
+  background: rgb(99 102 241 / 0.2); /* indigo-500 */
+  color: #c7d2fe; /* indigo-200 */
+}
+.replay-pill[aria-pressed="true"]:hover:not(:disabled) {
+  background: rgb(99 102 241 / 0.3);
+}
+[data-theme="light"] .replay-pill[aria-pressed="true"] {
+  background: rgb(99 102 241 / 0.14);
+  color: #3730a3; /* indigo-800 */
+}
+[data-theme="light"] .replay-pill[aria-pressed="true"]:hover:not(:disabled) {
+  background: rgb(99 102 241 / 0.22);
+}
+
+/* A cube rotation among the moves (gyroscope), and the rotation notes of the analysis. */
+.rotation-mark {
+  color: #fcd34d; /* amber-300 */
+}
+.rotation-mark-bg {
+  background: rgb(251 191 36 / 0.15); /* amber-400 */
+}
+[data-theme="light"] .rotation-mark {
+  color: #92400e; /* amber-800 */
+}
+[data-theme="light"] .rotation-mark-bg {
+  background: rgb(245 158 11 / 0.16); /* amber-500 */
 }

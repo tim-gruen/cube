@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { IDENTITY_GRIP, gripOf, heldMove, rotateGrip } from "@wodzik/cubecore/bluetooth";
-import { heldDisplay, heldTokens, rotationCount } from "./solveRotations";
+import { displayItems, heldDisplay, heldTokens, playbackItems, plainTokens, rotationCount } from "./solveRotations";
 
 const moves = (s: string) => s.split(" ").map((move, i) => ({ move, timestamp: 1000 + i * 100, relativeMs: i * 100, phase: "active" as const }));
 
@@ -87,5 +87,24 @@ describe("solve rotations", () => {
     const at = (list: [string, number][]) => list.map(([move, t]) => ({ move, timestamp: 1000 + t, relativeMs: t, phase: "active" as const }));
     const s = heldTokens({ moves: at([["R'", 0], ["U", 1500]]), startRotation: "", rotations: [{ after: 1, t: 1200, move: "x" }] })!;
     expect(s.map((t) => t.move)).toEqual(["R'", "x", "B"]);
+  });
+});
+
+describe("half turns", () => {
+  it("print as X2, never X2' (two counter-clockwise quarters)", () => {
+    const record = { moves: moves("F' F' R B' B' U U U' U'") };
+    const tokens = plainTokens(record);
+    expect(heldDisplay(tokens, 0, 8)).toEqual(["F2", "R", "B2", "U2", "U2"]);
+    expect(displayItems(tokens, 0, 8).some((d) => d.move.endsWith("2'"))).toBe(false);
+  });
+
+  it("in the held letters too", () => {
+    const record = { moves: moves("L' L' R"), startRotation: "y'", rotations: [] };
+    expect(heldDisplay(heldTokens(record)!, 0, 2)).toEqual(["F2", "B"]);
+  });
+
+  it("the replay still turns it the way it was turned", () => {
+    const items = playbackItems(plainTokens({ moves: moves("F' F' R R") }));
+    expect(items.map((d) => [d.move, d.turn ?? d.move])).toEqual([["F2", "F2'"], ["R2", "R2"]]);
   });
 });

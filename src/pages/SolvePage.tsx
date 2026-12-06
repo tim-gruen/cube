@@ -23,6 +23,10 @@ import { sessionMethodsForInput } from "../logic/inputMethod";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { gripRecorder } from "../services/gyroOrientation";
+import { useOrientationTrack } from "../hooks/useOrientationTrack";
+import { encodeTrack } from "../logic/orientationTrack";
+import { saveOrientationTrack } from "../services/orientationTracks";
+import { addSolveTrack } from "../services/solveTracks";
 import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
@@ -37,7 +41,11 @@ import { ConnectionPanel } from "../components/ConnectionPanel";
 import { SolveControls } from "../components/SolveControls";
 import { StageStepper } from "../components/StageStepper";
 import { SolveAnalysis } from "../components/SolveAnalysis";
-import { SolveSummary } from "../components/SolveSummary";
+import { SolveFeedback } from "../components/SolveFeedback";
+import { SessionFocusSlot } from "../components/SessionFocusCard";
+import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
+import { STAGES_HEALED_EVENT } from "../services/stageHeal";
+import type { FocusTarget } from "../logic/insights/types";
 import { recordFluency, FLUENCY_TOOLTIP } from "../logic/stageDetection/fluency";
 import { CompactRecentList } from "../components/CompactRecentList";
 import { SessionPicker, SessionEditModal } from "../components/SessionManager";
@@ -60,6 +68,7 @@ import {
   ensureCustomScramblesSession,
   ensureDefaultSession,
   getSessions,
+  getSolves,
   getSolvesForSession,
   patchSolve,
   saveSession,
@@ -307,6 +316,14 @@ function SolvePageInner({
   // freshly generated next scramble stays visible — dismissed by the first
   // move of that next scramble (see the effect below the completion one).
   const [summaryRecord, setSummaryRecord] = useState<SolveRecord | null>(null);
+  // Where to open the analysis from the inline feedback (a ✗ row, a pin, a
+  // block): set by the tap, read by the click it bubbles on to.
+  const pendingFocusRef = useRef<FocusTarget | null>(null);
+  // stable, so the memoised feedback skips the timer's per-frame renders (review A1)
+  const pickFocus = useCallback((t: FocusTarget) => {
+    pendingFocusRef.current = t;
+  }, []);
+  const [analysisFocus, setAnalysisFocus] = useState<FocusTarget | undefined>(undefined);
   // Per-row action state for the Recent solves list.
   const [moveMenuSolveId, setMoveMenuSolveId] = useState<string | null>(null);
   const [confirmDeleteSolveId, setConfirmDeleteSolveId] = useState<string | null>(null);
@@ -391,6 +408,7 @@ function SolvePageInner({
 
   function handleDeleteSolve(record: SolveRecord) {
     deleteSolve(record.id);
+    primeInsights(getSolves(), sessions);
     setSolves(getSolvesForSession(session.id));
     if (analysisRecord?.id === record.id) setAnalysisRecord(null);
     if (summaryRecord?.id === record.id) setSummaryRecord(null);
@@ -399,6 +417,7 @@ function SolvePageInner({
 
   function handleMoveSolve(record: SolveRecord, targetSessionId: string) {
     patchSolve(record.id, { sessionId: targetSessionId });
+    primeInsights(getSolves(), sessions);
     // Re-read rather than splice locally — covers both directions (a record
     // leaving this session's list, or a Custom-Scrambles-routed one opened
     // from the summary being moved INTO it).
@@ -617,6 +636,8 @@ function SolvePageInner({
   useEffect(() => {
     if (state.phase === "active" && countRotations) countRotations.alignToGrip();
   }, [state.phase, countRotations]);
+  // …and the gyro's orientation through the solve, kept apart (IndexedDB) for a closer look later.
+  const takeOrientationTrack = useOrientationTrack(countRotations, state.phase === "active", state.startTime);
 
   const notifiedRef = useRef(false);
   useEffect(() => {
@@ -695,8 +716,17 @@ function SolvePageInner({
       const r = first !== null ? rec.forMoves(first, state.moveLog.length, state.startTime) : null;
       if (r) Object.assign(record, r);
     }
+    const track = countRotations ? takeOrientationTrack(state.startTime, state.endTime - state.startTime) : null;
+    if (track) {
+      record.hasOrientationTrack = true;
+      void saveOrientationTrack(record.id, encodeTrack(track));
+      // the analysis reads it from memory (its regrips' time) before IndexedDB has it
+      addSolveTrack(record.id, track);
+    }
 
     saveSolve(record);
+    // Its verdict's facts now, from memory (no storage read on this path).
+    addSolveInsights(record, sessions);
     // Only mirror into the visible "this session" list/stats if it actually
     // landed in this session — a Custom-Scrambles-routed solve is reviewed
     // by switching to that session instead.
@@ -712,7 +742,22 @@ function SolvePageInner({
     // until the user actually starts performing that scramble (see the
     // dismissing effect below).
     startNextAttempt();
-  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, scramble, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations]);
+  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, scramble, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions]);
+
+  // Insights: the earlier solves' facts, backfilled in the background — never while a solve is timed or inspected.
+  // Primed again when the sessions change (a deleted session, move-count-only switched on) and after the stage heal.
+  useEffect(() => {
+    primeInsights(getSolves(), sessions);
+    const reprime = () => primeInsights(getSolves(), getSessions());
+    window.addEventListener(STAGES_HEALED_EVENT, reprime);
+    return () => window.removeEventListener(STAGES_HEALED_EVENT, reprime);
+  }, [sessions]);
+  useEffect(() => {
+    setBackfillPaused(state.phase === "active" || state.phase === "inspecting");
+  }, [state.phase]);
+  useEffect(() => () => stopBackfill(), []);
+
+  const newestSolve = solves.length > 0 ? solves[solves.length - 1] : null;
 
   // Dismiss the inline summary (and any open analysis modal, and the held
   // timer display above) the moment the user moves on to the next attempt —
@@ -870,10 +915,18 @@ function SolvePageInner({
       hintText={hintText}
       summary={
         holdingLastResult && summaryRecord ? (
-          <SolveSummary record={summaryRecord} moveCountOnly={session.moveCountOnly} />
+          <SolveFeedback record={summaryRecord} moveCountOnly={session.moveCountOnly} onPick={pickFocus} />
         ) : undefined
       }
-      onCenterClick={holdingLastResult && summaryRecord ? () => setAnalysisRecord(summaryRecord) : undefined}
+      onCenterClick={
+        holdingLastResult && summaryRecord
+          ? () => {
+              setAnalysisFocus(pendingFocusRef.current ?? undefined);
+              pendingFocusRef.current = null;
+              setAnalysisRecord(summaryRecord);
+            }
+          : undefined
+      }
       controls={
         <div className="flex items-center gap-2">
           <SolveControls
@@ -930,16 +983,21 @@ function SolvePageInner({
       statsLabel={`Session: ${session.name}`}
       leftAside={
         solves.length > 0 ? (
+          <div className="flex flex-col gap-4 min-h-0 h-full w-full lg:w-44 xl:w-48">
+          <SessionFocusSlot newest={session.moveCountOnly ? null : newestSolve} />
           <CompactRecentList
             title="Recent solves"
             items={recentSolves}
             keyOf={(e) => e.record.id}
             expanded={solvesExpanded}
             onToggleExpand={() => setSolvesExpanded((v) => !v)}
-            className="w-full lg:w-44 xl:w-48"
+            className="w-full flex-1"
             renderRow={(e) => (
               <button
-                onClick={() => setAnalysisRecord(e.record)}
+                onClick={() => {
+                  setAnalysisFocus(undefined);
+                  setAnalysisRecord(e.record);
+                }}
                 className="w-full flex items-center gap-3 py-1.5 text-left hover:bg-white/[0.03] transition-colors rounded-md px-1"
               >
                 <span className="text-sm font-mono tabular-nums text-gray-600 w-9 shrink-0">#{e.nr}</span>
@@ -1007,7 +1065,10 @@ function SolvePageInner({
                         return (
                           <tr
                             key={s.id}
-                            onClick={() => setAnalysisRecord(s)}
+                            onClick={() => {
+                              setAnalysisFocus(undefined);
+                              setAnalysisRecord(s);
+                            }}
                             className="relative cursor-pointer hover:bg-white/[0.03] transition-colors"
                           >
                             <td className="py-2.5 pr-4 text-sm font-mono tabular-nums text-gray-500">#{nr}</td>
@@ -1115,12 +1176,14 @@ function SolvePageInner({
               </div>
             }
           />
+          </div>
         ) : undefined
       }
     />
 
     {analysisRecord && (
       <SolveAnalysis
+        key={analysisRecord.id}
         record={analysisRecord}
         onClose={() => setAnalysisRecord(null)}
         onUseScramble={(scramble) => {
@@ -1132,6 +1195,7 @@ function SolvePageInner({
         onMoveToSession={(sessionId) => handleMoveSolve(analysisRecord, sessionId)}
         onMoveToNewSession={() => setCreateSessionForSolve(analysisRecord)}
         onDelete={() => handleDeleteSolve(analysisRecord)}
+        initialFocus={analysisFocus}
         moveCountOnly={session.moveCountOnly}
       />
     )}

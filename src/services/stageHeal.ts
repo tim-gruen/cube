@@ -25,6 +25,9 @@ interface Patch {
 }
 
 /** Recompute every solve still on an older detection; returns how many were recomputed. */
+/** Dispatched on window when stale records were healed. */
+export const STAGES_HEALED_EVENT = "nact-stages-healed";
+
 export async function healStageBoundaries(): Promise<number> {
   const stale = getSolves().filter((s) => s.stagesVersion !== STAGES_VERSION);
   if (stale.length === 0) return 0;
@@ -49,5 +52,7 @@ export async function healStageBoundaries(): Promise<number> {
     if (i % 2 === 1) await pause();
   }
   patchSolves(patches);
+  // The insights re-prime on the healed records (code review S1).
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(STAGES_HEALED_EVENT));
   return recomputed;
 }

@@ -6,6 +6,8 @@
 import type { SolveRecord, StoredSession } from "../types/solve";
 import type { MoveRecord } from "../types/session";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
+import { INSIGHTS_KEY, clearStoredFacts } from "./insightStore";
+import { deleteOrientationTracks } from "./orientationTracks";
 
 const SOLVES_KEY = "nact_solves";
 
@@ -102,10 +104,13 @@ function isLegacyShape(raw: unknown): boolean {
  */
 function writeSolvesWithQuotaFallback(solves: SolveRecord[]): void {
   let current = solves.map(compactSolve);
+  let insightsCleared = false;
   while (true) {
     try {
       writeJson(SOLVES_KEY, current);
       if (current.length < solves.length) {
+        // Their orientation tracks (IndexedDB) go with them.
+        void deleteOrientationTracks(solves.slice(0, solves.length - current.length).filter((s) => s.hasOrientationTrack).map((s) => s.id));
         console.warn(
           `nact_solves exceeded storage quota — dropped ${solves.length - current.length} oldest solve(s) to free up space.`
         );
@@ -113,6 +118,14 @@ function writeSolvesWithQuotaFallback(solves: SolveRecord[]): void {
       return;
     } catch (err) {
       if (!isQuotaExceededError(err)) throw err;
+      if (!insightsCleared) {
+        insightsCleared = true;
+        // Always stop the cache's writes (a debounced one may be pending while the key is not there yet);
+        // retry at once only if removing it freed something.
+        const hadInsights = localStorage.getItem(INSIGHTS_KEY) !== null;
+        clearStoredFacts();
+        if (hadInsights) continue;
+      }
       if (current.length <= 1) {
         console.error(
           "nact_solves: storage quota exhausted even with only the newest solve kept — this browser's total " +
@@ -167,11 +180,15 @@ export function patchSolves(patches: ReadonlyMap<string, Partial<Omit<SolveRecor
 }
 
 export function deleteSolve(id: string): void {
-  writeSolvesWithQuotaFallback(getSolves().filter((s) => s.id !== id));
+  const solves = getSolves();
+  writeSolvesWithQuotaFallback(solves.filter((s) => s.id !== id));
+  if (solves.some((s) => s.id === id && s.hasOrientationTrack)) void deleteOrientationTracks([id]);
 }
 
 export function clearSolvesForSession(sessionId: string): void {
-  writeSolvesWithQuotaFallback(getSolves().filter((s) => s.sessionId !== sessionId));
+  const solves = getSolves();
+  writeSolvesWithQuotaFallback(solves.filter((s) => s.sessionId !== sessionId));
+  void deleteOrientationTracks(solves.filter((s) => s.sessionId === sessionId && s.hasOrientationTrack).map((s) => s.id));
 }
 
 // ─── Sessions ───

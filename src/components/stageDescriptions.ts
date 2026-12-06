@@ -1,9 +1,9 @@
 /**
  * Friendlier row headings for LBL's 2-look OLL/PLL sub-stages — raw ids
- * like "oll-first"/"pll-corners" read as opaque strings otherwise. Shared
- * by SolveSummary (compact inline stats right after a solve) and
- * SolveAnalysis (the full modal breakdown) — both render a per-stage table
- * from the SAME StageTiming[] and need the SAME mapping.
+ * like "oll-first"/"pll-corners" read as opaque strings otherwise. Used by
+ * SolveAnalysis (the plain per-stage list) and its stage scorecard (rows of
+ * methods other than CFOP) — both from the SAME stage ids, so the SAME
+ * mapping.
  *
  * "oll-first"/"oll-second" are a fixed, stable PAIR OF IDS (2-look OLL is
  * commonly taught either order, so there's no single fixed identity for

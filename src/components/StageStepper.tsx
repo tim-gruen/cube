@@ -2,10 +2,8 @@
  * Wide, labelled real-time stage stepper — shown under the scramble bar
  * during an active solve (see SolvePage.tsx's sequenceBottom). Styled after
  * the old cube_trainer app's SolveProgress: circular markers connected by a
- * line, checkmark once done, pulsing highlight on the current stage —
- * versus the small unlabelled dots StageProgress.tsx uses for the compact
- * post-solve summary in SolveAnalysis (kept as-is, different context/space
- * budget). This component has the room to show each stage's full name
+ * line, checkmark once done, pulsing highlight on the current stage. This
+ * component has the room to show each stage's full name
  * (cross, f2l-1, oll, pll, ...) rather than a single-letter abbreviation.
  */
 

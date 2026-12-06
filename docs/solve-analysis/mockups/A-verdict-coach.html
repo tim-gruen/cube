@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup A — Verdict-first coach</title>
+<style>
+/* Tokens mirror src/style.css: neutral gray scale, near-white accent, stage colours from stageGroups.ts */
+:root,[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0a0a0a;--g900:#171717;--g800:#262626;--g700:#404040;--g600:#525252;--g500:#737373;
+  --g400:#a1a1a1;--g300:#d4d4d4;--g200:#e5e5e5;--g100:#f5f5f5;--w:#ffffff;--ov:255,255,255;
+  --good:#34d399;--bad:#fb7185;--warn:#fbbf24;--sky:#7dd3fc;--cur:#818cf8;
+  --cross:#8b5cf6;--f2l:#6366f1;--f2l2:#818cf8;--oll:#0ea5e9;--pll:#14b8a6;
+  --shadow:0 25px 50px -12px rgba(0,0,0,.6);
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#fafafa;--g900:#f5f5f5;--g800:#e5e5e5;--g700:#858585;--g600:#757575;--g500:#666666;
+  --g400:#565656;--g300:#404040;--g200:#262626;--g100:#171717;--w:#0a0a0a;--ov:10,10,10;
+  --good:#047857;--bad:#be123c;--warn:#b45309;--sky:#0369a1;--cur:#4f46e5;
+  --shadow:0 20px 40px -12px rgba(0,0,0,.18);
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--g300);font:14px/1.45 Inter,system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+
+/* ── page chrome of the mockup itself ── */
+.doc{max-width:1560px;margin:0 auto;padding:28px 20px 80px}
+.doc h1{font-size:20px;color:var(--w);margin:0 0 4px}
+.doc h2{font-size:15px;color:var(--w);margin:44px 0 4px}
+.doc .lede{color:var(--g400);max-width:78ch;margin:0 0 16px}
+.toggle{position:fixed;top:14px;right:16px;z-index:50}
+.row{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
+.cap{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--g500);margin:0 0 8px}
+.note{font-size:12px;color:var(--g500);max-width:60ch;margin:8px 0 0}
+
+/* ── frames ── */
+.frame{background:var(--bg);color:var(--g300);border:1px solid rgba(var(--ov),.12);border-radius:18px;overflow:hidden;flex:none;position:relative}
+.desk{width:1060px}
+.phone{width:372px;border-radius:30px;border-width:6px;border-color:var(--g800)}
+.nav{display:flex;gap:2px;padding:10px 14px;align-items:center}
+.nav span{padding:7px 14px;border-radius:12px;font-size:13px;font-weight:600;color:var(--g500);white-space:nowrap}
+.nav span.on{color:var(--w);background:rgba(var(--ov),.1)}
+.phone .nav span{padding:6px 9px;font-size:12px}
+
+/* ── shared atoms ── */
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:12px;font-size:12px;font-weight:600;padding:6px 12px;color:var(--g300);border:1px solid rgba(var(--ov),.1);background:rgba(var(--ov),.03);white-space:nowrap}
+.btn.sm{font-size:11px;padding:4px 9px;border-radius:9px}
+.btn.pri{background:var(--g100);color:var(--bg);border-color:transparent}
+.lbl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--g500)}
+.good{color:var(--good)}.bad{color:var(--bad)}.dim{color:var(--g500)}.w{color:var(--w)}
+.pin{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font:700 10px/1 Inter,system-ui,sans-serif;flex:none}
+.pin.b{background:var(--bad);color:var(--bg)}
+.pin.g{background:var(--good);color:var(--bg)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;border-radius:7px;padding:2px 7px;white-space:nowrap}
+.chip.sky{background:color-mix(in srgb,var(--sky) 14%,transparent);color:var(--sky)}
+.chip.good{background:color-mix(in srgb,var(--good) 14%,transparent)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.chip.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.chip.mute{background:rgba(var(--ov),.06);color:var(--g400)}
+
+/* ── Solve page ── */
+.solve{display:grid;grid-template-columns:200px 1fr 220px;gap:26px;padding:6px 22px 26px}
+.phone .solve{display:block;padding:0 14px 18px}
+.scr{font-size:17px;color:var(--g500);text-align:center;line-height:1.7;margin:4px 0 0}
+.scr b{color:var(--cur);font-weight:600}
+.phone .scr{font-size:14px;white-space:nowrap;overflow:hidden}
+.timer{font-size:92px;font-weight:600;color:var(--w);line-height:1;letter-spacing:-.03em;text-align:center;margin:22px 0 2px}
+.phone .timer{font-size:68px;margin-top:16px}
+.sub{text-align:center;font-size:13px;color:var(--g400)}
+.center{display:flex;flex-direction:column;align-items:center}
+.verdict{width:100%;max-width:640px;margin-top:18px}
+.headline{font-size:19px;font-weight:600;color:var(--w);text-align:center;line-height:1.3;margin:0 0 14px;text-wrap:balance}
+.phone .headline{font-size:16px;margin-bottom:10px}
+.vgrid{display:grid;grid-template-columns:1fr 1.25fr;gap:4px 22px}
+.phone .vgrid{grid-template-columns:1fr}
+.v{display:flex;align-items:baseline;gap:8px;padding:5px 0;font-size:14px;color:var(--g200);min-width:0}
+.v .mk{font-weight:700;width:14px;flex:none;text-align:center}
+.v .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v .tx small{color:var(--g500);font-size:12px}
+.v .n{font-weight:600;white-space:nowrap}
+.v.top .tx{font-weight:600;color:var(--w)}
+.streak{font-size:11px;color:var(--warn);font-weight:600;white-space:nowrap}
+.more{font-size:12px;color:var(--g500);text-align:center;margin-top:10px}
+.more u{text-decoration:none;color:var(--g300);border-bottom:1px dotted var(--g600)}
+
+/* recent list */
+.recent .r{display:flex;align-items:baseline;gap:8px;padding:5px 4px;border-radius:6px}
+.recent .r.cur{background:rgba(var(--ov),.05)}
+.recent .nr{color:var(--g600);font-size:13px;width:26px}
+.recent .t{color:var(--w);font-size:15px}
+.recent .tag{margin-left:auto;font-size:11px;white-space:nowrap}
+.focus{border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);background:color-mix(in srgb,var(--warn) 7%,transparent);border-radius:12px;padding:9px 11px;margin-bottom:14px;font-size:12px;color:var(--g300)}
+.focus b{color:var(--warn);font-size:10px;letter-spacing:.09em;text-transform:uppercase;display:block;margin-bottom:2px}
+.spark{display:flex;gap:3px;align-items:flex-end;height:22px;margin-top:6px}
+.spark i{width:9px;background:var(--warn);border-radius:2px 2px 0 0;opacity:.85}
+.spark i.ok{background:var(--g600)}
+.cubebox{aspect-ratio:1;border-radius:14px;background:rgba(var(--ov),.03);display:flex;align-items:center;justify-content:center}
+
+/* ── timeline ── */
+.tl{position:relative;width:100%;margin-top:14px}
+.tl .top{position:relative;height:18px;font-size:12px;font-weight:600;color:var(--g400)}
+.tl .top > span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.tl .pins{position:relative;height:19px}
+.tl .pins .pin{position:absolute;transform:translateX(-50%);top:0}
+.tl .pins .pin::after{content:"";position:absolute;left:50%;top:16px;width:1px;height:4px;background:currentColor;opacity:.6}
+.tl .bar{position:relative;height:14px;border-radius:7px;overflow:hidden;background:rgba(var(--ov),.06)}
+.tl .seg{position:absolute;top:0;bottom:0}
+.tl .seg + .seg{box-shadow:-1px 0 0 var(--bg)}
+.tl .idle{position:absolute;top:0;bottom:0;background:var(--bg);opacity:.74}
+.tl .idle.m{opacity:1;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--bad) 80%,var(--bg)) 0 3px,var(--bg) 3px 6px)}
+.tl .err{position:absolute;top:0;bottom:0;width:3px;background:var(--bad);margin-left:-1px}
+.tl .ghost{position:relative;height:9px}
+.tl .ghost i{position:absolute;top:1px;width:2px;height:6px;border-radius:1px;background:var(--g500);margin-left:-1px}
+.tl .lab{position:relative;height:14px}
+.tl .lab span{position:absolute;transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--g500)}
+.tl.slim .bar{height:10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:11px;color:var(--g500);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:8px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+
+/* ── variants strip ── */
+.variants{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.vc{border:1px solid rgba(var(--ov),.1);border-radius:14px;padding:14px 16px;background:rgba(var(--ov),.02)}
+.vc .tm{font-size:34px;font-weight:600;color:var(--w);line-height:1.1}
+.vc .hl{font-size:14px;font-weight:600;color:var(--w);margin:6px 0 6px;line-height:1.3}
+.vc .v{font-size:13px;padding:2px 0}
+.vc .why{font-size:11px;color:var(--g500);border-top:1px solid rgba(var(--ov),.08);margin-top:10px;padding-top:8px}
+
+/* ── full analysis ── */
+.modal{background:var(--g900);border:1px solid rgba(var(--ov),.1);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.scrim{background:color-mix(in srgb,var(--bg) 55%,#000);padding:22px}
+[data-theme="light"] .scrim{background:#c9c9c9}
+.mh{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(var(--ov),.07)}
+.mh .t{font-size:22px;font-weight:600;color:var(--w)}
+.mh .s{font-size:12px;color:var(--g400)}
+.mb{display:grid;grid-template-columns:1fr 330px}
+.mb > .main{padding:18px 20px 20px;min-width:0}
+.mb > .side{border-left:1px solid rgba(var(--ov),.07);padding:18px}
+.sec{margin-top:22px}
+.sec > .lbl{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.sec > .lbl::after{content:"";flex:1;height:1px;background:rgba(var(--ov),.07)}
+.bigline{font-size:18px;font-weight:600;color:var(--w);line-height:1.3;margin:0 0 12px}
+.item{display:grid;grid-template-columns:20px 1fr auto;gap:2px 10px;padding:10px 10px;border-radius:12px;align-items:baseline}
+.item.sel{background:rgba(var(--ov),.05);outline:1px solid rgba(var(--ov),.1)}
+.item .h{font-size:14px;font-weight:600;color:var(--w)}
+.item .n{font-weight:700;font-size:15px;white-space:nowrap}
+.item .d{grid-column:2/4;font-size:12.5px;color:var(--g400)}
+.item .a{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.item .q{grid-column:2/4;font-size:12.5px;color:var(--g300);margin-top:6px;padding:6px 9px;border-left:2px solid var(--sky);background:color-mix(in srgb,var(--sky) 6%,transparent);border-radius:0 8px 8px 0}
+.gline{display:flex;gap:8px;align-items:baseline;padding:4px 10px;font-size:13.5px;color:var(--g200)}
+.gline .n{margin-left:auto;font-weight:700}
+.budget{display:flex;height:22px;border-radius:7px;overflow:hidden;font-size:11px;font-weight:700}
+.budget div{display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+table.st{width:100%;border-collapse:collapse;font-size:12.5px}
+table.st th{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--g500);text-align:right;padding:4px 6px}
+table.st th:first-child,table.st td:first-child{text-align:left;padding-left:10px}
+table.st td{padding:6px 6px;text-align:right;border-top:1px solid rgba(var(--ov),.06);white-space:nowrap}
+table.st td.nm{color:var(--w);font-weight:600}
+table.st tr.sub td{color:var(--g400);border-top:0;padding-top:2px;padding-bottom:2px}
+table.st tr.sub td.nm{font-weight:400;color:var(--g300);padding-left:22px}
+table.st tr.hot td{background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px}
+.skel{display:inline-block;height:9px;border-radius:5px;background:linear-gradient(90deg,rgba(var(--ov),.07),rgba(var(--ov),.17),rgba(var(--ov),.07));background-size:200% 100%;animation:sh 1.3s linear infinite;vertical-align:middle}
+@keyframes sh{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.t2{font-size:11px;color:var(--g500);display:flex;align-items:center;gap:6px}
+.t2 .dot{width:6px;height:6px;border-radius:50%;background:var(--sky)}
+.replay{aspect-ratio:1;border-radius:12px;background:color-mix(in srgb,var(--bg) 60%,transparent);display:flex;align-items:center;justify-content:center;position:relative}
+.replay .capn{position:absolute;left:10px;right:10px;bottom:10px;font-size:12px;background:var(--g800);border-radius:9px;padding:7px 9px;color:var(--g200)}
+.scrub{position:relative;height:4px;border-radius:2px;background:rgba(var(--ov),.12);margin:14px 2px 6px}
+.scrub b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--g300)}
+.scrub i{position:absolute;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--w);margin-left:-6px}
+.scrub em{position:absolute;top:-2px;height:8px;background:color-mix(in srgb,var(--bad) 55%,transparent);border-radius:2px}
+.moves{font-size:11.5px;color:var(--g500);line-height:1.8;word-spacing:1px}
+.moves b{color:var(--bg);background:var(--bad);border-radius:3px;padding:0 3px;font-weight:600}
+.moves u{text-decoration:none;color:var(--g200)}
+.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 20px;border-top:1px solid rgba(var(--ov),.07);font-size:12px;color:var(--g500)}
+.menu{border:1px solid rgba(var(--ov),.14);background:var(--g800);border-radius:12px;padding:5px;width:290px;font-size:12px;box-shadow:var(--shadow)}
+.menu div{padding:7px 9px;border-radius:8px;display:flex;justify-content:space-between;gap:10px;color:var(--g200)}
+.menu div small{color:var(--g500)}
+.menu div.off{color:var(--g500)}
+/* phone sheet */
+.sheet{background:var(--g900)}
+.sheet .mh{padding:12px 14px}
+.sheet .main{padding:12px 12px 16px}
+.mini{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(var(--ov),.07);background:var(--g900);position:sticky;top:0}
+.mini .cb{width:64px;height:64px;border-radius:10px;background:rgba(var(--ov),.04);display:flex;align-items:center;justify-content:center;flex:none}
+</style>
+</head>
+<body>
+<button class="btn toggle" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">◐ Light / dark</button>
+
+<div class="doc">
+<h1>A — Verdict-first coach</h1>
+<p class="lede">Static mockup. All numbers are from solve 13 of the 6 Dec 2026 export (14.40 s, CFOP, scramble B′ D L′ F2 D R′ F′ D R B U′ R2 B2 L2 B2 U′ R2 D′ R2 B2 D2) and the 18-solve session around it. "Usual" = this solver's own median (cross 1.39 s, F2L 8.20 s, OLL 2.14 s, PLL 2.64 s, total 14.77 s, pauses before pairs 2.20 s per solve).</p>
+
+<!-- ═══════════ 1. SOLVE PAGE ═══════════ -->
+<h2>1 · Solve page, the moment the solve ends</h2>
+<p class="lede">The old <span class="mono">4.51 TPS | 65 turns | 55% fluency | CFOP</span> line is gone. One sentence, then ✓ / ✗ rows ranked by seconds, then the timeline as evidence. Nothing needs a tap; the first move of the next scramble dismisses it as today.</p>
+
+<div class="row">
+ <div>
+  <p class="cap">Desktop · follows the toggle</p>
+  <div class="frame desk">
+   <div class="nav"><span class="on">Solve</span><span>Practice</span><span>Algorithms</span><span>Steps</span><span>Analyze</span><span>Stats</span><span>Academy</span></div>
+   <div class="solve">
+    <!-- left: session focus + recent list -->
+    <div class="recent">
+     <div class="focus"><b>Session focus</b>Pause before pair 1 — over 0.6 s four solves running
+      <div class="spark" title="pause before pair 1, solves 9–13">
+       <i class="ok" style="height:8px"></i><i style="height:18px"></i><i style="height:16px"></i><i style="height:13px"></i><i style="height:20px"></i>
+      </div>
+      <div class="mono dim" style="font-size:10px;margin-top:3px">0.40 · 0.92 · 0.81 · 0.68 · 1.02</div>
+     </div>
+     <p class="lbl" style="margin:0 0 6px 4px">Recent solves</p>
+     <div class="r cur mono"><span class="nr">#13</span><span class="t">14.40</span><span class="tag bad">✗ pair pauses</span></div>
+     <div class="r mono"><span class="nr">#12</span><span class="t">14.65</span><span class="tag bad">✗ cross +1.0</span></div>
+     <div class="r mono"><span class="nr">#11</span><span class="t">17.49</span><span class="tag bad">✗ F2L +1.6</span></div>
+     <div class="r mono"><span class="nr">#10</span><span class="t">13.41</span><span class="tag good">✓ F2L −0.8</span></div>
+     <div class="r mono"><span class="nr">#9</span><span class="t">15.31</span><span class="tag bad">✗ cross +1.0</span></div>
+     <div class="r mono"><span class="nr">#8</span><span class="t">15.87</span><span class="tag dim">—</span></div>
+     <p class="note" style="margin-left:4px">Tag = that solve's top verdict item. "—" = nothing stood out.</p>
+    </div>
+
+    <!-- centre -->
+    <div class="center">
+     <p class="lbl" style="margin:0">Next scramble</p>
+     <p class="scr mono"><b>R2</b> U′ F2 D′ L2 B2 U R2 F′ L D2 B R′ U2 F D′ L′ B2 U</p>
+     <div class="timer mono">14.40</div>
+     <div class="sub"><span class="mono good">−0.37</span> vs your usual 14.77</div>
+
+     <div class="verdict">
+      <p class="headline">Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.</p>
+      <div class="vgrid">
+       <div>
+        <div class="v"><span class="mk good">✓</span><span class="tx">Cross <small>1.02 s · 2nd fastest of 18</small></span><span class="n mono good">−0.4</span></div>
+        <div class="v"><span class="mk good">✓</span><span class="tx">OLL 24 <small>1.76 s</small></span><span class="n mono good">−0.4</span></div>
+       </div>
+       <div>
+        <div class="v top"><span class="pin b">1</span><span class="tx">Pauses before all 4 pairs</span><span class="n mono bad">+2.4 s</span></div>
+        <div class="v"><span class="pin b">2</span><span class="tx">Undo in pair 2 <small>F′ … F</small></span><span class="n mono bad">0.7 s</span></div>
+        <div class="v"><span class="pin b">3</span><span class="tx">PLL V <small>1.04 s to recognise</small></span><span class="n mono bad">+0.6 s</span></div>
+       </div>
+      </div>
+      <div class="tl" data-tl="pins ghost"></div>
+      <div class="legend"><span><i style="background:repeating-linear-gradient(135deg,var(--bad) 0 3px,var(--bg) 3px 6px)"></i>waiting named in the verdict</span><span><i style="background:var(--f2l);opacity:.3"></i>other waiting</span><span><i style="width:2px;background:var(--g500)"></i>where you usually are</span></div>
+      <p class="more">Click anywhere here for the full analysis · a row opens it at that moment</p>
+     </div>
+    </div>
+
+    <!-- right: cube -->
+    <div>
+     <div class="cubebox" data-cube="150"></div>
+     <p class="note" style="text-align:center">Cube view, unchanged</p>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div>
+  <p class="cap">Phone · dark</p>
+  <div class="frame phone" data-theme="dark" id="ph1">
+   <div class="nav"><span class="on">Solve</span><span>Practice</span><span>Algorithms</span><span>Steps</span><span>Stats</span></div>
+   <div class="solve">
+    <p class="scr mono"><b>R2</b> U′ F2 D′ L2 B2 U R2 F′ L D2 B R′ U2</p>
+    <div class="timer mono">14.40</div>
+    <div class="sub"><span class="mono good">−0.37</span> vs your usual</div>
+    <div class="verdict">
+     <p class="headline">Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.</p>
+     <div class="vgrid">
+      <div class="v"><span class="mk good">✓</span><span class="tx">Cross <small>1.02 s</small></span><span class="n mono good">−0.4</span></div>
+      <div class="v top"><span class="pin b">1</span><span class="tx">Pauses before all 4 pairs</span><span class="n mono bad">+2.4 s</span></div>
+      <div class="v"><span class="pin b">2</span><span class="tx">Undo in pair 2 <small>F′ … F</small></span><span class="n mono bad">0.7 s</span></div>
+     </div>
+     <div class="tl slim" data-tl="pins ghost phone"></div>
+     <p class="more"><u>1 more ✓ · 1 more ✗</u> · tap for full analysis</p>
+    </div>
+    <div class="focus" style="margin:14px 0 0"><b>Session focus</b>Pause before pair 1 — over 0.6 s four solves running <span class="mono dim">(0.92 · 0.81 · 0.68 · 1.02)</span></div>
+    <div class="recent" style="margin-top:12px">
+     <div class="r cur mono"><span class="nr">#13</span><span class="t">14.40</span><span class="tag bad">✗ pair pauses</span></div>
+     <div class="r mono"><span class="nr">#12</span><span class="t">14.65</span><span class="tag bad">✗ cross +1.0</span></div>
+     <div class="r mono"><span class="nr">#11</span><span class="t">17.49</span><span class="tag bad">✗ F2L +1.6</span></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div>
+  <p class="cap">Phone · light</p>
+  <div class="frame phone" data-theme="light" id="ph2"></div>
+ </div>
+</div>
+
+<!-- ═══════════ 1b. VARIANTS ═══════════ -->
+<h2>1b · What the verdict says in other situations</h2>
+<p class="lede">Same slot, same shape. The PB and "repeat" cards use real solves from the session (4, 14); the DNF and +2 cards show the wording only, as the export has no penalised solve.</p>
+<div class="variants">
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">Personal best · solve 4</p>
+  <div class="tm mono">11.94 <span class="chip good" style="vertical-align:8px">PB</span></div>
+  <p class="hl">New best. F2L in 5.85 s — 2.3 s under your usual.</p>
+  <div class="v"><span class="mk good">✓</span><span class="tx">F2L 5.85 s</span><span class="n mono good">−2.3</span></div>
+  <div class="v"><span class="mk good">✓</span><span class="tx">Cross: 4 moves, optimal</span><span class="n mono good">−0.4</span></div>
+  <div class="v"><span class="mk dim">→</span><span class="tx dim">Next: PLL Ga took 3.15 s</span><span class="n mono dim">+0.5</span></div>
+  <p class="why">A PB never gets a red ✗. One "next" hint at most, in grey.</p>
+ </div>
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">Average solve (wording)</p>
+  <div class="tm mono">14.80</div>
+  <p class="hl">A normal solve — every stage within your usual range.</p>
+  <div class="v"><span class="mk dim">·</span><span class="tx dim">Nothing stood out, good or bad.</span></div>
+  <p class="why">About 4 in 10 solves. The app stays quiet instead of inventing a finding; the timeline is still there.</p>
+ </div>
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">Same leak again · solve 14</p>
+  <div class="tm mono">14.30</div>
+  <p class="hl">Best F2L since solve 4 — the 10-move cross cost it back.</p>
+  <div class="v"><span class="mk good">✓</span><span class="tx">F2L 6.44 s</span><span class="n mono good">−1.8</span></div>
+  <div class="v"><span class="pin b">1</span><span class="tx">Cross 2.47 s, 10 moves</span><span class="n mono bad">+1.1</span></div>
+  <div class="v"><span class="mk dim">↻</span><span class="tx"><span class="streak">Pair 1 pause · 5th in a row</span> <small class="dim">0.94 s</small></span></div>
+  <p class="why">A topic already shown is not repeated as a sentence. It shrinks to a streak counter and lives in "Session focus".</p>
+ </div>
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">+2 (wording)</p>
+  <div class="tm mono">16.40 <span class="chip warn" style="vertical-align:8px">+2</span></div>
+  <p class="hl">14.40 on the cube, +2 for the last turn. The solve itself: fast cross and OLL.</p>
+  <div class="v"><span class="mk dim">·</span><span class="tx dim">Verdicts judge the 14.40, not the penalty.</span></div>
+  <p class="why">The penalty is stated once and not coached.</p>
+ </div>
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">DNF (wording)</p>
+  <div class="tm mono" style="color:var(--g400)">DNF</div>
+  <p class="hl">Stopped in PLL after 12.2 s. Up to there: cross and F2L as usual.</p>
+  <div class="v"><span class="pin b">1</span><span class="tx">PLL V not finished</span><span class="n"><span class="btn sm">Train V</span></span></div>
+  <p class="why">No time comparison, no ✓ list. Finished stages are still judged; the solve stays out of the baselines.</p>
+ </div>
+ <div class="vc">
+  <p class="lbl" style="margin:0 0 4px">First solves (no baseline yet)</p>
+  <div class="tm mono">14.40</div>
+  <p class="hl">Cross 1.02 · F2L 8.41 · OLL 1.76 · PLL 3.21</p>
+  <div class="v"><span class="mk dim">·</span><span class="tx dim">Verdicts start after 5 solves — 3 to go.</span></div>
+  <p class="why">Mistakes (undo, broken algorithm) are still reported; they need no baseline.</p>
+ </div>
+</div>
+
+<!-- ═══════════ 2. FULL ANALYSIS ═══════════ -->
+<h2>2 · Full analysis (solve opened)</h2>
+<p class="lede">Order: verdict → where the time went → stages → everything else. "Show me" drives the replay on the right; here item 2 is selected and the replay loops 1 s around the undo. Roux / ZZ are not computed; they sit in the ⋯ menu.</p>
+
+<div class="row">
+ <div>
+  <p class="cap">Desktop · deep facts loaded</p>
+  <div class="frame desk scrim">
+   <div class="modal">
+    <div class="mh">
+     <div><div class="t mono">14.40 <span class="good" style="font-size:13px">−0.37 vs usual</span></div><div class="s">Solve 13 · CFOP · 6 Dec 2026</div></div>
+     <span style="flex:1"></span>
+     <span class="btn">Share</span><span class="btn">⋯</span><span class="btn" style="border:0;background:none">✕</span>
+    </div>
+    <div class="mb">
+     <div class="main">
+      <p class="bigline">Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.</p>
+
+      <div class="gline"><span class="good" style="font-weight:700">✓</span><span><span class="w" style="font-weight:600">Cross in 1.02 s</span> <span class="dim">· 2nd fastest of 18 · 7 moves, 1 over optimal</span></span><span class="n mono good">−0.4 s</span><span class="btn sm">▶ Show me</span></div>
+      <div class="gline"><span class="good" style="font-weight:700">✓</span><span><span class="w" style="font-weight:600">OLL 24 in 1.76 s</span> <span class="dim">· algorithm at 10.3 turns/s</span></span><span class="n mono good">−0.4 s</span><span class="btn sm">▶ Show me</span></div>
+
+      <div style="height:8px"></div>
+      <div class="item">
+       <span class="pin b">1</span><span class="h">Pauses before all four pairs</span><span class="n mono bad">+2.4 s</span>
+       <span class="d"><span class="mono">1.02 · 1.42 · 1.08 · 1.13 s</span> = 4.65 s, your usual is 2.20 s. The turning itself was fast (pair 4 at 12.7 turns/s), so the time went to finding the next pair, not solving it.</span>
+       <span class="a"><span class="btn sm">▶ Show me · 2.8 s</span><span class="btn sm pri">Train · F2L from this cross</span><span class="chip warn">↻ pair 1 pause: 4th solve in a row</span></span>
+      </div>
+      <div class="item sel">
+       <span class="pin b">2</span><span class="h">Undo at the start of pair 2</span><span class="n mono bad">0.7 s</span>
+       <span class="d">F′, a 0.52 s stop, then F back. The pair (stuck piece, AF2L 11) took 9 moves.</span>
+       <span class="q"><b class="w">Did you see it?</b> The front-right pair was 4 moves away (U R U R′) when you went for the stuck one. <span class="dim">Letters as held; no gyro on this solve.</span></span>
+       <span class="a"><span class="btn sm pri">▶ Showing · 4.2 s</span><span class="btn sm">Train · AF2L 11</span></span>
+      </div>
+      <div class="item">
+       <span class="pin b">3</span><span class="h">PLL V: slow to recognise</span><span class="n mono bad">+0.6 s</span>
+       <span class="d">1.04 s before the first turn (your PLLs: 0.75 s), plus a 0.35 s hesitation mid-algorithm.</span>
+       <span class="a"><span class="btn sm">▶ Show me · 11.2 s</span><span class="btn sm">Train · recognise V</span><span class="chip warn">↻ V twice this session, both slow (0.93, 1.04)</span></span>
+      </div>
+
+      <div class="sec">
+       <div class="lbl">Where the time went</div>
+       <div class="budget mono">
+        <div style="width:67.2%;background:rgba(var(--ov),.16);color:var(--g200)">turning 9.67 s</div>
+        <div style="width:32.8%;background:color-mix(in srgb,var(--bad) 30%,transparent);color:var(--bad)">pauses over 0.3 s · 4.73 s</div>
+       </div>
+       <div class="tl" data-tl="pins ghost sel2"></div>
+       <p class="note" style="max-width:none">Tap a stage or a pin: the replay jumps there. Pins are the three ✗ items above; nothing else on the bar is coloured.</p>
+      </div>
+
+      <div class="sec">
+       <div class="lbl">Stages <span class="t2" style="font-weight:400;letter-spacing:0;text-transform:none"><span class="dot"></span>moves vs reference just arrived</span></div>
+       <table class="st">
+        <tr><th>Stage</th><th>Recog</th><th>Exec</th><th>Total</th><th>vs you</th><th>Moves</th></tr>
+        <tr><td class="nm"><i class="sw" style="background:var(--cross)"></i>Cross</td><td class="mono">—</td><td class="mono">1.02</td><td class="mono w">1.02</td><td class="mono good">−0.37 ✓</td><td class="mono">7 <span class="dim">· best 6</span></td></tr>
+        <tr class="hot"><td class="nm"><i class="sw" style="background:var(--f2l)"></i>F2L <span class="dim" style="font-weight:400">▾</span></td><td class="mono bad">4.65</td><td class="mono">3.76</td><td class="mono w">8.41</td><td class="mono dim">+0.21</td><td class="mono">32</td></tr>
+        <tr class="sub"><td class="nm">1 · front-left <span class="chip sky">F2L 34</span></td><td class="mono bad">1.02</td><td class="mono">0.78</td><td class="mono">1.80</td><td></td><td class="mono">7 <span class="dim">· alg 8</span></td></tr>
+        <tr class="sub"><td class="nm">2 · back-left <span class="chip sky">AF2L 11</span> <span class="chip bad"><span class="pin b" style="width:12px;height:12px;font-size:8px">2</span>undo</span></td><td class="mono bad">1.42</td><td class="mono">1.49</td><td class="mono">2.90</td><td></td><td class="mono bad">9 <span class="dim">· alg 7</span></td></tr>
+        <tr class="sub"><td class="nm">3 · front-right <span class="chip sky">F2L 30</span></td><td class="mono bad">1.08</td><td class="mono">0.86</td><td class="mono">1.94</td><td></td><td class="mono">8 <span class="dim">· alg 8</span></td></tr>
+        <tr class="sub"><td class="nm">4 · back-right <span class="chip sky">F2L 27</span></td><td class="mono bad">1.13</td><td class="mono good">0.63</td><td class="mono">1.76</td><td></td><td class="mono">8 <span class="dim">· alg 8</span></td></tr>
+        <tr><td class="nm"><i class="sw" style="background:var(--oll)"></i>OLL <span class="chip sky">OLL 24</span></td><td class="mono">0.79</td><td class="mono">0.97</td><td class="mono w">1.76</td><td class="mono good">−0.38 ✓</td><td class="mono">10</td></tr>
+        <tr><td class="nm"><i class="sw" style="background:var(--pll)"></i>PLL <span class="chip sky">V</span></td><td class="mono bad">1.04</td><td class="mono">2.17</td><td class="mono w">3.21</td><td class="mono bad">+0.57 ✗</td><td class="mono">17</td></tr>
+       </table>
+      </div>
+
+      <div class="sec">
+       <div class="lbl">What to train · against a typical sub-12 solve <span class="chip mute" style="letter-spacing:0;text-transform:none">rule of thumb · change level</span></div>
+       <div class="gline" style="padding-left:0"><span>Pause before a pair</span><span class="n mono">1.16 s <span class="dim" style="font-weight:400">· target 0.3</span></span><span class="btn sm">Train</span></div>
+       <div class="gline" style="padding-left:0"><span>PLL recognition</span><span class="n mono">1.04 s <span class="dim" style="font-weight:400">· target 0.5</span></span><span class="btn sm">Train</span></div>
+       <div class="gline" style="padding-left:0"><span>OLL recognition</span><span class="n mono">0.79 s <span class="dim" style="font-weight:400">· target 0.4</span></span><span class="btn sm">Train</span></div>
+       <p class="note" style="max-width:none">Kept apart from the verdict on purpose: the ✓ / ✗ above compare you with you; this compares you with a level.</p>
+      </div>
+     </div>
+
+     <div class="side">
+      <div class="replay" data-cube="170">
+       <div class="capn"><span class="pin b" style="vertical-align:-3px">2</span> F′ — nothing for 0.52 s — F back</div>
+      </div>
+      <div class="scrub"><em style="left:26%;width:9%"></em><b style="width:31.5%"></b><i style="left:31.5%"></i></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px" class="mono dim"><span>4.54 s</span><span>⏮ ▶ ⏭ · 0.5×</span><span>14.40</span></div>
+      <p class="lbl" style="margin:16px 0 6px">Moves</p>
+      <p class="moves mono">F′ U F′ L D B D′ · <u>F U F′ U2 F U F′</u> · <b>F′ F</b> <u>U F′ U′ F B′ U′ B</u> · U′ R U R′ U′ R U R′ · U′ B U′ B′ U B U′ B′ · U B U B D B′ U′ B D′ B2 · U2 B′ U B′ U′ B D′ B′ D B′ U D′ B2 U′ B2 D B2</p>
+      <div style="display:flex;gap:6px;margin-top:14px;flex-wrap:wrap"><span class="btn sm">Retry this scramble</span></div>
+      <p class="lbl" style="margin:20px 0 6px">⋯ menu, opened</p>
+      <div class="menu">
+       <div>Explore this scramble <small>CFOP only · 0.1–0.8 s</small></div>
+       <div>View stages as LBL</div>
+       <div class="off">Roux solution <small>off · computes on click, ~10 s first time</small></div>
+       <div class="off">ZZ solution <small>off · computes on click</small></div>
+       <div>Move to session…</div>
+       <div style="color:var(--bad)">Delete solve</div>
+      </div>
+     </div>
+    </div>
+    <div class="foot"><span>Baselines: your last 50 CFOP solves (18 so far, provisional under 12 per case).</span></div>
+   </div>
+  </div>
+ </div>
+
+ <div>
+  <p class="cap">Phone · opened at once, deep facts still arriving</p>
+  <div class="frame phone" data-theme="dark">
+   <div class="sheet">
+    <div class="mh"><div><div class="t mono">14.40 <span class="good" style="font-size:12px">−0.37</span></div><div class="s">Solve 13 · CFOP</div></div><span style="flex:1"></span><span class="btn sm">⋯</span><span class="btn sm" style="border:0;background:none">✕</span></div>
+    <div class="mini">
+     <div class="cb" data-cube="50"></div>
+     <div style="flex:1;min-width:0">
+      <div style="font-size:12px" class="w"><span class="pin b" style="vertical-align:-3px">1</span> 1.42 s before pair 2</div>
+      <div class="scrub" style="margin:10px 2px 4px"><em style="left:19.5%;width:10%"></em><b style="width:24%"></b><i style="left:24%"></i></div>
+      <div class="mono dim" style="font-size:10px">3.46 s · ▶ · 0.5×</div>
+     </div>
+    </div>
+    <div class="main">
+     <p class="bigline" style="font-size:16px">Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.</p>
+     <div class="gline" style="padding-left:4px;padding-right:4px"><span class="good" style="font-weight:700">✓</span><span class="w">Cross 1.02 s</span><span class="n mono good">−0.4</span></div>
+     <div class="gline" style="padding-left:4px;padding-right:4px"><span class="good" style="font-weight:700">✓</span><span class="w">OLL 24 1.76 s</span><span class="n mono good">−0.4</span></div>
+     <div class="item sel" style="margin-top:6px">
+      <span class="pin b">1</span><span class="h">Pauses before all four pairs</span><span class="n mono bad">+2.4 s</span>
+      <span class="d"><span class="mono">1.02 · 1.42 · 1.08 · 1.13</span> — usual total 2.20 s. Turning was fast.</span>
+      <span class="a"><span class="btn sm pri">▶ Showing</span><span class="btn sm">Train · F2L from this cross</span></span>
+     </div>
+     <div class="item">
+      <span class="pin b">2</span><span class="h">Undo at the start of pair 2</span><span class="n mono bad">0.7 s</span>
+      <span class="d">F′, a 0.52 s stop, then F back.</span>
+      <span class="q" style="border-color:var(--g600);background:none"><span class="t2"><span class="dot"></span>checking whether an easier pair was free… <span class="skel" style="width:70px"></span></span></span>
+      <span class="a"><span class="btn sm">▶ Show me</span><span class="btn sm">Train · AF2L 11</span></span>
+     </div>
+     <div class="item">
+      <span class="pin b">3</span><span class="h">PLL V: slow to recognise</span><span class="n mono bad">+0.6 s</span>
+      <span class="a"><span class="btn sm">▶ Show me</span><span class="btn sm">Train · recognise V</span></span>
+     </div>
+     <div class="sec" style="margin-top:14px">
+      <div class="lbl">Where the time went</div>
+      <div class="budget mono"><div style="width:67.2%;background:rgba(var(--ov),.16);color:var(--g200)">turning 9.67</div><div style="width:32.8%;background:color-mix(in srgb,var(--bad) 30%,transparent);color:var(--bad)">pauses 4.73</div></div>
+      <div class="tl slim" data-tl="pins ghost phone"></div>
+     </div>
+     <div class="sec" style="margin-top:14px">
+      <div class="lbl">Stages</div>
+      <table class="st">
+       <tr><th>Stage</th><th>Total</th><th>vs you</th><th>Moves</th></tr>
+       <tr><td class="nm"><i class="sw" style="background:var(--cross)"></i>Cross</td><td class="mono w">1.02</td><td class="mono good">−0.37 ✓</td><td class="mono">7 <span class="skel" style="width:34px"></span></td></tr>
+       <tr><td class="nm"><i class="sw" style="background:var(--f2l)"></i>F2L ▸</td><td class="mono w">8.41</td><td class="mono dim">+0.21</td><td class="mono">32 <span class="skel" style="width:34px"></span></td></tr>
+       <tr><td class="nm"><i class="sw" style="background:var(--oll)"></i>OLL 24</td><td class="mono w">1.76</td><td class="mono good">−0.38 ✓</td><td class="mono">10</td></tr>
+       <tr><td class="nm"><i class="sw" style="background:var(--pll)"></i>PLL V</td><td class="mono w">3.21</td><td class="mono bad">+0.57 ✗</td><td class="mono">17</td></tr>
+      </table>
+      <p class="note">Deep facts only add detail lines and table cells. They never reorder or replace a verdict item already on screen.</p>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+</div>
+
+<script>
+// Real move timestamps of solve 13 (ms). Idle = gap minus allowance (0.3 s in a stage; first move of OLL 0.4 s, PLL 0.5 s).
+var T=14399;
+var SEG=[["cross",0,1019,"--cross"],["f2l",1019,2822,"--f2l"],["f2l",2822,5725,"--f2l2"],["f2l",5725,7663,"--f2l"],["f2l",7663,9427,"--f2l2"],["oll",9427,11188,"--oll"],["pll",11188,14399,"--pll"]];
+// [from,to,marked?]
+var IDLE=[[607,691,0],[1319,2043,1],[3122,4238,1],[4538,4758,2],[6025,6805,1],[7963,8795,1],[9827,10219,0],[11688,12229,3],[13308,13359,3]];
+var GROUPS=[["Cross","1.02","−0.4","good",0,1019],["F2L","8.41","","",1019,9427],["OLL","1.76","−0.4","good",9427,11188],["PLL","3.21","+0.6","bad",11188,14399]];
+var GHOST=[1390,9590,11730,14370]; // cumulative ends of the personal medians
+var PINS=[[3680,"1"],[4660,"2"],[11958,"3"]];
+function pc(ms){return (ms/T*100).toFixed(2)+"%"}
+document.querySelectorAll("[data-tl]").forEach(function(el){
+  var o=el.dataset.tl,phone=o.indexOf("phone")>=0,h="";
+  h+='<div class="top mono">'+GROUPS.map(function(g){return '<span style="'+(g[0]==="Cross"?"left:0;transform:none":"left:"+pc((g[4]+g[5])/2))+'">'+(phone&&g[2]?"":g[1])+(g[2]?' <span class="'+g[3]+'">'+g[2]+'</span>':'')+'</span>'}).join("")+'</div>';
+  h+='<div class="pins">'+PINS.map(function(p){return '<span class="pin b" style="left:'+pc(p[0])+';color:var(--bg)">'+p[1]+'</span>'}).join("")+'</div>';
+  h+='<div class="bar">'+SEG.map(function(s){return '<div class="seg" style="left:'+pc(s[1])+';width:'+pc(s[2]-s[1])+';background:var('+s[3]+')"></div>'}).join("")
+    +IDLE.map(function(i){return '<div class="idle'+(i[2]?' m':'')+'" style="left:'+pc(i[0])+';width:'+pc(i[1]-i[0])+'"></div>'}).join("")
+    +'<div class="err" style="left:'+pc(4758)+'"></div></div>';
+  h+='<div class="ghost">'+GHOST.map(function(g){return '<i style="left:'+pc(g)+'"></i>'}).join("")+'</div>';
+  h+='<div class="lab">'+GROUPS.map(function(g){return '<span style="left:'+pc((g[4]+g[5])/2)+'">'+g[0]+'</span>'}).join("")+'</div>';
+  el.innerHTML=h;
+});
+// Placeholder cube (solved, yellow up): three faces of 3x3 stickers.
+document.querySelectorAll("[data-cube]").forEach(function(el){
+  var s=+el.dataset.cube,a=s*0.44,c=Math.cos(Math.PI/6)*a,q=a/2,cx=s/2,cy=s*0.27,h="";
+  function face(ox,oy,ux,uy,vx,vy,col){for(var i=0;i<3;i++)for(var j=0;j<3;j++){var g=0.06,p=[[i+g,j+g],[i+1-g,j+g],[i+1-g,j+1-g],[i+g,j+1-g]].map(function(k){return (ox+k[0]/3*ux+k[1]/3*vx).toFixed(1)+","+(oy+k[0]/3*uy+k[1]/3*vy).toFixed(1)}).join(" ");h+='<polygon points="'+p+'" fill="'+col+'"/>'}}
+  face(cx,cy-q,c,q,-c,q,"#facc15");            // top
+  face(cx-c,cy,c,q,0,a,"#22c55e");              // front-left
+  face(cx,cy+q,c,-q,0,a,"#f97316");             // right
+  el.insertAdjacentHTML("afterbegin",'<svg width="'+s+'" height="'+s+'" viewBox="0 0 '+s+' '+s+'" aria-label="cube">'+h+'</svg>');
+});
+// The light phone is a copy of the dark one.
+document.getElementById("ph2").innerHTML=document.getElementById("ph1").innerHTML;
+</script>
+</body>
+</html>

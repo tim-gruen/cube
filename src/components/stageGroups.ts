@@ -1,6 +1,6 @@
 /**
- * Groups a method's flat per-stage StageTiming[] for display in
- * SolveTimingBar — e.g. CFOP's f2l-1..f2l-4 collapse into one "F2L" span
+ * Groups a method's flat per-stage StageTiming[] for display in the
+ * replay's stage bar (SolveReplay) — e.g. CFOP's f2l-1..f2l-4 collapse into one "F2L" span
  * (still rendered as 4 sub-segments under it), while cross/oll/pll each stay
  * their own single-stage span. Purely a display grouping — stage detection/
  * timing itself (stageTiming.ts) has no concept of "group". Written against

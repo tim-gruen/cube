@@ -4,7 +4,8 @@
  * localStorage-only app (no backend), so "backup" is just a JSON export of
  * every key this app writes — kept in one place here rather than scattered
  * across services, since it's the only thing that needs to know about all
- * of them at once.
+ * of them at once. Solves' gyro orientation tracks live in IndexedDB
+ * (services/orientationTracks) and travel under their own key.
  */
 
 import { PageLabel } from "../components/PageLabel";
@@ -14,6 +15,10 @@ import { SKINS } from "@wodzik/cubecore/render";
 import { skinForCube } from "@wodzik/cubecore/bluetooth";
 import { type KnownCube, cubeName, forgetCube, listCubes, onCubesChange, updateCube } from "../services/cubeRegistry";
 import { getSolves } from "../services/solveStore";
+import { mergeBackup } from "../logic/backupMerge";
+import { clearStoredFacts } from "../services/insightStore";
+import { resetSolveTracks } from "../services/solveTracks";
+import { ORIENTATION_BACKUP_KEY, allOrientationTracks, clearOrientationTracks, importOrientationTracks, pruneOrientationTracks } from "../services/orientationTracks";
 import { APP_LOGO, type StoredLogo, addLogo, listLogos, onLogosChange, removeLogo } from "../services/logoStore";
 import { getTrainerAttempts } from "../services/trainerStore";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
@@ -533,7 +538,7 @@ function allNactKeys(): string[] {
   return keys;
 }
 
-function exportData(): void {
+async function exportData(): Promise<void> {
   const data: Record<string, unknown> = {};
   for (const key of allNactKeys()) {
     try {
@@ -542,6 +547,9 @@ function exportData(): void {
       // skip unparsable entries
     }
   }
+  // Solves' gyro orientation tracks (IndexedDB, not localStorage) under their own key.
+  const tracks = await allOrientationTracks();
+  if (Object.keys(tracks).length > 0) data[ORIENTATION_BACKUP_KEY] = tracks;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -559,9 +567,48 @@ async function importData(file: File): Promise<void> {
       localStorage.setItem(key, JSON.stringify(value));
     }
   }
+  // Orientation tracks: the backup's, then none left of solves no longer there.
+  await importOrientationTracks(data[ORIENTATION_BACKUP_KEY]);
+  await pruneOrientationTracks(new Set(getSolves().map((s) => s.id)));
+  resetSolveTracks();
   // A backup from before built-in sets became read-only: move it to the current storage.
   resetAlgorithmStorageMigration();
   migrateAlgorithmStorage();
+}
+
+/**
+ * Merge a backup into the data here (logic/backupMerge): its solves added —
+ * a session of the same name taken as this one — and its gyro tracks; every
+ * other key here stays. Returns what was added.
+ */
+async function mergeData(file: File): Promise<{ added: number; skipped: number; invalid: number; sessionsAdded: number }> {
+  const data = JSON.parse(await file.text()) as Record<string, unknown>;
+  const read = (key: string): unknown[] => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const r = mergeBackup(
+    { solves: read("nact_solves") as { id: string }[], sessions: read("nact_sessions") as { id: string; name: string }[] },
+    { solves: data.nact_solves, sessions: data.nact_sessions }
+  );
+  // Solves first: if they don't fit, nothing has changed. Full: drop the
+  // insight cache (it rebuilds itself) and try once more, as saving a solve does.
+  try {
+    localStorage.setItem("nact_solves", JSON.stringify(r.solves));
+  } catch (err) {
+    if (!(err instanceof DOMException && err.name === "QuotaExceededError")) throw err;
+    clearStoredFacts();
+    localStorage.setItem("nact_solves", JSON.stringify(r.solves));
+  }
+  localStorage.setItem("nact_sessions", JSON.stringify(r.sessions));
+  await importOrientationTracks(data[ORIENTATION_BACKUP_KEY]);
+  await pruneOrientationTracks(new Set(getSolves().map((s) => s.id)));
+  resetSolveTracks();
+  return r;
 }
 
 function SettingsRow({
@@ -597,6 +644,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mergeInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const flash = (text: string) => {
@@ -652,6 +700,7 @@ export default function SettingsPage() {
               onClick={() => {
                 localStorage.removeItem("nact_solves");
                 localStorage.removeItem("nact_sessions");
+                void clearOrientationTracks().then(resetSolveTracks);
                 flash("Solve history cleared.");
               }}
               className="btn-danger"
@@ -667,9 +716,37 @@ export default function SettingsPage() {
           title="Export data"
           description="Downloads solve history, sessions, and algorithm progress as a JSON file."
           action={
-            <button onClick={exportData} className="btn-secondary">
+            <button onClick={() => void exportData()} className="btn-secondary">
               <Download size={13} /> Export
             </button>
+          }
+        />
+        <SettingsRow
+          title="Merge data"
+          description="Adds the solves of an exported JSON file (and their gyro recordings) to the ones here. Solves already here are kept; a session with the same name is merged. Settings and algorithm progress stay as they are."
+          action={
+            <>
+              <input
+                ref={mergeInputRef}
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const r = await mergeData(file);
+                    flash(`Merged: ${r.added} solve${r.added === 1 ? "" : "s"} added${r.skipped ? `, ${r.skipped} already here` : ""}${r.invalid ? `, ${r.invalid} unreadable skipped` : ""} — reload the page to see them.`);
+                  } catch (err) {
+                    flash(err instanceof DOMException && err.name === "QuotaExceededError" ? "Merge failed — not enough storage space. Nothing was changed." : "Merge failed — file was not valid JSON.");
+                  }
+                  e.target.value = "";
+                }}
+              />
+              <button onClick={() => mergeInputRef.current?.click()} className="btn-secondary">
+                <Upload size={13} /> Merge
+              </button>
+            </>
           }
         />
         <SettingsRow

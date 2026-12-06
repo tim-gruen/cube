@@ -57,6 +57,8 @@ export interface SolveRecord {
   startRotation?: string;
   /** Rotations during the solve (moves stay the physical faces). */
   rotations?: RotationRecord[];
+  /** Its gyro orientation track is kept (services/orientationTracks, IndexedDB — logic/orientationTrack). */
+  hasOrientationTrack?: true;
 }
 
 /** A cube rotation during a solve. */

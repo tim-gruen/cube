@@ -92,6 +92,24 @@ describe("solveStore", () => {
     expect(solves[solves.length - 1]?.id).toBe("new"); // the just-completed solve is never the one dropped
   });
 
+  it("saveSolve clears the insight cache before it drops any solve when the quota is hit (code review M1)", () => {
+    for (let i = 0; i < 5; i++) saveSolve(makeSolve({ id: `old-${i}` }));
+    localStorage.setItem("nact_solve_insights", "x".repeat(1000));
+    const realSetItem = localStorage.setItem.bind(localStorage);
+    // the quota: the solves fit only once the insight cache is gone
+    localStorage.setItem = (key: string, value: string) => {
+      if (key === "nact_solves" && localStorage.getItem("nact_solve_insights") !== null) throw new DOMException("quota exceeded", "QuotaExceededError");
+      realSetItem(key, value);
+    };
+    try {
+      expect(() => saveSolve(makeSolve({ id: "new" }))).not.toThrow();
+    } finally {
+      localStorage.setItem = realSetItem;
+    }
+    expect(localStorage.getItem("nact_solve_insights")).toBeNull();
+    expect(getSolves().map((s) => s.id)).toEqual(["old-0", "old-1", "old-2", "old-3", "old-4", "new"]);
+  });
+
   it("persists solves in a compact on-disk shape and reconstructs the full SolveRecord on read", () => {
     const solve = makeSolve({
       timerStartedAt: 5000,

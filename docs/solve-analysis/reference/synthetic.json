@@ -1,0 +1,1394 @@
+{
+ "A": {
+  "id": "synthA",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 4810,
+  "scramble": "R' U' R U' U' R U' R' U' B U B' B U' B' U' D'",
+  "scrambleMoves": [
+   "R'",
+   "U'",
+   "R",
+   "U'",
+   "U'",
+   "R",
+   "U'",
+   "R'",
+   "U'",
+   "B",
+   "U",
+   "B'",
+   "B",
+   "U'",
+   "B'",
+   "U'",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "U",
+    "relativeMs": 1000,
+    "timestamp": 1000
+   },
+   {
+    "move": "B",
+    "relativeMs": 1150,
+    "timestamp": 1150
+   },
+   {
+    "move": "U",
+    "relativeMs": 1300,
+    "timestamp": 1300
+   },
+   {
+    "move": "B'",
+    "relativeMs": 1450,
+    "timestamp": 1450
+   },
+   {
+    "move": "B",
+    "relativeMs": 2350,
+    "timestamp": 2350
+   },
+   {
+    "move": "U'",
+    "relativeMs": 2500,
+    "timestamp": 2500
+   },
+   {
+    "move": "B'",
+    "relativeMs": 2650,
+    "timestamp": 2650
+   },
+   {
+    "move": "U",
+    "relativeMs": 3150,
+    "timestamp": 3150
+   },
+   {
+    "move": "R",
+    "relativeMs": 3300,
+    "timestamp": 3300
+   },
+   {
+    "move": "U",
+    "relativeMs": 3450,
+    "timestamp": 3450
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3600,
+    "timestamp": 3600
+   },
+   {
+    "move": "U",
+    "relativeMs": 4100,
+    "timestamp": 4100
+   },
+   {
+    "move": "U",
+    "relativeMs": 4160,
+    "timestamp": 4160
+   },
+   {
+    "move": "R'",
+    "relativeMs": 4310,
+    "timestamp": 4310
+   },
+   {
+    "move": "U",
+    "relativeMs": 4460,
+    "timestamp": 4460
+   },
+   {
+    "move": "R",
+    "relativeMs": 4610,
+    "timestamp": 4610
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 17,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FL"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 11,
+    "timestampMs": 3600,
+    "detail": "FR"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 16,
+    "timestampMs": 4610,
+    "detail": "BR"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 16,
+    "timestampMs": 4610
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 16,
+    "timestampMs": 4610
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 16,
+    "timestampMs": 4610
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ },
+ "B": {
+  "id": "synthB",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 3960,
+  "scramble": "R U R' U' U' R U' R' U R U R' R U' R' D'",
+  "scrambleMoves": [
+   "R",
+   "U",
+   "R'",
+   "U'",
+   "U'",
+   "R",
+   "U'",
+   "R'",
+   "U",
+   "R",
+   "U",
+   "R'",
+   "R",
+   "U'",
+   "R'",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "R",
+    "relativeMs": 1000,
+    "timestamp": 1000
+   },
+   {
+    "move": "U",
+    "relativeMs": 1150,
+    "timestamp": 1150
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1300,
+    "timestamp": 1300
+   },
+   {
+    "move": "R",
+    "relativeMs": 2200,
+    "timestamp": 2200
+   },
+   {
+    "move": "U'",
+    "relativeMs": 2350,
+    "timestamp": 2350
+   },
+   {
+    "move": "R'",
+    "relativeMs": 2500,
+    "timestamp": 2500
+   },
+   {
+    "move": "U'",
+    "relativeMs": 2650,
+    "timestamp": 2650
+   },
+   {
+    "move": "R",
+    "relativeMs": 2800,
+    "timestamp": 2800
+   },
+   {
+    "move": "U",
+    "relativeMs": 2950,
+    "timestamp": 2950
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3100,
+    "timestamp": 3100
+   },
+   {
+    "move": "U",
+    "relativeMs": 3250,
+    "timestamp": 3250
+   },
+   {
+    "move": "U",
+    "relativeMs": 3310,
+    "timestamp": 3310
+   },
+   {
+    "move": "R",
+    "relativeMs": 3460,
+    "timestamp": 3460
+   },
+   {
+    "move": "U'",
+    "relativeMs": 3610,
+    "timestamp": 3610
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3760,
+    "timestamp": 3760
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 16,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FL"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BR"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 15,
+    "timestampMs": 3760,
+    "detail": "FR"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 15,
+    "timestampMs": 3760
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 15,
+    "timestampMs": 3760
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 15,
+    "timestampMs": 3760
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ },
+ "C": {
+  "id": "synthC",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 11560,
+  "scramble": "U R' U' R U' R' U R U R' R' F' R U R U' R' F U R U' U' R U' U' R D R' U' U' R D' R' R' U F U' F' U L' U' L U' U R' F R F' U' F' U F R U R' U' D'",
+  "scrambleMoves": [
+   "U",
+   "R'",
+   "U'",
+   "R",
+   "U'",
+   "R'",
+   "U",
+   "R",
+   "U",
+   "R'",
+   "R'",
+   "F'",
+   "R",
+   "U",
+   "R",
+   "U'",
+   "R'",
+   "F",
+   "U",
+   "R",
+   "U'",
+   "U'",
+   "R",
+   "U'",
+   "U'",
+   "R",
+   "D",
+   "R'",
+   "U'",
+   "U'",
+   "R",
+   "D'",
+   "R'",
+   "R'",
+   "U",
+   "F",
+   "U'",
+   "F'",
+   "U",
+   "L'",
+   "U'",
+   "L",
+   "U'",
+   "U",
+   "R'",
+   "F",
+   "R",
+   "F'",
+   "U'",
+   "F'",
+   "U",
+   "F",
+   "R",
+   "U",
+   "R'",
+   "U'",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "U",
+    "relativeMs": 1000,
+    "timestamp": 1000
+   },
+   {
+    "move": "R",
+    "relativeMs": 1150,
+    "timestamp": 1150
+   },
+   {
+    "move": "U'",
+    "relativeMs": 1300,
+    "timestamp": 1300
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1450,
+    "timestamp": 1450
+   },
+   {
+    "move": "F'",
+    "relativeMs": 1950,
+    "timestamp": 1950
+   },
+   {
+    "move": "U'",
+    "relativeMs": 2100,
+    "timestamp": 2100
+   },
+   {
+    "move": "F",
+    "relativeMs": 2250,
+    "timestamp": 2250
+   },
+   {
+    "move": "U",
+    "relativeMs": 3450,
+    "timestamp": 3450
+   },
+   {
+    "move": "F",
+    "relativeMs": 3600,
+    "timestamp": 3600
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3750,
+    "timestamp": 3750
+   },
+   {
+    "move": "F'",
+    "relativeMs": 3900,
+    "timestamp": 3900
+   },
+   {
+    "move": "R",
+    "relativeMs": 4050,
+    "timestamp": 4050
+   },
+   {
+    "move": "U'",
+    "relativeMs": 4750,
+    "timestamp": 4750
+   },
+   {
+    "move": "U",
+    "relativeMs": 4900,
+    "timestamp": 4900
+   },
+   {
+    "move": "L'",
+    "relativeMs": 5050,
+    "timestamp": 5050
+   },
+   {
+    "move": "U",
+    "relativeMs": 5200,
+    "timestamp": 5200
+   },
+   {
+    "move": "L",
+    "relativeMs": 5350,
+    "timestamp": 5350
+   },
+   {
+    "move": "U'",
+    "relativeMs": 5500,
+    "timestamp": 5500
+   },
+   {
+    "move": "F",
+    "relativeMs": 5650,
+    "timestamp": 5650
+   },
+   {
+    "move": "U",
+    "relativeMs": 5800,
+    "timestamp": 5800
+   },
+   {
+    "move": "F'",
+    "relativeMs": 5950,
+    "timestamp": 5950
+   },
+   {
+    "move": "U'",
+    "relativeMs": 6550,
+    "timestamp": 6550
+   },
+   {
+    "move": "R",
+    "relativeMs": 6680,
+    "timestamp": 6680
+   },
+   {
+    "move": "R",
+    "relativeMs": 6740,
+    "timestamp": 6740
+   },
+   {
+    "move": "D",
+    "relativeMs": 6870,
+    "timestamp": 6870
+   },
+   {
+    "move": "R'",
+    "relativeMs": 7000,
+    "timestamp": 7000
+   },
+   {
+    "move": "U",
+    "relativeMs": 7130,
+    "timestamp": 7130
+   },
+   {
+    "move": "U",
+    "relativeMs": 7190,
+    "timestamp": 7190
+   },
+   {
+    "move": "R",
+    "relativeMs": 7320,
+    "timestamp": 7320
+   },
+   {
+    "move": "D'",
+    "relativeMs": 7450,
+    "timestamp": 7450
+   },
+   {
+    "move": "R'",
+    "relativeMs": 7580,
+    "timestamp": 7580
+   },
+   {
+    "move": "U",
+    "relativeMs": 7710,
+    "timestamp": 7710
+   },
+   {
+    "move": "U",
+    "relativeMs": 7770,
+    "timestamp": 7770
+   },
+   {
+    "move": "R'",
+    "relativeMs": 7900,
+    "timestamp": 7900
+   },
+   {
+    "move": "U",
+    "relativeMs": 8600,
+    "timestamp": 8600
+   },
+   {
+    "move": "U",
+    "relativeMs": 8660,
+    "timestamp": 8660
+   },
+   {
+    "move": "R'",
+    "relativeMs": 8790,
+    "timestamp": 8790
+   },
+   {
+    "move": "U'",
+    "relativeMs": 8920,
+    "timestamp": 8920
+   },
+   {
+    "move": "F'",
+    "relativeMs": 9050,
+    "timestamp": 9050
+   },
+   {
+    "move": "R",
+    "relativeMs": 9180,
+    "timestamp": 9180
+   },
+   {
+    "move": "U",
+    "relativeMs": 9310,
+    "timestamp": 9310
+   },
+   {
+    "move": "R'",
+    "relativeMs": 9440,
+    "timestamp": 9440
+   },
+   {
+    "move": "U'",
+    "relativeMs": 9570,
+    "timestamp": 9570
+   },
+   {
+    "move": "R'",
+    "relativeMs": 9700,
+    "timestamp": 9700
+   },
+   {
+    "move": "F",
+    "relativeMs": 9830,
+    "timestamp": 9830
+   },
+   {
+    "move": "R",
+    "relativeMs": 9960,
+    "timestamp": 9960
+   },
+   {
+    "move": "R",
+    "relativeMs": 10020,
+    "timestamp": 10020
+   },
+   {
+    "move": "U'",
+    "relativeMs": 10150,
+    "timestamp": 10150
+   },
+   {
+    "move": "R'",
+    "relativeMs": 10280,
+    "timestamp": 10280
+   },
+   {
+    "move": "U'",
+    "relativeMs": 10410,
+    "timestamp": 10410
+   },
+   {
+    "move": "R",
+    "relativeMs": 10540,
+    "timestamp": 10540
+   },
+   {
+    "move": "U",
+    "relativeMs": 10670,
+    "timestamp": 10670
+   },
+   {
+    "move": "R'",
+    "relativeMs": 10800,
+    "timestamp": 10800
+   },
+   {
+    "move": "U",
+    "relativeMs": 10930,
+    "timestamp": 10930
+   },
+   {
+    "move": "R",
+    "relativeMs": 11060,
+    "timestamp": 11060
+   },
+   {
+    "move": "U'",
+    "relativeMs": 11360,
+    "timestamp": 11360
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 57,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BR"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 4,
+    "timestampMs": 1450,
+    "detail": "FR"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 21,
+    "timestampMs": 5950,
+    "detail": "FL"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 34,
+    "timestampMs": 7900
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 55,
+    "timestampMs": 11060
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 56,
+    "timestampMs": 11360
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ },
+ "D": {
+  "id": "synthD",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 2600,
+  "scramble": "R U' R' U R U R' U' D'",
+  "scrambleMoves": [
+   "R",
+   "U'",
+   "R'",
+   "U",
+   "R",
+   "U",
+   "R'",
+   "U'",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "U",
+    "relativeMs": 1000,
+    "timestamp": 1000
+   },
+   {
+    "move": "R",
+    "relativeMs": 1150,
+    "timestamp": 1150
+   },
+   {
+    "move": "U'",
+    "relativeMs": 1300,
+    "timestamp": 1300
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1450,
+    "timestamp": 1450
+   },
+   {
+    "move": "U'",
+    "relativeMs": 1950,
+    "timestamp": 1950
+   },
+   {
+    "move": "R",
+    "relativeMs": 2100,
+    "timestamp": 2100
+   },
+   {
+    "move": "U",
+    "relativeMs": 2250,
+    "timestamp": 2250
+   },
+   {
+    "move": "R'",
+    "relativeMs": 2400,
+    "timestamp": 2400
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 9,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FL"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BR"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 8,
+    "timestampMs": 2400,
+    "detail": "FR"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 8,
+    "timestampMs": 2400
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 8,
+    "timestampMs": 2400
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 8,
+    "timestampMs": 2400
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ },
+ "E": {
+  "id": "synthE",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 4640,
+  "scramble": "R' R' B' B' R F R' B' B' R F' R R' R' B' B' R F R' B' B' R F' R D'",
+  "scrambleMoves": [
+   "R'",
+   "R'",
+   "B'",
+   "B'",
+   "R",
+   "F",
+   "R'",
+   "B'",
+   "B'",
+   "R",
+   "F'",
+   "R",
+   "R'",
+   "R'",
+   "B'",
+   "B'",
+   "R",
+   "F",
+   "R'",
+   "B'",
+   "B'",
+   "R",
+   "F'",
+   "R",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1100,
+    "timestamp": 1100
+   },
+   {
+    "move": "F",
+    "relativeMs": 1230,
+    "timestamp": 1230
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1360,
+    "timestamp": 1360
+   },
+   {
+    "move": "B",
+    "relativeMs": 1490,
+    "timestamp": 1490
+   },
+   {
+    "move": "B",
+    "relativeMs": 1550,
+    "timestamp": 1550
+   },
+   {
+    "move": "R",
+    "relativeMs": 1680,
+    "timestamp": 1680
+   },
+   {
+    "move": "F'",
+    "relativeMs": 1810,
+    "timestamp": 1810
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1940,
+    "timestamp": 1940
+   },
+   {
+    "move": "B",
+    "relativeMs": 2070,
+    "timestamp": 2070
+   },
+   {
+    "move": "B",
+    "relativeMs": 2130,
+    "timestamp": 2130
+   },
+   {
+    "move": "R",
+    "relativeMs": 2260,
+    "timestamp": 2260
+   },
+   {
+    "move": "R",
+    "relativeMs": 2320,
+    "timestamp": 2320
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3220,
+    "timestamp": 3220
+   },
+   {
+    "move": "F",
+    "relativeMs": 3350,
+    "timestamp": 3350
+   },
+   {
+    "move": "R'",
+    "relativeMs": 3480,
+    "timestamp": 3480
+   },
+   {
+    "move": "B",
+    "relativeMs": 3610,
+    "timestamp": 3610
+   },
+   {
+    "move": "B",
+    "relativeMs": 3670,
+    "timestamp": 3670
+   },
+   {
+    "move": "R",
+    "relativeMs": 3800,
+    "timestamp": 3800
+   },
+   {
+    "move": "F'",
+    "relativeMs": 3930,
+    "timestamp": 3930
+   },
+   {
+    "move": "R'",
+    "relativeMs": 4060,
+    "timestamp": 4060
+   },
+   {
+    "move": "B",
+    "relativeMs": 4190,
+    "timestamp": 4190
+   },
+   {
+    "move": "B",
+    "relativeMs": 4250,
+    "timestamp": 4250
+   },
+   {
+    "move": "R",
+    "relativeMs": 4380,
+    "timestamp": 4380
+   },
+   {
+    "move": "R",
+    "relativeMs": 4440,
+    "timestamp": 4440
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 25,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FR"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FL"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BR"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 0,
+    "timestampMs": 400
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 24,
+    "timestampMs": 4440
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 24,
+    "timestampMs": 4440
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ },
+ "F": {
+  "id": "synthF",
+  "sessionId": "synthetic",
+  "method": "CFOP",
+  "startMethod": "cube-move",
+  "stopMethod": "cube-solved",
+  "timerStartedAt": 0,
+  "firstMoveAt": 0,
+  "timeToFirstMoveMs": 0,
+  "endedAt": 1,
+  "timeMs": 6910,
+  "scramble": "F R U' R' U R U R' R' F' R U R U' R' R U R' U' R' F R' R' U' R' U U' R U R' R' F' R U R U' R' D'",
+  "scrambleMoves": [
+   "F",
+   "R",
+   "U'",
+   "R'",
+   "U",
+   "R",
+   "U",
+   "R'",
+   "R'",
+   "F'",
+   "R",
+   "U",
+   "R",
+   "U'",
+   "R'",
+   "R",
+   "U",
+   "R'",
+   "U'",
+   "R'",
+   "F",
+   "R'",
+   "R'",
+   "U'",
+   "R'",
+   "U",
+   "U'",
+   "R",
+   "U",
+   "R'",
+   "R'",
+   "F'",
+   "R",
+   "U",
+   "R",
+   "U'",
+   "R'",
+   "D'"
+  ],
+  "moves": [
+   {
+    "move": "D",
+    "relativeMs": 400,
+    "timestamp": 400
+   },
+   {
+    "move": "R",
+    "relativeMs": 1100,
+    "timestamp": 1100
+   },
+   {
+    "move": "U",
+    "relativeMs": 1230,
+    "timestamp": 1230
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1360,
+    "timestamp": 1360
+   },
+   {
+    "move": "U'",
+    "relativeMs": 1490,
+    "timestamp": 1490
+   },
+   {
+    "move": "R'",
+    "relativeMs": 1620,
+    "timestamp": 1620
+   },
+   {
+    "move": "F",
+    "relativeMs": 1750,
+    "timestamp": 1750
+   },
+   {
+    "move": "R",
+    "relativeMs": 1880,
+    "timestamp": 1880
+   },
+   {
+    "move": "R",
+    "relativeMs": 1940,
+    "timestamp": 1940
+   },
+   {
+    "move": "U'",
+    "relativeMs": 2070,
+    "timestamp": 2070
+   },
+   {
+    "move": "R'",
+    "relativeMs": 2200,
+    "timestamp": 2200
+   },
+   {
+    "move": "U",
+    "relativeMs": 2330,
+    "timestamp": 2330
+   },
+   {
+    "move": "U'",
+    "relativeMs": 3130,
+    "timestamp": 3130
+   },
+   {
+    "move": "R",
+    "relativeMs": 3260,
+    "timestamp": 3260
+   },
+   {
+    "move": "U",
+    "relativeMs": 3390,
+    "timestamp": 3390
+   },
+   {
+    "move": "R",
+    "relativeMs": 3520,
+    "timestamp": 3520
+   },
+   {
+    "move": "R",
+    "relativeMs": 3580,
+    "timestamp": 3580
+   },
+   {
+    "move": "F'",
+    "relativeMs": 3710,
+    "timestamp": 3710
+   },
+   {
+    "move": "R",
+    "relativeMs": 3840,
+    "timestamp": 3840
+   },
+   {
+    "move": "U",
+    "relativeMs": 3970,
+    "timestamp": 3970
+   },
+   {
+    "move": "R",
+    "relativeMs": 4100,
+    "timestamp": 4100
+   },
+   {
+    "move": "U'",
+    "relativeMs": 4230,
+    "timestamp": 4230
+   },
+   {
+    "move": "R'",
+    "relativeMs": 4360,
+    "timestamp": 4360
+   },
+   {
+    "move": "R",
+    "relativeMs": 4960,
+    "timestamp": 4960
+   },
+   {
+    "move": "U",
+    "relativeMs": 5090,
+    "timestamp": 5090
+   },
+   {
+    "move": "R'",
+    "relativeMs": 5220,
+    "timestamp": 5220
+   },
+   {
+    "move": "U'",
+    "relativeMs": 5350,
+    "timestamp": 5350
+   },
+   {
+    "move": "R'",
+    "relativeMs": 5480,
+    "timestamp": 5480
+   },
+   {
+    "move": "F",
+    "relativeMs": 5610,
+    "timestamp": 5610
+   },
+   {
+    "move": "R",
+    "relativeMs": 5740,
+    "timestamp": 5740
+   },
+   {
+    "move": "R",
+    "relativeMs": 5800,
+    "timestamp": 5800
+   },
+   {
+    "move": "U'",
+    "relativeMs": 5930,
+    "timestamp": 5930
+   },
+   {
+    "move": "R'",
+    "relativeMs": 6060,
+    "timestamp": 6060
+   },
+   {
+    "move": "U'",
+    "relativeMs": 6190,
+    "timestamp": 6190
+   },
+   {
+    "move": "R",
+    "relativeMs": 6320,
+    "timestamp": 6320
+   },
+   {
+    "move": "U",
+    "relativeMs": 6450,
+    "timestamp": 6450
+   },
+   {
+    "move": "R'",
+    "relativeMs": 6580,
+    "timestamp": 6580
+   },
+   {
+    "move": "F'",
+    "relativeMs": 6710,
+    "timestamp": 6710
+   }
+  ],
+  "reducedMoves": [],
+  "moveCount": 38,
+  "tps": 0,
+  "cfop": [
+   {
+    "stage": "cross",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "D"
+   },
+   {
+    "stage": "f2l-1",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FR"
+   },
+   {
+    "stage": "f2l-2",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "FL"
+   },
+   {
+    "stage": "f2l-3",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BR"
+   },
+   {
+    "stage": "f2l-4",
+    "moveIndex": 0,
+    "timestampMs": 400,
+    "detail": "BL"
+   },
+   {
+    "stage": "oll",
+    "moveIndex": 0,
+    "timestampMs": 400
+   },
+   {
+    "stage": "pll",
+    "moveIndex": 37,
+    "timestampMs": 6710
+   },
+   {
+    "stage": "auf",
+    "moveIndex": 37,
+    "timestampMs": 6710
+   }
+  ],
+  "roux": [],
+  "lbl": [],
+  "isDNF": false
+ }
+}
