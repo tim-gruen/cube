@@ -9,6 +9,7 @@
  */
 
 import type { MoveRecord } from "./session";
+import type { RotationRecord } from "./solve";
 import type { Face } from "../logic/stageDetection/lastLayerShared";
 import type { XCrossSlot, XXCrossPair } from "../logic/trainer/xcrossFrames";
 /** Roux second-block square side (front / back). */
@@ -58,6 +59,12 @@ export interface TrainerAttempt {
   timeMs: number;
   /** Raw physical move log of the solving phase only. */
   moves: MoveRecord[];
+  /** Grip and timestamped rotations, when the connected cube can record them. */
+  startRotation?: string;
+  rotations?: RotationRecord[];
+  /** Saved review results; older attempts can recompute these from caseState. */
+  moveAnalysis?: TrainerMoveAnalysis[];
+  optimalSolutions?: string[];
   /** Via collapseIdenticalMoves — the honest "how many moves did I use" count. */
   moveCount: number;
   /** == targetLength (kept explicit so records stay meaningful if generation ever changes). */
@@ -95,4 +102,11 @@ export interface TrainerAttempt {
   caseName?: string;
 
   isDNF: boolean;
+}
+
+export interface TrainerMoveAnalysis {
+  move: string;
+  distBefore: number;
+  distAfter: number;
+  wasted: boolean;
 }

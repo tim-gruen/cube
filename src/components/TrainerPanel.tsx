@@ -70,6 +70,7 @@ export interface TrainerPanelProps {
   tracking?: SequenceTracking | null;
   /** "scramble" (default) or "alg" — which cubecore element shows the sequence. */
   sequenceKind?: "scramble" | "alg";
+  scrambleFrame?: Frame;
   onRefresh?: () => void;
   showRefresh?: boolean;
   maxErrors?: number;
@@ -180,6 +181,7 @@ export function TrainerPanel({
   progress,
   tracking,
   sequenceKind,
+  scrambleFrame,
   onRefresh,
   showRefresh,
   maxErrors,
@@ -259,6 +261,7 @@ export function TrainerPanel({
           {sequenceTop}
           {sequenceContent ?? (
             <MoveSequenceDisplay
+              displayFrame={scrambleFrame}
               moves={moves}
               progress={progress}
               tracking={tracking}

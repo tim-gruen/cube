@@ -9,7 +9,7 @@
 
 import { cubeLabel } from "../services/cubeRegistry";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Repeat2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Repeat2, Play } from "lucide-react";
 import type { TrainerAttempt } from "../types/trainer";
 import { formatTimeMs } from "../logic/statistics";
 
@@ -29,9 +29,10 @@ interface TrainerSummaryProps {
   optimalSolutions: string[];
   /** Re-drill this exact case — omitted when the record lacks retry data. */
   onRetry?: () => void;
+  onReplay?: (solution?: string, moveIndex?: number) => void;
 }
 
-export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry, onReplay }: TrainerSummaryProps) {
   const [showSolutions, setShowSolutions] = useState(false);
   // Random cases without a computed optimum (F2L of 3+ slots, CMLL): plain move count, no verdict.
   const hasOptimal = attempt.optimalLength > 0;
@@ -70,7 +71,8 @@ export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry }:
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onReplay && <button onClick={() => onReplay()} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20"><Play size={12} /> Replay mine</button>}
         {hasOptimal && (
           <div
             className={`px-2.5 py-1 rounded-lg text-xs font-bold tracking-wide ${
@@ -99,19 +101,22 @@ export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry }:
           <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">Your solution</p>
           <div className="flex flex-wrap gap-1">
             {analysis.map((a, i) => (
-              <span
+              <button
                 key={i}
+                onClick={() => onReplay?.(undefined, i)}
+                disabled={!onReplay}
+                aria-label={`Inspect move ${i + 1}: ${a.move}`}
                 title={
                   a.wasted
                     ? `Didn't bring the step closer (distance ${a.distBefore} → ${a.distAfter})`
                     : `Distance ${a.distBefore} → ${a.distAfter}`
                 }
                 className={`px-1.5 py-0.5 rounded-md text-xs font-mono ${
-                  a.wasted ? "bg-red-500/15 text-red-300 line-through decoration-red-400/60" : "bg-white/[0.05] text-gray-300"
+                  a.wasted ? "bg-amber-500/15 text-amber-300" : "bg-white/[0.05] text-gray-300"
                 }`}
               >
                 {a.move}
-              </span>
+              </button>
             ))}
           </div>
           {(attempt.wastedMoveCount ?? 0) > 0 && (
@@ -126,7 +131,8 @@ export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry }:
       {closest && (
         <div>
           <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
-            Closest optimal{closest.sharedMoves > 0 ? ` — diverged after ${closest.sharedMoves} ${closest.sharedMoves === 1 ? "move" : "moves"}` : ""}
+            Closest optimal · shares your first {closest.sharedMoves} moves
+            {onReplay && <button className="ml-2 text-sky-300" aria-label="Play closest optimal solution" onClick={() => onReplay(closest.solution)}><Play size={12} /></button>}
           </p>
           <div className="flex flex-wrap gap-1">
             {closest.solution.split(" ").map((move, i) => (
@@ -157,8 +163,9 @@ export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry }:
           {showSolutions && (
             <ul className="mt-1.5 space-y-1 max-h-40 overflow-y-auto pr-1">
               {optimalSolutions.map((sol) => (
-                <li key={sol} className="text-xs font-mono text-gray-300 bg-white/[0.03] rounded-md px-2 py-1">
-                  {sol}
+                <li key={sol} className="flex items-center gap-2 text-xs font-mono text-gray-300 bg-white/[0.03] rounded-md px-2 py-1">
+                  <span className="flex-1">{sol}</span>
+                  {onReplay && <button className="p-1 text-sky-300 hover:text-sky-100" aria-label={`Play solution ${sol}`} onClick={() => onReplay(sol)}><Play size={13} /></button>}
                 </li>
               ))}
             </ul>

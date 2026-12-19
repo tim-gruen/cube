@@ -24,13 +24,14 @@
  * cube follow the "Arrows" switch by the cube (CubeTools).
  */
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { RefreshCw, Eye, EyeOff } from "lucide-react";
 import { useTurnArrows } from "../hooks/useTurnArrows";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import "@wodzik/cubecore/element";
 import type { ArrowTarget, CubeAlgPractice, CubeScramble } from "@wodzik/cubecore/element";
-import { parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { parseAlg, solvedState, type Frame } from "@wodzik/cubecore/core";
+import { heldAlg } from "../logic/frameView";
 import type { SequenceTarget, TrackedProgress } from "../logic/cubecoreSequence";
 import type { MoveRecord } from "../types/session";
 
@@ -41,6 +42,8 @@ export interface SequenceTracking {
 }
 
 interface MoveSequenceDisplayProps {
+  /** Display physical scramble moves in this grip, including tracking and undo hints. */
+  displayFrame?: Frame;
   moves: string[];
   /** The session's verdict (null = nothing being tracked, e.g. no target set). */
   progress: TrackedProgress | null;
@@ -89,6 +92,7 @@ interface MoveSequenceDisplayProps {
 }
 
 export function MoveSequenceDisplay({
+  displayFrame,
   moves,
   progress,
   tracking = null,
@@ -112,6 +116,15 @@ export function MoveSequenceDisplay({
   decorations,
   extraControls,
 }: MoveSequenceDisplayProps) {
+  const notation = moves.join(" ");
+  const displayNotation = displayFrame ? heldAlg(parseAlg(notation), displayFrame) : notation;
+  const displayTarget = useMemo(
+    () => tracking && displayFrame ? { ...tracking.target, frame: displayFrame } : tracking?.target,
+    [tracking?.target, displayFrame]
+  );
+  const displayTracking = tracking && displayTarget
+    ? { ...tracking, notation: displayFrame ? heldAlg(parseAlg(tracking.notation), displayFrame) : tracking.notation, target: displayTarget }
+    : null;
   const isComplete = progress?.complete ?? false;
   const { arrows, shape: arrowShape } = useTurnArrows();
   const following = !!useSmartCubeConnection()?.session && !!tracking;
@@ -146,8 +159,8 @@ export function MoveSequenceDisplay({
           {moves.length > 0 && (
             <SequenceElement
               kind={kind}
-              notation={moves.join(" ")}
-              tracking={tracking}
+              notation={displayNotation}
+              tracking={displayTracking}
               masked={maskMoves}
               decorations={decorations}
               undoLabel={errorLabel.replace(/:$/, "")}

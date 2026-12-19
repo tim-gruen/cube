@@ -48,6 +48,21 @@ The next scramble is generated **from wherever your cube is** — there is
 no re-solving between attempts. *Mark as solved* recovers from any
 tracking drift.
 
+**Review an attempt:** press *Replay mine*, play any optimal solution, or
+open the play button in recent attempts. Replay keeps each recorded turn
+and pause, with cube rotations when gyroscope recording was enabled.
+Switch to even pace, step or scrub through moves, and use cross/target
+focus to follow the relevant pieces. A brief lead-in makes a first turn
+recorded at time zero visible without changing the intervals between turns.
+
+Click a move in the feedback strip to see its effect on the shortest
+remaining solution. *Show a better continuation* compares a shortest path
+with your continuation from that exact position. Optionally pause at flagged
+moves, then retry the same case. Feedback measures target move efficiency;
+a turn that makes no cross progress may still help F2L. Older attempts can
+be reviewed when their starting case was saved; unrecorded rotations cannot
+be reconstructed.
+
 ## Requirements
 
 - A browser with **Web Bluetooth**: Chrome, Edge or Opera (desktop or

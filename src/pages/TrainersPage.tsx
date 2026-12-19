@@ -21,12 +21,12 @@
  *
  * Colours: the colour you build on goes down (white for CFOP / ZZ, yellow
  * for Roux by default); the cube is shown and the solutions lettered as
- * you hold it. Scrambles stay physical moves (white up, green front).
+ * you hold it. Scrambles can be displayed in the same grip.
  */
 
 import { activeCubeId, cubeLabel } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Lightbulb, Repeat2, Trash2, TrendingUp, RefreshCw } from "lucide-react";
+import { Eye, Lightbulb, Repeat2, Trash2, TrendingUp, RefreshCw, Play } from "lucide-react";
 import {
   type Frame,
   type Move,
@@ -72,6 +72,9 @@ import { cubecoreSolver } from "../services/cubecoreSolver";
 import { getTrainerAttempts, saveTrainerAttempt, deleteTrainerAttempt } from "../services/trainerStore";
 import { formatTimeMs } from "../logic/statistics";
 import { useSmartCube } from "../hooks/useSmartCube";
+import { useRotationCounting } from "../hooks/useRotationCounting";
+import { gripRecorder } from "../services/gyroOrientation";
+import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { useAnimationTimer } from "../hooks/useAnimationTimer";
 import { useCaseViewPrefs } from "../hooks/useCaseViewPrefs";
 import { useCubeViewRefs } from "../hooks/useCubeViewRefs";
@@ -111,6 +114,7 @@ interface Settings {
   slots: F2LSlot[];
   bottom: Record<Family, Face>;
   virtual: boolean;
+  scrambleAsHeld: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -121,6 +125,7 @@ const DEFAULT_SETTINGS: Settings = {
   slots: ["FR"],
   bottom: { ...DEFAULT_BOTTOM },
   virtual: false,
+  scrambleAsHeld: false,
 };
 
 function readSettings(): Settings {
@@ -218,10 +223,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [genError, setGenError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<TrainerAttempt[]>(() => getTrainerAttempts());
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [review, setReview] = useState<TrainerReviewRequest | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [isHintLoading, setIsHintLoading] = useState(false);
   const [revealed, setRevealed] = useState<string[] | null>(null);
+  const [revealedCase, setRevealedCase] = useState<TrainerAttempt | null>(null);
   const [isRevealLoading, setIsRevealLoading] = useState(false);
   const [ladderEnabled, setLadderEnabled] = useState(() => localStorage.getItem(LADDER_STORAGE_KEY) === "true");
   const [info, setInfo] = useState<string | null>(null);
@@ -249,6 +256,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     [submitCubeMove, view]
   );
   const cube = useSmartCube({ onMove: handleMove });
+  const rotationCounting = useRotationCounting();
+  const countRotations = rotationCounting.active ? cube.session : null;
+  useEffect(() => {
+    if (state.phase === "active" && countRotations) countRotations.alignToGrip();
+  }, [state.phase, countRotations]);
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;
 
@@ -313,6 +325,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setCurrent(attempt);
         setHint(null);
         setRevealed(null);
+        setRevealedCase(null);
         hintUsedRef.current = false;
         if (virtual) {
           view.setState(caseState);
@@ -480,10 +493,19 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const requestReveal = async () => {
     if (!current || isRevealLoading) return;
     setIsRevealLoading(true);
+    const from = nowState(current);
     try {
-      const sols = await solutionsFrom(current, nowState(current), OPTIMAL_SOLUTIONS_SHOWN);
-      if (sols.length) {
+      const sols = await solutionsFrom(current, from, OPTIMAL_SOLUTIONS_SHOWN);
+      if (sols.length && currentRef.current === current) {
         setRevealed(sols);
+        setRevealedCase({
+          id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id,
+          face: current.bottom, slot: current.variant || undefined, slots: current.slots,
+          targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
+          optimalLength: ["cmll", "oll", "pll"].includes(current.def.id) ? 0 : sols[0].split(/\s+/).length,
+          overhead: 0, isDNF: false, caseState: encodeState(from) ?? undefined,
+          frameId: current.frame.id, moveAnalysis: [], optimalSolutions: sols,
+        });
         hintUsedRef.current = true;
       }
     } finally {
@@ -524,6 +546,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const counted = a.def.stm ? collapseToStm(solveMoves) : collapsed;
     const moveLog = state.moveLog;
     const timeMs = solveTimeMs;
+    // Snapshot before solver work: later cube input must not leak into this attempt's replay.
+    const recorder = countRotations ? gripRecorder(countRotations) : null;
+    const first = recorder && moveLog[0] ? recorder.moveNumberAt(moveLog[0].timestamp) : null;
+    const rotationLog = recorder && first !== null && state.startTime !== null ? recorder.forMoves(first, moveLog.length, state.startTime) : null;
 
     void (async () => {
       const optimal = await solutionsFrom(a, a.caseState, OPTIMAL_SOLUTIONS_SHOWN).catch(() => []);
@@ -533,13 +559,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const analysis: CrossMoveAnalysis[] = [];
       const stage = a.def.stage(a.variant, a.slots);
       if (stage && collapsed.length <= 40) {
-        let s = a.caseState;
-        let before = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
-        for (const move of collapsed) {
-          s = applyMoves(s, move);
-          const after = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
-          analysis.push({ move: heldAlg(parseAlg(move), a.frame), distBefore: before, distAfter: after, wasted: after >= before });
-          before = after;
+        try {
+          let s = a.caseState;
+          let before = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
+          for (const move of collapsed) {
+            s = applyMoves(s, move);
+            const after = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
+            analysis.push({ move: heldAlg(parseAlg(move), a.frame), distBefore: before, distAfter: after, wasted: after >= before });
+            before = after;
+          }
+        } catch {
+          // Replay remains available even when distance analysis fails.
+          analysis.length = 0;
         }
       }
       const attempt: TrainerAttempt = {
@@ -553,6 +584,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         scramble: a.virtual ? "" : formatAlg(a.scramble),
         timeMs,
         moves: moveLog,
+        ...(rotationLog ?? {}),
+        moveAnalysis: analysis,
+        optimalSolutions: optimal,
         moveCount: counted.length,
         optimalLength,
         overhead: optimalLength ? counted.length - optimalLength : 0,
@@ -708,6 +742,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const chipStyle = (active: boolean) => (active ? { boxShadow: "inset 0 0 0 1px var(--accent-glow)" } : undefined);
 
   return (
+    <>
+    {review && <TrainerReview key={review.attempt.id} request={review} onClose={() => setReview(null)} onRetry={retryAttempt} />}
     <TrainerPanel
       title="Steps"
       header={
@@ -753,6 +789,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               ))}
             </div>
             <div className="ml-auto flex items-center gap-2 shrink-0">
+              {!settings.virtual && (
+                <button
+                  onClick={() => setSettings({ scrambleAsHeld: !settings.scrambleAsHeld })}
+                  aria-pressed={settings.scrambleAsHeld}
+                  className={chip(settings.scrambleAsHeld)}
+                  style={chipStyle(settings.scrambleAsHeld)}
+                  title="Show scramble moves with the selected training colour down and green in front (white in front for green or blue down). For white cross: yellow top, green front."
+                >
+                  <Repeat2 size={12} className="inline mr-1.5" /> Scramble as held
+                </button>
+              )}
               {def.levels && (
                 <button
                   onClick={toggleLadder}
@@ -819,6 +866,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
       }
       moves={targetTokens}
+      scrambleFrame={settings.scrambleAsHeld ? frame : undefined}
       progress={progress}
       tracking={selectTracking(state)}
       showRefresh
@@ -873,8 +921,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             {revealed && (
               <div className="flex flex-col items-center gap-1 max-h-32 overflow-y-auto">
                 {revealed.map((sol) => (
-                  <span key={sol} className="text-sm font-mono font-semibold text-amber-200 bg-white/[0.04] rounded-lg px-2.5 py-1">
+                  <span key={sol} className="flex items-center gap-2 text-sm font-mono font-semibold text-amber-200 bg-white/[0.04] rounded-lg px-2.5 py-1">
                     {sol}
+                    {revealedCase?.caseState && <button className="p-1 text-sky-300" aria-label={`Play solution ${sol}`} onClick={() => setReview({ attempt: revealedCase, solution: sol, preview: true })}><Play size={13} /></button>}
                   </span>
                 ))}
               </div>
@@ -921,6 +970,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             analysis={summary.analysis}
             optimalSolutions={summary.optimalSolutions}
             onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
+            onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
           />
         ) : !def.levels && avgMoves !== null ? (
           <div className="panel p-5 h-full flex flex-col justify-center gap-4">
@@ -986,6 +1036,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   {cubeLabel(a.cube) && <span className="text-[10px] text-gray-500 shrink-0 max-w-32 truncate" title="Cube">{cubeLabel(a.cube)}</span>}
                   <span className="text-[10px] text-gray-700 shrink-0">{new Date(a.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                   {a.caseState && (
+                    <button onClick={() => setReview({ attempt: a })} className="shrink-0 p-1.5 text-sky-400 hover:text-sky-200" title="Review this attempt" aria-label="Review this attempt"><Play size={13} /></button>
+                  )}
+                  {a.caseState && (
                     <button onClick={() => retryAttempt(a)} className="shrink-0 p-1.5 text-gray-600 hover:text-gray-200 transition-colors" title="Practise this exact case again (a scramble to it from wherever the cube is)">
                       <Repeat2 size={13} />
                     </button>
@@ -1010,6 +1063,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         ) : undefined
       }
     />
+    </>
   );
 }
 
