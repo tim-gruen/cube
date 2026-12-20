@@ -14,7 +14,11 @@
  * - the case: `recognizeF2L(view(state, frame), slot)` (null when a piece is
  *   stuck in another slot);
  * - letters as held (cross on D, last layer on U): `heldLetter(frame, …)`;
- * - movesUsed = the unit's collapsed count (UnitFacts.moves, the scorecard's).
+ * - movesUsed = the unit's collapsed count (UnitFacts.moves, the scorecard's);
+ * - the other pairs still open at that moment (`others`): each one's case,
+ *   whether a piece was stuck in another slot, its standard algorithm and its
+ *   optimal the same way — what solving it next would have cost (the pair
+ *   choice, insights/pairChoice.ts).
  *
  * The work is split so the same code runs here (sync: tests) and through the
  * app's solver worker (services/pairEfficiencySolver.ts): `pairJobs` (replay
@@ -24,7 +28,7 @@
  */
 
 import { type Frame, type Move, type State, applyMove, applyMoves, checks, formatAlg, formatMove, parseAlg, simplify, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
-import { type F2LSlot, recognizeF2L } from "@wodzik/cubecore/cfop";
+import { type F2LSlot, isTrappedF2L, recognizeF2L } from "@wodzik/cubecore/cfop";
 import { f2lStage } from "@wodzik/cubecore/analyze";
 import { type StageDef, stageSolver } from "@wodzik/cubecore/solve";
 import type { SolveRecord } from "../../types/solve";
@@ -38,6 +42,10 @@ export interface PairEfficiency {
   slot: string;
   /** Recognised F2L case at the pair's start ("F2L 34"); null if none / a piece stuck in another slot. */
   caseId: string | null;
+  /** The case's group ("Free Pairs", "Connected Pairs"…); null without a case. Absent in results stored before PAIRS_VERSION 2. */
+  group?: string | null;
+  /** A piece of the pair was stuck in another slot at its start. */
+  trapped?: boolean;
   /** Collapsed moves of the unit (UnitFacts.moves). */
   movesUsed: number;
   optimal: number;
@@ -51,6 +59,22 @@ export interface PairEfficiency {
   excess: number;
   /** ≥ 4 over the std alg, or ≥ 5 over optimal when there is no std alg. */
   flag: boolean;
+  /** The other pairs still open when this one started: what each would have cost next. Absent before PAIRS_VERSION 2. */
+  others?: PairOption[];
+}
+
+/** An open pair at a pair's start: what solving it next would have cost. */
+export interface PairOption {
+  slot: string;
+  caseId: string | null;
+  group: string | null;
+  /** A piece stuck in another slot (no standard case). */
+  trapped: boolean;
+  stdAlgMoves: number | null;
+  stdAlg: string | null;
+  /** The fewest moves from there; null if the solver gave none. */
+  optimal: number | null;
+  optimalAlg: string | null;
 }
 
 /** Over the standard algorithm by this many moves: flagged. */
@@ -60,6 +84,17 @@ export const PAIR_OVER_OPTIMAL = 5;
 
 const F2L_UNITS = ["f2l-1", "f2l-2", "f2l-3", "f2l-4"] as const;
 const SLOTS: readonly F2LSlot[] = ["FR", "FL", "BL", "BR"];
+
+/** An open pair at a job's start, to solve (structured-clone safe). */
+export interface OptionJob {
+  slot: F2LSlot;
+  caseId: string | null;
+  group: string | null;
+  trapped: boolean;
+  stdAlg: string | null;
+  stdAlgMoves: number | null;
+  stage: StageDef;
+}
 
 /** One pair to solve: everything but its optimal solution. Plain data (structured-clone safe). */
 export interface PairJob {
@@ -73,9 +108,30 @@ export interface PairJob {
   frame: Frame;
   stage: StageDef;
   caseId: string | null;
+  group: string | null;
+  trapped: boolean;
   stdAlg: string | null;
   stdAlgMoves: number | null;
   movesUsed: number;
+  /** The other open pairs at the start (the pair choice); each needs its own optimal. */
+  others: OptionJob[];
+}
+
+/** A slot's case as held (cross on D): recognition, a stuck piece, the standard algorithm as face turns. */
+function caseOf(held: State, slot: F2LSlot): Pick<OptionJob, "caseId" | "group" | "trapped" | "stdAlg" | "stdAlgMoves"> {
+  let trapped = false;
+  try {
+    const m = recognizeF2L(held, slot);
+    if (m && m !== "solved") {
+      const pre = m.preAuf && m.preAuf !== "-" ? m.preAuf.trim() : "";
+      const turns = stdAlgTurns(pre, m.alg);
+      return { caseId: m.id, group: m.group ?? null, trapped: false, stdAlg: formatAlg(turns), stdAlgMoves: turns.length };
+    }
+    trapped = m === null && isTrappedF2L(held, slot);
+  } catch {
+    // not a recognisable F2L state: no case
+  }
+  return { caseId: null, group: null, trapped, stdAlg: null, stdAlgMoves: null };
 }
 
 const moveCache = new Map<string, Move | null>();
@@ -176,35 +232,41 @@ export function pairJobs(
     if (!slot) continue;
     assigned.add(slot);
     const done = SLOTS.filter((p) => had.has(p));
-
-    let caseId: string | null = null;
-    let stdAlg: string | null = null;
-    let stdAlgMoves: number | null = null;
-    try {
-      const m = recognizeF2L(before, slot);
-      if (m && m !== "solved") {
-        caseId = m.id;
-        const pre = m.preAuf && m.preAuf !== "-" ? m.preAuf.trim() : "";
-        const turns = stdAlgTurns(pre, m.alg);
-        stdAlg = formatAlg(turns);
-        stdAlgMoves = turns.length;
-      }
-    } catch {
-      // not a recognisable F2L state: no case
-    }
-    jobs.push({ unit: u.id as PairEfficiency["unit"], slot, done, state: start, frame, stage: pairStage(done, slot), caseId, stdAlg, stdAlgMoves, movesUsed: u.moves });
+    const others = SLOTS.filter((p) => !had.has(p) && p !== slot).map((p): OptionJob => ({ slot: p, ...caseOf(before, p), stage: pairStage(done, p) }));
+    jobs.push({ unit: u.id as PairEfficiency["unit"], slot, done, state: start, frame, stage: pairStage(done, slot), ...caseOf(before, slot), movesUsed: u.moves, others });
   }
   return jobs;
 }
 
-/** A job and its optimal solution (physical moves, as the solver returns them) → the pair's efficiency; null without one. */
-export function finishPair(job: PairJob, solution: readonly Move[] | null | undefined): PairEfficiency | null {
+/**
+ * A job, its optimal solution and those of its other open pairs (physical
+ * moves, as the solver returns them; `others[i]` for `job.others[i]`) → the
+ * pair's efficiency; null without its own solution.
+ */
+export function finishPair(job: PairJob, solution: readonly Move[] | null | undefined, others: readonly (readonly Move[] | null | undefined)[] = []): PairEfficiency | null {
   if (!solution) return null;
+  const held = (sol: readonly Move[]) => sol.map((m) => heldLetter(job.frame, formatMove(m))).join(" ");
   const optimal = solution.length;
-  const optimalAlg = solution.map((m) => heldLetter(job.frame, formatMove(m))).join(" ");
   const excess = job.movesUsed - (job.stdAlgMoves ?? optimal);
   const flag = job.stdAlgMoves !== null ? job.movesUsed - job.stdAlgMoves >= PAIR_OVER_ALG : job.movesUsed - optimal >= PAIR_OVER_OPTIMAL;
-  return { unit: job.unit, slot: job.slot, caseId: job.caseId, movesUsed: job.movesUsed, optimal, optimalAlg, stdAlgMoves: job.stdAlgMoves, stdAlg: job.stdAlg, excess, flag };
+  return {
+    unit: job.unit,
+    slot: job.slot,
+    caseId: job.caseId,
+    group: job.group,
+    trapped: job.trapped,
+    movesUsed: job.movesUsed,
+    optimal,
+    optimalAlg: held(solution),
+    stdAlgMoves: job.stdAlgMoves,
+    stdAlg: job.stdAlg,
+    excess,
+    flag,
+    others: job.others.map(({ stage: _, ...o }, i): PairOption => {
+      const sol = others[i];
+      return { ...o, optimal: sol ? sol.length : null, optimalAlg: sol ? held(sol) : null };
+    }),
+  };
 }
 
 /** One optimal solution of a job, solved on this thread (the shared tables build on first use). */
@@ -220,6 +282,6 @@ export function solveJob(job: Pick<PairJob, "stage" | "state" | "frame">): Move[
  */
 export function computePairEfficiency(rec: SolveRecord, facts: SolveFacts, boundaries?: readonly StageBoundary[]): PairEfficiency[] {
   return pairJobs(rec, facts, boundaries)
-    .map((j) => finishPair(j, solveJob(j)))
+    .map((j) => finishPair(j, solveJob(j), j.others.map((o) => solveJob({ stage: o.stage, state: j.state, frame: j.frame }))))
     .filter((p): p is PairEfficiency => p !== null);
 }

@@ -10,6 +10,10 @@ describe("resolveDrill", () => {
     const d = resolveDrill({ type: "trainer", trainer: "f2l", stage: "f2l-2", slot: "FR" }, rec, rec.cfop, null)!;
     expect(d.label).toBe("Train · pair FR from here");
   });
+  it("the pair choice trains the pairs still open, from where that pair started", () => {
+    expect(resolveDrill({ type: "trainer", trainer: "f2l", stage: "f2l-2", slots: ["BL", "FR", "BR"] }, rec, rec.cfop, null)!.label).toBe("Train · F2L from here");
+    expect(resolveDrill({ type: "trainer", trainer: "f2l", stage: "f2l-1", slots: ["FL", "FR", "BL", "BR"] }, rec, rec.cfop, null)!.label).toBe("Train · F2L from this cross");
+  });
   it("an undo in F2L: redo this F2L; the stops before pairs: F2L from this cross", () => {
     expect(resolveDrill({ type: "trainer", trainer: "f2l", stage: "f2l-1", redo: true }, rec, rec.cfop, null)!.label).toBe("Train · redo this F2L");
     expect(resolveDrill({ type: "trainer", trainer: "f2l", stage: "f2l-1" }, rec, rec.cfop, null)!.label).toBe("Train · F2L from this cross");

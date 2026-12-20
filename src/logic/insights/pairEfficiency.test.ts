@@ -76,6 +76,28 @@ describe("computePairEfficiency", () => {
     expect(finishPair(job, null)).toBeNull();
   });
 
+  it("the other pairs open at each pair's start: case, a stuck piece, std alg and optimal", () => {
+    const r = eff("s13");
+    const brief2 = (o: NonNullable<PairEfficiency["others"]>[number]) => [o.slot, o.caseId, o.trapped, o.stdAlgMoves, o.optimal];
+    expect(r.map((p) => [p.group, p.trapped, (p.others ?? []).map(brief2)])).toEqual([
+      ["Edge In Slot", false, [["FR", "F2L 14", false, 8, 6], ["BL", null, true, null, 6], ["BR", "F2L 29", false, 8, 6]]],
+      [null, true, [["FR", "F2L 4", false, 4, 4], ["BR", "F2L 29", false, 8, 6]]],
+      ["Corner In Slot", false, [["BR", null, true, null, 7]]],
+      ["Corner In Slot", false, []],
+    ]);
+    // each option's optimal and algorithm solve that pair from the same start
+    const jobs = pairJobs(solves.s13, factsFor("s13"));
+    jobs.forEach((j, i) =>
+      j.others.forEach((o, k) => {
+        const held = reframe(j.state, j.frame);
+        const solver = stageSolver(o.stage);
+        const opt = r[i].others![k];
+        expect(solver.distance(applyMoves(held, opt.optimalAlg!))).toBe(0);
+        if (opt.stdAlg) expect(solver.distance(applyMoves(held, opt.stdAlg))).toBe(0);
+      })
+    );
+  });
+
   it("nothing for other methods or without a cross face", () => {
     expect(computePairEfficiency({ ...solves.s13, method: "Roux" }, factsFor("s13"))).toEqual([]);
     expect(computePairEfficiency({ ...solves.s13, cfop: (solves.s13.cfop ?? []).map((b) => ({ ...b, detail: undefined })) }, factsFor("s13"))).toEqual([]);

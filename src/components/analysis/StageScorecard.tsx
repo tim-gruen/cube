@@ -22,6 +22,10 @@
  * was done, the cross's optimal length and "Practise →" — what the stage
  * list showed before.
  *
+ * The pair choice (insights/pairChoice.ts): a pair row picked while an easy
+ * pair was open says so ("easier: BR") when leaving it cost moves;
+ * its open row lists every pair open at its start — slot, case, moves.
+ *
  * A gyroscope solve: the cross and each pair carry their y regrips ("↻ 2 ·
  * 0.55", insights/rotations — the time between moves they took, which stays
  * inside the row's Look / Pause / Turn; the budget shows it as "Cube
@@ -38,6 +42,7 @@ import { LEVELS, type Level, levelCells } from "../../logic/insights/levels";
 import { MIN_CASE_SAMPLES, MIN_SAMPLES, PROVISIONAL_BELOW, type Baselines, type SolveFacts, type SolverFacts, type Stat, type UnitFacts } from "../../logic/insights/types";
 import { sec, signed } from "../../logic/insights/verdict";
 import type { PairEfficiency } from "../../logic/insights/pairEfficiency";
+import { type PairChoice, caseWords, optionCost, pairChoices } from "../../logic/insights/pairChoice";
 import { type UnitRotations, unitRotations } from "../../logic/insights/rotations";
 
 const isSkipUnit = (u: UnitFacts) => u.reached && !u.xcross && (u.case?.name === "skip" || u.startMove === null);
@@ -255,6 +260,46 @@ function rotationWords(r: UnitRotations, cross: boolean): string {
     .join(" · ");
 }
 
+/** The pairs open at a pair's start: what each would have cost next, the one solved first. */
+function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice | null }) {
+  const opts = [{ ...eff, chosen: true }, ...(eff.others ?? []).map((o) => ({ ...o, chosen: false }))].sort((a, b) => (optionCost(a) ?? 99) - (optionCost(b) ?? 99));
+  const easier = choice?.easier ?? null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] text-gray-400" title="Each pair still open when this one started: its case and the moves of its standard algorithm (alg, +1 for an AUF) — or the fewest moves (opt) when a piece was stuck in another slot">
+          Open pairs here
+        </span>
+        {opts.map((o) => {
+          const cost = optionCost(o);
+          const isEasier = !!easier && o.slot === easier.slot;
+          return (
+            <span
+              key={o.slot}
+              className={`text-[11px] rounded-md px-1.5 py-0.5 font-mono tabular-nums ${o.chosen ? "bg-white/10 text-gray-100 font-semibold" : "bg-white/[0.04] text-gray-300"}`}
+              style={isEasier ? { color: "var(--insight-fast)" } : undefined}
+              title={`${o.slot}: ${caseWords(o)}${cost !== null ? ` — ${cost} moves${o.stdAlg ? ` (${o.stdAlg})` : o.optimalAlg ? ` (fewest: ${o.optimalAlg})` : ""}` : ""}${o.chosen ? " — the one you solved" : ""}`}
+            >
+              {o.slot} <span className="font-sans">{o.caseId ?? (o.trapped ? "stuck" : "—")}</span> · {o.stdAlgMoves !== null ? `alg ${o.stdAlgMoves}` : `opt ${o.optimal ?? "…"}`}
+              {o.chosen && <span className="font-sans font-normal text-gray-400"> ← you</span>}
+            </span>
+          );
+        })}
+      </div>
+      {easier && choice && (
+        <p className={`text-[11px] ${choice.flag ? "" : "text-gray-400"}`} style={choice.flag ? { color: "var(--insight-slow)" } : undefined}>
+          {easier.slot} was {caseWords(easier)} — {choice.easierCost} moves
+          {choice.later
+            ? choice.flag
+              ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}.`
+              : `; it was still ${choice.later.cost} by pair ${choice.later.unit.slice(4)}.`
+            : "."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OpenRow({
   row,
   cases,
@@ -263,7 +308,10 @@ function OpenRow({
   onOpenCase,
   practise,
   rotations,
+  pair,
 }: {
+  /** An F2L pair's efficiency and choice (the solver's), if any. */
+  pair?: { eff: PairEfficiency; choice: PairChoice | null } | null;
   rotations: UnitRotations | null;
   row: Row;
   cases: Record<string, StageCase>;
@@ -284,6 +332,7 @@ function OpenRow({
         </p>
       )}
       <AlgLine unit={u} />
+      {pair && (pair.eff.others?.length ?? 0) > 0 && <PairOptions eff={pair.eff} choice={pair.choice} />}
       <div className="flex flex-wrap items-center gap-2">
         <span className="sm:hidden text-[11px] text-gray-400 font-mono tabular-nums">{u.moves} moves</span>
         {isRealCase(c) && (
@@ -355,6 +404,7 @@ export function StageScorecard({
 }: StageScorecardProps) {
   const [levelMenu, setLevelMenu] = useState(false);
   const rows = buildRows(record, facts, baselines);
+  const choices = pairEfficiency ? pairChoices(pairEfficiency) : [];
   const nTotal = baselines?.n ?? 0;
   const cubeStart = record.startMethod === "cube-move";
   const colClass = (col: Col) => (col === "pause" || col === "moves" || col === "auf" ? "hidden sm:table-cell" : "");
@@ -439,7 +489,9 @@ export function StageScorecard({
             const open = !!row.unit && openUnit === row.unit.id;
             const clickable = !!row.unit && row.unit.reached;
             const pairRow = !!row.unit && /^f2l-\d$/.test(row.unit.id) && row.unit.startMove !== null && record.method === "CFOP";
-            const eff = pairRow ? (pairEfficiency?.find((e) => e.unit === row.unit!.id) ?? null) : null;
+            const effAt = pairRow && pairEfficiency ? pairEfficiency.findIndex((e) => e.unit === row.unit!.id) : -1;
+            const eff = effAt >= 0 ? pairEfficiency![effAt] : null;
+            const choice = effAt >= 0 ? choices[effAt] : null;
             const rot = row.unit ? unitRotations(facts, row.unit.id) : null;
             return [
               <tr
@@ -457,6 +509,15 @@ export function StageScorecard({
                     {row.unit?.pairMistake && (
                       <span className="text-[10px] font-semibold" style={{ color: "var(--insight-slow)" }} title="A pair went into the wrong slot, twisted, or was taken apart: not counted in your pair average">
                         pair mistake
+                      </span>
+                    )}
+                    {choice?.easier && choice.flag && (
+                      <span
+                        className={`text-[10px] font-semibold ${choice.flag ? "" : "text-gray-400"}`}
+                        style={choice.flag ? { color: "var(--insight-slow)" } : undefined}
+                        title={`When this pair started, ${choice.easier.slot} was ${caseWords(choice.easier)} — ${choice.easierCost} moves${choice.later ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}` : ""}`}
+                      >
+                        easier: {choice.easier.slot}
                       </span>
                     )}
                     {row.unit && isSkipUnit(row.unit) && <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">skip</span>}
@@ -534,7 +595,7 @@ export function StageScorecard({
               open ? (
                 <tr key={`${row.id}-open`} className="bg-white/[0.04]">
                   <td colSpan={COLS.length + 1}>
-                    <OpenRow row={row} cases={cases} solverFacts={solverFacts} renderMoves={renderMoves} onOpenCase={onOpenCase} practise={practiseFor(row.unit!.id)} rotations={rot} />
+                    <OpenRow row={row} cases={cases} solverFacts={solverFacts} renderMoves={renderMoves} onOpenCase={onOpenCase} practise={practiseFor(row.unit!.id)} rotations={rot} pair={eff ? { eff, choice } : null} />
                   </td>
                 </tr>
               ) : null,

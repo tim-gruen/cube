@@ -7,8 +7,9 @@
  * - each F2L pair's move efficiency (user feedback 5): its optimal from
  *   where it started and its case's standard algorithm
  *   (logic/insights/pairEfficiency.ts, services/pairEfficiencySolver.ts),
- *   stored with the cached facts once worked out. A failure is tried once
- *   more the next time the solve is shown.
+ *   stored with the cached facts once worked out — with the other pairs open
+ *   at each pair's start, for the pair choice (logic/insights/pairChoice.ts).
+ *   A failure is tried once more the next time the solve is shown.
  *   It arrives after the cross (same worker, in order): `pairEfficiency` is
  *   null while loading, [] for none.
  *
