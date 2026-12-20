@@ -242,7 +242,8 @@ export interface Baselines {
 }
 
 export type DrillTarget =
-  | { type: "trainer"; trainer: "cross" | "f2l" | "oll" | "pll"; stage: string; caseName?: string; slot?: Slot; redo?: true }
+  /** f2l: `slot` — that pair from the unit's start; `slots` — those pairs from there (the pair choice); neither — F2L from the cross. */
+  | { type: "trainer"; trainer: "cross" | "f2l" | "oll" | "pll"; stage: string; caseName?: string; slot?: Slot; slots?: Slot[]; redo?: true }
   | { type: "drill"; kind: string; name: string; subgroup?: string };
 
 export interface VerdictItem {

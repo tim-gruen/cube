@@ -1,8 +1,9 @@
 /**
  * F2L pair efficiency through the app's solver worker (cubecoreSolver): the
  * replay and case recognition here (~1 ms), one optimal solve per pair in
- * the worker (warm: under 1 ms each; the first time, the pair tables build
- * there in ~1 s — see prewarmPairSolvers). Results kept in memory per solve
+ * the worker and one per other pair open at its start (the pair choice; up
+ * to 10 in all — warm: under 1 ms each; the first time, the pair tables
+ * build there in ~1 s — see prewarmPairSolvers). Results kept in memory per solve
  * and stored with the solve's cached facts (insightStore, `SolveFacts.pairs`),
  * so a reload does not work them out again.
  */
@@ -15,7 +16,7 @@ import { cubecoreSolver } from "./cubecoreSolver";
 import { attachPairs } from "./insightStore";
 
 /** Bump when the pair numbers change (pairEfficiency.ts): stored results under an older key are worked out again. */
-const PAIRS_VERSION = 1;
+const PAIRS_VERSION = 2;
 
 const cache = new Map<string, Promise<PairEfficiency[]>>();
 
@@ -47,8 +48,10 @@ export function loadPairEfficiency(rec: SolveRecord, facts: SolveFacts, boundari
       const jobs = pairJobs(rec, facts, boundaries);
       if (!jobs.length) return [];
       const solver = cubecoreSolver();
-      const solutions = await Promise.all(jobs.map((j) => solver.stageSolve(j.stage, j.state, { frame: j.frame })));
-      return jobs.map((j, i) => finishPair(j, solutions[i]?.[0])).filter((p): p is PairEfficiency => p !== null);
+      const solve = (stage: (typeof jobs)[number]["stage"], j: (typeof jobs)[number]) => solver.stageSolve(stage, j.state, { frame: j.frame }).then((r) => r?.[0]);
+      // each pair and the other pairs open at its start (the pair choice): ≤ 10 solves, warm under 1 ms each
+      const solutions = await Promise.all(jobs.map((j) => Promise.all([solve(j.stage, j), ...j.others.map((o) => solve(o.stage, j))])));
+      return jobs.map((j, i) => finishPair(j, solutions[i][0], solutions[i].slice(1))).filter((p): p is PairEfficiency => p !== null);
     })();
     cache.set(key, hit);
     hit.then(

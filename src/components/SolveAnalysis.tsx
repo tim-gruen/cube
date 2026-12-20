@@ -86,7 +86,7 @@ import { pairMovesItems } from "../logic/insights/pairMovesItems";
 import { boundariesOf } from "../logic/insights/facts";
 import { plainTimeline } from "./SolveFeedback";
 import { type Level, LEVELS, autoLevel } from "../logic/insights/levels";
-import { MIN_SAMPLES, type FocusTarget, type UnitFacts, type VerdictItem } from "../logic/insights/types";
+import { MIN_SAMPLES, type FocusTarget, type Slot, type UnitFacts, type VerdictItem } from "../logic/insights/types";
 import { VerdictCards } from "./analysis/VerdictCards";
 import { BudgetBar } from "./analysis/BudgetBar";
 import { StageScorecard } from "./analysis/StageScorecard";
@@ -654,6 +654,19 @@ export function SolveAnalysis({
       };
     }
     const c = stageCases[stage];
+    // an F2L pair with no standard case (a piece stuck in another slot): that pair from where it started
+    const pairSlot = cfop && /^f2l-\d$/.test(stage) && !isRealCase(c) ? pairEfficiency?.find((e) => e.unit === stage)?.slot : undefined;
+    if (pairSlot) {
+      const r = resolveDrill({ type: "trainer", trainer: "f2l", stage, slot: pairSlot as Slot }, record, ownBoundaries, solverFacts);
+      if (!r) return undefined;
+      return {
+        title: `Pair ${pairSlot} from where it started, in Steps → F2L`,
+        onClick: () => {
+          onClose();
+          r.run();
+        },
+      };
+    }
     if (!isRealCase(c) || !drillCase(c.kind, c.name)) return undefined;
     const { group, subgroup } = caseLocation(c.kind, c.kind === "af2l" ? c.subgroup : undefined);
     return {

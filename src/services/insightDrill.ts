@@ -46,6 +46,16 @@ export function resolveDrill(target: DrillTarget, record: SolveRecord, boundarie
       };
     }
     if (target.trainer === "f2l") {
+      if (target.slots?.length) {
+        // the pair choice: the pairs still open, from where that pair started
+        const s = stageStartOf(record, target.stage, boundaries);
+        if (!s) return null;
+        const slots = [...target.slots];
+        return {
+          label: slots.length === 4 ? "Train · F2L from this cross" : "Train · F2L from here",
+          run: () => openTrainer({ type: "f2l", variant: "free", slots, bottom: s.face, virtual: false, caseState: s.start }),
+        };
+      }
       if (target.slot) {
         // a pair mistake: that pair, from the state it started in
         const s = stageStartOf(record, target.stage, boundaries);

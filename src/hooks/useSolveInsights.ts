@@ -225,6 +225,13 @@ function earlierFacts(): SolveFacts[] {
   return out;
 }
 
+/** The facts of the solves that count for baselines, known so far (the trends view reads them: insights/trends). */
+export const eligibleFacts = (): SolveFacts[] => earlierFacts();
+/** Solves still queued for the backfill. */
+export const backfillPending = (): number => queue.length;
+/** Re-renders when the cached facts change (a backfill step, a new solve); returns a counter. */
+export const useInsightsVersion = (): number => useSyncExternalStore(subscribe, getVersion, getVersion);
+
 export interface SolveInsights {
   /** null: unknown method, no moves. */
   facts: SolveFacts | null;
