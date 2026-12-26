@@ -9,6 +9,17 @@ export interface DrillRequest {
   caseName: string;
   /** Drill this algorithm of the case (else the case's default one). */
   variantId?: string;
+  /**
+   * Instead of the whole algorithm: "part", first the few turns it usually goes
+   * wrong at (needs `caseName`; without a known turn it is the whole one);
+   * "last-turn", the U turn after a PLL; "alike", cases that look alike. The
+   * last two are about a whole `group` ("pll", "oll"), `caseName` stays "".
+   */
+  exercise?: "part" | "last-turn" | "alike";
+  /** "alike": these cases, else the ones the user needs most. */
+  cases?: string[];
+  /** Id of the coach's block it is opened for: its line is shown (BlockLine). */
+  block?: string;
 }
 
 const EVENT = "act-open-drill";
@@ -22,3 +33,10 @@ export function onOpenDrill(fn: (r: DrillRequest) => void): () => void {
   window.addEventListener(EVENT, h);
   return () => window.removeEventListener(EVENT, h);
 }
+
+/** "Say the last turn": any PLL, and the U turn after it without a stop. Counted by logic/algDrill/tries. */
+export const openLastTurn = (block?: string): void => openDrill({ group: "pll", caseName: "", exercise: "last-turn", block });
+/** Cases that look alike, mixed; without `cases` the set the user's own solves speak for. */
+export const openAlikes = (kind: "oll" | "pll", cases?: string[], block?: string): void => openDrill({ group: kind, caseName: "", exercise: "alike", cases, block });
+/** One algorithm, beginning with the turns it usually goes wrong at. */
+export const openAlgPart = (group: string, caseName: string, subgroup?: string): void => openDrill({ group, subgroup, caseName, exercise: "part" });

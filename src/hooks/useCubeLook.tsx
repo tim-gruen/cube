@@ -13,6 +13,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SKINS, type Skin, type StickerStyle, withFinish, withStickers } from "@wodzik/cubecore/skin";
+import type { Frame } from "@wodzik/cubecore/core";
+import { skinAsHeld } from "../logic/algDrill/hold";
 import { useSmartCubeConnection } from "./useSmartCube";
 import { type KnownCube, listCubes, onCubesChange } from "../services/cubeRegistry";
 import { logoImage, onLogosChange } from "../services/logoStore";
@@ -45,6 +47,8 @@ function readStored(): CubeLook {
 }
 
 interface CubeLookValue {
+  /** Inside <PaintedFor>: the skin before it was painted for a hold, for those who paint it for another. */
+  unpainted?: Skin;
   look: CubeLook;
   setLook: (patch: Partial<CubeLook>) => void;
   /** The skin to draw with. */
@@ -113,6 +117,13 @@ export function CubeLookProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [look, setLook, autoSkin, cubeLook, connected, logosVersion]
   );
+  return <CubeLookContext.Provider value={value}>{children}</CubeLookContext.Provider>;
+}
+
+/** Every cube inside painted as it is seen in `hold` (logic/algDrill/hold), for pictures of cases written for the one who holds it. */
+export function PaintedFor({ hold, children }: { hold: Frame; children: ReactNode }) {
+  const look = useCubeLook();
+  const value = useMemo(() => ({ ...look, skin: skinAsHeld(look.unpainted ?? look.skin, hold), unpainted: look.unpainted ?? look.skin }), [look, hold]);
   return <CubeLookContext.Provider value={value}>{children}</CubeLookContext.Provider>;
 }
 
