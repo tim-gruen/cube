@@ -29,6 +29,7 @@ import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
 import { openDrill } from "./drillNav";
+import { openLookahead } from "./lookahead";
 import { openTab } from "./tabNav";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -203,6 +204,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     const { group, subgroup } = caseLocation(spec.kind);
     return openDrill({ group, subgroup, caseName: spec.name });
   }
+  if (spec.type === "lookahead") return openLookahead();
   const bottom = spec.bottom as Face;
   const frame = frameForBottom(bottom);
   if (spec.type === "recog") {
@@ -214,8 +216,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     if (!r) throw new Error("No cross of this length");
     return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state });
   }
-  // F2L, and the lookahead block until its own drill exists
-  const slots = spec.type === "lookahead" ? (["FR", "FL", "BR", "BL"] as const) : spec.slots;
+  const slots = spec.slots;
   const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
   openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state });
 }

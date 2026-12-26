@@ -232,8 +232,11 @@ describe("progress", () => {
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });
     expect(countBlock(block({ spec: { type: "f2l", slots: ["BR", "BL"], bottom: "U", mark: "time", max: 4500 } }), { attempts: [f2l], solves: [] })).toEqual({ done: 1, passed: 1 });
-    const whole = attempt({ type: "f2l", slots: ["FR", "FL", "BR", "BL"], moves: at(0, 200, 1500) });
-    expect(countBlock(block({ spec: { type: "lookahead", bottom: "U", maxMs: 900 } }), { attempts: [whole, f2l], solves: [] })).toEqual({ done: 1, passed: 0 });
+    // the lookahead drill judges itself; its tries are not the F2L trainer's, nor the other way round
+    const drilled = [true, false].map((passed) => attempt({ type: "lookahead", face: "D", slots: ["FR", "FL", "BR", "BL"], passed }));
+    const whole = attempt({ type: "f2l", slots: ["FR", "FL", "BR", "BL"] });
+    expect(countBlock(block({ spec: { type: "lookahead" } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 2, passed: 1 });
+    expect(countBlock(block({ spec: { type: "f2l", slots: ["FR", "FL", "BR", "BL"], bottom: "U", mark: "time", max: 4500 } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 1, passed: 1 });
     const see = [900, 1300].map((recognitionMs) => attempt({ type: "pll", virtual: true, recognitionMs }));
     expect(countBlock(block({ spec: { type: "recog", kind: "pll", bottom: "U", maxMs: 1000 } }), { attempts: see, solves: [] })).toEqual({ done: 2, passed: 1 });
     const drill = () => [{ ms: 1000, wrong: false }, { ms: 1000, wrong: true }, { ms: 2000, wrong: false }];

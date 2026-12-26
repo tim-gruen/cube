@@ -40,6 +40,7 @@ const KEY_PREFIXES = [
   "nact_logos",
   // the coach's goal and practised plans (services/coachPlan); older builds skip it
   "nact_coach",
+  "nact_lookahead",
 ];
 const isBackupKey = (key: string) => KEY_PREFIXES.some((p) => key.startsWith(p));
 

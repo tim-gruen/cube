@@ -31,7 +31,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
-import { isPassed, waited } from "./progress";
+import { isPassed } from "./progress";
 import { mean } from "./stats";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan } from "./types";
 
@@ -183,11 +183,8 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
     return { title: "10 solves, first pair ready", goal: `Wait less than ${s1(maxMs)} after the cross, in 7 of 10`, ...n(10), minutes: 8, spec: { type: "solves", mark: "first_pair", maxMs } };
   }
   if (skill === "lookahead") {
-    const prev = last?.spec.type === "lookahead" ? last.spec.maxMs : undefined;
-    const mine = attempts.filter((a) => a.type === "f2l" && a.slots?.length === 4).slice(0, 30).map(waited);
-    const solved = rows.map((r) => r.parts.f2l_wait - (r.pairs[0]?.look ?? 0));
-    const maxMs = mark(last, prev, quantile(mine.length >= 8 ? mine : solved, 0.4), tenth(P.f2l_wait * 0.75));
-    return { title: "8 F2Ls without stopping", goal: `Wait less than ${s1(maxMs)} in all, in 6 of 8`, ...n(8), minutes: 9, spec: { type: "lookahead", bottom, maxMs } };
+    // the drill moves its own beat so that about 7 in 10 pass; a set of 8 asks for a little less
+    return { title: "8 F2Ls to a beat", goal: "No stop between pairs, in 5 of 8", target: 8, need: 5, minutes: 9, spec: { type: "lookahead" } };
   }
   if (skill.startsWith("slots:")) {
     const what = skill.slice(6);

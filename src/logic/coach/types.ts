@@ -111,8 +111,8 @@ export type BlockSpec =
   | { type: "cross"; level: number; bottom: string; maxPauseMs: number; maxMoves: number }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
-  /** A whole F2L judged by its waiting. Opens the F2L trainer until the lookahead drill exists (wave 2: change `openBlock` only). */
-  | { type: "lookahead"; bottom: string; maxMs: number }
+  /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */
+  | { type: "lookahead" }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
   | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number }
   | { type: "solves"; mark: SolveMark; maxMs: number };
