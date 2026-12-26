@@ -27,6 +27,7 @@ import { type Frame, FRAMES, type State, applyMoves, checks, decodeState, refram
 import type { FirstPair, TrainerAttempt } from "../../types/trainer";
 import { collapseIdenticalMoves } from "../moveReduction";
 import { BOTTOM_COLOURS } from "../trainerCatalog";
+import { type LinePart, TURN_MS, lineParts } from "./execution";
 
 /** A top turn followed by the next turn within this is part of it (the research's "no stop": 0.4 s). */
 export const RUN_ON_MS = 400;
@@ -79,6 +80,16 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
     execMs: p.crossMs,
     firstPair: undefined,
   };
+}
+
+/** The attempt as time: the cross, the wait (the turns made to look around are part of it), the pair. */
+export function pairLine(a: Pick<TrainerAttempt, "moves">, p: FirstPair, labelFromMs: number): (LinePart & { pair: boolean })[] {
+  const cross = lineParts(a.moves.slice(0, p.crossTurns), labelFromMs).map((x) => ({ ...x, pair: false }));
+  if (p.startTurn === null || p.waitMs === null) return cross;
+  const end = cross.at(-1)!.to;
+  const later = a.moves[p.startTurn].timestamp - a.moves[0].timestamp;
+  const pair = lineParts(a.moves.slice(p.startTurn), Infinity).map((x) => ({ ...x, from: Math.max(end, x.from + later), to: x.to + later, pair: true }));
+  return [...cross, { from: end, to: pair[0].from, turning: false, pair: false, label: `${(p.waitMs / 1000).toFixed(1)} s` }, ...pair];
 }
 
 // ─── in words ───

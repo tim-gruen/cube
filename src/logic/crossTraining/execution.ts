@@ -66,7 +66,7 @@ export function timing(moves: readonly Turn[], readyAt: number | null): Timing {
 }
 
 /** How long one flowing turn is drawn: its real length is not measured, only its end. */
-const TURN_MS = 140;
+export const TURN_MS = 140;
 /** Between two turns up to here is flow, not waiting. */
 const FLOW_MS = 280;
 

@@ -31,10 +31,10 @@ export function coachSays(c: CrossComparison, solutions: readonly CoachedSolutio
     if (c.divergedAt === null && extra > 0) {
       return { text: `The way itself was right. Without the ${extra === 1 ? "extra move" : `${extra} extra moves`} it takes ${closest.moves}.`, caption: null, solution: null };
     }
-    // His sentence is about the closest one; if he thinks yours was as easy, the shortest is what there is to show.
-    const own = c.right ? solutions.reduce((a, b) => (b.moves < a.moves ? b : a)) : closest;
-    const text = c.right || j.told ? null : c.advice;
-    return { text, caption: text ? null : `${count(own.moves)} are enough`, solution: own };
+    // His sentence is about the closest one; when he thinks yours was as easy, or that one is no shorter, the shortest is what there is to show.
+    const shown = c.right || extra <= 0 ? solutions.reduce((a, b) => (b.moves < a.moves ? b : a)) : closest;
+    const text = shown !== closest || c.right || j.told ? null : c.advice;
+    return { text, caption: text ? null : `${count(shown.moves)} ${shown.moves === 1 ? "is" : "are"} enough`, solution: shown };
   }
   if (c.right) return { text: j.missed ? "The way itself was good: keep it." : c.advice, caption: null, solution: null };
   const same = c.divergedAt === null;

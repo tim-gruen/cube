@@ -26,12 +26,15 @@
  * The next case never depends on the last attempt: finishing first queues the
  * next case, then analyses and saves, and neither may throw into the loop.
  *
- * (Wave 2, "cross + first pair": an attempt ends in `finish`; what comes after
- * it, up to the first turn of the pair, still passes through handleMove.)
+ * "Cross + first pair" is one attempt up to the pair; where the cross ended and
+ * the pair began is read from its turns afterwards (logic/crossTraining/firstPair).
+ *
+ * Without a cube there is no scramble to show: the page says what to do
+ * (NoCube) and keeps the case it had for when the cube is back.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bluetooth, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import {
   type Frame,
   type Move,
@@ -58,6 +61,7 @@ import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors
 import type { TrainerRequest } from "../services/trainerNav";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
+import { coachSolves, rowOfSolve } from "../services/coachData";
 import { coachProgressChanged } from "../services/coachPlan";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { gripRecorder } from "../services/gyroOrientation";
@@ -68,7 +72,8 @@ import { heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { unchecked } from "../logic/crossTraining/doneWatch";
-import { timing } from "../logic/crossTraining/execution";
+import { longestPause, timing } from "../logic/crossTraining/execution";
+import { crossPart, firstWait, readFirstPair, tighterWait } from "../logic/crossTraining/firstPair";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
 import { canMix } from "../logic/crossTraining/mixed";
 import { passes } from "../logic/crossTraining/passMark";
@@ -83,11 +88,13 @@ import {
   difficultyOf,
   drawLevel,
   fixedLevel,
+  pairWait,
   planLimit,
   readSettings,
   trainModeOf,
   variantOf,
 } from "../logic/crossTraining/settings";
+import { TURN_ALLOWANCE_MS } from "../logic/insights/types";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useCaseViewPrefs } from "../hooks/useCaseViewPrefs";
@@ -99,6 +106,7 @@ import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../c
 import { BlockLine } from "../components/crossTraining/BlockLine";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
+import { type Lost, NoCube } from "../components/crossTraining/NoCube";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
@@ -108,7 +116,7 @@ import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
-const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds"]);
+const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait"]);
 /** The last request opened: App keeps handing it over whenever this page is opened again. */
 let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
@@ -132,6 +140,20 @@ function loadSettings(): TrainerSettings {
     return readSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"), localStorage.getItem(LADDER_STORAGE_KEY) === "true");
   } catch {
     return readSettings(null, false);
+  }
+}
+
+/** How long you usually wait before the first pair: in your last 20 solves, each wait with its turn (as the trainer counts it). */
+function recentWaits(): number[] {
+  try {
+    return coachSolves()
+      .slice(0, 20)
+      .flatMap((s) => rowOfSolve(s)?.pairs[0] ?? [])
+      .filter((p) => p.ok)
+      .map((p) => p.look + TURN_ALLOWANCE_MS);
+  } catch (err) {
+    console.error("Trainer: waits", err);
+    return [];
   }
 }
 
@@ -332,6 +354,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [state.phase, countRotations]);
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;
+  const connectedRef = useRef(cube.connected);
+  connectedRef.current = cube.connected;
+  /** What the cube was needed for when it disconnected. */
+  const [lost, setLost] = useState<Lost | null>(null);
 
   // The retry gesture listens from the end of an attempt until the next case starts.
   useEffect(() => {
@@ -347,6 +373,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const generationSeq = useRef(0);
   /** The practice choice the current case was started for. */
   const startedKey = useRef<string | null>(null);
+  /** The last attempt that ended: its case is over. */
+  const finished = useRef<Attempt | null>(null);
   /** The case asked for from outside, and the same while it is being set up. */
   const pendingCase = useRef<WantedCase | null>(null);
   const comingCase = useRef<WantedCase | null>(null);
@@ -386,9 +414,19 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     async (wanted?: WantedCase) => {
       const seq = ++generationSeq.current;
       const stale = () => generationSeq.current !== seq;
+      comingCase.current = wanted ?? null;
       setIsGenerating(true);
       setGenError(null);
+      // A scramble starts from where the cube is. Without one there is none; when it is back this goes on.
+      const noCube = () => {
+        if (settingsRef.current.virtual || connectedRef.current) return false;
+        currentRef.current = null;
+        setCurrent(null);
+        setIsGenerating(false);
+        return true;
+      };
       for (let failures = 0; !stale(); ) {
+        if (noCube()) return;
         // Read again each time round: settings may have changed meanwhile.
         const s = settingsRef.current;
         const from = s.virtual ? solvedState() : (sessionRef.current?.state ?? solvedState());
@@ -407,7 +445,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           return;
         }
         while (!stale() && performance.now() - lastTurnAt.current < STILL_MS) await sleep(50);
-        if (stale()) return;
+        if (stale() || noCube()) return;
         // The scramble is only good from the state it was made for: the cube was turned meanwhile, so again.
         if (!next.virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
 
@@ -420,7 +458,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setIsGenerating(false);
         shownAtRef.current = performance.now();
         // A case someone asked for is wanted now.
-        const hide = !wanted && next.virtual && trainModeOf(next.def, settingsRef.current) === "plan";
+        const hide = !wanted && next.virtual && connectedRef.current && trainModeOf(next.def, settingsRef.current) === "plan";
         cover(hide);
         if (hide) setTargetRef.current("");
         // Already there (the same case asked for twice): nothing to scramble.
@@ -470,7 +508,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const pending = pendingCase.current;
     if (pending) {
       pendingCase.current = null;
-      comingCase.current = pending;
       startedKey.current = choiceKeyOf(settingsRef.current);
       setSummary(null);
       setInfo(request?.block ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
@@ -490,16 +527,31 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!currentRef.current?.virtual && targetStart) view.setState(targetStart);
   }, [targetStart, view]);
 
-  // "Mark as solved", a state the cube reports, a cube connected: the same case, from where the cube is now.
+  // The cube is there (again), "Mark as solved", a state it reports: the same case, from where the cube is now.
   const { resyncs, connected } = cube;
   const cubeSeen = useRef({ resyncs, connected });
   useEffect(() => {
     const before = cubeSeen.current;
     cubeSeen.current = { resyncs, connected };
-    const changed = resyncs !== before.resyncs || (connected && !before.connected);
-    if (!changed || currentRef.current?.virtual || phaseRef.current === "active" || phaseRef.current === "done") return;
     const a = currentRef.current;
-    void startNextAttempt(a ? sameCase(a) : undefined);
+    const open = a && finished.current !== a ? a : null;
+    const phase = phaseRef.current;
+    if (before.connected && !connected) {
+      // The attempt can't go on: turns from here on are not seen. The case was, so next time it is a repeat.
+      const seen = !coveredRef.current && (phase === "ready" || phase === "active");
+      if (open && seen) comingCase.current = { ...sameCase(open), retry: true };
+      setLost(open && seen ? "attempt" : open && !open.virtual ? "scramble" : "between");
+      return;
+    }
+    if (connected && !before.connected) {
+      setLost(null);
+      // A case on the screen has been there to look at all along.
+      const same = open && !coveredRef.current ? { ...sameCase(open), retry: open.retry || open.virtual } : undefined;
+      void startNextAttempt(comingCase.current ?? same);
+      return;
+    }
+    if (resyncs === before.resyncs || !connected || a?.virtual || phase === "active" || phase === "done") return;
+    void startNextAttempt(comingCase.current ?? (open ? sameCase(open) : undefined));
   }, [resyncs, connected, startNextAttempt]);
 
   const retryAttempt = useCallback(
@@ -529,7 +581,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   // ─── done? ───
 
-  const finished = useRef<Attempt | null>(null);
   const checked = useRef<{ attempt: Attempt | null; turns: number }>({ attempt: null, turns: 0 });
 
   const finish = (a: Attempt, moves: MoveRecord[]) => {
@@ -555,6 +606,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       console.error("Trainer: rotations", err);
     }
     const optimalLength = a.level ?? 0;
+    const firstPair = a.def.id === "cross-pair" ? readFirstPair(moves, a.caseState, a.frame) : null;
+    // The cross is what is measured against the shortest way, and what must not stop.
+    const measured = firstPair?.crossMoves ?? moveCount;
+    if (firstPair) {
+      times.longestPauseMs = longestPause(moves.slice(0, firstPair.crossTurns))?.ms ?? 0;
+      if (mode === "plan") firstPair.maxWaitMs = pairWait(s);
+    }
     const base: TrainerAttempt = {
       id: crypto.randomUUID(),
       endedAt: Date.now(),
@@ -569,7 +627,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       ...(rotationLog ?? {}),
       moveCount,
       optimalLength,
-      overhead: optimalLength ? moveCount - optimalLength : 0,
+      overhead: optimalLength ? measured - optimalLength : 0,
+      ...(firstPair ? { firstPair } : {}),
       hintUsed: hintUsedRef.current || undefined,
       caseState: encodeState(a.caseState) ?? undefined,
       frameId: a.frame.id,
@@ -599,17 +658,33 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     void analyse(a, base);
   };
 
-  /** "Adapts to you": the step for the next case; what changed, in words. */
+  /** "Adapts to you": the step for the next case and the wait before the pair; what changed, in words. */
   const adapt = (d: TrainerDef, s: TrainerSettings, list: TrainerAttempt[]): string | null => {
-    const now = difficultyOf(d, s) === "auto" && d.id === s.type ? autoState(d, s) : null;
-    if (!now) return null;
+    if (d.id !== s.type) return null;
+    const said: string[] = [];
+    const now = difficultyOf(d, s) === "auto" ? autoState(d, s) : null;
     const mode = trainModeOf(d, s);
-    const change = stepChange(stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark));
-    const step = now.steps[now.index + change];
-    if (!change || !step) return null;
-    setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
-    return `${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`;
+    if (now) {
+      const change = stepChange(stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark));
+      const step = now.steps[now.index + change];
+      if (change && step) {
+        setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
+        said.push(`${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`);
+      }
+    }
+    if (d.id === "cross-pair" && s.pairWaitMs === null && s.autoWait) {
+      const ms = tighterWait(list, s.autoWait);
+      if (ms !== null) {
+        setSettings({ autoWait: { ms, since: Date.now() } });
+        said.push(`The pair now has to start within ${ms / 1000} s.`);
+      }
+    }
+    return said.join(" ") || null;
   };
+  // The first limit for that wait comes from your own solves.
+  useEffect(() => {
+    if (def.id === "cross-pair" && !ownRef.current.autoWait) setSettings({ autoWait: { ms: firstWait(recentWaits()), since: 0 } });
+  }, [def.id, setSettings]);
 
   /** The solver's part, and saving (which never throws). Without an answer it is saved without. */
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
@@ -683,7 +758,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       hintUsedRef.current = true;
       if (!whole) return setHint(way);
       setRevealed({ ...way, attempt: {
-        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id,
+        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id === "cross-pair" ? "cross" : current.def.id,
         face: current.frame.face.D as TrainerAttempt["face"], slot: current.variant || undefined, slots: current.slots,
         targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
         optimalLength: byAlgorithm(current.def.id) ? 0 : way.tokens.length,
@@ -742,6 +817,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   const shownDef = current?.def ?? def;
   const planning = trainModeOf(shownDef, settings) === "plan";
+  const pairToo = shownDef.id === "cross-pair";
   const active = state.phase === "active";
   const ready = state.phase === "ready" && !covered;
   const blind = active && planning && settings.hideStickers;
@@ -763,7 +839,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   };
 
   const goal = current ? goalText(current.def, current.variant, current.slots) : "";
-  const helpButtons = canHelp && (
+  // Help shows the way to the cross; once that may be done there is none.
+  const helpButtons = canHelp && !(active && pairToo) && (
     <>
       <button className={`${QUIET} -ml-3`} disabled={helping} onClick={() => void help(false)}>
         Show the first move
@@ -779,7 +856,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       {review && (
         <TrainerReview
           key={review.attempt.id}
-          request={review}
+          request={{ ...review, attempt: crossPart(review.attempt) }}
           coached={review.coached}
           onClose={() => setReview(null)}
           onCubeTurned={dropMovedAttempt}
@@ -864,11 +941,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           </select>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {!connected && (
-            <button className={SECONDARY} onClick={() => void cube.connect()}>
-              <Bluetooth size={16} /> Connect cube
-            </button>
-          )}
           <button className={QUIET} onClick={() => setShowOptions(true)}>
             <SlidersHorizontal size={16} /> Options
           </button>
@@ -879,8 +951,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
       {/* How to hold it, and the next turn. */}
       <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
-        <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />
-        {genError ? (
+        {connected && <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />}
+        {!connected ? (
+          <NoCube lost={lost} virtual={settings.virtual} error={cube.error} onConnect={() => void cube.connect()} />
+        ) : genError ? (
           <div role="alert" className="flex flex-wrap items-center gap-4">
             <p className="text-[22px]">No scramble. The solver did not answer in time.</p>
             <button className={SECONDARY} onClick={() => void startNextAttempt(genError.wanted)}>
@@ -888,7 +962,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </button>
           </div>
         ) : scrambling ? (
-          <div className="sm:w-fit max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence]:[--cc-seq-font:Archivo,system-ui,sans-serif]! [&_.act-sequence]:[--cc-seq-todo:var(--color-gray-300)]! [&_.act-sequence]:[--cc-seq-done:var(--color-gray-600)]! [&_.act-sequence::part(undo-label)]:normal-case!">
+          <div className="sm:w-fit max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence::part(undo-label)]:normal-case!">
             <MoveSequenceDisplay
               displayFrame={hold}
               moves={tokens}
@@ -923,16 +997,27 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </>
           ) : ready && !summary ? (
             <>
-              {planning ? (
+              {!connected ? null : planning ? (
                 <PlanClock startedAt={readyAt} limit={planLimit(shownDef, settings)} beeps={settings.sounds} />
               ) : (
                 <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
               )}
-              <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
-                {info && `${info}. `}
-                {planning && `${current?.variant ? `${goal} ` : ""}Plan all of it. `}Your first turn starts the time.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-1">{helpButtons}</div>
+              {connected ? (
+                <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
+                  {info && `${info}. `}
+                  {planning && (pairToo ? `Plan the cross and find a pair, to start it within ${pairWait(settings) / 1000} s of the cross. ` : `${current?.variant ? `${goal} ` : ""}Plan all of it. `)}Your first turn starts the time.
+                </p>
+              ) : (
+                <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? `${info}.` : goal}</p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-1">
+                {helpButtons}
+                {!connected && (
+                  <button className={QUIET} onClick={newCase}>
+                    Another case
+                  </button>
+                )}
+              </div>
             </>
           ) : (
             <>
@@ -951,16 +1036,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   {...summary}
                   mark={settings.passMark}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={scrambling || covered ? `or turn the ${bottomName} face four times` : undefined}
+                  retryHint={connected && (scrambling || covered) ? `or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
                   onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
                   onFollow={connected && !virtual ? setFollowing : undefined}
                 />
               ) : (
-                !covered && (
+                !covered &&
+                (connected || info) && (
                   <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200">
                     {info ? `${info}. ` : ""}
-                    {planning ? "Do the scramble. Then plan all of it before you turn." : "Do the scramble."}
+                    {connected && (planning ? `Do the scramble. Then plan ${pairToo ? "the cross and find your first pair" : "all of it"} before you turn.` : "Do the scramble.")}
                   </p>
                 )
               )}
@@ -1092,7 +1178,7 @@ interface WayIn {
 
 /** The way to show when asked for help: the coach's easiest, else the shortest. */
 async function wayIn(a: Attempt, from: State): Promise<WayIn | null> {
-  if (canCoach(a.def.id)) {
+  if (canCoach(a.def.id) || a.def.id === "cross-pair") {
     const [easiest] = await coachCross(from, a.frame, { limit: 1 });
     if (easiest) return easiest;
   }
@@ -1134,7 +1220,8 @@ async function withAnalysis(a: Attempt, base: TrainerAttempt): Promise<TrainerAt
   const optimalLength = base.optimalLength || (byAlgorithm(a.def.id) ? 0 : (optimalSolutions[0]?.split(" ").filter(Boolean).length ?? 0));
   const moveAnalysis: CrossMoveAnalysis[] = [];
   const stage = a.def.stage(a.variant, a.slots);
-  const written = collapseIdenticalMoves(base.moves.map((m) => m.move));
+  // Cross + first pair: the cross is what there is a shortest way for.
+  const written = collapseIdenticalMoves(crossPart(base).moves.map((m) => m.move));
   if (stage && written.length <= 40) {
     const distance = (s: State) => cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
     let s = a.caseState;
@@ -1150,7 +1237,7 @@ async function withAnalysis(a: Attempt, base: TrainerAttempt): Promise<TrainerAt
     ...base,
     optimalSolutions,
     optimalLength,
-    overhead: optimalLength ? base.moveCount - optimalLength : 0,
+    overhead: optimalLength ? (base.firstPair?.crossMoves ?? base.moveCount) - optimalLength : 0,
     moveAnalysis,
     wastedMoveCount: moveAnalysis.length ? moveAnalysis.filter((x) => x.wasted).length : undefined,
   };

@@ -29,9 +29,11 @@ function metricsOf(list: readonly TrainerAttempt[], plan: boolean): Metric[] {
   return [
     { name: plan ? "Planning" : "Looking", trend: trend(list.map((a) => a.planMs ?? a.recognitionMs).filter((ms) => (ms ?? 0) <= AWAY_MS)), format: seconds },
     { name: "Turning", trend: trend(list.map((a) => a.execMs ?? a.timeMs)), format: seconds },
-    measured.length
-      ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
-      : { name: "Moves", trend: trend(list.map((a) => a.moveCount), "mean"), format: moves },
+    list.some((a) => a.firstPair)
+      ? { name: "Wait before the pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
+      : measured.length
+        ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
+        : { name: "Moves", trend: trend(list.map((a) => a.moveCount), "mean"), format: moves },
   ].filter((m) => m.trend.now !== null);
 }
 
@@ -179,7 +181,8 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
                     <span className="w-14 shrink-0 text-white font-medium">{formatTimeMs(a.timeMs)}</span>
                     <span className="flex-1 min-w-0 truncate">
                       {[
-                        a.optimalLength ? `${a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
+                        a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
+                        a.firstPair && (a.firstPair.waitMs === null ? "xcross" : `pair after ${(a.firstPair.waitMs / 1000).toFixed(1)} s`),
                         a.caseName,
                         a.passed === undefined ? null : a.passed ? "passed" : "not passed",
                         a.retry && "again",

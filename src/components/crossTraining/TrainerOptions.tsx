@@ -10,7 +10,8 @@ import { BOTTOM_COLOURS, SLOTS, type TrainerDef, frameForBottom } from "../../lo
 import { gripMatters, holdFrame, holdText } from "../../logic/crossTraining/grip";
 import { OVER_CHOICES, PAUSE_CHOICES } from "../../logic/crossTraining/passMark";
 import { PLAN_SECONDS } from "../../logic/crossTraining/planning";
-import { type TrainerSettings, difficultyOf, trainModeOf, variantOf } from "../../logic/crossTraining/settings";
+import { WAIT_CHOICES } from "../../logic/crossTraining/firstPair";
+import { type TrainerSettings, difficultyOf, pairWait, trainModeOf, variantOf } from "../../logic/crossTraining/settings";
 import { QUIET, choice } from "./ui";
 import { HoldPicture } from "./HoldLabel";
 
@@ -100,6 +101,15 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
         {plan && (
           <Row label="and pauses up to">
             <Choices value={s.passMark.maxPauseMs} options={PAUSE_CHOICES.map((n) => [n, `${n / 1000} s`] as const)} onPick={(maxPauseMs) => onChange({ passMark: { ...s.passMark, maxPauseMs } })} />
+          </Row>
+        )}
+        {plan && def.id === "cross-pair" && (
+          <Row label="and the pair started">
+            <Choices<number | null>
+              value={s.pairWaitMs}
+              options={[[null, `Adapts to you (${pairWait({ ...s, pairWaitMs: null }) / 1000} s)`], ...WAIT_CHOICES.map((n) => [n, `Within ${n / 1000} s`] as const)]}
+              onPick={(pairWaitMs) => onChange({ pairWaitMs })}
+            />
           </Row>
         )}
         {plan && (
