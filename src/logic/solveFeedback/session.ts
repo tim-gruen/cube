@@ -149,5 +149,5 @@ export function summarise(facts: readonly SolveFacts[], n: number, finding: Find
     };
   }
   if (finding) return { ...base, what: finding.what, next: finding.next, goal: finding.goal, finding: finding.id };
-  return { ...base, what: before >= BEFORE_MIN ? `Nothing changed against the ${before} before.` : null, next: null, goal: null, finding: null };
+  return { ...base, what: before >= BEFORE_MIN ? `No clear change against the ${before} before.` : null, next: null, goal: null, finding: null };
 }
