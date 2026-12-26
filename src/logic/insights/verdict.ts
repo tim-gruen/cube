@@ -546,8 +546,19 @@ export function candidates(
     const last = us[us.length - 1];
     if (!first) continue;
     const single = now.units.length === 1 ? now.units[0] : null;
-    const label = single && isReal(single.case) && (g === "oll" || g === "pll") ? titleOf(single.case) : cap(groupWord(g));
-    const usual = b.groups[g].totalMs.median;
+    const known = single && isReal(single.case) && (g === "oll" || g === "pll") ? single.case : null;
+    const label = known ? titleOf(known) : cap(groupWord(g));
+    // An OLL / PLL is only slow against the same case: against all of them a long algorithm looks like a slow one.
+    const ownCase = known ? b.cases[`${known.kind}:${known.name}`]?.total : undefined;
+    if (known) {
+      const over = ownCase && ownCase.n >= MIN_CASE_SAMPLES ? now.totalMs - ownCase.median : -Infinity;
+      if (over < Math.max(BAD_MADS * (ownCase?.mad ?? 0), STAGE_FLOOR_MS[g] ?? DEFAULT_FLOOR_MS)) {
+        if (recog) bad.push(recog); // the wait before it still stands
+        continue;
+      }
+      tone.deltaMs = over;
+    }
+    const usual = ownCase?.median ?? b.groups[g].totalMs.median;
     const waits = now.lookMs + now.aufMs + now.pauseMs;
     const mistakeMs = now.units.reduce((a, u) => a + u.mistakeMs, 0);
     const recogStat = single && recog ? (b.cases[`${single.case?.kind}:${single.case?.name}`]?.look.n ?? 0) >= MIN_CASE_SAMPLES ? b.cases[`${single.case!.kind}:${single.case!.name}`].look : b.idle[`${g}_recog`] : null;

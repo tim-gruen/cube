@@ -5,8 +5,8 @@
  * Encoding (user feedback 2 and 3; UX review S2, S3):
  * - Fill: the stage's own colour (stageGroups.ts — cross violet, F2L indigo,
  *   OLL sky, PLL teal; the units of a group alternate its two shades).
- *   Turning is the solid colour, waiting a light tint of it (an AUF's wait
- *   with a dashed top edge), a mistake orange hatching.
+ *   Turning is the solid colour, waiting an empty gap (as in SolveLine), a
+ *   mistake the slow colour.
  * - Slower / faster than usual: a bar under the group in `--insight-slow` /
  *   `--insight-fast` (lime, a colour no stage uses), and the label above:
  *   the stage's time, then the difference — "1.84 ▲+0.57". Neutral groups
@@ -15,11 +15,8 @@
  * - Numbered pins for the ✗ rows; your usual pace as 1 px lines through the
  *   bar at each group's usual end.
  *
- * "strip" on the Solve page (under the verdict), "full" in the analysis
- * (taller, a seconds axis and a legend). Tap, not hover: a tap on a pin picks
- * its item, on a block or a label its unit (the nearest one, so narrow blocks
- * are easy to hit). No stopPropagation — on the Solve page the click bubbles
- * on to the button that opens the analysis.
+ * Tap, not hover: a tap on a pin picks its item, on a block or a label its
+ * unit (the nearest one, so narrow blocks are easy to hit).
  *
  * Scrubbing (the modal: `turns` and `onSeek`; logic/turnSnap.ts): a click or
  * drag on the bar lands on the nearest turn — right after a move, never in a
@@ -37,8 +34,6 @@ import { holdDrag } from "./dragGuard";
 
 interface SolveTimelineProps {
   model: TimelineModel;
-  /** strip: Solve page; full: analysis modal (taller, seconds axis, legend). */
-  variant: "strip" | "full";
   /** Outlines that item's blocks and pin. */
   selectedItemId?: string | null;
   onPick?: (target: FocusTarget) => void;
@@ -56,18 +51,16 @@ type Block = TimelineModel["blocks"][number];
 const FAST = "var(--insight-fast)";
 const SLOW = "var(--insight-slow)";
 const MUTED = "var(--color-gray-400)";
-const HATCH = `repeating-linear-gradient(135deg, ${SLOW} 0 3px, transparent 3px 6px)`;
 /** Pins closer than this (px) to the previous one are raised. */
 const PIN_CROWD_PX = 18;
 /** Tap: a pin within this many px of the tap takes it. */
 const PIN_HIT_PX = 12;
-/** 11 px monospace: about this wide per character. */
-const CHAR_PX = 6.7;
+/** 13 px, tabular figures: about this wide per character. */
+const CHAR_PX = 7.2;
 const LABEL_GAP_PX = 6;
-const ROW_PX = 15;
+const ROW_PX = 18;
 
 const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
-const tint = (colour: string, share: number) => `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 const toneColour = (tone: Group["tone"]) => (tone === "fast" ? FAST : tone === "slow" || tone === "broken" ? SLOW : MUTED);
 
 function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
@@ -139,7 +132,7 @@ function GroupLabel({ l, width }: { l: Label; width: number }) {
   const style: CSSProperties = { left: width > 0 ? `${l.left}px` : pct(l.g.x0), top: l.row * ROW_PX };
   const timeColour = l.g.tone === "broken" ? SLOW : l.told ? undefined : MUTED;
   return (
-    <span className="absolute text-[11px] leading-[15px] font-mono tabular-nums whitespace-nowrap" style={style} title={l.full}>
+    <span className="absolute text-[13px] leading-[17px] tabular-nums whitespace-nowrap" style={style} title={l.full}>
       {l.time && (
         <span className={l.told && l.g.tone !== "broken" ? "text-gray-300" : "font-semibold"} style={timeColour ? { color: timeColour } : undefined}>
           {l.time}
@@ -155,57 +148,18 @@ function GroupLabel({ l, width }: { l: Label; width: number }) {
   );
 }
 
+/** Turning is solid; waiting is nothing at all; a mistake is turning, in the slow colour. */
 function blockStyle(b: Block, colour: string, selected: boolean): CSSProperties {
-  const base: CSSProperties = { left: pct(b.x0), width: `max(2px, ${pct(b.x1 - b.x0)})` };
-  const ring = selected ? ["inset 0 0 0 2px var(--color-white)"] : [];
-  if (b.kind === "mistake") return { ...base, background: `${HATCH}, ${tint(colour, 30)}`, boxShadow: ring.join(", ") || undefined };
-  if (b.kind === "turn") return { ...base, background: colour, boxShadow: ring.join(", ") || undefined };
-  const shadow = b.itemId ? [`inset 0 0 0 1.5px ${SLOW}`, ...ring] : ring;
   return {
-    ...base,
-    background: tint(colour, b.sub === "auf" ? 45 : 30),
-    ...(b.sub === "auf" ? { borderTop: `2px dashed ${colour}` } : {}),
-    boxShadow: shadow.join(", ") || undefined,
+    left: pct(b.x0),
+    width: `max(2px, ${pct(b.x1 - b.x0)})`,
+    background: b.kind === "mistake" ? SLOW : b.kind === "turn" ? colour : undefined,
+    boxShadow: selected ? "inset 0 0 0 2px var(--color-white)" : undefined,
   };
 }
 
-/** The legend under the modal's timeline (UX S2). */
-function Legend() {
-  const swatch = "inline-block w-3 h-2.5 rounded-[2px] align-[-1px] mr-1";
-  const c = "#6366f1";
-  const line = "inline-block w-3 h-[3px] rounded-full mr-1 align-[2px]";
-  return (
-    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-400">
-      <span>
-        <span className={swatch} style={{ background: c }} />
-        turning
-      </span>
-      <span>
-        <span className={swatch} style={{ background: tint(c, 30) }} />
-        waiting
-      </span>
-      <span>
-        <span className={swatch} style={{ background: `${HATCH}, ${tint(c, 30)}` }} />
-        mistake
-      </span>
-      <span>
-        <span className="inline-block w-px h-2.5 bg-current mr-1 align-[-1px] opacity-70" />
-        your usual
-      </span>
-      <span>
-        <span className={line} style={{ background: SLOW }} />
-        slower than usual
-      </span>
-      <span>
-        <span className={line} style={{ background: FAST }} />
-        faster
-      </span>
-    </p>
-  );
-}
-
 /** Memoised (review A1): its props are memoised by both callers, so a parent's re-render with nothing new passes it by. */
-export const SolveTimeline = memo(function SolveTimeline({ model, variant, selectedItemId = null, onPick, turns, playheadMs = null, onSeek }: SolveTimelineProps) {
+export const SolveTimeline = memo(function SolveTimeline({ model, selectedItemId = null, onPick, turns, playheadMs = null, onSeek }: SolveTimelineProps) {
   const [barRef, width] = useWidth<HTMLDivElement>();
   // Scrubbing: only on a linear axis (no fold) — the modal's.
   const scrub = !!onSeek && !!turns?.length && !model.fold;
@@ -282,8 +236,7 @@ export const SolveTimeline = memo(function SolveTimeline({ model, variant, selec
   }
   useEffect(() => () => drag.current?.release(), []);
   const hovered = hover !== null && !dragging ? turns?.[hover] : undefined;
-  const full = variant === "full";
-  const separator = full ? "bg-gray-900" : "bg-gray-950";
+  const separator = "bg-gray-900";
 
   // Stage colours: each group's shades, alternating over its units.
   const colourOf = new Map<string, string>();
@@ -316,7 +269,7 @@ export const SolveTimeline = memo(function SolveTimeline({ model, variant, selec
   const labelRows = labels.some((l) => l.row === 1) ? 2 : 1;
   const ghostLast = model.ghost[model.ghost.length - 1];
   const ticks: number[] = [];
-  if (full) for (let s = 0; s * 1000 <= model.maxMs; s += 3) ticks.push(s);
+  for (let s = 0; s * 1000 <= model.maxMs; s += 3) ticks.push(s);
 
   function handleClick(e: MouseEvent<HTMLDivElement>) {
     if (!onPick || !barRef.current) return;
@@ -383,7 +336,7 @@ export const SolveTimeline = memo(function SolveTimeline({ model, variant, selec
           onKeyDown: barKey,
         })}
       >
-      <div ref={barRef} className={`relative ${full ? "h-5" : "h-[14px]"} rounded bg-white/[0.06] overflow-hidden`}>
+      <div ref={barRef} className={`relative h-8 overflow-hidden`}>
         {model.blocks.map((b, i) => (
           <div key={i} className="absolute inset-y-0" style={blockStyle(b, colourOf.get(b.unit) ?? "#6b7280", !!selectedItemId && b.itemId === selectedItemId)} />
         ))}
@@ -430,7 +383,7 @@ export const SolveTimeline = memo(function SolveTimeline({ model, variant, selec
           const centre = ((g.x0 + g.x1) / 2) * width;
           const left = width > 0 ? Math.min(Math.max(centre - textPx / 2, 0), width - textPx) : 0;
           return (
-            <span key={g.id} className="absolute top-0 text-[10px] leading-[14px] font-semibold uppercase tracking-wider text-gray-400 whitespace-nowrap" style={{ left: `${left}px` }}>
+            <span key={g.id} className="absolute top-0 text-[13px] leading-[14px] text-gray-400 whitespace-nowrap" style={{ left: `${left}px` }}>
               {g.label}
             </span>
           );
@@ -440,30 +393,27 @@ export const SolveTimeline = memo(function SolveTimeline({ model, variant, selec
         <div className="relative h-3.5">
           {ghostLast && (
             <span
-              className="absolute top-0 text-[10px] leading-[14px] text-gray-400 font-mono tabular-nums whitespace-nowrap"
+              className="absolute top-0 text-[13px] leading-[14px] text-gray-400 tabular-nums whitespace-nowrap"
               style={ghostLast.x > 0.8 ? { right: `calc(${pct(1 - ghostLast.x)} - 1px)` } : { left: `calc(${pct(ghostLast.x)} - 1px)` }}
             >
               {ghostLast.x > 0.8 ? `your usual ${sec(ghostLast.ms)} ┆` : `┆ your usual ${sec(ghostLast.ms)}`}
             </span>
           )}
           {foldAt !== null && model.fold && (!ghostLast || Math.abs(ghostLast.x - foldAt) > 0.25) && (
-            <span className="absolute top-0 text-[10px] leading-[14px] text-gray-400 font-mono tabular-nums whitespace-nowrap" style={{ left: pct(foldAt), transform: "translateX(-50%)" }}>
+            <span className="absolute top-0 text-[13px] leading-[14px] text-gray-400 tabular-nums whitespace-nowrap" style={{ left: pct(foldAt), transform: "translateX(-50%)" }}>
               ≈ {sec(model.fold.realMs)} s
             </span>
           )}
         </div>
       )}
-      {full && (
-        <div className="relative h-4 mt-1 border-t border-white/10">
-          {ticks.map((s) => (
-            <span key={s} className="absolute top-0 flex flex-col items-center" style={{ left: pct((s * 1000) / model.maxMs), transform: "translateX(-50%)" }}>
-              <span className="w-px h-1 bg-gray-600" />
-              <span className="text-[10px] leading-3 text-gray-400 font-mono tabular-nums">{s}</span>
-            </span>
-          ))}
-        </div>
-      )}
-      {full && <Legend />}
+      <div className="relative h-5 mt-1 border-t border-white/10">
+        {ticks.map((s) => (
+          <span key={s} className="absolute top-0 flex flex-col items-center" style={{ left: pct((s * 1000) / model.maxMs), transform: "translateX(-50%)" }}>
+            <span className="w-px h-1 bg-gray-600" />
+            <span className="text-[13px] leading-4 text-gray-400 tabular-nums">{s}</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 });

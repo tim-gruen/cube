@@ -1,20 +1,27 @@
 /**
- * SolvePage — speed solve mode: random scramble -> timed solve.
+ * SolvePage — the timer: a scramble, the solve, and what to change next time.
  *
- * Thin controller over the shared session reducer + TrainerPanel: wires
- * hardware/spacebar/solved-detection hooks to the session, and maps session
- * state to TrainerPanel props. No business logic lives here — matching,
- * timing, and error tracking all come from sessionReducer (cubecore's SequenceTracker).
+ * One question per state (docs/coach/02-design.md). Scrambling: the next
+ * turn, the cube, the session below. From the finished scramble to the
+ * solved cube: SolveStage, the time and nothing else. Then the result
+ * (SolveResult) in the cube's place, with the next scramble already above
+ * it; its first turn brings the cube back.
  *
- * The 3D cube is a live mirror of physical moves: every move from hardware
- * is applied to it via addMove(), unconditionally, regardless of phase. This
- * keeps it in sync with the real cube without any phase-specific logic, and
- * is what makes isSolved() detection valid during free solving.
+ * A controller over the shared session reducer: it wires the cube, the
+ * spacebar and solved detection to the session, builds the SolveRecord when
+ * a solve ends and hands it to storage, the insights and a running focus
+ * set. Matching and timing come from sessionReducer (cubecore's
+ * SequenceTracker), everything about a solve's quality from logic/insights.
+ *
+ * Nothing here renders per frame; the running time updates itself.
+ *
+ * The 3D cube mirrors every physical turn in every phase (addMove). That
+ * keeps it in step with the real cube, and is what makes solved detection
+ * valid while solving.
  */
 
 import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ClipboardPaste, CheckCircle2, FolderInput, Info, Plus, Trash2 } from "lucide-react";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectMoveCount, selectSolveTimeMs, selectTPS, selectTracking } from "../state/sessionSelectors";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
@@ -32,22 +39,25 @@ import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
 import { useSolveScramble } from "../hooks/useSolveScramble";
 import { solvedState } from "@wodzik/cubecore/core";
-import { useAnimationTimer } from "../hooks/useAnimationTimer";
 import { useMethodProgress } from "../hooks/useMethodProgress";
-import { useMaskMoves } from "../hooks/useMaskMoves";
-import { useInspectionBeeps } from "../hooks/useInspectionBeeps";
-import { TrainerPanel } from "../components/TrainerPanel";
 import { ConnectionPanel } from "../components/ConnectionPanel";
-import { SolveControls } from "../components/SolveControls";
-import { StageStepper } from "../components/StageStepper";
 import { SolveAnalysis } from "../components/SolveAnalysis";
-import { SolveFeedback } from "../components/SolveFeedback";
-import { SessionFocusSlot } from "../components/SessionFocusCard";
-import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
+import { CubeVisualisation } from "../components/CubeVisualisation";
+import { CubeTools } from "../components/CubeTools";
+import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
+import { FocusSetPanel } from "../components/solve/FocusSetPanel";
+import { SessionAverages } from "../components/solve/SessionAverages";
+import { SolveHistory } from "../components/solve/SolveHistory";
+import { OptionButton, SolveOptions } from "../components/solve/SolveOptions";
+import { SolveResult } from "../components/solve/SolveResult";
+import { SolveStage } from "../components/solve/SolveStage";
+import { useFocusSet } from "../hooks/useFocusSet";
+import { useLevelChoice } from "../hooks/useTakeaway";
+import { goalLevel } from "../services/goalLevel";
+import { forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
+import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill, useInsightsVersion } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
-import { recordFluency, FLUENCY_TOOLTIP } from "../logic/stageDetection/fluency";
-import { CompactRecentList } from "../components/CompactRecentList";
 import { SessionPicker, SessionEditModal } from "../components/SessionManager";
 import { CaseViewToggles } from "../components/CaseViewToggles";
 import { useCaseViewPrefs } from "../hooks/useCaseViewPrefs";
@@ -60,7 +70,6 @@ import { STAGES_VERSION } from "../logic/stageDetection/lastLayerShared";
 import { lblStageDetector } from "../logic/stageDetection/lblStages";
 import { computeStageBoundaries } from "../logic/stageDetection/methodTracker";
 import { detectorForMethod } from "../logic/stageDetection/methodRegistry";
-import { formatTimeMs, formatRelativeTime } from "../logic/statistics";
 import {
   CUSTOM_SCRAMBLES_SESSION_NAME,
   deleteSessionAndSolves,
@@ -73,104 +82,19 @@ import {
   patchSolve,
   saveSession,
   saveSolve,
-  solveEndedAt,
 } from "../services/solveStore";
 
+const NO_MOVES: never[] = [];
+/** A plan longer than this was a break, not planning. */
+const MAX_PLAN_MS = 60_000;
+
+/** How the solve starts, for the enabled ways to start it. */
 function buildStartHint(methods: readonly StartMethod[]): string {
-  // Only the cube starts it: say so plainly (the timer shows ready, in green).
-  if (methods.length === 1 && methods[0] === "cube-move") return "Start turning — the first move starts the timer";
-  const labels: string[] = [];
-  if (methods.includes("cube-move")) labels.push("make a move");
-  if (methods.includes("spacebar")) labels.push("press space");
-  if (methods.includes("timer-device")) labels.push("start the timer");
-  if (labels.length === 0) return "";
-  const text =
-    labels.length === 1
-      ? labels[0]
-      : labels.length === 2
-        ? `${labels[0]} or ${labels[1]}`
-        : `${labels.slice(0, -1).join(", ")}, or ${labels[labels.length - 1]}`;
-  return `${text[0].toUpperCase()}${text.slice(1)} to begin`;
-}
-
-type SolveSortKey = "nr" | "time" | "moves" | "tps" | "fluency";
-
-/**
- * Sort options for the Recent solves list. `defaultAsc` is the direction a
- * FIRST click on that key gets — chosen per what a solver most likely wants
- * to see on top: newest solve (# desc), fastest time (asc), fewest moves
- * (asc), highest TPS (desc), highest (best) fluency (desc). Clicking the
- * already-active key flips it. Rendered as clickable column headers in the
- * expanded table (see SortableTh below), not a separate row of chips.
- */
-const SOLVE_SORT_OPTIONS: { key: SolveSortKey; label: string; defaultAsc: boolean }[] = [
-  { key: "nr", label: "#", defaultAsc: false },
-  { key: "time", label: "Time", defaultAsc: true },
-  { key: "moves", label: "Moves", defaultAsc: true },
-  { key: "tps", label: "TPS", defaultAsc: false },
-  { key: "fluency", label: "Fluency", defaultAsc: false },
-];
-
-/** Sort keys that need time data — unreachable (and irrelevant) in a moveCountOnly session; see effectiveSortKey. */
-const TIME_BASED_SORT_KEYS = new Set<SolveSortKey>(["time", "tps", "fluency"]);
-
-/** A `<th>` that sorts the solves table by `sortKey` on click, showing an arrow when it's the active column. */
-function SortableTh({
-  label,
-  sortKey,
-  activeKey,
-  ascending,
-  onSort,
-  align = "left",
-  tooltip,
-}: {
-  label: string;
-  sortKey: SolveSortKey;
-  activeKey: SolveSortKey;
-  ascending: boolean;
-  onSort: (key: SolveSortKey) => void;
-  align?: "left" | "right";
-  /** Explanation icon after the label — e.g. what "Fluency" means. */
-  tooltip?: string;
-}) {
-  const active = activeKey === sortKey;
-  return (
-    <th className={`py-2 font-semibold ${align === "right" ? "text-right" : "text-left"}`}>
-      <span className="inline-flex items-center gap-1">
-        <button
-          onClick={() => onSort(sortKey)}
-          className={`inline-flex items-center gap-1 text-[10px] uppercase tracking-wider transition-colors hover:text-gray-200 ${
-            active ? "text-white" : "text-gray-500"
-          }`}
-        >
-          {label}
-          <span className="w-2.5 inline-block text-gray-400">{active ? (ascending ? "↑" : "↓") : ""}</span>
-        </button>
-        {tooltip && (
-          <span title={tooltip} className="inline-flex shrink-0">
-            <Info size={11} className="text-gray-600" />
-          </span>
-        )}
-      </span>
-    </th>
-  );
-}
-
-// Recent solves list page size — persisted (shared across sessions) so it
-// doesn't have to be re-picked every time.
-const PAGE_SIZE_STORAGE_KEY = "nact_solve_list_page_size";
-const PAGE_SIZE_OPTIONS: (number | "all")[] = [10, 25, 50, 100, "all"];
-
-function readStoredPageSize(): number | "all" {
-  try {
-    const raw = localStorage.getItem(PAGE_SIZE_STORAGE_KEY);
-    if (raw === "all") return "all";
-    const n = Number(raw);
-    if (Number.isFinite(n) && PAGE_SIZE_OPTIONS.includes(n)) return n;
-  } catch {
-    // localStorage unavailable — fall through to the default.
-  }
-  return 25;
+  const ways: string[] = [];
+  if (methods.includes("cube-move")) ways.push("Your first turn starts the time");
+  if (methods.includes("spacebar")) ways.push(ways.length ? "or hold space" : "Hold space, let go to start");
+  if (methods.includes("timer-device")) ways.push(ways.length ? "or use the timer" : "Use the timer to start");
+  return ways.length ? `${ways.join(", ")}.` : "";
 }
 
 export interface SolvePageProps {
@@ -316,103 +240,20 @@ function SolvePageInner({
   // freshly generated next scramble stays visible — dismissed by the first
   // move of that next scramble (see the effect below the completion one).
   const [summaryRecord, setSummaryRecord] = useState<SolveRecord | null>(null);
-  // Where to open the analysis from the inline feedback (a ✗ row, a pin, a
-  // block): set by the tap, read by the click it bubbles on to.
-  const pendingFocusRef = useRef<FocusTarget | null>(null);
-  // stable, so the memoised feedback skips the timer's per-frame renders (review A1)
-  const pickFocus = useCallback((t: FocusTarget) => {
-    pendingFocusRef.current = t;
-  }, []);
   const [analysisFocus, setAnalysisFocus] = useState<FocusTarget | undefined>(undefined);
-  // Per-row action state for the Recent solves list.
-  const [moveMenuSolveId, setMoveMenuSolveId] = useState<string | null>(null);
-  const [confirmDeleteSolveId, setConfirmDeleteSolveId] = useState<string | null>(null);
   // "Move to a session that doesn't exist yet": which solve to move once the
   // create-session modal (rendered at the bottom) is saved. Deliberately
   // does NOT switch the active session — the point is to file the solve
   // away, not to go there.
   const [createSessionForSolve, setCreateSessionForSolve] = useState<SolveRecord | null>(null);
 
-  // Recent solves list sorting — see SOLVE_SORT_OPTIONS. Solve numbers are
-  // POSITIONAL within the session (1 = oldest), assigned before sorting, so
-  // they stay stable across re-sorts (and renumber on deletion, csTimer-style).
-  const [sortKey, setSortKey] = useState<SolveSortKey>("nr");
-  const [sortAsc, setSortAsc] = useState(false);
-  // A "time"/"tps"/"recognition" sort chosen before Move count only was
-  // switched on stays applied (nothing to reset it), just no longer
-  // reachable via a header — fall back to session order so the
-  // un-highlighted list isn't silently sorted by a metric the UI no longer
-  // shows a column for.
-  const effectiveSortKey = session.moveCountOnly && TIME_BASED_SORT_KEYS.has(sortKey) ? "nr" : sortKey;
-  const handleSort = (key: SolveSortKey) => {
-    if (effectiveSortKey === key) setSortAsc((v) => !v);
-    else {
-      setSortKey(key);
-      setSortAsc(SOLVE_SORT_OPTIONS.find((o) => o.key === key)!.defaultAsc);
-    }
-    setPage(1);
-  };
-  const sortedSolves = useMemo(() => {
-    const numbered = solves.map((record, i) => ({ record, nr: i + 1 }));
-    const value = (e: (typeof numbered)[number]): number => {
-      switch (effectiveSortKey) {
-        case "nr":
-          return e.nr;
-        case "time":
-          return e.record.timeMs;
-        case "moves":
-          return e.record.moveCount;
-        case "tps":
-          return e.record.tps;
-        case "fluency":
-          // Solves with no fluency data (unknown method) sort last
-          // regardless of direction, rather than skewing among real values.
-          return recordFluency(e.record) ?? (sortAsc ? Infinity : -Infinity);
-      }
-    };
-    numbered.sort((a, b) => (value(a) - value(b)) * (sortAsc ? 1 : -1));
-    return numbered;
-  }, [solves, effectiveSortKey, sortAsc]);
-
-  // The compact "Recent solves" sidebar is always newest first, whatever the
-  // expanded table is sorted by — sorting the table must not reshuffle it.
-  const recentSolves = useMemo(() => solves.map((record, i) => ({ record, nr: i + 1 })).reverse().slice(0, 25), [solves]);
-
-  // Recent solves list: collapsed by default to the compact sidebar preview
-  // (CompactRecentList, in statsAside) — this flips it to the full sortable/
-  // paginated table (the `bottom` block below) instead.
-  const [solvesExpanded, setSolvesExpanded] = useState(false);
-
-  // Recent solves pagination — page size persists across sessions (csTimer-
-  // style), current page does not (SolvePageInner remounts per session via
-  // providerKey, and re-sorting/re-sizing jumps back to page 1 below).
-  const [itemsPerPage, setItemsPerPage] = useState<number | "all">(readStoredPageSize);
-  const [page, setPage] = useState(1);
-  const totalPages = itemsPerPage === "all" ? 1 : Math.max(1, Math.ceil(sortedSolves.length / itemsPerPage));
-  const clampedPage = Math.min(page, totalPages);
-  const pagedSolves = useMemo(() => {
-    if (itemsPerPage === "all") return sortedSolves;
-    const start = (clampedPage - 1) * itemsPerPage;
-    return sortedSolves.slice(start, start + itemsPerPage);
-  }, [sortedSolves, itemsPerPage, clampedPage]);
-
-  function handlePageSizeChange(next: number | "all") {
-    setItemsPerPage(next);
-    setPage(1);
-    try {
-      localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(next));
-    } catch {
-      // localStorage unavailable — preference just won't persist across reloads.
-    }
-  }
-
   function handleDeleteSolve(record: SolveRecord) {
     deleteSolve(record.id);
+    forgetFocusSolve(record.id);
     primeInsights(getSolves(), sessions);
     setSolves(getSolvesForSession(session.id));
     if (analysisRecord?.id === record.id) setAnalysisRecord(null);
     if (summaryRecord?.id === record.id) setSummaryRecord(null);
-    setConfirmDeleteSolveId(null);
   }
 
   function handleMoveSolve(record: SolveRecord, targetSessionId: string) {
@@ -424,11 +265,22 @@ function SolvePageInner({
     setSolves(getSolvesForSession(session.id));
     if (analysisRecord?.id === record.id) setAnalysisRecord(null);
     if (summaryRecord?.id === record.id) setSummaryRecord(null);
-    setMoveMenuSolveId(null);
   }
-  const sessionTimesMs = solves.map((s) => s.timeMs);
-  const sessionMoveCounts = solves.map((s) => s.moveCount);
-  const { maskMoves, toggleMaskMoves } = useMaskMoves();
+  // "Don't count": the solve stays in the list, out of everything worked out from it.
+  function handleToggleCount(record: SolveRecord) {
+    const excluded = record.excluded ? undefined : (true as const);
+    patchSolve(record.id, { excluded });
+    if (excluded) forgetFocusSolve(record.id);
+    primeInsights(getSolves(), sessions);
+    setSolves(getSolvesForSession(session.id));
+    const patched = { ...record, excluded };
+    if (analysisRecord?.id === record.id) setAnalysisRecord(patched);
+    if (summaryRecord?.id === record.id) setSummaryRecord(patched);
+  }
+  const averages = useMemo(
+    () => solves.filter((s) => !s.excluded).map((s) => (session.moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)),
+    [solves, session.moveCountOnly]
+  );
 
   // Starting the next attempt: a "scratch" session gets a fresh random
   // scramble same as before. Any other starting stage has no scramble to
@@ -443,8 +295,6 @@ function SolvePageInner({
       manual();
     }
   }, [session.startingStage, generate, manual]);
-
-
 
   // Every physical move mirrors 1:1 into the 3D view, unconditionally —
   // it's a live shadow of the real cube, not phase-aware.
@@ -568,63 +418,39 @@ function SolvePageInner({
     }
   }, [state.phase, state.config.useInspection, startInspection]);
 
-  // Live-ticking display values. useAnimationTimer already returns the
-  // correct final value once both start/end are set (the "done" case), so
-  // no separate static branch is needed for the main timer.
-  const rawDisplaySec = useAnimationTimer(state.startTime, state.endTime, state.phase === "active");
-  // The finished solve's time keeps showing on the BIG timer across the
-  // next scramble being armed (state.startTime/endTime null out the moment
-  // the fresh target lands, which would otherwise snap the timer to
-  // 0.000 before the solver has even looked away) — held until they
-  // actually move on: the first move of scrambling/setup, or starting the
-  // next solve via the timer/spacebar. `phase !== "active"` guards a solve
-  // that starts WITHOUT any scrambling move ever ticking (so summaryRecord
-  // is still non-null for the render where phase first flips to "active");
-  // matches the dismiss effect below exactly.
+  // The finished solve stays up until the next one is begun: the first turn
+  // of its scramble, or a start by spacebar / timer. (`phase` guards the
+  // render in which a solve starts without a scrambling turn.)
   const holdingLastResult = summaryRecord !== null && state.phase !== "active";
-  const displaySec = summaryRecord && state.phase !== "active" ? summaryRecord.timeMs / 1000 : rawDisplaySec;
-  const inspectionElapsedSec = useAnimationTimer(
-    state.inspectionStartTime,
-    null,
-    state.phase === "inspecting"
-  );
-  const inspectionRemaining = state.config.inspectionSeconds - inspectionElapsedSec;
-  // Beep at 7s and 3s remaining — for the official 15s inspection that's
-  // exactly the WCA judge's "8 seconds!" / "12 seconds!" calls.
-  useInspectionBeeps(state.phase === "inspecting", inspectionRemaining, state.config.inspectionSeconds);
 
   const solveTimeMs = selectSolveTimeMs(state);
   const moveCount = selectMoveCount(state);
   const tps = selectTPS(state);
-  // Mirrors displaySec's "hold the last result" logic. Outside active/done
-  // moveLog holds SCRAMBLE moves (it's only reset when the solve starts), so
-  // the timer must not count those — show 0, exactly like the time display
-  // sits at 0.000 until the solve begins.
-  const displayMoveCount =
-    summaryRecord && state.phase !== "active"
-      ? summaryRecord.moveCount
-      : state.phase === "active" || state.phase === "done"
-        ? moveCount
-        : 0;
-
   const progress = selectCurrentProgress(state);
   const targetTokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
 
-  // Live progress for the session's configured solving method (see
-  // StoredSession.solveMethod — a per-session setting, not auto-detected;
-  // see methodResolvers.ts for the dormant auto-detect/suggestion
-  // machinery this could plug into later), over the solve's own moves
-  // (moveLog is reset to just the solve once "active" begins). Tracked
-  // incrementally via useMethodProgress rather than replayed from scratch
-  // on every move.
-  const trackMethod = state.phase === "active" || state.phase === "done";
-  const activeDetector = detectorForMethod(session.solveMethod);
   const scramble = official || state.targetNotation;
-  const { boundaries: liveBoundaries, startState } = useMethodProgress(
-    scramble,
-    trackMethod ? state.moveLog : [],
-    activeDetector
-  );
+  // Only for the state the solve starts from; the stages are worked out when it ends.
+  const { startState } = useMethodProgress(scramble, NO_MOVES, detectorForMethod(session.solveMethod));
+
+  // How long the plan took: from the scramble's last turn, if it was followed
+  // to its end and the page stayed in view, to the solve's first turn.
+  const planFromRef = useRef<number | null>(null);
+  const manualSetupRef = useRef(false);
+  useEffect(() => {
+    if (state.phase === "setup" || state.phase === "idle") planFromRef.current = null;
+    if (state.phase !== "ready") return;
+    planFromRef.current = manualSetupRef.current ? null : (state.moveLog.at(-1)?.timestamp ?? null);
+    manualSetupRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase]);
+  useEffect(() => {
+    const away = () => {
+      if (document.hidden) planFromRef.current = null;
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, []);
 
   // Persist exactly once per completed attempt. `method` comes straight
   // from the session's configured solveMethod (see StoredSession) — no
@@ -709,6 +535,8 @@ function SolvePageInner({
       isDNF: false,
       cube: activeCubeId(),
     };
+    const planMs = planFromRef.current !== null && record.firstMoveAt !== null ? Math.round(record.firstMoveAt - planFromRef.current) : 0;
+    if (planMs > 0 && planMs <= MAX_PLAN_MS) record.planMs = planMs;
     if (countRotations && state.moveLog.length > 0) {
       // The solve's moves in the session's stream: the rotations among them (cubecore GripRecorder).
       const rec = gripRecorder(countRotations);
@@ -726,7 +554,9 @@ function SolvePageInner({
 
     saveSolve(record);
     // Its verdict's facts now, from memory (no storage read on this path).
-    addSolveInsights(record, sessions);
+    const facts = addSolveInsights(record, sessions);
+    // a scramble picked by hand is no fair test of a goal
+    if (facts && !wasCustomScramble && method === "CFOP") recordFocusSolve(facts);
     // Only mirror into the visible "this session" list/stats if it actually
     // landed in this session — a Custom-Scrambles-routed solve is reviewed
     // by switching to that session instead.
@@ -757,8 +587,6 @@ function SolvePageInner({
   }, [state.phase]);
   useEffect(() => () => stopBackfill(), []);
 
-  const newestSolve = solves.length > 0 ? solves[solves.length - 1] : null;
-
   // Dismiss the inline summary (and any open analysis modal, and the held
   // timer display above) the moment the user moves on to the next attempt —
   // either by starting to mix the auto-generated scramble (first move of
@@ -773,413 +601,210 @@ function SolvePageInner({
     }
   }, [summaryRecord, analysisRecord, state.phase, state.moveLog.length]);
 
-  const timerState: "idle" | "ready" | "holding" | "armed" | "inspecting" | "solving" | "solved" =
-    holdingLastResult
-      ? "solved"
-      : state.phase === "ready" && pressState !== "idle"
-        ? pressState
-        : state.phase === "ready"
-          ? "ready" // scrambled: the next move (or press) starts the timer
-          : state.phase === "inspecting"
-          ? "inspecting"
-          : state.phase === "active"
-            ? "solving"
-            : state.phase === "done"
-              ? "solved"
-              : "idle";
+  const focusSet = useFocusSet();
+  const insightsVersion = useInsightsVersion();
+  const levelChoice = useLevelChoice();
+  // The goal: the user's choice, else the next one below what is usual.
+  const level = useMemo(
+    () => (session.moveCountOnly ? null : goalLevel()),
+    // read from the stores behind these two
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.moveCountOnly, insightsVersion, levelChoice]
+  );
+  const openAnalysis = useCallback(
+    (focus?: FocusTarget) => {
+      setAnalysisFocus(focus);
+      setAnalysisRecord(summaryRecord);
+    },
+    [summaryRecord]
+  );
 
-  const hintText =
-    state.phase === "setup"
-      ? session.startingStage === "scratch"
-        ? "Perform the scramble shown above"
-        : "Set up your cube by hand, then tap Ready"
-      : state.phase === "ready" || state.phase === "inspecting"
-        ? pressState === "armed"
-          ? "Release to start!"
-          : pressState === "holding"
-            ? "Keep holding…"
-            : buildStartHint(state.config.startMethod)
-        : state.phase === "done"
-          ? session.moveCountOnly
-            ? `${moveCount} moves`
-            : `${moveCount} moves · ${tps ? tps.toFixed(2) : "—"} TPS`
-          : null;
-
-  // The scramble notation is only useful while it's actually being
-  // performed (phase "setup") — the moment it's fully matched, the bar
-  // switches to the stage stepper (the dot/circle progress view) for the
-  // rest of the attempt, rather than showing a small status text. A fresh
-  // scramble (from the auto-advance in the completion effect above) brings
-  // the notation back the moment the next "setup" phase's target lands.
-  const showStepperInBar = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active" || state.phase === "done";
+  const scratch = session.startingStage === "scratch";
+  const staged = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active";
+  const useOwnScramble = () => {
+    manualSetupRef.current = true;
+    confirmManualSetup();
+  };
 
   return (
     <>
-    <TrainerPanel
-      layout="side"
-      title="Speed Solve"
-      header={
-        <div className="flex items-center gap-3 w-full">
-          <div className="ml-auto flex items-center gap-2">
-            <SessionPicker
-              sessions={sessions}
-              activeSessionId={activeSessionId}
-              onSwitch={onSwitchSession}
-              onCreate={onCreateSession}
-              onEdit={onEditSession}
-              onDelete={onDeleteSession}
-            />
-            <ConnectionPanel
-              cube={cube}
-              onConnectCube={cube.connect}
-              onDisconnectCube={cube.disconnect}
-              timer={timer}
-              onConnectTimer={timer.connect}
-              onDisconnectTimer={timer.disconnect}
-            />
+      <h1 className="sr-only">Solve</h1>
+      {staged && (
+        <SolveStage
+          phase={state.phase as "ready" | "inspecting" | "active"}
+          startTime={state.startTime}
+          inspection={
+            state.phase === "inspecting" && state.inspectionStartTime !== null
+              ? { startTime: state.inspectionStartTime, seconds: state.config.inspectionSeconds, wca: session.inspectionMode === "wca" }
+              : null
+          }
+          press={pressState}
+          startHint={buildStartHint(state.config.startMethod)}
+          focus={focusSet && focusSet.endedAt === null ? focusSet : null}
+          moveCount={session.moveCountOnly ? moveCount : null}
+          onCancel={startNextAttempt}
+        />
+      )}
+      <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-7 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <SessionPicker sessions={sessions} activeSessionId={activeSessionId} onSwitch={onSwitchSession} onCreate={onCreateSession} onEdit={onEditSession} onDelete={onDeleteSession} />
+          <div className="flex flex-wrap items-center gap-2">
+            <SolveOptions
+              level={level}
+              view={
+                <>
+                  <CaseViewToggles {...viewPrefs} />
+                  <CubeTools />
+                </>
+              }
+            >
+              {(close) => (
+                <>
+                  {scratch && (
+                    <OptionButton
+                      onClick={() => {
+                        setIsPasteOpen(true);
+                        setPasteInput("");
+                        setPasteError(null);
+                        close();
+                      }}
+                    >
+                      Type or paste a scramble
+                    </OptionButton>
+                  )}
+                  {scratch && cube.session && state.phase === "setup" && (
+                    <OptionButton
+                      hint="Skips the one shown. The solve starts from your cube as it is now."
+                      onClick={() => {
+                        useOwnScramble();
+                        close();
+                      }}
+                    >
+                      Use my own scramble
+                    </OptionButton>
+                  )}
+                  {!cube.session && (
+                    <OptionButton
+                      onClick={() => {
+                        view.setState(state.target?.start ?? solvedState());
+                        state.moveLog.forEach((m) => view.addMove(m.move));
+                        close();
+                      }}
+                    >
+                      Put the drawn cube back
+                    </OptionButton>
+                  )}
+                </>
+              )}
+            </SolveOptions>
+            <ConnectionPanel cube={cube} onConnectCube={cube.connect} onDisconnectCube={cube.disconnect} timer={timer} onConnectTimer={timer.connect} onDisconnectTimer={timer.disconnect} />
           </div>
-        </div>
-      }
-      moves={targetTokens}
-      progress={progress}
-      tracking={selectTracking(state)}
-      maskMoves={maskMoves}
-      onToggleMask={toggleMaskMoves}
-      showRefresh
-      onRefresh={startNextAttempt}
-      loadingText={isGenerating ? "Generating scramble…" : (scrambleError ?? undefined)}
-      sequenceTop={
-        // While the previous solve's summary is still up, make it obvious
-        // the bar already shows the NEXT attempt's scramble — disappears
-        // together with the summary on the first scrambling move.
-        summaryRecord && state.phase === "setup" ? (
-          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 px-1">Next scramble</p>
-        ) : undefined
-      }
-      sequenceTrailing={
-        session.startingStage === "scratch" && (state.phase === "setup" || state.phase === "ready") ? (
-          <button
-            onClick={() => {
-              setIsPasteOpen(true);
-              setPasteInput("");
-              setPasteError(null);
-            }}
-            title="Paste or type a custom scramble"
-            className="control-button"
-          >
-            <ClipboardPaste size={20} />
-          </button>
-        ) : undefined
-      }
-      sequenceContent={
-        isPasteOpen ? (
-          <div className="scramble-card">
-            <div className="flex items-center gap-2 p-3">
+        </header>
+
+        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className="min-h-14">
+          {isPasteOpen ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyCustomScramble();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setIsPasteOpen(false);
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
               <input
                 ref={pasteInputRef}
                 type="text"
+                aria-label="Scramble"
                 value={pasteInput}
                 onChange={(e) => {
                   setPasteInput(e.target.value);
                   setPasteError(null);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") applyCustomScramble();
-                  if (e.key === "Escape") setIsPasteOpen(false);
-                }}
-                placeholder="Paste or type a scramble, e.g. R U2 R' F D2…"
-                className="flex-1 bg-gray-950/60 border border-white/10 rounded-lg px-3 py-2 text-sm font-mono text-white placeholder-gray-600 focus:outline-none focus:border-[var(--accent)] transition-colors"
+                placeholder="R U2 R' F D2 …"
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-gray-900 px-3 text-[18px] text-white placeholder-gray-500"
               />
-              <button onClick={applyCustomScramble} disabled={!pasteInput.trim()} className="btn-primary py-2">
-                <CheckCircle2 size={13} /> Apply
+              <button type="submit" disabled={!pasteInput.trim()} className="min-h-11 rounded-lg bg-gray-100 px-4 text-[15px] font-semibold text-gray-950 disabled:opacity-40">
+                Use this scramble
               </button>
-              <button onClick={() => setIsPasteOpen(false)} className="btn-secondary py-2">
+              <button type="button" onClick={() => setIsPasteOpen(false)} className="min-h-11 px-3 text-[15px] text-gray-300 hover:text-white">
                 Cancel
               </button>
-            </div>
-            {pasteError && <p className="px-3 pb-3 text-xs text-red-400">{pasteError}</p>}
-          </div>
-        ) : showStepperInBar ? (
-          <div className="scramble-card">
-            <StageStepper stages={activeDetector.stages} boundaries={liveBoundaries} />
-          </div>
-        ) : undefined
-      }
-      isInspecting={state.phase === "inspecting"}
-      inspectionSecondsLeft={inspectionRemaining}
-      inspectionMode={session.inspectionMode}
-      timeMs={displaySec * 1000}
-      timerState={timerState}
-      moveCountOnly={session.moveCountOnly}
-      moveCount={displayMoveCount}
-      hintText={hintText}
-      summary={
-        holdingLastResult && summaryRecord ? (
-          <SolveFeedback record={summaryRecord} moveCountOnly={session.moveCountOnly} onPick={pickFocus} />
-        ) : undefined
-      }
-      onCenterClick={
-        holdingLastResult && summaryRecord
-          ? () => {
-              setAnalysisFocus(pendingFocusRef.current ?? undefined);
-              pendingFocusRef.current = null;
-              setAnalysisRecord(summaryRecord);
-            }
-          : undefined
-      }
-      controls={
-        <div className="flex items-center gap-2">
-          <SolveControls
-            mode="solve"
-            // From the moment the scramble is done: cancel the attempt (the cube's
-            // state is the app's, so nothing to "reset" — Mark as solved is by the cube button).
-            isActive={state.phase === "ready" || state.phase === "active" || state.phase === "inspecting"}
-            onDiscard={startNextAttempt}
-            onSaveAsDNF={startNextAttempt}
-            // Without a smart cube the view is driven by hand: offer putting it back.
-            onResetCube={
-              cube.session
-                ? undefined
-                : () => {
-                    view.setState(state.target?.start ?? solvedState());
-                    state.moveLog.forEach((m) => view.addMove(m.move));
-                  }
-            }
-            // No manual stop trigger (spacebar/timer) enabled -> Cancel can
-            // only mean "give up", so skip the Discard/Save-as-DNF menu and
-            // discard directly. Once a manual method is available the user
-            // has a legitimate way to end early on purpose, so the full menu
-            // (including Save as DNF) applies.
-            stopByCube={!state.config.stopMethod.includes("spacebar") && !state.config.stopMethod.includes("timer-device")}
-          />
-        </div>
-      }
-      centerBottom={
-        // From scratch it takes the cube's own scrambled state — only with a smart cube to read it from.
-        state.phase === "setup" && !isPasteOpen && (session.startingStage !== "scratch" || cube.session) ? (
-          <button
-            onClick={confirmManualSetup}
-            className="btn-secondary text-xs"
-            title={
-              session.startingStage === "scratch"
-                ? "Skip matching the shown scramble exactly — use whatever's been scrambled by hand so far"
-                : "Lock in the position you've just set up by hand as the start of this attempt"
-            }
-          >
-            <CheckCircle2 size={13} /> {session.startingStage === "scratch" ? "Use my own scramble" : "Ready"}
-          </button>
-        ) : undefined
-      }
-      cubeRef={cubeRef}
-      hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
-      hintFaceletsElevation={viewPrefs.hintElevation}
-      backView={viewPrefs.backView}
-      flatCubeRef={flatCubeRef}
-      showFlatView={viewPrefs.flatView}
-      cubeToolbar={<CaseViewToggles {...viewPrefs} />}
-      cubeSetupAlg=""
-      timesMs={sessionTimesMs}
-      moveCounts={sessionMoveCounts}
-      statsLabel={`Session: ${session.name}`}
-      leftAside={
-        solves.length > 0 ? (
-          <div className="flex flex-col gap-4 min-h-0 h-full w-full lg:w-44 xl:w-48">
-          <SessionFocusSlot newest={session.moveCountOnly ? null : newestSolve} />
-          <CompactRecentList
-            title="Recent solves"
-            items={recentSolves}
-            keyOf={(e) => e.record.id}
-            expanded={solvesExpanded}
-            onToggleExpand={() => setSolvesExpanded((v) => !v)}
-            className="w-full flex-1"
-            renderRow={(e) => (
-              <button
-                onClick={() => {
-                  setAnalysisFocus(undefined);
-                  setAnalysisRecord(e.record);
-                }}
-                className="w-full flex items-center gap-3 py-1.5 text-left hover:bg-white/[0.03] transition-colors rounded-md px-1"
-              >
-                <span className="text-sm font-mono tabular-nums text-gray-600 w-9 shrink-0">#{e.nr}</span>
-                <span className="text-base font-mono tabular-nums text-white flex-1">
-                  {session.moveCountOnly ? `${e.record.moveCount} mv` : formatTimeMs(e.record.timeMs)}
-                </span>
-              </button>
-            )}
-            expandedContent={
-              <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center gap-3 pb-3 shrink-0">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] text-gray-600 uppercase tracking-wider mr-1">Per page</span>
-                    <select
-                      value={itemsPerPage}
-                      onChange={(e) => handlePageSizeChange(e.target.value === "all" ? "all" : Number(e.target.value))}
-                      className="bg-gray-950/60 border border-white/10 rounded-md text-[10px] font-semibold text-gray-300 px-1.5 py-0.5 focus:outline-none focus:border-white/30"
-                    >
-                      {PAGE_SIZE_OPTIONS.map((n) => (
-                        <option key={n} value={n}>
-                          {n === "all" ? "All" : n}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <span className="ml-auto text-[10px] text-gray-600">Click a column to sort</span>
-                </div>
-                <div className="flex-1 min-h-0 overflow-auto">
-                  <table className="w-full border-collapse">
-                    <thead className="sticky top-0 z-10 bg-gray-900">
-                      <tr className="border-b border-gray-800">
-                        <SortableTh label="#" sortKey="nr" activeKey={effectiveSortKey} ascending={sortAsc} onSort={handleSort} />
-                        <SortableTh
-                          label={session.moveCountOnly ? "Moves" : "Time"}
-                          sortKey={session.moveCountOnly ? "moves" : "time"}
-                          activeKey={effectiveSortKey}
-                          ascending={sortAsc}
-                          onSort={handleSort}
-                        />
-                        {!session.moveCountOnly && (
-                          <SortableTh label="Moves" sortKey="moves" activeKey={effectiveSortKey} ascending={sortAsc} onSort={handleSort} />
-                        )}
-                        {!session.moveCountOnly && (
-                          <SortableTh label="TPS" sortKey="tps" activeKey={effectiveSortKey} ascending={sortAsc} onSort={handleSort} />
-                        )}
-                        {!session.moveCountOnly && (
-                          <SortableTh
-                            label="Fluency"
-                            sortKey="fluency"
-                            activeKey={effectiveSortKey}
-                            ascending={sortAsc}
-                            onSort={handleSort}
-                            tooltip={FLUENCY_TOOLTIP}
-                          />
-                        )}
-                        <th className="py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">Method</th>
-                        <th className="py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">Date</th>
-                        <th className="py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">Ended</th>
-                        <th className="py-2 w-20" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-800/40">
-                      {pagedSolves.map(({ record: s, nr }) => {
-                        const fluency = session.moveCountOnly ? null : recordFluency(s);
-                        return (
-                          <tr
-                            key={s.id}
-                            onClick={() => {
-                              setAnalysisFocus(undefined);
-                              setAnalysisRecord(s);
-                            }}
-                            className="relative cursor-pointer hover:bg-white/[0.03] transition-colors"
-                          >
-                            <td className="py-2.5 pr-4 text-sm font-mono tabular-nums text-gray-500">#{nr}</td>
-                            <td className="py-2.5 pr-4 text-base font-mono tabular-nums text-white whitespace-nowrap">
-                              {session.moveCountOnly ? `${s.moveCount} mv` : formatTimeMs(s.timeMs)}
-                            </td>
-                            {!session.moveCountOnly && <td className="py-2.5 pr-4 text-sm font-mono tabular-nums text-gray-400">{s.moveCount}</td>}
-                            {!session.moveCountOnly && (
-                              <td className="py-2.5 pr-4 text-sm font-mono tabular-nums text-gray-400">{s.tps.toFixed(2)}</td>
-                            )}
-                            {!session.moveCountOnly && (
-                              <td className="py-2.5 pr-4 text-sm font-mono tabular-nums text-gray-400">
-                                {fluency === null ? "—" : `${fluency}%`}
-                              </td>
-                            )}
-                            <td className="py-2.5 pr-4 text-sm text-gray-500">{s.method}</td>
-                            <td className="py-2.5 pr-4 text-sm text-gray-500 whitespace-nowrap">
-                              {solveEndedAt(s) ? new Date(s.endedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"}
-                            </td>
-                            <td className="py-2.5 pr-4 text-sm text-gray-700 whitespace-nowrap">{solveEndedAt(s) ? formatRelativeTime(s.endedAt) : "—"}</td>
-                            <td className="py-2.5">
-                              <div className="relative flex items-center justify-end gap-1">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMoveMenuSolveId(moveMenuSolveId === s.id ? null : s.id);
-                                  }}
-                                  className="shrink-0 p-1.5 text-gray-600 hover:text-gray-200 transition-colors"
-                                  title="Move to another session"
-                                >
-                                  <FolderInput size={13} />
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (confirmDeleteSolveId === s.id) handleDeleteSolve(s);
-                                    else setConfirmDeleteSolveId(s.id);
-                                  }}
-                                  className={`shrink-0 p-1.5 transition-colors ${
-                                    confirmDeleteSolveId === s.id ? "text-red-400" : "text-gray-600 hover:text-red-500"
-                                  }`}
-                                  title={confirmDeleteSolveId === s.id ? "Click again to delete" : "Delete solve"}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                                {moveMenuSolveId === s.id && (
-                                  <div
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="absolute right-0 top-full mt-1 z-50 w-52 bg-gray-800 border border-white/15 rounded-xl shadow-2xl shadow-black/80 py-1"
-                                  >
-                                    <p className="px-3 py-1 text-[9px] font-bold text-gray-500 uppercase tracking-wider">Move to session</p>
-                                    {sessions
-                                      .filter((x) => x.id !== s.sessionId)
-                                      .map((x) => (
-                                        <button
-                                          key={x.id}
-                                          onClick={() => handleMoveSolve(s, x.id)}
-                                          className="w-full text-left px-3 py-1.5 text-xs text-gray-300 hover:bg-white/5 transition-colors"
-                                        >
-                                          {x.name}
-                                        </button>
-                                      ))}
-                                    <button
-                                      onClick={() => {
-                                        setCreateSessionForSolve(s);
-                                        setMoveMenuSolveId(null);
-                                      }}
-                                      className="w-full flex items-center gap-1.5 text-left px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-white/5 border-t border-white/[0.06] mt-1 pt-1.5 transition-colors"
-                                    >
-                                      <Plus size={12} /> New session…
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {itemsPerPage !== "all" && totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-3 pt-2 border-t border-gray-800/40 shrink-0">
-                    <button
-                      onClick={() => setPage(clampedPage - 1)}
-                      disabled={clampedPage <= 1}
-                      className="p-1 rounded-md text-gray-500 hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-500 transition-colors"
-                      title="Previous page"
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <span className="text-[10px] font-mono tabular-nums text-gray-500">
-                      Page {clampedPage} / {totalPages}
-                    </span>
-                    <button
-                      onClick={() => setPage(clampedPage + 1)}
-                      disabled={clampedPage >= totalPages}
-                      className="p-1 rounded-md text-gray-500 hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-500 transition-colors"
-                      title="Next page"
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
+              {pasteError && <p className="w-full text-[15px] text-red-400">{pasteError}</p>}
+            </form>
+          ) : scratch ? (
+            <>
+              {holdingLastResult && <p className="px-2 text-[15px] text-gray-400">Next scramble</p>}
+              {/* the row reads from the left, like everything else on the page */}
+              <div className="[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!">
+                <MoveSequenceDisplay
+                  moves={targetTokens}
+                  progress={progress}
+                  tracking={selectTracking(state)}
+                  arrowTarget={() => cubeRef.current?.arrowTarget()}
+                  onRefresh={startNextAttempt}
+                  showRefresh
+                  completeText=""
+                  loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
+                />
               </div>
-            }
-          />
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-4">
+              <p className="text-[22px] text-gray-200">Set the cube up by hand.</p>
+              <button onClick={useOwnScramble} className="min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
+                Ready
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* The cube and the last result share one place. The cube stays mounted (it follows every turn), only hidden. */}
+        <div className="grid min-h-[24rem] items-start">
+          <div className={`col-start-1 row-start-1 flex flex-col items-start gap-6 sm:flex-row ${holdingLastResult ? "invisible" : ""}`} aria-hidden={holdingLastResult}>
+            <div className={viewPrefs.backView === "side-by-side" ? "aspect-[2/1] w-[min(100%,44rem)]" : "aspect-square w-72 sm:w-96"}>
+              <CubeVisualisation
+                ref={cubeRef}
+                followGyro
+                background="none"
+                controlPanel="none"
+                dragInput="auto"
+                hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+                hintFaceletsElevation={viewPrefs.hintElevation}
+                backView={viewPrefs.backView}
+                setupAlg=""
+                className="size-full"
+              />
+            </div>
+            <div className={`aspect-square w-72 sm:w-96 ${viewPrefs.flatView ? "" : "hidden"}`}>
+              <CubeVisualisation ref={flatCubeRef} visualization="2D" background="none" controlPanel="none" dragInput="none" setupAlg="" className="size-full" />
+            </div>
           </div>
-        ) : undefined
-      }
-    />
+          {holdingLastResult && summaryRecord && (
+            <div className="col-start-1 row-start-1 min-w-0">
+              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} onOpen={openAnalysis} />
+            </div>
+          )}
+        </div>
+
+        {/* a set is judged by the turns, so it is offered with a cube; one under way stays visible */}
+        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && (cube.session || focusSet) && <FocusSetPanel />}
+        <SessionAverages values={averages} level={level} />
+        <SolveHistory
+          solves={solves}
+          sessions={sessions}
+          moveCountOnly={session.moveCountOnly}
+          onOpen={(s) => {
+            setAnalysisFocus(undefined);
+            setAnalysisRecord(s);
+          }}
+          onDelete={handleDeleteSolve}
+          onMove={handleMoveSolve}
+          onMoveToNew={setCreateSessionForSolve}
+          onToggleCount={handleToggleCount}
+        />
+      </div>
 
     {analysisRecord && (
       <SolveAnalysis
@@ -1195,6 +820,7 @@ function SolvePageInner({
         onMoveToSession={(sessionId) => handleMoveSolve(analysisRecord, sessionId)}
         onMoveToNewSession={() => setCreateSessionForSolve(analysisRecord)}
         onDelete={() => handleDeleteSolve(analysisRecord)}
+        onToggleCount={() => handleToggleCount(analysisRecord)}
         initialFocus={analysisFocus}
         moveCountOnly={session.moveCountOnly}
       />

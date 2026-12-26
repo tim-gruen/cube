@@ -119,7 +119,8 @@ const input = (rs: CoachRow[], over: Partial<PlanInput> = {}): PlanInput => ({
 const played = (p: StoredPlan, day: string, passed: number): StoredPlan => ({ ...p, day, blocks: p.blocks.map((b) => ({ ...b, startedAt: Date.parse(day), done: b.target, passed: Math.min(b.target, passed) })) });
 
 describe("the plan", () => {
-  const plants = { firstPairMs: 900 };
+  // clearly above what a neutral history has to win in F2L turning, or the first block is a coin toss
+  const plants = { firstPairMs: 1200 };
   test(
     "15, 30 and 45 minutes; normal solves close it; one subject of a stage",
     () => {

@@ -8,7 +8,9 @@
  *
  * Content, for the solve's own method (logic/insights — no solver beyond
  * the cross's optimal length, nothing for Roux / ZZ):
- *   1. the verdict — headline, ✓ rows, ✗ cards with "Show me" (the replay
+ *   0. the takeaway (what cost the most, what to do next time), the cross
+ *      with its planning time and the waits in F2L one by one (SolveWaits);
+ *   1. compared with the user's own solves — ✓ rows, ✗ cards with "Show me" (the replay
  *      loops that moment) and "Train" (the matching trainer / drill);
  *   2. where the seconds went — turning / waiting / mistakes, and the
  *      solve's timeline;
@@ -79,13 +81,15 @@ import { CaseAlgorithmsModal } from "./CaseAlgorithmsModal";
 import { useSolveInsights } from "../hooks/useSolveInsights";
 import { useSolverFacts } from "../hooks/useSolverFacts";
 import { resolveDrill } from "../services/insightDrill";
-import { buildTimeline } from "../logic/insights/timelineModel";
+import { buildTimeline, plainTimeline } from "../logic/insights/timelineModel";
 import { crossDownFrame, crossFaceOf, heldLetter, heldName } from "../logic/insights/held";
 import type { PairEfficiency } from "../logic/insights/pairEfficiency";
 import { pairMovesItems } from "../logic/insights/pairMovesItems";
 import { boundariesOf } from "../logic/insights/facts";
-import { plainTimeline } from "./SolveFeedback";
-import { type Level, LEVELS, autoLevel } from "../logic/insights/levels";
+import { SolveWaits } from "./analysis/SolveWaits";
+import { useLevelChoice, useTakeaway } from "../hooks/useTakeaway";
+import { saveLevelChoice } from "../services/goalLevel";
+import { type Level, autoLevel } from "../logic/insights/levels";
 import { MIN_SAMPLES, type FocusTarget, type Slot, type UnitFacts, type VerdictItem } from "../logic/insights/types";
 import { VerdictCards } from "./analysis/VerdictCards";
 import { BudgetBar } from "./analysis/BudgetBar";
@@ -110,6 +114,8 @@ interface SolveAnalysisProps {
   onMoveToNewSession?: () => void;
   /** Delete this solve permanently (double-click confirmed here) — omit to hide the button. */
   onDelete?: () => void;
+  /** Leave this solve out of the averages and the comparisons, or count it again; omit to hide the button. */
+  onToggleCount?: () => void;
   /** Hide time (header, TPS, per-stage recog/exec/total) and show move count instead — see StoredSession.moveCountOnly. */
   moveCountOnly?: boolean;
   /** A solve opened from a share link: nothing is written to storage and there is no share button. */
@@ -132,20 +138,8 @@ const BOUNDARIES_BY_METHOD: Record<DisplayMethod, (record: SolveRecord) => Stage
   LBL: (record) => record.lbl,
 };
 
-/** The scorecard's level choice ("auto": from the usual solve time). */
-const LEVEL_KEY = "nact_analysis_level";
 /** The replay's timings in a move-count-only session: one array, so its effects do not re-run on each render (review A4). */
 const NO_TIMINGS: readonly StageTiming[] = [];
-function readLevelChoice(): Level | "auto" {
-  try {
-    const v = localStorage.getItem(LEVEL_KEY);
-    const n = Number(v);
-    return (LEVELS as readonly number[]).includes(n) ? (n as Level) : "auto";
-  } catch {
-    return "auto";
-  }
-}
-
 function formatMs(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
@@ -383,6 +377,7 @@ export function SolveAnalysis({
   onMoveToSession,
   onMoveToNewSession,
   onDelete,
+  onToggleCount,
   moveCountOnly = false,
   readOnly = false,
   notice,
@@ -487,6 +482,7 @@ export function SolveAnalysis({
   // The insights (facts, baselines, verdict) of the solve's own method; nothing for a move-count-only session.
   const insights = useSolveInsights(moveCountOnly ? null : record, { readOnly, nameOf });
   const { facts, baselines, verdict, rest, pending } = insights;
+  const { takeaway } = useTakeaway(moveCountOnly ? null : record, { readOnly });
   const solverFacts = useSolverFacts(record, ownBoundaries, facts);
   const crossOptimal = solverFacts?.cross?.optimal ?? null;
   // F2L pair move efficiency (user feedback 5): null while the solver works.
@@ -504,18 +500,16 @@ export function SolveAnalysis({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openUnit, setOpenUnit] = useState<string | null>(null);
   const [mode, setMode] = useState<"you" | "level">("you");
-  const [levelChoice, setLevelChoice] = useState<Level | "auto">(readLevelChoice);
+  const storedChoice = useLevelChoice();
+  // a shared solve writes nothing (N4): its choice holds for this modal only
+  const [ownChoice, setOwnChoice] = useState<Level | "auto" | null>(null);
+  const levelChoice = ownChoice ?? storedChoice;
   const usual = baselines && baselines.n >= MIN_SAMPLES ? baselines.total.median : null;
   const level = levelChoice === "auto" ? autoLevel(usual) : levelChoice;
   const changeLevel = (l: number | "auto") => {
     const next = l === "auto" ? "auto" : (l as Level);
-    setLevelChoice(next);
-    if (readOnly) return; // a shared solve writes nothing (N4)
-    try {
-      localStorage.setItem(LEVEL_KEY, String(next));
-    } catch {
-      // unavailable: the choice holds for this modal only
-    }
+    if (readOnly) setOwnChoice(next);
+    else saveLevelChoice(next);
   };
 
   // pairs that took too many moves: appended after the verdict, never ranked into it
@@ -604,6 +598,12 @@ export function SolveAnalysis({
     if (!item.replay) return;
     pinFocus(item.unit);
     cubeRef.current?.playRange(item.replay.fromMs, item.replay.toMs);
+    if (isPhone()) replayBoxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  /** A moment of the solve, looped in the replay. */
+  const playMoment = (fromMs: number, toMs: number, unit: string | null) => {
+    pinFocus(unit);
+    cubeRef.current?.playRange(fromMs, Math.min(toMs, record.timeMs));
     if (isPhone()) replayBoxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
   /** A scrub of the timeline: the replay to that turn, the focus following it (a pin let go); let go: its stage's row opens. */
@@ -726,7 +726,7 @@ export function SolveAnalysis({
     </>
   );
 
-  const footer = (onDelete || (onMoveToSession && ((moveTargets?.length ?? 0) > 0 || onMoveToNewSession))) && (
+  const footer = (onDelete || onToggleCount || (onMoveToSession && ((moveTargets?.length ?? 0) > 0 || onMoveToNewSession))) && (
           <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-white/[0.06]">
             {onMoveToSession && ((moveTargets?.length ?? 0) > 0 || onMoveToNewSession) ? (
               <select
@@ -750,6 +750,11 @@ export function SolveAnalysis({
               </select>
             ) : (
               <span />
+            )}
+            {onToggleCount && (
+              <button onClick={onToggleCount} className="btn-secondary ml-auto min-h-10 text-[13px]" title={record.excluded ? "Count this solve in your averages and comparisons again" : "Keep the solve, but leave it out of your averages and comparisons"}>
+                {record.excluded ? "Count it again" : "Don't count this solve"}
+              </button>
             )}
             {onDelete && (
               <button
@@ -825,9 +830,9 @@ export function SolveAnalysis({
         )}
 
         <div className="flex flex-1 overflow-y-auto flex-col sm:flex-row min-h-0">
-          {/* Phones: the replay stays on top (sticky) while the content scrolls under it. */}
+          {/* The replay stays in view (sticky) while the content scrolls: under it on phones, beside it otherwise. */}
           <div
-            className={`sticky top-0 z-10 bg-gray-900 sm:bg-transparent sm:static flex flex-col items-center gap-3 p-3 sm:p-6 border-b sm:border-b-0 sm:border-r border-white/[0.06] ${comparing ? "sm:w-[44rem]" : "sm:w-[26rem]"} sm:transition-[width] sm:duration-300 sm:ease-out shrink-0`}
+            className={`sticky top-0 z-10 bg-gray-900 sm:bg-transparent sm:self-start flex flex-col items-center gap-3 p-3 sm:p-6 border-b sm:border-b-0 sm:border-r border-white/[0.06] ${comparing ? "sm:w-[44rem]" : "sm:w-[26rem]"} sm:transition-[width] sm:duration-300 sm:ease-out shrink-0`}
           >
             {/* Compare (desktop): the replay and the step's alternative side by side, on one grid (analysis/StepCompare). */}
             <div className={`w-full ${comparing ? COMPARE_GRID : "grid grid-cols-1"}`}>
@@ -926,13 +931,25 @@ export function SolveAnalysis({
           <div className="flex-1 p-5 space-y-6 min-w-0">
             {analysed && facts && verdict && model ? (
               <>
+                {takeaway && !pending && (
+                  <section>
+                    <p className="text-[22px] leading-snug font-semibold text-balance text-white">{takeaway.what}</p>
+                    {takeaway.next && <p className="mt-1.5 text-[18px] leading-snug text-pretty text-gray-300">{takeaway.next}</p>}
+                    {takeaway.span && (
+                      <button onClick={() => playMoment(Math.max(0, takeaway.span!.fromMs - 400), takeaway.span!.toMs + 400, takeaway.unit)} className="btn-secondary mt-3 min-h-10 text-[15px]">
+                        <Play size={13} fill="currentColor" /> Show me
+                      </button>
+                    )}
+                  </section>
+                )}
+                {method === "CFOP" && <SolveWaits record={record} facts={facts} boundaries={ownBoundaries} level={level} crossOptimal={crossOptimal} onPlay={playMoment} />}
                 <VerdictCards verdict={verdict} rest={rest} selectedId={selectedId} onShow={showItem} trainFor={trainFor} pending={pending} readOnly={readOnly} lateBad={lateBad} />
                 {!held && <p className="text-[11px] text-gray-400 -mt-4">Moves are lettered with the cross on the bottom.</p>}
 
                 <div className="space-y-3">
-                  <h3 className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Where the seconds went</h3>
+                  <h3 className="text-[18px] font-semibold text-white">Where the seconds went</h3>
                   <BudgetBar facts={facts} baselines={baselines} />
-                  <SolveTimeline model={model} variant="full" selectedItemId={selectedId} onPick={pick} turns={turns} playheadMs={playheadMs} onSeek={scrubTo} />
+                  <SolveTimeline model={model} selectedItemId={selectedId} onPick={pick} turns={turns} playheadMs={playheadMs} onSeek={scrubTo} />
                 </div>
 
                 <StageScorecard
@@ -991,7 +1008,7 @@ export function SolveAnalysis({
             )}
 
             <div>
-              <h3 className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-2">Solve moves</h3>
+              <h3 className="mb-2 text-[18px] font-semibold text-white">Solve moves</h3>
               {record.startRotation && (
                 <p className="text-[11px] text-gray-500 mb-1">
                   Picked up with <span className="font-mono"><RotationMark move={record.startRotation} /></span> (from white top, green front)

@@ -6,15 +6,22 @@ import type { AlgorithmAttempt, AttemptSource } from "../types/algorithm";
  */
 
 /**
- * WCA average: take last N times, sort them, remove best and worst,
- * average the rest. Returns null if not enough times.
+ * How many times an average of n leaves out at each end: 5 %, rounded up, as
+ * cubers count it everywhere (1 of 5, 1 of 12, 3 of 50, 5 of 100).
+ */
+export const trimOf = (n: number): number => Math.max(1, Math.ceil(n * 0.05));
+
+/**
+ * The trimmed average of the last n times. A DNF goes in as Infinity: it
+ * sorts last, so one is left out, and one more than fit in the trimmed end
+ * makes the average a DNF (Infinity). Null if there are not enough times.
  */
 export function wcaAverage(times: number[], n: number): number | null {
   if (times.length < n) return null;
-  const last = times.slice(-n);
-  const sorted = [...last].sort((a, b) => a - b);
-  const trimmed = sorted.slice(1, -1); // remove min and max
-  return trimmed.reduce((sum, t) => sum + t, 0) / trimmed.length;
+  const sorted = times.slice(-n).sort((a, b) => a - b);
+  const cut = trimOf(n);
+  const kept = sorted.slice(cut, n - cut);
+  return kept.reduce((sum, t) => sum + t, 0) / kept.length;
 }
 
 export function ao5(times: number[]): number | null {
@@ -23,6 +30,10 @@ export function ao5(times: number[]): number | null {
 
 export function ao12(times: number[]): number | null {
   return wcaAverage(times, 12);
+}
+
+export function ao50(times: number[]): number | null {
+  return wcaAverage(times, 50);
 }
 
 export function ao100(times: number[]): number | null {

@@ -5,12 +5,13 @@
  *
  * Works on the solve's replayed states, viewed with the cross on D
  * (`view(state, frameForBottom(crossFace))`), so slots are canonical. No
- * solver: piece positions, colours and `checks.solvedPairs` only.
+ * solver, and never a standard algorithm (f2lAlgs.ts): piece positions, colours and `checks.solvedPairs` only.
  *
  * Pure.
  */
 
 import { type State, centerColor, checks, colorAt } from "@wodzik/cubecore/core";
+import { knownAlgSpans } from "./f2lAlgs";
 import { BREAK_GRACE_MOVES, BREAK_LONG_MOVES, DWELL_MOVES, SETTLE_MS, type Slot } from "./types";
 
 export const SLOTS: readonly Slot[] = ["FR", "FL", "BL", "BR"];
@@ -43,6 +44,11 @@ function faceletsOf(): Facelets {
   facelets = out;
   return out;
 }
+
+/** No F2L algorithm needs more quarter turns than this from taking a neighbour out to the end. */
+const ALG_MOVES = 12;
+/** An insert is done within this many moves of dropping a piece. */
+const INSERT_TAIL = 3;
 
 const key = (xs: number[]) => [...xs].sort((a, b) => a - b).join(",");
 
@@ -122,6 +128,21 @@ export function detectPairMistakes(
     SP[i] = new Set(checks.solvedPairs(v));
   }
   const out: PairMistake[] = [];
+  // A known algorithm that won a pair and lost none is no mistake, whatever it does on the way.
+  const gained = (a: number, b: number) => SP[b].size > SP[a].size && [...SP[a]].every((p) => SP[b].has(p));
+  const algs = knownAlgSpans(held, from, to).filter((s) => gained(s.from, s.to + 1));
+  const inAlg = (a: number, b: number) => algs.some((s) => a >= s.from && b <= s.to);
+  // Move m belongs to another pair's insert: it wins a pair other than p that was never in place
+  // before (one that comes back in the middle of an insert was only out for a moment).
+  const inPlaceBefore = (m: number, q: string) => {
+    for (let i = from; i <= m; i++) if (SP[i].has(q)) return true;
+    return false;
+  };
+  const insertOfAnother = (m: number, p: Slot) => {
+    if (algs.some((s) => m >= s.from && m <= s.to && [...SP[s.to + 1]].some((q) => q !== p && !SP[s.from].has(q)))) return true;
+    for (let i = m; i <= Math.min(to, m + INSERT_TAIL); i++) if (gained(m, i + 1) && [...SP[i + 1]].some((q) => q !== p && !inPlaceBefore(m, q))) return true;
+    return false;
+  };
   const cond = (i: number, p: Slot, q: Slot) => {
     const c = SC[i]?.[q];
     if (!c || c.corner !== p || c.edge !== p) return false;
@@ -149,6 +170,8 @@ export function detectPairMistakes(
             break;
           }
         const x = Math.min(e + 1, solvedAt < 0 ? to : solvedAt); // the first exit: the extraction
+        // its pieces got there while another pair went in: how that insert left them, not an insert of this pair
+        if (inAlg(m, x) || insertOfAnother(m, p)) continue;
         const parkedAt = pairEnds.filter((b) => b >= m && b < x);
         const parked = parkedAt.length > 0;
         const c = SC[m + 1][q];
@@ -165,10 +188,22 @@ export function detectPairMistakes(
         reported.add(p);
       }
   }
+  // A pair taken out and back in place, with one more pair won, within the length of an algorithm:
+  // its slot was used for the insert (also by an algorithm nobody listed).
+  const borrowed = (b: number) => {
+    for (let i = b + 1; i <= Math.min(to, b + ALG_MOVES); i++) if (gained(b, i + 1)) return true;
+    return false;
+  };
   // broken pairs: a solved pair taken apart, not restored within the grace moves
   for (let b = from; b <= to; b++)
     for (const p of SP[b] as Set<Slot>) {
       if (SP[b + 1].has(p)) continue;
+      // In place only for a moment, inside another pair's insert: it was never finished, so nothing was broken.
+      let since = b;
+      while (since > from && SP[since - 1].has(p)) since--;
+      let rested = since === from || pairEnds.includes(since - 1);
+      for (let i = since; i <= b && !rested; i++) if (gap(i) >= SETTLE_MS) rested = true;
+      if (!rested && b - since < BREAK_GRACE_MOVES) continue;
       let rm = -1;
       for (let i = b + 1; i <= to; i++)
         if (SP[i + 1].has(p)) {
@@ -176,7 +211,8 @@ export function detectPairMistakes(
           break;
         }
       if (rm < 0) rm = to;
-      if (rm - b <= BREAK_GRACE_MOVES) continue;
+      if (rm - b <= BREAK_GRACE_MOVES || inAlg(b, rm)) continue;
+      if (borrowed(b)) continue;
       let maxGap = 0;
       for (let i = b + 1; i <= rm; i++) maxGap = Math.max(maxGap, gap(i));
       if (rm - b < BREAK_LONG_MOVES && maxGap < SETTLE_MS) continue;

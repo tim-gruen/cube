@@ -1,0 +1,350 @@
+/**
+ * The takeaway: after a solve, what cost the most and what to do next time,
+ * as two sentences that can be read at a glance (docs/coach/02-design.md).
+ *
+ * Why not the verdict (verdict.ts): it compares a solve with the user's own
+ * usual, so a cost that is there in EVERY solve (for this user the waits in
+ * F2L) is never mentioned. The takeaway asks another question: where did
+ * the most seconds go that a solver at the next level would not have spent?
+ * So waits are measured against gapTargets.ts, mistakes count in full, and
+ * only what depends on the case or the scramble (turning an algorithm, the
+ * number of turns) is measured against the user's own history. An OLL / PLL
+ * is only ever compared with the same case: a long algorithm is not a slow
+ * one.
+ *
+ * `costsOf` reads facts only, so it runs on any earlier solve too (the
+ * streak: how many solves in a row had this as their largest cost).
+ * `takeawayOf` writes the texts. Advice follows the evidence in the solve:
+ * f2lFlow's causes, the time taken to plan, the case. Below MIN_COST_MS
+ * nothing is worth changing and it says so instead of inventing a tip.
+ *
+ * Pure.
+ */
+
+import { type CaseKind, caseTitle } from "../solveCases";
+import type { SolveRecord } from "../../types/solve";
+import type { StageBoundary } from "../stageDetection/types";
+import { groupOf, skipAuf, skipOf, usable } from "./baselines";
+import { boundariesOf } from "./facts";
+import { f2lFlow, gapBefore, pairUnits, type PairFlow } from "./f2lFlow";
+import { CROSS_GAP_MS, GAP_TARGETS } from "./gapTargets";
+import { crossDownFrame, crossFaceOf } from "./held";
+import { type Level, autoLevel } from "./levels";
+import { BAD_MADS, type Baselines, MIN_CASE_SAMPLES, MIN_SAMPLES, type Mistake, type SolveFacts, TURN_ALLOWANCE_MS, type UnitFacts } from "./types";
+
+/** Nothing under this is worth a sentence. */
+export const MIN_COST_MS = 500;
+/** More turns than usual in F2L from which the count is the point. */
+const MIN_EXTRA_MOVES = 6;
+/** A plan shorter than this left inspection time unused. */
+const SHORT_PLAN_MS = 8000;
+
+export type CostId =
+  | "mistake"
+  | "cross_wait"
+  | "first_pair"
+  | "pair_gap"
+  | "pair_stop"
+  | "oll_look"
+  | "pll_look"
+  | "oll_turn"
+  | "pll_turn"
+  | "final_auf"
+  | "cross_moves"
+  | "f2l_moves";
+
+export interface Cost {
+  id: CostId;
+  ms: number;
+  /** The unit it is about: the worst one if several. */
+  unit: string;
+  mistake?: Mistake;
+}
+
+const unitOf = (f: SolveFacts, id: string) => f.units.find((u) => u.id === id);
+const realCase = (u: UnitFacts | undefined) => (u?.case && u.case.name !== "skip" && u.case.name !== "other" ? u.case : null);
+
+/** The time before an OLL / PLL algorithm, the top-layer turn and the second look after it included. */
+const lookBefore = (u: UnitFacts) => gapBefore(u) + Math.max(0, u.aufMs - (u.auf?.post?.costMs ?? 0));
+
+/** What the solve spent that it need not have, largest first. Only costs over zero. */
+export function costsOf(f: SolveFacts, b: Baselines | null, level: Level): Cost[] {
+  const T = GAP_TARGETS[level];
+  const out: Cost[] = [];
+  const add = (id: CostId, ms: number, unit: string, extra: Partial<Cost> = {}) => {
+    if (ms > 0) out.push({ id, ms: Math.round(ms), unit, ...extra });
+  };
+  const usual = !!b && b.n >= MIN_SAMPLES;
+
+  // one mistake, the worst: two small slips are not one thing to change
+  const worst = [...f.mistakes].sort((x, y) => y.ms - x.ms)[0];
+  if (worst) {
+    const u = unitOf(f, worst.unit);
+    const base = usual && u ? b!.units[u.id]?.totalMs : undefined;
+    // a whole algorithm fell apart: what it cost is what it took beyond the usual one
+    add("mistake", worst.kind === "broken" && base && base.n >= MIN_SAMPLES ? u!.totalMs - base.median : worst.ms, worst.unit, { mistake: worst });
+  }
+
+  const cross = unitOf(f, "cross");
+  if (cross && cross.startMove !== null) {
+    // facts count what is over the turn allowance; a cross gap is free up to CROSS_GAP_MS
+    add("cross_wait", cross.pauseMs - (CROSS_GAP_MS - TURN_ALLOWANCE_MS), "cross");
+    const base = b?.groups.cross;
+    if (usual && base && base.totalMs.n >= MIN_SAMPLES && !cross.xcross && cross.moves - base.moves.median >= 3)
+      add("cross_moves", cross.turnMs - base.turnMs.median, "cross");
+  }
+
+  const pairs = pairUnits(f);
+  const waits = pairs.map((u, k) => ({ u, over: gapBefore(u) - (k === 0 ? T.first : T.pair) }));
+  if (waits[0]) add("first_pair", waits[0].over, waits[0].u.id);
+  const later = waits.slice(1).filter((w) => w.over > 0).sort((x, y) => y.over - x.over);
+  if (later.length) add("pair_gap", later.reduce((a, w) => a + w.over, 0), later[0].u.id);
+  const stops = [...pairs].sort((x, y) => y.pauseMs - x.pauseMs);
+  if (stops[0]) add("pair_stop", stops[0].pauseMs, stops[0].id);
+  const f2l = groupOf(f, "f2l");
+  const f2lBase = b?.groups.f2l;
+  if (usual && f2l.ok && f2lBase && f2lBase.moves.n >= MIN_SAMPLES && f2l.moves - f2lBase.moves.median >= MIN_EXTRA_MOVES)
+    add("f2l_moves", f2l.turnMs - f2lBase.turnMs.median, [...pairs].sort((x, y) => y.moves - x.moves)[0].id);
+
+  for (const id of ["oll", "pll"] as const) {
+    const u = unitOf(f, id);
+    if (!u || !usable(u)) continue;
+    add(`${id}_look`, lookBefore(u) - T[id], id);
+    const c = realCase(u);
+    const own = c ? b?.cases[`${c.kind}:${c.name}`] : undefined;
+    if (own && own.total.n >= MIN_CASE_SAMPLES) {
+      const over = u.totalMs - u.lookMs - u.mistakeMs - (own.total.median - own.look.median);
+      if (over >= BAD_MADS * own.total.mad) add(`${id}_turn`, over, id);
+    }
+  }
+  const pll = unitOf(f, "pll");
+  if (pll?.auf?.post && !skipAuf(pll)) add("final_auf", pll.auf.post.costMs, "pll");
+  return out.sort((x, y) => y.ms - x.ms);
+}
+
+export interface Takeaway {
+  /** "clean": nothing cost MIN_COST_MS. */
+  id: CostId | "clean";
+  /** What it cost (0: clean). */
+  ms: number;
+  /** One sentence: what cost the most. */
+  what: string;
+  /** One sentence: what to do next time; null when there is nothing to change. */
+  next: string | null;
+  unit: string | null;
+  /** The gap to put its length on (the solve line), and the moment to replay. */
+  span: { fromMs: number; toMs: number; fromMove: number; toMove: number; wait: boolean } | null;
+  best: boolean;
+  /** Solves in a row, this one included, with the same largest cost. */
+  streak: number;
+}
+
+const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const ORDINAL = ["", "first", "second", "third", "last"];
+/** "the second pair". */
+export const pairWord = (unit: string) => `the ${ORDINAL[Number(unit.slice(-1))] ?? "next"} pair`;
+const FACE_COLOUR: Record<string, string> = { U: "white", D: "yellow", F: "green", B: "blue", R: "red", L: "orange" };
+
+/** "OLL 24", "the V perm"; without a known case "the OLL". */
+export function caseWord(u: UnitFacts | undefined): string {
+  const c = realCase(u);
+  if (!c) return u?.group === "pll" ? "the PLL" : "the OLL";
+  return c.kind === "pll" ? `the ${c.name} perm` : caseTitle({ kind: c.kind as CaseKind, name: c.name });
+}
+
+type Rec = Pick<SolveRecord, "moves" | "scramble" | "method" | "cfop" | "roux" | "lbl" | "startRotation" | "rotations">;
+
+/** What to do about the gap before a pair, from what the solve shows about it. */
+export function pairAdvice(p: PairFlow | undefined): string {
+  const has = <K extends PairFlow["causes"][number]["kind"]>(k: K) => p?.causes.find((c) => c.kind === k) as Extract<PairFlow["causes"][number], { kind: K }> | undefined;
+  if (p?.first) {
+    if (has("rotation")) return "You turned the whole cube there. In inspection, choose a first pair you can solve without that turn.";
+    return "In inspection, choose the first pair too and watch its two pieces during the last turns of the cross.";
+  }
+  const rot = has("rotation");
+  if (rot) return `Turning the whole cube took ${s1(rot.ms)} of it. Look for a way to insert this pair without that turn.`;
+  const back = has("back");
+  const piece = (x: "corner" | "edge" | "both") => (x === "both" ? "Both pieces were" : `Its ${x} was`);
+  if (back) return `${piece(back.piece)} in the ${back.where} slot, out of sight. Before you insert a pair, check what is in the back slots.`;
+  const stuck = has("stuck");
+  if (stuck) return `${piece(stuck.piece)} still in a slot. While you insert a pair, look into the open slots for the next one.`;
+  if (has("last")) return "Only one pair was left. Find both its pieces while you insert the third.";
+  if (!p?.slot) return "While you insert a pair, look for the next corner and edge instead of watching the insert.";
+  return "Both pieces were on top. Find them before you insert the pair before, then keep your eyes on them.";
+}
+
+function mistakeText(f: SolveFacts, m: Mistake, ms: number, crossColour: string, nameOf: (i: number) => string): { what: string; next: string } {
+  const u = unitOf(f, m.unit);
+  const name = caseWord(u);
+  const cost = s1(ms);
+  const where = u?.group === "cross" ? "the cross" : u?.group === "f2l" ? pairWord(u.id) : name;
+  switch (m.kind) {
+    case "alg":
+    case "broken": {
+      const a = u?.alg;
+      if (a?.kind === "misrecognition") {
+        const did = a.did === u?.case?.name ? name : u?.group === "pll" ? `the ${a.did} perm` : caseTitle({ kind: "oll", name: a.did });
+        return { what: `You did ${did}, but the case was ${name}. That cost ${cost}.`, next: `When you think you see ${did}, check once that it is not ${name}.` };
+      }
+      if (a?.kind === "execution")
+        return { what: `A slip in ${name} cost ${cost}: turn ${a.step} was ${a.played}, not ${a.expected}.`, next: `Do ${name} three times slowly before the next solve.` };
+      return { what: `${name[0].toUpperCase()}${name.slice(1)} went wrong and cost ${cost}.`, next: `Do ${name} three times slowly before the next solve.` };
+    }
+    case "misslot":
+      return { what: `A pair went into the wrong slot. That cost ${cost}.`, next: "Before you insert, match the pair's two colours with the centres beside the slot." };
+    case "twisted":
+      return { what: `A pair went in the wrong way round. That cost ${cost}.`, next: `Before you insert, look where the ${crossColour} sticker of the corner points.` };
+    case "pairBroken":
+      return { what: `You took a finished pair out again. That cost ${cost}.`, next: "Before you insert, see which finished pair is on the side you are about to turn." };
+    case "auf":
+      return { what: `You turned the top back and forth before ${name}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." };
+    default:
+      return m.top
+        ? { what: `You turned the top one way and back in ${where}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." }
+        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Turn a little slower there, so the first try is the right one." };
+  }
+}
+
+export interface TakeawayInput {
+  rec: Rec;
+  facts: SolveFacts;
+  baselines: Baselines | null;
+  /** The sub-X band aimed at; default: from the usual solve (this one, without a history). */
+  level?: Level;
+  /** Earlier solves' facts, any order: for the streak. */
+  earlier?: readonly SolveFacts[];
+  boundaries?: readonly StageBoundary[];
+  /** A raw move's name as the user held the cube. */
+  nameOf?: (rawIndex: number) => string;
+  /** Speak about this topic, whatever cost more (a focus set is about one thing). */
+  about?: readonly CostId[];
+}
+
+/** The level a solve is measured against without a choice of the user's. */
+export const levelFor = (f: SolveFacts, b: Baselines | null): Level => autoLevel(b && b.n >= MIN_SAMPLES ? b.total.median : f.timeMs);
+
+export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b), earlier = [], boundaries = boundariesOf(rec), nameOf = (i) => rec.moves[i]?.move ?? "", about }: TakeawayInput): Takeaway | null {
+  if (rec.method !== "CFOP" || !f.units.some((u) => u.startMove !== null)) return null;
+  const t: number[] = rec.moves.map((m) => m.relativeMs);
+  const all = costsOf(f, b, level);
+  const cost = about ? all.find((c) => about.includes(c.id)) : all.find((c) => c.ms >= MIN_COST_MS);
+  const best = !!b && b.n >= MIN_SAMPLES && b.bestTimeMs !== null && f.timeMs < b.bestTimeMs;
+  const gapSpan = (i: number, wait = true) => ({ fromMs: i > 0 ? t[i - 1] : 0, toMs: t[i], fromMove: Math.max(0, i - 1), toMove: i, wait });
+
+  if (!cost) {
+    const usual = b && b.n >= MIN_SAMPLES ? b.total.median : null;
+    const skip = skipOf(f);
+    const d = usual === null ? 0 : usual - f.timeMs;
+    const what = best
+      ? `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s${skip ? `, with ${skip}` : ""}.`
+      : `Nothing cost you more than half a second${skip ? `, and you had ${skip}` : ""}.`;
+    return { id: "clean", ms: 0, what, next: best ? "No long wait and no slip. Solve the next one the same way." : d >= 300 ? `${s1(d)} faster than usual. Solve the next one the same way.` : null, unit: null, span: null, best, streak: 1 };
+  }
+
+  const flow = f2lFlow(rec, f, boundaries);
+  const p = flow.find((x) => x.unit === cost.unit);
+  const u = unitOf(f, cost.unit);
+  let what = "";
+  let next: string | null = null;
+  let span: Takeaway["span"] = u && u.startMove !== null ? gapSpan(u.startMove) : null;
+
+  switch (cost.id) {
+    case "mistake": {
+      const m = cost.mistake!;
+      const face = crossFaceOf(boundaries);
+      const colour = face ? FACE_COLOUR[crossDownFrame(face).face.D] : "cross-colour";
+      ({ what, next } = mistakeText(f, m, cost.ms, colour, nameOf));
+      const at = m.atMove ?? m.fromMove;
+      span = { fromMs: m.kind === "undo" ? m.fromMs : (t[at] ?? m.fromMs), toMs: m.toMs, fromMove: at, toMove: m.toMove, wait: false };
+      break;
+    }
+    case "cross_wait": {
+      let at = u!.startMove! + 1;
+      const gaps: number[] = [];
+      for (let i = u!.startMove! + 1; i <= u!.endMove!; i++) {
+        const g = t[i] - t[i - 1];
+        if (g > CROSS_GAP_MS) gaps.push(g);
+        if (g > t[at] - t[at - 1]) at = i;
+      }
+      const turns = at - u!.startMove!;
+      what =
+        gaps.length > 1
+          ? `You stopped ${gaps.length === 2 ? "twice" : `${gaps.length} times`} inside the cross, for ${s1(gaps.reduce((a, g) => a + g, 0))}.`
+          : `You waited ${s1(t[at] - t[at - 1])} inside the cross, after ${turns === 1 ? "one turn" : `${turns} turns`}.`;
+      next =
+        f.planMs !== undefined && f.planMs < SHORT_PLAN_MS
+          ? `You planned for about ${Math.max(1, Math.round(f.planMs / 1000))} s. Take longer and see the cross through to its last turn.`
+          : "Before you start, go through the whole cross once in your head, to its last turn.";
+      span = gapSpan(at);
+      break;
+    }
+    case "first_pair":
+      what = `You waited ${s1(p?.gapMs ?? gapBefore(u!))} between the cross and ${pairWord(cost.unit)}.`;
+      next = pairAdvice(p);
+      break;
+    case "pair_gap": {
+      const later = flow.filter((x) => !x.first);
+      const long = later.filter((x) => x.gapMs > GAP_TARGETS[level].pair + 100);
+      const gap = p?.gapMs ?? gapBefore(u!);
+      what =
+        long.length > 1
+          ? `You waited ${s1(long.reduce((a, x) => a + x.gapMs, 0))} before ${long.length === 2 ? "two" : "three"} pairs, longest before ${pairWord(cost.unit)}.`
+          : `You waited ${s1(gap)} before ${pairWord(cost.unit)}.`;
+      next = pairAdvice(p);
+      break;
+    }
+    case "pair_stop": {
+      const stop = p?.stop;
+      const c = realCase(u);
+      what = `You stopped for ${s1(stop?.ms ?? cost.ms)} in the middle of ${pairWord(cost.unit)}.`;
+      next = stop?.secondLook
+        ? "You turned the top, then looked again. Find both pieces first, then turn."
+        : c
+          ? `It was ${caseTitle({ kind: c.kind as CaseKind, name: c.name })}. Do that case a few times until it runs without a stop.`
+          : "Look at both pieces until you know the whole pair, then turn it in one go.";
+      if (stop) span = gapSpan(stop.move);
+      break;
+    }
+    case "oll_look":
+      what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
+      next = u!.aufMs > 300 ? "You turned the top and looked again. Recognise the case from where it is, then turn." : "Look at the top while the last pair goes in, not after it.";
+      break;
+    case "pll_look":
+      what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
+      next = u!.aufMs > 300 ? "You turned the top and looked again. Compare two sides from where they are, then turn." : `Compare the two sides you can see as the OLL ends. This one was ${caseWord(u)}.`;
+      break;
+    case "oll_turn":
+    case "pll_turn":
+      what = `${caseWord(u)[0].toUpperCase()}${caseWord(u).slice(1)} took ${s1(cost.ms)} longer to turn than it usually takes you.`;
+      next = u!.pauseMs > 300 ? "You stopped in the middle of it. Do it a few times slowly, without stopping." : `Do ${caseWord(u)} a few times before the next solve.`;
+      span = null;
+      break;
+    case "final_auf": {
+      const post = u!.auf!.post!.turns;
+      what = `You waited ${s1(u!.auf!.post!.costMs + TURN_ALLOWANCE_MS)} before the last turn.`;
+      next = `Work out the last turn while ${caseWord(u)} still runs.`;
+      span = gapSpan(u!.endMove! - post + 1);
+      break;
+    }
+    case "cross_moves":
+      what = `The cross took ${u!.moves} turns, ${Math.round(u!.moves - b!.groups.cross.moves.median)} more than usual.`;
+      next = "Open the analysis to see the shortest cross for this scramble.";
+      span = null;
+      break;
+    case "f2l_moves":
+      what = `F2L took ${groupOf(f, "f2l").moves} turns, ${Math.round(groupOf(f, "f2l").moves - b!.groups.f2l.moves.median)} more than usual, about ${s1(cost.ms)}.`;
+      next = `Most of them went into ${pairWord(cost.unit)} (${u!.moves} turns). The analysis shows a shorter way.`;
+      span = null;
+      break;
+  }
+
+  let streak = 1;
+  const before = earlier.filter((e) => e.endedAt < f.endedAt && e.population === f.population).sort((x, y) => y.endedAt - x.endedAt);
+  for (const e of before.slice(0, 9)) {
+    if (costsOf(e, b, level).find((c) => c.ms >= MIN_COST_MS)?.id !== cost.id) break;
+    streak++;
+  }
+  if (best && !about) next = `${what} ${next ?? ""}`.trim();
+  if (best && !about) what = `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s.`;
+  return { id: cost.id, ms: cost.ms, what, next, unit: cost.unit, span, best, streak };
+}
