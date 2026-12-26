@@ -1,8 +1,8 @@
 /**
  * AlgorithmListView — filterable, selectable grid/list of algorithm cases.
  *
- * Category filter pills, status filter, select all/deselect all, per-category
- * select-all, and a grid/list view toggle:
+ * Filter by how well a case is known and by kind (both can be ticked as a
+ * whole), and a grid/list view toggle:
  *   - Grid: CaseCard auto-fill columns (min 148px wide) with a live cube preview.
  *   - List: CaseListItem horizontal rows.
  *
@@ -15,12 +15,13 @@
  */
 
 import { useState, useMemo } from "react";
-import { Eye, EyeOff, CheckSquare, Square, LayoutGrid, List, Minus, Bookmark, CheckCircle2, Plus } from "lucide-react";
+import { CheckSquare, ChevronRight, Square, LayoutGrid, List, Minus, Bookmark, CheckCircle2, Plus } from "lucide-react";
 import type { AlgGroup, AlgorithmCase, DisplayConfig, LearningStatus } from "../types/algorithm";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { getGroupMeta, resolveDisplayConfig } from "../services/algGroupRegistry";
 import { CaseCard } from "./CaseCard";
 import { CaseListItem } from "./CaseListItem";
+import { QUIET, SELECT } from "./crossTraining/ui";
 
 type StatusFilter = "all" | LearningStatus;
 type ViewMode = "grid" | "list";
@@ -46,23 +47,16 @@ export interface AlgorithmListViewProps {
 }
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
-  all: "All",
+  all: "All cases",
   "not-started": "Not started",
   learning: "Learning",
   learned: "Learned",
 };
 
-const STATUS_PILL_ACTIVE: Record<StatusFilter, string> = {
-  all: "bg-gray-700 text-white",
-  "not-started": "bg-gray-700 text-gray-200",
-  learning: "bg-amber-600 text-white",
-  learned: "bg-emerald-600 text-white",
-};
-
 const STATUS_ICON: Record<LearningStatus, React.ReactNode> = {
-  "not-started": <Minus size={12} />,
-  learning: <Bookmark size={12} />,
-  learned: <CheckCircle2 size={12} />,
+  "not-started": <Minus size={16} />,
+  learning: <Bookmark size={16} />,
+  learned: <CheckCircle2 size={16} />,
 };
 
 const STATUS_NEXT: Record<LearningStatus, LearningStatus> = {
@@ -114,7 +108,6 @@ export function AlgorithmListView({
 
   const filteredNames = useMemo(() => filteredCases.map((c) => c.name), [filteredCases]);
 
-  const selectedCount = filteredCases.filter((c) => c.selected).length;
   const allSelected = filteredCases.length > 0 && filteredCases.every((c) => c.selected);
 
   const toggleCategoryVisibility = (cat: string) => {
@@ -144,112 +137,78 @@ export function AlgorithmListView({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Filter bar */}
-      <div className="flex flex-col gap-3 px-4 sm:px-6 py-4 border-b border-white/[0.06] bg-gray-900/40 backdrop-blur-sm sticky top-0 z-20">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider shrink-0">Category</span>
-          <div className="flex flex-wrap gap-1.5">
-            {allCategories.map((cat) => {
-              const visible = !hiddenCategories.has(cat);
-              const allSel = isCategoryFullySelected(cat);
-              return (
-                <div
-                  key={cat}
-                  className={`flex items-center gap-0.5 pl-2 pr-1 py-0.5 rounded-full border text-[11px] transition-colors ${
-                    visible ? "border-white/10 bg-white/[0.04] text-gray-200" : "border-white/[0.04] bg-transparent text-gray-600"
-                  }`}
-                >
-                  <span className="truncate max-w-[120px]">{cat}</span>
-                  <span className="text-gray-600 text-[10px] ml-0.5">{categoryCounts[cat] ?? 0}</span>
-                  <button
-                    onClick={() => toggleCategoryVisibility(cat)}
-                    title={visible ? "Hide category" : "Show category"}
-                    className={`ml-0.5 p-0.5 rounded transition-colors ${visible ? "text-gray-400 hover:text-white" : "text-gray-700 hover:text-gray-400"}`}
-                  >
-                    {visible ? <Eye size={11} /> : <EyeOff size={11} />}
-                  </button>
-                  {visible && (
-                    <button
-                      onClick={() => toggleCategorySelection(cat)}
-                      title={allSel ? "Deselect category" : "Select all in category"}
-                      className="p-0.5 rounded transition-colors"
-                      style={{ color: allSel ? "var(--accent-bright)" : "var(--color-gray-700)" }}
-                    >
-                      {allSel ? <CheckSquare size={11} /> : <Square size={11} />}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Status</span>
-            {(["all", "not-started", "learning", "learned"] as StatusFilter[]).map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
-                  statusFilter === s ? STATUS_PILL_ACTIVE[s] : "bg-white/[0.04] text-gray-500 hover:text-gray-300"
-                }`}
-              >
+      <div className="flex flex-col gap-2 px-4 sm:px-6 py-3 bg-gray-950 sticky top-0 z-20">
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Which cases" className={SELECT} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
+            {(Object.keys(STATUS_LABELS) as StatusFilter[]).map((s) => (
+              <option key={s} value={s}>
                 {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => onSelectAll(!allSelected, filteredNames)} className={QUIET} disabled={!filteredCases.length}>
+            {allSelected ? <Square size={16} /> : <CheckSquare size={16} />}
+            {allSelected ? "Untick all" : "Tick all"}
+          </button>
+          {onAddCase && (
+            <button onClick={onAddCase} className={QUIET}>
+              <Plus size={16} /> New case
+            </button>
+          )}
+          {onToggleHidden && (hiddenCount > 0 || showingHidden) && (
+            <button onClick={onToggleHidden} className={QUIET} title={showingHidden ? "Back to the cases in the list" : "Cases you hid. Open one and press Show case to bring it back."}>
+              {showingHidden ? "Back to the list" : `Hidden cases (${hiddenCount})`}
+            </button>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            {(["grid", "list"] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                aria-label={mode === "grid" ? "Pictures" : "List"}
+                title={mode === "grid" ? "Pictures" : "List"}
+                className={`${QUIET} ${viewMode === mode ? "bg-white/[0.08] text-white" : ""}`}
+              >
+                {mode === "grid" ? <LayoutGrid size={18} /> : <List size={18} />}
               </button>
             ))}
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-gray-500">
-              {selectedCount > 0 ? (
-                <span className="font-medium" style={{ color: "var(--accent-bright)" }}>
-                  {selectedCount} selected
-                </span>
-              ) : (
-                `${filteredCases.length} cases`
-              )}
-            </span>
-            <button onClick={() => onSelectAll(!allSelected, filteredNames)} className="btn-secondary py-0.5 text-[11px]">
-              {allSelected ? "Deselect all" : "Select all"}
-            </button>
-            {onAddCase && (
-              <button onClick={onAddCase} className="btn-secondary py-0.5 text-[11px]">
-                <Plus size={11} /> New case
-              </button>
-            )}
-            {onToggleHidden && (hiddenCount > 0 || showingHidden) && (
-              <button
-                onClick={onToggleHidden}
-                className={`btn-secondary py-0.5 text-[11px] ${showingHidden ? "text-white" : ""}`}
-                title={showingHidden ? "Back to the cases in the list" : "Cases you hid — open one and Show case to bring it back"}
-              >
-                {showingHidden ? "Back to the list" : `Hidden (${hiddenCount})`}
-              </button>
-            )}
-
-            <div className="flex items-center gap-0.5 bg-white/[0.04] rounded-lg p-0.5">
-              <button
-                onClick={() => setViewMode("grid")}
-                title="Grid view"
-                className={`p-1 rounded transition-colors ${viewMode === "grid" ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"}`}
-              >
-                <LayoutGrid size={12} />
-              </button>
-              <button
-                onClick={() => setViewMode("list")}
-                title="List view"
-                className={`p-1 rounded transition-colors ${viewMode === "list" ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"}`}
-              >
-                <List size={12} />
-              </button>
-            </div>
-          </div>
         </div>
+
+        {allCategories.length > 1 && (
+          <details>
+            <summary className={`${QUIET} -ml-3 list-none [&::-webkit-details-marker]:hidden`}>
+              <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
+              Kinds of cases{hiddenCategories.size > 0 ? `, ${allCategories.length - hiddenCategories.size} of ${allCategories.length} shown` : ""}
+            </summary>
+            <ul className="mt-1 max-h-[40vh] overflow-y-auto grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+              {allCategories.map((cat) => {
+                const visible = !hiddenCategories.has(cat);
+                const allSel = isCategoryFullySelected(cat);
+                return (
+                  <li key={cat} className="flex min-h-10 items-center text-[15px]">
+                    <span className={`min-w-0 flex-1 truncate ${visible ? "text-gray-200" : "text-gray-500"}`}>
+                      {cat} <span className="text-gray-400 tabular-nums">{categoryCounts[cat] ?? 0}</span>
+                    </span>
+                    {visible && (
+                      <button onClick={() => toggleCategorySelection(cat)} className={QUIET}>
+                        {allSel ? "Untick" : "Tick"}
+                      </button>
+                    )}
+                    <button onClick={() => toggleCategoryVisibility(cat)} className={QUIET}>
+                      {visible ? "Hide" : "Show"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
       </div>
 
       {filteredCases.length === 0 ? (
-        <div className="flex items-center justify-center h-48 text-gray-600 text-sm">No cases match the current filters.</div>
+        <div className="flex items-center h-48 px-4 sm:px-6 text-[18px] text-gray-300">No case here. Choose "All cases" above, or show more kinds.</div>
       ) : viewMode === "grid" ? (
         <div className="px-4 sm:px-6 pb-10">
           <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))" }}>
@@ -290,7 +249,7 @@ export function AlgorithmListView({
                       if (defV) onStatusChange(c.name, defV.id, STATUS_NEXT[status]);
                     }}
                     title={`Status: ${status} (click to advance)`}
-                    className={`p-1 rounded transition-colors shrink-0 ${STATUS_COLOR[status]}`}
+                    className={`p-3 rounded-lg cursor-pointer shrink-0 ${STATUS_COLOR[status]}`}
                   >
                     {STATUS_ICON[status]}
                   </button>
@@ -301,7 +260,7 @@ export function AlgorithmListView({
                     checked={!!c.selected}
                     onChange={(e) => onSelectedChange(c.name, e.target.checked)}
                     onClick={(e) => e.stopPropagation()}
-                    className="shrink-0 w-3.5 h-3.5 rounded cursor-pointer"
+                    className="shrink-0 size-5 cursor-pointer"
                     style={{ accentColor: "var(--accent)" }}
                   />
                 }

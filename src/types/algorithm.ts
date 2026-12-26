@@ -3,6 +3,7 @@
  * Used by algorithmStore, algorithm training hooks, and all algorithm pages.
  */
 
+import type { TurnTrace } from "../logic/algDrill/turns";
 import type { StickeringMaskOrbits, VisualizationMode } from "./cube";
 
 export type LearningStatus = "not-started" | "learning" | "learned";
@@ -123,6 +124,8 @@ export interface AlgorithmAttempt {
    * caseMutations.attemptCube.
    */
   cube?: string;
+  /** Where it went wrong or stood still (logic/algDrill/turns). Absent: a try from before this was read. */
+  turns?: TurnTrace;
 }
 
 /**

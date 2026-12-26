@@ -27,7 +27,8 @@ export function CaseViewToggles({
   cycleBackMode,
   toggleFlatView,
   setHintElevation,
-}: CaseViewPrefs) {
+  flat = true,
+}: CaseViewPrefs & { /** False: the page has no flat view. */ flat?: boolean }) {
   const mode = backView !== "none" ? backView : backStickers ? "stickers" : "none";
   const Icon = mode === "side-by-side" ? Columns2 : mode === "top-right" ? PictureInPicture2 : Eye;
   return (
@@ -54,7 +55,7 @@ export function CaseViewToggles({
           aria-label="Back sticker distance"
         />
       )}
-      <button
+      {flat && <button
         onClick={toggleFlatView}
         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-colors ${
           flatView ? "text-sky-300 bg-sky-500/10" : "text-gray-500 hover:text-gray-200 hover:bg-white/[0.04]"
@@ -62,7 +63,7 @@ export function CaseViewToggles({
         title="Show a flat unfolded view of the whole cube under the 3D one"
       >
         <Grid3x3 size={12} /> Flat view
-      </button>
+      </button>}
     </>
   );
 }

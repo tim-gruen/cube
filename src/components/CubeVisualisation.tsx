@@ -69,6 +69,8 @@ export interface CubeVisualisationProps {
   followGyro?: boolean | "always";
   /** Playback ("Show me how"): an arrow for the move being played / due next, with or without a smart cube. */
   playbackArrows?: boolean;
+  /** The skin is painted for this hold (logic/algDrill/hold: skinAsHeld), so the gyroscope turns the cube from there. Not with `orientation`. */
+  paintedFor?: Frame | null;
   /** A skin of the page's own (e.g. with letters) instead of the app's look. */
   skin?: Skin | null;
   background?: "none" | "checkered-transparent";
@@ -109,6 +111,15 @@ export interface CubeVisualisationRef {
   arrowTarget: () => ArrowTarget | null;
 }
 
+type Quat = { x: number; y: number; z: number; w: number };
+/** q · b⁻¹: a cube already painted as held in b needs only the rest of the turn. */
+const turnedBack = (q: Quat, b: Quat): Quat => ({
+  w: q.w * b.w + q.x * b.x + q.y * b.y + q.z * b.z,
+  x: -q.w * b.x + q.x * b.w - q.y * b.z + q.z * b.y,
+  y: -q.w * b.y + q.y * b.w - q.z * b.x + q.x * b.z,
+  z: -q.w * b.z + q.z * b.w - q.x * b.y + q.y * b.x,
+});
+
 /** cubing.js visualization names → <cube-player> views. */
 const VIEW: Record<VisualizationMode, string> = { "3D": "3d", PG3D: "3d", "2D": "net", "experimental-2D-LL": "top" };
 
@@ -128,6 +139,7 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
       stickeringMaskOrbits,
       mask,
       orientation,
+      paintedFor,
       skin: skinOverride,
       controlPanel = "none",
       cameraLatitude = 20,
@@ -139,6 +151,8 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
   ) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const playerRef = useRef<CubePlayer | null>(null);
+    /** What the player showed when it was taken away: StrictMode mounts twice, and the page has set it up only once. */
+    const kept = useRef<{ setup: string; alg: string } | null>(null);
     const { skin: lookSkin } = useCubeLook();
 
     // The skin: the app's chosen look (settings / the connected cube), with floating back stickers when asked.
@@ -164,16 +178,17 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
     const gyroActive = !!followGyro && (gyro || followGyro === "always") && supported && !!session;
     useEffect(() => {
       if (!gyroActive || !session) return;
-      const base = orientation ? frameQuaternion(orientation) : IDENTITY;
+      const painted = paintedFor ? frameQuaternion(paintedFor) : null;
+      const base = orientation ? frameQuaternion(orientation) : (painted ?? IDENTITY);
       if (!isCalibrated(session)) calibrateAs(session, base); // as held now = as shown
       const unshow = setShownView(base);
-      const off = session.on("orientation", (q) => playerRef.current?.renderer?.setOrientation(q, 0.6));
+      const off = session.on("orientation", (q) => playerRef.current?.renderer?.setOrientation(painted ? turnedBack(q, painted) : q, 0.6));
       return () => {
         off();
         unshow();
         playerRef.current?.renderer?.setOrientation(orientation ? frameQuaternion(orientation) : null);
       };
-    }, [gyroActive, session, orientation]);
+    }, [gyroActive, session, orientation, paintedFor]);
 
     useEffect(() => {
       if (!containerRef.current) return;
@@ -192,8 +207,9 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
       p.style.minWidth = "0";
       p.style.minHeight = "0";
       p.skin = skinFor();
-      if (setupAlg) p.setup = setupAlg;
-      p.alg = alg;
+      const setup = kept.current?.setup ?? setupAlg;
+      if (setup) p.setup = setup;
+      p.alg = kept.current?.alg ?? alg;
       containerRef.current.appendChild(p);
       playerRef.current = p;
       applyMask(p);
@@ -205,6 +221,7 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
       themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       return () => {
         themeWatch.disconnect();
+        kept.current = { setup: String(p.setup), alg: p.alg };
         p.remove();
         playerRef.current = null;
       };
