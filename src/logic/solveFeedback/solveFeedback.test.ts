@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { computeFacts } from "../insights/facts";
 import type { SolveFacts } from "../insights/types";
+import { ADVICE } from "./advice";
 import { atLeast, type Count, countTopics, needed, TOPICS, WINDOW } from "./patterns";
 import { forgetGoal, remember, type SaidMemory, type Say, sayWords, whatToSay } from "./say";
 import { changes, sittingLength, standing, summarise } from "./session";
@@ -57,7 +58,7 @@ describe("patterns", () => {
 
 describe("what was said stays said", () => {
   const times = Array.from({ length: 60 }, (_, i) => 1000 - i);
-  const c = (x: Partial<Count>): Count => ({ topic: "oll_look", count: 8, mark: 1100, isPattern: true, inNewest: true, usual: 8, ...x });
+  const c = (x: Partial<Count>): Count => ({ topic: "oll_look", weakness: "oll_look", count: 8, mark: 1100, isPattern: true, inNewest: true, usual: 8, ...x });
   it("only after a solve that shows it", () => {
     expect(whatToSay([c({})], {}, times)?.kind).toBe("new");
     expect(whatToSay([c({ inNewest: false })], {}, times)).toBeNull();
@@ -89,6 +90,7 @@ describe("the session's summary", () => {
     expect(s.what).toMatch(/^Against the 50 before, you waited \d\.\d s more in F2L\.$/);
     expect(s.goal).toBe("f2l_flow");
   });
+  it("what got worse comes with something to do", () => expect(summarise(f2lWorse, 12, null, false).next).toBe(ADVICE.f2l_wait.cue));
   it("nothing changed: it says that", () => {
     expect(changes(steady, 12)).toEqual([]);
     expect(summarise(steady, 12, null, false).what).toBe("Nothing changed against the 50 before.");

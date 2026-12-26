@@ -19,6 +19,7 @@
 import { eligibleFacts, recordBestMs } from "../hooks/useSolveInsights";
 import { type CostId, turnsMissing } from "../logic/insights/takeaway";
 import type { SolveFacts } from "../logic/insights/types";
+import { adviceFor } from "../logic/solveFeedback/advice";
 import { countTopics, type TopicId, topicById } from "../logic/solveFeedback/patterns";
 import { forgetGoal, remember, type SaidMemory, sayWords, whatToSay } from "../logic/solveFeedback/say";
 import { type Finding, SUMMARY_AFTER, SUMMARY_MIN, type SessionSummary, sittingLength, standing, summarise } from "../logic/solveFeedback/session";
@@ -109,7 +110,7 @@ function sumUp(facts: readonly SolveFacts[], reopened: boolean): SessionSummary 
   const s = summarise(facts, n, finding, reopened);
   // a pattern it names has been said: not again after the next solve
   const said = finding && topicById(finding.id) ? remember(m.said, finding.id as TopicId, s.at) : m.said;
-  write({ said, summedUp: s.at, named: finding?.id ?? named });
+  write({ said: s.finding ? said : m.said, summedUp: s.at, named: s.finding ?? named });
   return s;
 }
 
@@ -137,7 +138,7 @@ export function noteSolve(rec: SolveRecord, facts: SolveFacts | null): void {
   if (!say) return;
   write({ ...m, said: remember(m.said, say.topic, facts.endedAt, say.kind === "gone") });
   const topic = topicById(say.topic)!;
-  if (say.kind === "new" || say.kind === "more") show(null, topic.goal);
+  if (say.kind === "new" || say.kind === "more") show(null, adviceFor(say.weakness).set);
   last = { solveId: rec.id, feedback: { exception: null, ...sayWords(say), costs: topic.costs } };
 }
 

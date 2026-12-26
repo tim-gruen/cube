@@ -14,7 +14,8 @@
 import { change, holm, trimmed, winsor } from "../coach/stats";
 import { SITTING_GAP_MS, type SolveFacts } from "../insights/types";
 import type { CostId } from "../insights/takeaway";
-import { countTopics, topicById, WINDOW } from "./patterns";
+import { adviceFor, type Weakness } from "./advice";
+import { countTopics, WINDOW } from "./patterns";
 import { patternWords } from "./say";
 
 /** Solves a summary needs: after this many in one go, and at least so many when the page is opened again. */
@@ -34,25 +35,27 @@ interface Part {
   value: (f: SolveFacts) => number;
   /** "you waited 0.9 s less in F2L" */
   words: (much: string, less: boolean) => string;
-  goal: string | null;
+  /** What it is when it got worse; null: no single thing to change. */
+  weakness: Weakness | null;
 }
 const sum = (f: SolveFacts, groups: readonly string[], of: (u: SolveFacts["units"][number]) => number) => f.units.reduce((a, u) => a + (groups.includes(u.group) ? of(u) : 0), 0);
 /** Mistakes are not among them: most solves have none and one has 3 s, which this comparison cannot take (patterns.ts counts them). */
 const PARTS: readonly Part[] = [
-  { id: "solve", value: (f) => f.timeMs, words: (m, less) => `you were ${m} ${less ? "faster" : "slower"}`, goal: null },
-  { id: "cross", value: (f) => sum(f, ["cross"], (u) => u.totalMs - u.mistakeMs), words: (m, less) => `the cross took ${m} ${less ? "less" : "more"}`, goal: "cross_flow" },
-  { id: "f2l_wait", value: (f) => sum(f, ["f2l"], (u) => u.lookMs + u.pauseMs), words: (m, less) => `you waited ${m} ${less ? "less" : "more"} in F2L`, goal: "f2l_flow" },
-  { id: "f2l_turn", value: (f) => sum(f, ["f2l"], (u) => u.turnMs), words: (m, less) => `turning in F2L took ${m} ${less ? "less" : "more"}`, goal: null },
-  { id: "ll_look", value: (f) => sum(f, ["oll", "pll"], (u) => u.lookMs + u.aufMs), words: (m, less) => `you waited ${m} ${less ? "less" : "more"} before the OLL and PLL`, goal: "last_layer" },
-  { id: "ll_turn", value: (f) => sum(f, ["oll", "pll"], (u) => u.turnMs + u.pauseMs), words: (m, less) => `turning the OLL and PLL took ${m} ${less ? "less" : "more"}`, goal: null },
+  { id: "solve", value: (f) => f.timeMs, words: (m, less) => `you were ${m} ${less ? "faster" : "slower"}`, weakness: null },
+  { id: "cross", value: (f) => sum(f, ["cross"], (u) => u.totalMs - u.mistakeMs), words: (m, less) => `the cross took ${m} ${less ? "less" : "more"}`, weakness: "cross_wait" },
+  { id: "f2l_wait", value: (f) => sum(f, ["f2l"], (u) => u.lookMs + u.pauseMs), words: (m, less) => `you waited ${m} ${less ? "less" : "more"} in F2L`, weakness: "f2l_wait" },
+  { id: "f2l_turn", value: (f) => sum(f, ["f2l"], (u) => u.turnMs), words: (m, less) => `turning in F2L took ${m} ${less ? "less" : "more"}`, weakness: "f2l_turn" },
+  { id: "ll_look", value: (f) => sum(f, ["oll", "pll"], (u) => u.lookMs + u.aufMs), words: (m, less) => `you waited ${m} ${less ? "less" : "more"} before the OLL and PLL`, weakness: "oll_look" },
+  { id: "ll_turn", value: (f) => sum(f, ["oll", "pll"], (u) => u.turnMs + u.pauseMs), words: (m, less) => `turning the OLL and PLL took ${m} ${less ? "less" : "more"}`, weakness: "ll_turn" },
 ];
 
 /** Something that stands out, from here or from another module (services/solveFeedback). */
 export interface Finding {
+  /** Stable: a TopicId here, a key of its own elsewhere. */
   id: string;
   /** A whole sentence. */
   what: string;
-  /** What to do about it, a sentence. */
+  /** What to do about it: a sentence that answers "how do I do that?". */
   next: string | null;
   /** The focus set that trains it; null: none does. */
   goal: string | null;
@@ -113,8 +116,8 @@ export function standing(facts: readonly SolveFacts[], known: readonly string[] 
     .filter((x) => x.isPattern && !known.includes(x.topic))
     .sort((a, b) => b.count - a.count)[0];
   if (!c) return null;
-  const t = topicById(c.topic)!;
-  return { id: c.topic, what: `${patternWords(c.topic, c.count, c.mark)}.`, next: t.next, goal: t.goal };
+  const { cue, set } = adviceFor(c.weakness);
+  return { id: c.topic, what: `${patternWords(c.topic, c.count, c.mark)}.`, next: cue, goal: set };
 }
 
 /**
@@ -133,16 +136,18 @@ export function summarise(facts: readonly SolveFacts[], n: number, finding: Find
   if (c) {
     const p = PARTS.find((x) => x.id === c.part)!;
     const words = p.words(`${(Math.abs(c.diffMs) / 1000).toFixed(1)} s`, c.diffMs < 0);
-    const worse = c.diffMs > 0;
+    if (c.diffMs > 0) {
+      const advice = p.weakness && adviceFor(p.weakness);
+      return { ...base, what: `Against the ${before} before, ${words}.`, next: advice?.cue ?? "No single part of the solve explains it.", goal: advice?.set ?? null, finding: null };
+    }
     return {
       ...base,
       what: `Against the ${before} before, ${words}.`,
-      next: finding ? finding.what : null,
-      goal: (worse ? p.goal : null) ?? finding?.goal ?? null,
+      next: finding && `${finding.what} ${finding.next ?? ""}`.trim(),
+      goal: finding?.goal ?? null,
       finding: finding?.id ?? null,
     };
   }
-  // with a set that trains it, the button below is what to do about it
-  if (finding) return { ...base, what: finding.what, next: finding.goal ? null : finding.next, goal: finding.goal, finding: finding.id };
+  if (finding) return { ...base, what: finding.what, next: finding.next, goal: finding.goal, finding: finding.id };
   return { ...base, what: before >= BEFORE_MIN ? `Nothing changed against the ${before} before.` : null, next: null, goal: null, finding: null };
 }

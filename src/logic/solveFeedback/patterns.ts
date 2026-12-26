@@ -18,6 +18,7 @@
  * Pure.
  */
 
+import type { Weakness } from "./advice";
 import { median } from "../insights/baselines";
 import { gapBefore, pairUnits } from "../insights/f2lFlow";
 import { type LevelParts, typicalAt } from "../insights/levels";
@@ -40,8 +41,6 @@ export type TopicId = "cross_wait" | "first_pair" | "oll_look" | "pll_look" | "a
 
 interface Topic {
   id: TopicId;
-  /** The focus set that trains it (logic/focusSet/goals); null: none does. */
-  goal: string | null;
   /** The solve line marks these costs. */
   costs: CostId[];
   /** ms, null: this solve cannot say. */
@@ -54,7 +53,6 @@ interface Topic {
   did: string;
   /** As a subject: "The wait before the OLL". */
   name: string;
-  next: string;
 }
 
 const unit = (f: SolveFacts, id: string) => {
@@ -70,80 +68,66 @@ const look = (id: "oll" | "pll") => (f: SolveFacts) => {
 export const TOPICS: readonly Topic[] = [
   {
     id: "cross_wait",
-    goal: "cross_flow",
     costs: ["cross_wait"],
     value: (f) => unit(f, "cross")?.pauseMs ?? null,
     mark: (t) => Math.max(600, 0.4 * t.cross),
     base: 0.1,
     did: "You waited over {mark} inside the cross",
     name: "Waiting inside the cross",
-    next: "Before you start, go through the whole cross once in your head, to its last turn.",
   },
   {
     id: "first_pair",
-    goal: "first_pair",
     costs: ["first_pair"],
     value: (f) => (pairUnits(f)[0] ? gapBefore(pairUnits(f)[0]) : null),
     mark: (t) => gap(t.f2lBetween / 4),
     base: 0.1,
     did: "You waited over {mark} between the cross and the first pair",
     name: "The wait before the first pair",
-    next: "In inspection, choose the first pair too and watch its two pieces during the last turns of the cross.",
   },
   {
     id: "oll_look",
-    goal: "last_layer",
     costs: ["oll_look"],
     value: look("oll"),
     mark: (t) => gap(t.ollRecog),
     base: 0.05,
     did: "You waited over {mark} before the OLL",
     name: "The wait before the OLL",
-    next: "Look at the top while the last pair goes in, not after it.",
   },
   {
     id: "pll_look",
-    goal: "last_layer",
     costs: ["pll_look"],
     value: look("pll"),
     mark: (t) => gap(t.pllRecog),
     base: 0.05,
     did: "You waited over {mark} before the PLL",
     name: "The wait before the PLL",
-    next: "Compare the two sides you can see as the OLL ends.",
   },
   {
     id: "alg_stop",
-    goal: null,
     costs: ["oll_stop", "pll_stop"],
     value: (f) => (unit(f, "oll")?.pauseMs ?? 0) + (unit(f, "pll")?.pauseMs ?? 0),
     mark: () => 400,
     base: 0.05,
     did: "You stopped in the middle of an OLL or PLL",
     name: "Stopping inside an OLL or PLL",
-    next: "Do the ones you stop in a few times slowly, without a stop.",
   },
   {
     id: "final_auf",
-    goal: null,
     costs: ["final_auf"],
     value: (f) => unit(f, "pll")?.auf?.post?.costMs ?? 0,
     mark: () => 400,
     base: 0.05,
     did: "You stopped before the last turn of the top",
     name: "The stop before the last turn",
-    next: "Work out the last turn while the PLL still runs.",
   },
   {
     id: "mistake",
-    goal: null,
     costs: ["mistake"],
     value: (f) => f.budget.mistakesMs,
     mark: () => 500,
     base: 0.4,
     did: "You had to undo something",
     name: "Undoing turns",
-    next: "Turn a little slower for a few solves, so that the first try is the right one.",
   },
 ];
 export const topicById = (id: string) => TOPICS.find((t) => t.id === id);
@@ -165,8 +149,20 @@ export function needed(base: number): number {
   return k;
 }
 
+/** What went wrong most often in these solves. */
+function commonMistake(facts: readonly SolveFacts[]): Weakness {
+  const n: Partial<Record<Weakness, number>> = {};
+  for (const m of facts.flatMap((f) => f.mistakes)) {
+    const w: Weakness = m.kind === "undo" ? "mistake_undo" : m.kind === "auf" ? "mistake_auf" : m.kind === "alg" || m.kind === "broken" ? "mistake_alg" : "mistake_pair";
+    n[w] = (n[w] ?? 0) + 1;
+  }
+  return (Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "mistake_undo") as Weakness;
+}
+
 export interface Count {
   topic: TopicId;
+  /** What it is, for the advice (advice.ts). */
+  weakness: Weakness;
   /** Of WINDOW. */
   count: number;
   /** ms */
@@ -189,6 +185,6 @@ export function countTopics(facts: readonly SolveFacts[]): Count[] {
     const over = recent.map(isOver);
     const before = facts.slice(WINDOW, WINDOW + USUAL_OF);
     const count = over.filter(Boolean).length;
-    return { topic: t.id, count, mark, isPattern: count >= needed(t.base), inNewest: over[0], usual: before.length < USUAL_MIN ? null : (before.filter(isOver).length / before.length) * WINDOW };
+    return { topic: t.id, weakness: t.id === "mistake" ? commonMistake(recent) : t.id, count, mark, isPattern: count >= needed(t.base), inNewest: over[0], usual: before.length < USUAL_MIN ? null : (before.filter(isOver).length / before.length) * WINDOW };
   });
 }

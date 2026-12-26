@@ -223,7 +223,7 @@ function mistakeText(f: SolveFacts, m: Mistake, ms: number, crossColour: string,
     default:
       return m.top
         ? { what: `You turned the top one way and back in ${where}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." }
-        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Turn a little slower there, so the first try is the right one." };
+        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Do not start there until you know the first three turns." };
   }
 }
 

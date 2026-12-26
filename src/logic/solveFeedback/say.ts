@@ -14,6 +14,7 @@
  * deleting solves or a reload does not upset it. Pure.
  */
 
+import { adviceFor, type Weakness } from "./advice";
 import { atLeast, type Count, type TopicId, topicById, WINDOW } from "./patterns";
 
 /** Said is said for this many solves, whatever the topic: two pieces of advice in a row are none. */
@@ -35,6 +36,7 @@ export type SaidMemory = Partial<Record<TopicId, Said>>;
 
 export interface Say {
   topic: TopicId;
+  weakness: Weakness;
   kind: SayKind;
   count: number;
   /** Of WINDOW, in the solves before. */
@@ -49,7 +51,7 @@ export function whatToSay(counts: readonly Count[], memory: SaidMemory, times: r
   const says = counts.flatMap((c): Say[] => {
     const said = memory[c.topic];
     const before = c.usual === null ? null : Math.round(c.usual);
-    const say = (kind: SayKind): Say[] => [{ topic: c.topic, kind, count: c.count, before, mark: c.mark }];
+    const say = (kind: SayKind): Say[] => [{ topic: c.topic, weakness: c.weakness, kind, count: c.count, before, mark: c.mark }];
     if (said && since(said.at) < WINDOW) return [];
     if (!said || said.gone) return c.isPattern && c.inNewest ? say("new") : [];
     if (c.usual === null) return [];
@@ -67,7 +69,7 @@ export const remember = (memory: SaidMemory, topic: TopicId, at: number, gone = 
 
 /** After a focus set about it, a topic may be said again. */
 export function forgetGoal(memory: SaidMemory, goal: string): SaidMemory {
-  return Object.fromEntries(Object.entries(memory).filter(([id]) => topicById(id)?.goal !== goal));
+  return Object.fromEntries(Object.entries(memory).filter(([id]) => id === "mistake" || adviceFor(id as Exclude<TopicId, "mistake">).set !== goal));
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -76,8 +78,9 @@ export const patternWords = (topic: TopicId, count: number, mark: number): strin
 
 export function sayWords(s: Say): { what: string; next: string | null } {
   const t = topicById(s.topic)!;
-  if (s.kind === "new") return { what: `${patternWords(s.topic, s.count, s.mark)}.`, next: t.next };
-  if (s.kind === "more") return { what: `${t.name} comes more often: in ${s.count} of your last ${WINDOW} solves, up from about ${s.before}.`, next: t.next };
+  const next = adviceFor(s.weakness).cue;
+  if (s.kind === "new") return { what: `${patternWords(s.topic, s.count, s.mark)}.`, next };
+  if (s.kind === "more") return { what: `${t.name} comes more often: in ${s.count} of your last ${WINDOW} solves, up from about ${s.before}.`, next };
   if (s.kind === "less") return { what: `${t.name} comes less often: in ${s.count} of your last ${WINDOW} solves, down from about ${s.before}.`, next: null };
   return { what: `${t.name} is gone: in ${s.count || "none"} of your last ${WINDOW} solves, down from about ${s.before}.`, next: null };
 }
