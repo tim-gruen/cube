@@ -12,7 +12,7 @@ import { skinForCube } from "@wodzik/cubecore/bluetooth";
 import { type KnownCube, cubeName, forgetCube, listCubes, onCubesChange, updateCube } from "../services/cubeRegistry";
 import { getSolves } from "../services/solveStore";
 import { downloadBackup, lastBackup } from "../services/backupReminder";
-import { clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
+import { backupContents, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
 import { recordDb } from "../services/db";
 import { isQuotaError } from "../services/dbRecords";
 import { APP_LOGO, type StoredLogo, addLogo, listLogos, onLogosChange, removeLogo } from "../services/logoStore";
@@ -563,9 +563,16 @@ function BackupSection({ say }: { say: (text: string, reload?: boolean) => void 
     });
   const replace = (file: File) =>
     run(async () => {
-      if (solves + attempts > 0 && !confirm(`Replace the ${count(solves, "solve")} and ${count(attempts, "trainer attempt")} here with the ones in "${file.name}"? Anything not in that file is lost.`)) return;
       try {
-        const { invalid } = await importBackup(await file.text());
+        const text = await file.text();
+        const there = backupContents(text);
+        const lines = [
+          there.solves === null ? "It has no solves: those here stay." : `Your ${count(solves, "solve")} here are replaced by its ${there.solves}.`,
+          there.attempts === null ? "It has no trainer attempts: those here stay." : `Your ${count(attempts, "trainer attempt")} here are replaced by its ${there.attempts}.`,
+          "Algorithm progress and settings in it replace those here.",
+        ];
+        if (solves + attempts > 0 && !confirm(`Restore "${file.name}"?\n\n${lines.join("\n")}`)) return;
+        const { invalid } = await importBackup(text);
         say(`Backup restored.${invalid ? ` ${count(invalid, "unreadable record")} left out.` : ""} Reload to see all of it.`, true);
       } catch (err) {
         say(`${failure("Restoring", err)} Nothing was changed.`);

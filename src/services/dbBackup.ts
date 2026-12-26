@@ -18,6 +18,7 @@ import { clearStoredFacts } from "./insightStore";
 import { ORIENTATION_BACKUP_KEY, allOrientationTracks, clearOrientationTracks, importOrientationTracks, pruneOrientationTracks } from "./orientationTracks";
 import { getSessions } from "./solveStore";
 import { resetSolveTracks } from "./solveTracks";
+import type { StoredSession } from "../types/solve";
 
 const SOLVES = solveRecords.kind.legacyKey;
 const ATTEMPTS = attemptRecords.kind.legacyKey;
@@ -48,8 +49,20 @@ const KEY_PREFIXES = [
   "nact_solve_feedback",
   "nact_bld_letter_times",
   "nact_bld_setup_times",
+  // the blindfold letter schemes and buffers, a lesson's chosen algorithms, the order of a time attack, which sets follow the centres, the versus names
+  "nact_bld_letters",
+  "nact_bld_setups",
+  "nact_bld_mode",
+  "nact_academy_selected",
+  "nact_attack_order_",
+  "nact_centers_tracking_",
+  "nact_versus_",
 ];
-const isBackupKey = (key: string) => KEY_PREFIXES.some((p) => key.startsWith(p));
+/** Its name starts others too. */
+const BLD = "nact_bld";
+/** Kept as a bare word, not as JSON. */
+const WORD_KEYS = ["nact_turn_arrows_shape", "nact_bld_mode", "nact_versus_mode"];
+const isBackupKey = (key: string) => key === BLD || KEY_PREFIXES.some((p) => key.startsWith(p));
 
 type Backup = Record<string, unknown>;
 
@@ -63,6 +76,10 @@ export async function buildBackup(): Promise<Backup> {
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key || !isBackupKey(key)) continue;
+    if (WORD_KEYS.includes(key)) {
+      data[key] = localStorage.getItem(key);
+      continue;
+    }
     try {
       data[key] = JSON.parse(localStorage.getItem(key) ?? "null");
     } catch {
@@ -78,12 +95,40 @@ function parseBackup(text: string): Backup {
   const data = JSON.parse(text) as unknown;
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new SyntaxError("not a backup");
   for (const key of [SOLVES, ATTEMPTS, SESSIONS]) if (key in data && !Array.isArray((data as Backup)[key])) throw new SyntaxError(`${key} is not a list`);
+  // Any other file of ours or of another program: nothing would come of it, and it would be called restored.
+  if (!Object.keys(data).some((key) => key === SOLVES || key === ATTEMPTS || isBackupKey(key))) throw new SyntaxError("nothing of a backup in it");
   return data as Backup;
+}
+
+/** How many solves and trainer attempts a backup holds; null: none are in it, so restoring it leaves those here alone. */
+export function backupContents(text: string): { solves: number | null; attempts: number | null } {
+  const data = parseBackup(text);
+  const many = (key: string) => (key in data ? (data[key] as unknown[]).length : null);
+  return { solves: many(SOLVES), attempts: many(ATTEMPTS) };
+}
+
+const isSession = (v: unknown): v is StoredSession => {
+  const s = v as Partial<StoredSession> | null;
+  return !!s && typeof s === "object" && typeof s.id === "string" && typeof s.name === "string";
+};
+
+/**
+ * The sessions to put in place of those here: the backup's. If it brings no
+ * solves, those here stay, and with them their sessions: without one a solve
+ * is on no page.
+ */
+function sessionsFor(data: Backup): StoredSession[] {
+  const list = data[SESSIONS] as unknown[];
+  const good = list.filter(isSession);
+  if (list.length && !good.length) throw new SyntaxError(`${SESSIONS}: no readable session`);
+  if (SOLVES in data) return good;
+  const used = new Set(solveRecords.all().map((s) => s.sessionId));
+  return [...good, ...getSessions().filter((s) => used.has(s.id) && !good.some((g) => g.id === s.id))];
 }
 
 /** Full: the insight cache (it rebuilds itself) makes way, once. */
 function write(key: string, value: unknown): void {
-  const json = JSON.stringify(value);
+  const json = WORD_KEYS.includes(key) ? String(value) : JSON.stringify(value);
   try {
     localStorage.setItem(key, json);
   } catch (err) {
@@ -114,6 +159,7 @@ export async function importBackup(text: string): Promise<{ invalid: number }> {
     invalid += list.length - good.length;
     records[kind.name] = good;
   }
+  if (SESSIONS in data) data[SESSIONS] = sessionsFor(data);
   // The history last: it is one transaction, and these can be put back.
   const before = new Map<string, string | null>();
   try {
