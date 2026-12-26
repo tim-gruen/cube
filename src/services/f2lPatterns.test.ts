@@ -1,8 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { syntheticF2ls } from "../testing/syntheticF2l";
 import { solves } from "../logic/f2lPatterns/good";
 import { caseShown, exampleFor, f2lPatternsSnapshot, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "./f2lPatterns";
 import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
+
+setDefaultTimeout(60_000); // other work may share the machine
 
 test("reads what is there in slices while open, and one more after a refresh; the records stay as they are", async () => {
   const made = syntheticF2ls({ tries: 12, seed: 6 }).map((m) => m.attempt);

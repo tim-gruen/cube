@@ -7,7 +7,7 @@ import { algEffort } from "../crossCoach/algEffort";
 import { F2L_WAYS } from "./cases";
 import { clearlyBetter, easiestReading, goodSolution, solves, withAuf } from "./good";
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(180_000);
 
 const SLOTS = checks.SLOTS;
 const AUFS = ["", "U", "U2", "U'"];

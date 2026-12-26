@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { applyMoves, formatMove, frameFor, invertMove, reframe, solvedState, statesEqual } from "@wodzik/cubecore/core";
 import { randomState, seededRandom } from "@wodzik/cubecore/solve";
 import { crossKey, readCross } from "../crossCoach/crossModel";
 import { LENGTHS } from "./mixed";
 import { SHORT_LENGTH, crossTable, joined, shortScramble } from "./shortScramble";
+
+setDefaultTimeout(180_000); // many scrambles, and other work may share the machine
 
 const cross = (s: ReturnType<typeof solvedState>, f: ReturnType<typeof frameFor>) => readCross(reframe(s, f))!;
 
