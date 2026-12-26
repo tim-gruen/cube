@@ -166,13 +166,15 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   };
   /** Counts the requests for a next case: a scramble found for an older one is thrown away. */
   const asking = useRef(0);
-  const next = async (again?: LastLayerCase, uncovered = false) => {
+  /** `again`: this case, a repeat unless it says it is none (not seen yet, only a new way to it). */
+  const next = async (again?: LastLayerCase & { retry?: boolean }, uncovered = false) => {
     const ticket = ++asking.current;
     setFailed(false);
+    const retry = again ? (again.retry ?? true) : false;
     let c: LastLayerCase = again ?? draw();
     // not the same case twice in a row, unless that is all there is
     for (let i = 0; !again && i < 6 && c.name === currentRef.current?.name; i++) c = draw();
-    if (!onCube) return begin({ ...c, retry: !!again, scramble: null }, uncovered ? "case" : "covered");
+    if (!onCube) return begin({ ...c, retry, scramble: null }, uncovered ? "case" : "covered");
     const from = connection?.session?.state;
     if (!from) return;
     setPhase("scramble");
@@ -182,9 +184,9 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     if (ticket !== asking.current) return;
     // turned meanwhile: from where it is now
     const now = connection?.session?.state;
-    if (now && !statesEqual(now, from)) return void next(c);
+    if (now && !statesEqual(now, from)) return void next({ ...c, retry });
     if (!way || !statesEqual(applyMoves(from, way), c.state)) return setFailed(true);
-    begin({ ...c, retry: !!again, scramble: { text: formatAlg(way), from } }, "scramble");
+    begin({ ...c, retry, scramble: { text: formatAlg(way), from } }, "scramble");
   };
   const draw = (): LastLayerCase => (lastTurn ? pllWithLastTurn(frame) : alikeCase(kind, set.names, frame));
 
@@ -199,7 +201,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
     // the exercise goes on whatever happens to the record
     setResult({ name: c.name, passed, lastTurn: turn, did });
-    void next(outcome === "other" ? c : undefined);
+    void next(outcome === "other" ? { ...c, retry: true } : undefined);
     saveTrainerAttempt({
       id: crypto.randomUUID(),
       endedAt: Date.now(),
