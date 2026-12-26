@@ -21,6 +21,9 @@ export function anewIsShorter(p: { undo: readonly unknown[]; tokens: readonly st
   return p.undo.length > TAKEN_BACK && p.undo.length > done;
 }
 
+/** Quarter turns on the way back: fewer after a turn means it is being put right. */
+export const quartersBack = (undo: readonly { amount: number }[]): number => undo.reduce((n, m) => n + (Math.abs(m.amount) === 2 ? 2 : 1), 0);
+
 /**
  * One turn too many at the end of a scramble is no start: the hands ran on, and
  * nobody has a plan yet. It is one only if

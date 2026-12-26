@@ -199,6 +199,8 @@ interface Attempt {
   difficulty: Difficulty | null;
   /** The same case once more. */
   retry: boolean;
+  /** This very case was wanted, so another scramble must lead to it as well. A drawn one nobody has seen may give way to another. */
+  wanted: boolean;
   /** The case: the cube's physical state once the scramble is done. */
   caseState: State;
   /** The scramble, physical moves (empty in case mode). */
@@ -1177,7 +1179,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               progress={selectCurrentProgress(state)}
               tracking={selectTracking(state)}
               arrowTarget={() => cubeRef.current?.arrowTarget()}
-              onTooFarOff={() => void startNextAttempt(current ? caseAgain(current) : undefined, false, !!current)}
+              onTooFarOff={() => void startNextAttempt(current?.wanted ? caseAgain(current) : undefined, false, !!current)}
               shorterAnew
               completeText=""
               loading={isGenerating}
@@ -1366,6 +1368,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
       level: a.targetLength || null,
       difficulty: wanted.retry ? null : (a.difficulty ?? null),
       retry: wanted.retry,
+      wanted: true,
       scramble: again?.scramble ?? (await to(wanted.caseState)),
       virtual: s.virtual,
       caseName: a.caseName,
@@ -1375,7 +1378,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
   const variant = variantOf(def, s);
   const frame = frameForBottom(s.bottom[def.family]);
   const level = drawLevel(def, s);
-  const base = { def, variant, slots: s.slots, frame, level, difficulty: difficultyOf(def, s), retry: false, virtual: s.virtual };
+  const base = { def, variant, slots: s.slots, frame, level, difficulty: difficultyOf(def, s), retry: false, wanted: false, virtual: s.virtual };
   if (def.id === "cmll") {
     const pool = CMLL_CASES.filter((c) => c.group !== "Solved" && (variant === "all" || c.group === variant));
     const kase = pool[Math.floor(Math.random() * pool.length)];

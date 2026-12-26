@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
 import { sequenceProgress } from "../cubecoreSequence";
-import { SLIP_MS, STILL_MS, TAKE_BACK_MS, afterSlip, anewIsShorter, untilStill } from "./scrambling";
+import { SLIP_MS, STILL_MS, TAKE_BACK_MS, afterSlip, anewIsShorter, quartersBack, untilStill } from "./scrambling";
 
 describe("wrong turns in a scramble", () => {
   const SHORT = "R U F L D B R U F L";
@@ -20,6 +20,10 @@ describe("wrong turns in a scramble", () => {
   test("near the end the way back is the shorter one", () => {
     expect(anew(SHORT, "R U F L D B R U B D L F R")).toBe(false);
     expect(anew(SHORT, "R U F L D R F U L F")).toBe(false); // five right, five wrong: the same
+  });
+  test("every turn that puts it right makes the way back shorter, half of a half turn too", () => {
+    const back = (turned: string) => quartersBack(sequenceProgress(SHORT, { start: solvedState(), frame: IDENTITY_FRAME }, turned.split(" "))!.undo);
+    expect([back("B L L"), back("B L L L'"), back("B L L L' L'"), back("B L L L' L' B'")]).toEqual([3, 2, 1, 0]);
   });
   test("while they are taken back, the way back becomes the shorter one again", () => {
     expect(anew(SHORT, "B L U R F F'")).toBe(false);

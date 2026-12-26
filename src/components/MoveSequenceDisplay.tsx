@@ -32,7 +32,7 @@ import "@wodzik/cubecore/element";
 import type { ArrowTarget, CubeAlgPractice, CubeScramble } from "@wodzik/cubecore/element";
 import { type Frame, type PracticeTracker, type SequenceTracker, formatMove, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import { heldAlg, undoAsHeld } from "../logic/frameView";
-import { anewIsShorter } from "../logic/crossTraining/scrambling";
+import { anewIsShorter, quartersBack } from "../logic/crossTraining/scrambling";
 import type { SequenceTarget, TrackedProgress } from "../logic/cubecoreSequence";
 import type { MoveRecord } from "../types/session";
 
@@ -140,15 +140,23 @@ export function MoveSequenceDisplay({
   const following = !!useSmartCubeConnection()?.session && !!tracking;
   const canArrow = !!arrowTarget && !!useSmartCubeConnection()?.session;
   const tooManyErrors = !!progress && (progress.needsReset || (maxErrors > 0 && progress.undo.length >= maxErrors));
-  const wantAnew = tooManyErrors || (shorterAnew && !!progress && anewIsShorter(progress));
+  const anew = shorterAnew && !!progress && anewIsShorter(progress);
+  const back = progress ? quartersBack(progress.undo) : 0;
+  const backWas = useRef(0);
+  const takingBack = useRef(false);
   const turnsMade = tracking?.moves.length ?? 0;
   const tooFarRef = useRef(onTooFarOff);
   tooFarRef.current = onTooFarOff;
   useEffect(() => {
-    if (!wantAnew || !tooFarRef.current) return;
+    if (back !== backWas.current) {
+      takingBack.current = back < backWas.current;
+      backWas.current = back;
+    }
+    // Whoever is putting it right, however slowly, keeps the way back.
+    if (!(tooManyErrors || (anew && !takingBack.current)) || !tooFarRef.current) return;
     const t = setTimeout(() => tooFarRef.current?.(), REST_MS);
     return () => clearTimeout(t);
-  }, [wantAnew, turnsMade]);
+  }, [tooManyErrors, anew, back, turnsMade]);
   const showLoadingOverlay = loadingText !== undefined && (loading || moves.length === 0);
   // Distinct from showLoadingOverlay: only true when there ARE stale moves
   // underneath to dim (vs. the very first load, nothing to overlay onto).
