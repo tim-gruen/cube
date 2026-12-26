@@ -7,17 +7,17 @@
  *
  *   <PracticeButton how={ref} why={sentence} />   the one button
  *   <HowTo how={ref} />                           "How to practise this", closed
- *   <BlockSteps block={id} />                     before the first try of a block
+ *   <BlockSteps block={id} />                     until the first try of a block is over
  *
  * Never to be shown while the cube is being turned.
  */
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
 import { draftBlock } from "../../logic/coach/plan";
 import type { PartId } from "../../logic/coach/types";
-import { blockHow, practiceDraft, startPractice } from "../../services/coachPlan";
+import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, startPractice, todaysBlock } from "../../services/coachPlan";
 
 export const PRACTICE_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-white/10 px-4 text-[15px] font-semibold text-gray-100 hover:bg-white/20 disabled:opacity-60";
 
@@ -57,12 +57,12 @@ function Steps({ how }: { how: readonly string[] }) {
 }
 
 /** What the exercise is and what counts, then how to see that it works. */
-function Exercise({ how }: { how: PracticeRef }) {
+function Exercise({ how, planned }: { how: PracticeRef; planned: boolean }) {
   const h = howTo(how);
-  const draft = practiceDraft(how);
+  const draft = planned ? null : practiceDraft(how);
   return (
     <>
-      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>{draft.title}. What counts: {draft.goal[0].toLowerCase() + draft.goal.slice(1)}.</p>}
+      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>What counts: {draft.goal[0].toLowerCase() + draft.goal.slice(1)}.</p>}
       <p>
         It works when: {h.check[0].toLowerCase() + h.check.slice(1)}
         {h.basis === "thumb" && " These steps are a rule of thumb."}
@@ -71,33 +71,38 @@ function Exercise({ how }: { how: PracticeRef }) {
   );
 }
 
-/** Closed at first. Where knowing it is enough and there is nothing to repeat, the one sentence stands there instead. */
-export function HowTo({ how, open = false }: { how: PracticeRef; open?: boolean }) {
+/** Closed at first. Where knowing it is enough and there is nothing to repeat, the one sentence stands there instead. `planned`: beside a block that already says what counts. */
+export function HowTo({ how, open = false, planned = false }: { how: PracticeRef; open?: boolean; planned?: boolean }) {
   const [shown, setShown] = useState(open);
   const h = howTo(how);
-  if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300">{h.how[0]}</p>;
+  if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300">{h.how[0]}{h.basis === "thumb" && " That is a rule of thumb."}</p>;
   return (
-    <details open={open} onToggle={(e) => setShown(e.currentTarget.open)} className="group">
+    <details open={open} onToggle={(e) => setShown(e.currentTarget.open)}>
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={16} className="group-open:rotate-90" aria-hidden />
+        <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
         How to practise this
       </summary>
       {shown && (
         <div className="flex max-w-prose flex-col gap-2 pb-2 pl-5 text-[15px] text-gray-300">
           <Steps how={h.how} />
-          <Exercise how={how} />
+          <Exercise how={how} planned={planned} />
         </div>
       )}
     </details>
   );
 }
 
-/** A block's steps on the way in. The caller shows it only before the first try, and never while turning. */
-export function BlockSteps({ block }: { block: string }) {
-  const how = blockHow(block);
+/**
+ * A block's steps on the way in: until its first try is over, then never
+ * again. `turning`: hidden, but its room stays, so nothing moves at the first
+ * turn; a page that shows something else in its place just leaves it out.
+ */
+export function BlockSteps({ block, turning = false, className = "" }: { block: string | null; turning?: boolean; className?: string }) {
+  useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
+  const how = block !== null && todaysBlock(block)?.done === 0 ? blockHow(block) : null;
   if (!how) return null;
   return (
-    <div className="max-w-prose text-[15px] text-gray-200" data-testid="block-steps">
+    <div className={`max-w-prose text-[15px] text-gray-200 ${turning ? "invisible" : ""} ${className}`} data-testid="block-steps">
       <Steps how={howTo(how).how} />
     </div>
   );

@@ -1,13 +1,9 @@
-/**
- * The coach's block being practised, in one quiet line: what counts, and how
- * far. Before its first try also how to do it; after that the line is enough.
- */
+/** The coach's block being practised, in one quiet line: what counts, and how far. */
 
 import { useSyncExternalStore } from "react";
 import type { TrainerType } from "../../types/trainer";
 import { coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
 import { openTab } from "../../services/tabNav";
-import { BlockSteps } from "../practice/HowTo";
 import { PRIMARY, QUIET } from "./ui";
 
 /** The block this page was opened for is finished: going back to the plan is then the page's main button. */
@@ -24,7 +20,7 @@ export function BlockLine({ running, trainer }: { running: string | null; traine
   if (!block || (!running && block.trainer !== trainer)) return null;
   const done = block.done >= block.target;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 min-h-10 text-[15px] text-gray-400" data-testid="block">
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 min-h-10 text-[15px] text-gray-400" data-testid="block">
       <p className="tabular-nums">
         <span className="text-gray-200 font-medium">{block.title}.</span> {done ? `Done, ${block.passed} passed.` : `${block.goal}. ${block.done} done, ${block.passed} passed.`}
       </p>
@@ -38,11 +34,6 @@ export function BlockLine({ running, trainer }: { running: string | null; traine
             Go on with it
           </button>
         )
-      )}
-      {running && block.done === 0 && (
-        <div className="w-full">
-          <BlockSteps block={block.id} />
-        </div>
       )}
     </div>
   );

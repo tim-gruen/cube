@@ -17,9 +17,9 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 
 export function More({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <details className="group">
+    <details>
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={16} className="group-open:rotate-90" aria-hidden />
+        <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
         {label}
       </summary>
       <div className="flex flex-col gap-2 pb-2 pl-5">{children}</div>

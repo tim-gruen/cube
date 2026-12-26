@@ -576,7 +576,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
     out.push({
       id: set,
       part: cs[0].part,
-      title: `${kind === "pll" ? `PLL ${names}` : names} ${items.length === 1 ? "is" : "are"} ${s1(over)} slower than your other ${kind === "f2l" ? "pairs" : `${kind.toUpperCase()}s`} of that length.`,
+      title: `${seeing ? `You see ${kind === "pll" ? "PLL " : ""}${names} late: ${items.length === 1 ? "it is" : "they are"}` : `${kind === "pll" ? `PLL ${names}` : names} ${items.length === 1 ? "is" : "are"}`} ${s1(over)} slower than your other ${kind === "f2l" ? "pairs" : `${kind.toUpperCase()}s`} of that length.`,
       how,
       effectMs: effect,
       n: items.reduce((a, i) => a + i.n, 0),

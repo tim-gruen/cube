@@ -80,7 +80,7 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
                 )}
                 {on && howOf(b) && (
                   <div className="mt-1">
-                    <HowTo how={howOf(b)!} />
+                    <HowTo how={howOf(b)!} planned />
                   </div>
                 )}
               </div>

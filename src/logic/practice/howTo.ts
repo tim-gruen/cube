@@ -140,7 +140,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     cue: "Count the cross moves before you start. Over 8, look for another start.",
     exercise: { skill: "cross" },
     check: "The number of moves in your cross goes down.",
-    basis: "source",
+    basis: "thumb",
   }),
   "cross-undo": () => ({
     kind: "drill",
@@ -357,7 +357,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     cue: "Look at the edges on top while the last pair goes in.",
     exercise: { skill: "recog:oll" },
     check: "The wait before your OLL gets shorter.",
-    basis: "source",
+    basis: "thumb",
   }),
   "pll-see": () => ({
     kind: "drill",
