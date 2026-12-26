@@ -63,7 +63,7 @@ import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoa
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
-import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
+import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
 import { heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
@@ -541,7 +541,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const s = settingsRef.current;
     const mode = trainModeOf(a.def, s);
     const written = moves.map((m) => m.move);
-    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(written)).length;
+    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const scrambledAt = turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity;
     const times = timing(moves, a.virtual ? shownAtRef.current : Math.max(shownAtRef.current, scrambledAt));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
