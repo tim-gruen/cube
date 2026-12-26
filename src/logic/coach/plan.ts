@@ -165,7 +165,7 @@ type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "
 export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "level" | "history" | "attempts">): Draft {
   const { level, history } = input;
   const rows = input.rows.slice(0, 50);
-  const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed).sort((a, b) => b.endedAt - a.endedAt);
+  const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed && !a.isDNF).sort((a, b) => b.endedAt - a.endedAt);
   const last = lastMark(skill, history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);

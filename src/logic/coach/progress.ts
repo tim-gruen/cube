@@ -32,8 +32,8 @@ const gaps = (a: CoachAttempt) => (a.moves ?? []).slice(1).map((m, i) => m.relat
 /** The longest stop between two turns. */
 export const longestPause = (a: CoachAttempt) => a.longestPauseMs ?? Math.max(0, ...gaps(a));
 
-/** A try at all: not the same case once more (its way is known already), and not one given up, which says nothing about the time or the moves. */
-export const isTry = (a: CoachAttempt) => !a.retry && !a.isDNF;
+/** A try at all: not the same case once more (its way is known already). One given up is a try that did not pass, or giving up would flatter. */
+export const isTry = (a: CoachAttempt) => !a.retry;
 const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join();
 /**
  * An F2L try as a block opens it: these slots, the others solved. With the
@@ -69,7 +69,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     return isF2lTry(a, spec.slots);
   };
   const good = (a: CoachAttempt): boolean => {
-    if (a.hintUsed) return false;
+    if (a.hintUsed || a.isDNF) return false;
     // the drill has one judgement, its own
     if (spec.type === "lookahead") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for

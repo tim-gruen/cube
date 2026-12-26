@@ -231,9 +231,9 @@ describe("progress", () => {
     const plan = [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 }), attempt({ trainMode: "plan", passed: false, hintUsed: true })];
     expect(countBlock(block({}), { attempts: plan, solves: [] })).toEqual({ done: 3, passed: 1 });
   });
-  test("given up or once more is no try; F2L counts as the block opens it, the other slots solved", () => {
+  test("once more is no try, given up is one that did not pass; F2L counts as the block opens it, the other slots solved", () => {
     const attempts = [attempt({ isDNF: true }), attempt({ retry: true }), attempt({})];
-    expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 1, passed: 1 });
+    expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 2, passed: 1 });
     const f2l = (slots: ("FR" | "FL" | "BR" | "BL")[]) => {
       const spec = { type: "f2l" as const, slots, bottom: "U", mark: "time" as const, max: 4500 };
       return countBlock(block({ spec }), { attempts: ["solved", "free", undefined].map((slot) => attempt({ type: "f2l", slots, slot })), solves: [] }).done;
