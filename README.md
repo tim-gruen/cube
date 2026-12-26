@@ -50,8 +50,8 @@ then the page says when to turn the cube over.
 
 **Plan first** (crosses): the time runs from your first turn, and you pass
 when the cross is at most one move over optimal without a pause of more than
-0.5 s. Both limits, and a time limit for planning, are in *Options*. *Free*
-only times you.
+0.5 s. Both limits, and a time limit for planning, are in *Options*. Giving
+up after the first turn counts as not passed. *Free* only times you.
 
 **Cross + first pair** trains the step from one to the other: the attempt
 runs until the cross and any one pair are done. The cross has to pass as
