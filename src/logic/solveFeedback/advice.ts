@@ -29,6 +29,7 @@ export const ADVICE = {
   mistake_undo: { cue: "Most were a turn you took back. Do not start a step until you know its first three turns.", set: null },
   mistake_pair: { cue: "Most were a pair that went in wrong. Before you insert, match its two colours with the centres beside the slot.", set: null },
   mistake_alg: { cue: "Most were inside an OLL or PLL. After a solve like that, do the algorithm five times slowly before you scramble again.", set: null },
+  mistake_mixed: { cue: "They were of different kinds. Turn the next solves at three quarters of your speed and read under each time what went wrong.", set: null },
   mistake_auf: { cue: "Most were the top turned back and forth. Keep it still until you have named the case, then turn it once.", set: null },
 } satisfies Record<string, Advice>;
 

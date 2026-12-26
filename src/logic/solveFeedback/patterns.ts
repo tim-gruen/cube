@@ -149,14 +149,15 @@ export function needed(base: number): number {
   return k;
 }
 
-/** What went wrong most often in these solves. */
+/** What most of the mistakes in these solves were; the advice says "most", so it has to be over half. */
 function commonMistake(facts: readonly SolveFacts[]): Weakness {
   const n: Partial<Record<Weakness, number>> = {};
   for (const m of facts.flatMap((f) => f.mistakes)) {
     const w: Weakness = m.kind === "undo" ? "mistake_undo" : m.kind === "auf" ? "mistake_auf" : m.kind === "alg" || m.kind === "broken" ? "mistake_alg" : "mistake_pair";
     n[w] = (n[w] ?? 0) + 1;
   }
-  return (Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "mistake_undo") as Weakness;
+  const all = Object.values(n).reduce((a, b) => a + b, 0);
+  return (Object.entries(n).find(([, k]) => k * 2 > all)?.[0] ?? "mistake_mixed") as Weakness;
 }
 
 export interface Count {
