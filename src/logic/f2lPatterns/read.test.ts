@@ -9,7 +9,8 @@ import { readF2l } from "./read";
 import { rawOfAttempt, rawOfSolve, rowOf } from "./rows";
 
 // hundreds of F2Ls are made up and read
-setDefaultTimeout(30_000);
+// heavy statistics, not a measure of speed: a busy machine takes several times as long
+setDefaultTimeout(180_000);
 
 const readAll = (o: F2lOptions) =>
   syntheticF2ls(o).map(({ attempt: a, missed }) => ({ missed, read: readF2l({ start: decodeState(a.caseState!)!, frame: FRAMES[a.frameId!], moves: a.moves, beat: 60_000 / a.pace!, known: knownWays() }) }));

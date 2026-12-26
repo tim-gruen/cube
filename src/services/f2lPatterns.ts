@@ -34,11 +34,13 @@
  * try of the lookahead drill.
  */
 
-import { formatAlg, parseAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
+import { formatAlg, toFaceTurns } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rawOfSolve, rowOf } from "../logic/f2lPatterns/rows";
 import { getDefaultVariant } from "../logic/algGroupConfig";
-import { solves } from "../logic/f2lPatterns/good";
+import { algEffort } from "../logic/crossCoach/algEffort";
+import { NOTICEABLE } from "../logic/crossCoach/effort";
+import { clearlyBetter, goodSolution, solves, withAuf } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, patterns, setResult } from "../logic/f2lPatterns/patterns";
 import { statementText } from "../logic/f2lPatterns/words";
 import { pairText } from "../logic/insights/f2lAlgs";
@@ -310,41 +312,49 @@ export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): Se
 export interface CaseExample extends Example {
   /** The better way is this algorithm of the case, in the drill's sets. */
   variantId?: string;
-  /** … as it is written there (a wide turn, a rotation), the U turn before it included. */
+  /** … as it is turned (a wide turn, a rotation), the U turn before it included. */
   written?: string;
 }
 /**
- * The better way is the algorithm the user has chosen for the case, where that
- * is as short as a good solution (they know it already); else the good one.
+ * The better way for the slot as it was held (the way recommended for a front
+ * slot is no good for the same pair at the back). The algorithm the user has
+ * chosen for the case stands in for it where it is as easy: they know it
+ * already. Null: the own way was fine, there is nothing better to show.
  */
-function chosen(ex: Example, slot: PairSlot, caseId: string): CaseExample {
-  const c = getSubgroupCases("f2l", SLOT_SUBGROUP[slot]).find((x) => x.name === caseId);
-  if (!c) return ex;
+function betterWay(ex: Example, slot: PairSlot): CaseExample | null {
+  const good = goodSolution(ex.setup, slot);
+  if (!good || !clearlyBetter(good, ex.own)) return null;
+  const best = { ...ex, better: good.tokens, written: good.written };
+  const c = good.caseId ? getSubgroupCases("f2l", SLOT_SUBGROUP[slot]).find((x) => x.name === good.caseId) : undefined;
+  if (!c) return best;
   const first = getDefaultVariant(c);
-  const good = pairText(ex.better);
+  const text = pairText(good.tokens);
   for (const v of [...(first ? [first] : []), ...c.algList]) {
     try {
-      const turns = turnsOfAlg(v.alg);
-      if (v !== first && pairText(turns) !== good) continue;
+      const mine = v === first;
+      if (!mine && pairText(turnsOfAlg(v.alg)) !== text) continue;
       for (const auf of ["", "U", "U2", "U'"]) {
-        const better = formatAlg(simplify(parseAlg([auf, ...turns].join(" ").trim()))).split(" ");
-        if (better.length <= ex.better.length && solves(ex.setup, slot, better)) return { ...ex, better, variantId: v.id, written: `${auf} ${v.alg}`.trim() };
+        const written = withAuf(auf, v.alg.replace(/[()]/g, " "));
+        const better = turnsOfAlg(written);
+        if (!solves(ex.setup, slot, better)) continue;
+        const fine = !mine || (algEffort(written) <= algEffort(good.written) + NOTICEABLE && clearlyBetter({ ...good, tokens: better, turns: better.length, written }, ex.own));
+        if (fine) return { ...ex, better, variantId: v.id, written };
       }
     } catch {
       // not an algorithm
     }
   }
-  return ex;
+  return best;
 }
 
-/** Null: the record is gone, or no longer read the same way. `caseId`: with the algorithm the user has chosen for it. */
-export function exampleFor(e: { id: string; src: Source; slot: PairSlot }, caseId?: string): CaseExample | null {
+/** Null: the record is gone, or no longer read the same way, or the own way was as good as any. The case is read from the position; `_caseId` is not needed any more. */
+export function exampleFor(e: { id: string; src: Source; slot: PairSlot }, _caseId?: string): CaseExample | null {
   const item = items.find((i) => i.record.id === e.id);
   if (!item) return null;
   try {
     const raw = rawOf(item);
     const ex = raw && exampleOf(raw, e.slot);
-    return ex && (caseId ? chosen(ex, ex.slot ?? e.slot, caseId) : ex);
+    return ex && betterWay(ex, ex.slot ?? e.slot);
   } catch {
     return null;
   }
