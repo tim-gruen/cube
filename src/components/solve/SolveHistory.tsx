@@ -9,7 +9,7 @@
  * the table is sorted.
  */
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { ChevronDown, FolderInput, Plus, Trash2 } from "lucide-react";
 import { FLUENCY_TOOLTIP, recordFluency } from "../../logic/stageDetection/fluency";
 import { formatRelativeTime, formatTime } from "../../logic/statistics";
@@ -36,20 +36,40 @@ function readPageSize(): number | "all" {
 }
 const turnCount = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
-interface SolveHistoryProps {
-  solves: SolveRecord[];
-  sessions: StoredSession[];
-  moveCountOnly: boolean;
+interface HistoryActions {
   onOpen: (s: SolveRecord) => void;
   onDelete: (s: SolveRecord) => void;
   onMove: (s: SolveRecord, sessionId: string) => void;
   onMoveToNew: (s: SolveRecord) => void;
   onToggleCount: (s: SolveRecord) => void;
 }
+interface HistoryData {
+  solves: SolveRecord[];
+  sessions: StoredSession[];
+  moveCountOnly: boolean;
+}
 
-export const SolveHistory = memo(function SolveHistory(props: SolveHistoryProps) {
+/**
+ * The page renders at every turn of the cube, with new functions each time.
+ * The open list (a chart, up to thousands of rows) must not: that took 100 ms a
+ * turn, and the scramble came into view 0.4 s after its first turn. So the
+ * body gets functions that stay the same and call the newest ones.
+ */
+export function SolveHistory({ solves, sessions, moveCountOnly, ...actions }: HistoryData & HistoryActions) {
   const [open, setOpen] = useState(false);
-  const n = props.solves.length;
+  const newest = useRef<HistoryActions>(actions);
+  newest.current = actions;
+  const steady = useMemo<HistoryActions>(
+    () => ({
+      onOpen: (s) => newest.current.onOpen(s),
+      onDelete: (s) => newest.current.onDelete(s),
+      onMove: (s, sessionId) => newest.current.onMove(s, sessionId),
+      onMoveToNew: (s) => newest.current.onMoveToNew(s),
+      onToggleCount: (s) => newest.current.onToggleCount(s),
+    }),
+    []
+  );
+  const n = solves.length;
   if (!n) return null;
   return (
     <section aria-label="Solves in this session">
@@ -57,12 +77,13 @@ export const SolveHistory = memo(function SolveHistory(props: SolveHistoryProps)
         <ChevronDown size={18} aria-hidden className={open ? "" : "-rotate-90"} />
         {n === 1 ? "1 solve in this session" : `All ${n} solves in this session`}
       </button>
-      {open && <HistoryBody {...props} />}
+      {open && <HistoryBody solves={solves} sessions={sessions} moveCountOnly={moveCountOnly} actions={steady} />}
     </section>
   );
-});
+}
 
-function HistoryBody({ solves, sessions, moveCountOnly, onOpen, onDelete, onMove, onMoveToNew, onToggleCount }: SolveHistoryProps) {
+const HistoryBody = memo(function HistoryBody({ solves, sessions, moveCountOnly, actions }: HistoryData & { actions: HistoryActions }) {
+  const { onOpen, onDelete, onMove, onMoveToNew, onToggleCount } = actions;
   const [key, setKey] = useState<SortKey>("nr");
   const [asc, setAsc] = useState(false);
   const [size, setSize] = useState(readPageSize);
@@ -221,4 +242,4 @@ function HistoryBody({ solves, sessions, moveCountOnly, onOpen, onDelete, onMove
       )}
     </div>
   );
-}
+});
