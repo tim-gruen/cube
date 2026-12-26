@@ -103,6 +103,25 @@ describe("backup", () => {
     expect([localStorage.getItem("nact_solves"), localStorage.getItem("nact_sessions")]).toEqual(before);
   });
 
+  it("an import whose settings do not fit changes nothing, the history neither", async () => {
+    fill();
+    localStorage.setItem("nact_cubes", '["mine"]');
+    const all = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).sort().map((k) => [k, localStorage.getItem(k)]);
+    const before = all();
+    const real = localStorage.setItem;
+    localStorage.setItem = (k: string, v: string) => {
+      if (k === "alg_group_big") throw new DOMException("full", "QuotaExceededError");
+      real.call(localStorage, k, v);
+    };
+    try {
+      await expect(importBackup(JSON.stringify({ nact_solves: [solve("z")], nact_sessions: [], nact_cubes: [], alg_group_big: {} }))).rejects.toThrow();
+    } finally {
+      localStorage.setItem = real;
+    }
+    expect(getSolves().map((s) => s.id)).toEqual(["a", "b"]);
+    expect(all()).toEqual(before);
+  });
+
   it("clearing: solves and sessions, trainer attempts apart", async () => {
     fill();
     await clearSolveHistory();
