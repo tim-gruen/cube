@@ -56,6 +56,9 @@ function trimmed(ts: Turn[]): Turn[] {
   return ts.slice(a, b);
 }
 
+/** A pair's turns (letters with the cross down) as one text: merged, without the top-layer turns at either end. */
+export const pairText = (tokens: readonly string[]): string => text(trimmed(merged(tokens)));
+
 let known: { texts: Set<string>; longest: number } | null = null;
 function algs() {
   if (known) return known;
