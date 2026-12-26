@@ -109,11 +109,19 @@ const reported = new WeakSet<SmartCubeSession>();
 /** Whether the cube itself has said where it is, on this connection (`guardTurns` was called on it). */
 export const stateReported = (session: SmartCubeSession): boolean => reported.has(session);
 
-/** Waits until it has, no longer than `ms`. */
+/** Waits until it has, no longer than `ms`, and not for a cube that broke off again. */
 export async function awaitReport(session: SmartCubeSession, ms = 1500): Promise<void> {
   if (!session.info.capabilities.facelets) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([firstReports.get(session), new Promise((ok) => (timer = setTimeout(ok, ms)))]);
+  let off = () => {};
+  await Promise.race([
+    firstReports.get(session),
+    new Promise<void>((ok) => {
+      timer = setTimeout(ok, ms);
+      off = session.on("disconnect", () => ok());
+    }),
+  ]);
+  off();
   clearTimeout(timer);
 }
 

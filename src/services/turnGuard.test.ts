@@ -175,6 +175,14 @@ describe("a cube that comes back", () => {
     expect(stateReported(session)).toBe(true);
     expect(statesEqual(session.state, state)).toBe(true);
   });
+  it("is not waited for when it breaks off again", async () => {
+    const session = guardTurns(new SmartCubeSession(Object.assign(new SimulatedCube(), { sendCommand: async () => {} })));
+    const cube = session as unknown as { connection: SimulatedCube };
+    const from = performance.now();
+    setTimeout(() => emit(cube.connection, { type: "DISCONNECT", timestamp: performance.now() }), 20);
+    await awaitReport(session, 3000);
+    expect(performance.now() - from).toBeLessThan(1500);
+  });
 });
 
 describe("what is not a lost turn goes through", () => {
