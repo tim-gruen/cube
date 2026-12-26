@@ -26,7 +26,7 @@ const STALL_SHARE = 0.4;
 export type WeakTurn =
   | { state: "few"; have: number; need: number }
   /** Goes wrong, or stops, at one turn. */
-  | { state: "slip" | "stall"; at: number; times: number; tries: number }
+  | { state: "slip" | "stall"; at: number; times: number; /** Slips (stops) at any turn. */ all: number; tries: number }
   /** Goes wrong often enough, but nowhere in particular. */
   | { state: "spread"; times: number; tries: number }
   | { state: "clear"; tries: number };
@@ -44,9 +44,10 @@ export function weakTurn(traces: readonly TurnTrace[], of: number): WeakTurn {
   if (tries < MIN_TRIES) return { state: "few", have: tries, need: MIN_TRIES };
   const slips = seen.flatMap((t) => t.slip ?? []);
   const slip = most(slips);
-  if (slip.times >= MIN_SLIPS && slip.times >= slips.length * SLIP_SHARE) return { state: "slip", at: slip.at, times: slip.times, tries };
+  if (slip.times >= MIN_SLIPS && slip.times >= slips.length * SLIP_SHARE) return { state: "slip", at: slip.at, times: slip.times, all: slips.length, tries };
   if (slips.length >= Math.max(MIN_SLIPS, tries * 0.2)) return { state: "spread", times: slips.length, tries };
-  const stall = most(seen.flatMap((t) => t.stall ?? []));
-  if (stall.times >= MIN_STALLS && stall.times >= tries * STALL_SHARE) return { state: "stall", at: stall.at, times: stall.times, tries };
+  const stalls = seen.flatMap((t) => t.stall ?? []);
+  const stall = most(stalls);
+  if (stall.times >= MIN_STALLS && stall.times >= tries * STALL_SHARE) return { state: "stall", at: stall.at, times: stall.times, all: stalls.length, tries };
   return { state: "clear", tries };
 }

@@ -1,0 +1,539 @@
+/**
+ * Two small exercises about a whole last-layer group, on the algorithm page:
+ *
+ * - "Say the last turn": any PLL. Knowing the U turn after it before the
+ *   algorithm ends; whether it followed without a stop, the turns tell
+ *   (logic/algDrill/lastTurn).
+ * - "Tell similar cases apart": a set of cases that are taken for one another,
+ *   mixed (logic/algDrill/alikes). Right when the case's own algorithm was done.
+ *
+ * One round: a case, the turns, how it went. With the cases on the screen (the
+ * default: twenty in a few minutes, the cube stays as it is) the next one is
+ * covered until the hands ask for it, so reading the result costs no time.
+ * Scrambled on the cube, doing the scramble is what moves on.
+ *
+ * A case that went wrong comes again at once, and that is not counted.
+ */
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { type Face, IDENTITY_FRAME, type State, applyMove, applyMoves, buildMask, checks, encodeState, formatAlg, isSolved, parseAlg, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
+import { CFOP_MASKS, OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
+import type { MoveRecord } from "../../types/session";
+import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
+import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
+import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/algDrill/alikes";
+import { sequenceProgress } from "../../logic/cubecoreSequence";
+import { trend } from "../../logic/crossTraining/trends";
+import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
+import { howTo } from "../../logic/practice/howTo";
+import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
+import { alikeData, alikeResults } from "../../services/alikeData";
+import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
+import { coachProgressChanged } from "../../services/coachPlan";
+import { activeCubeId } from "../../services/cubeRegistry";
+import { cubecoreSolver } from "../../services/cubecoreSolver";
+import { bottomColour, setBottomColour } from "../../services/holdColour";
+import { getTrainerAttempts, saveTrainerAttempt } from "../../services/trainerStore";
+import { useCaseViewPrefs } from "../../hooks/useCaseViewPrefs";
+import { PaintedFor } from "../../hooks/useCubeLook";
+import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
+import { AlgCaseVisualisation } from "../AlgCaseVisualisation";
+import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
+import { MoveSequenceDisplay } from "../MoveSequenceDisplay";
+import { BlockLine } from "../crossTraining/BlockLine";
+import { SolveClock } from "../crossTraining/Clocks";
+import { HoldLabel } from "../crossTraining/HoldLabel";
+import { NoCube } from "../crossTraining/NoCube";
+import { QUIET, SELECT } from "../crossTraining/ui";
+import { DrillOptions } from "./DrillOptions";
+import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "./ExerciseSelect";
+
+/** No turn for this long after a last layer that is not the one asked for: that was the whole algorithm. */
+const REST_MS = 900;
+/** Fewer turns than this, those of the top left out, are no algorithm. */
+const ALGORITHM_TURNS = 5;
+const ON_CUBE_KEY = "nact_ll_drill_on_cube";
+
+type Phase =
+  /** Getting the next one, or doing its scramble. */
+  | "scramble"
+  /** The next one is there, not shown yet. */
+  | "covered"
+  | "case"
+  | "turning";
+
+interface Current extends LastLayerCase {
+  retry: boolean;
+  /** How to get it onto the cube; null: it is only on the screen. */
+  scramble: { text: string; from: State } | null;
+}
+
+interface Result {
+  name: string;
+  passed: boolean;
+  /** Say the last turn; null: the PLL was not solved. */
+  lastTurn: LastTurn | null;
+  /** The case whose algorithm it was, when that was another one. */
+  did: string | null;
+}
+
+const caseText = (kind: "oll" | "pll", name: string) => (kind === "pll" ? `PLL ${name}` : name);
+/** "Ja and Jb", "Ga, Gb, Gc and Gd" */
+const listText = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const setKey = (names: readonly string[]) => names.join("|");
+const seconds = (ms: number) => `${(ms / 1000).toFixed(ms < 1000 ? 2 : 1)} s`;
+const algOf = (kind: "oll" | "pll", name: string) => (kind === "oll" ? OLL_CASES : PLL_CASES).find((c) => c.id === name)?.alg ?? "";
+
+const readOnCube = () => {
+  try {
+    return localStorage.getItem(ON_CUBE_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+interface Props extends LastLayerRequest {
+  onExercise: (e: LastLayerRequest) => void;
+  /** Back to turning single algorithms of this group. */
+  onAlgorithms: (group: string) => void;
+}
+
+export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise, onAlgorithms }: Props) {
+  const lastTurn = exercise === "last-turn";
+  const [bottom, setBottom] = useState<Face>(() => bottomColour("ll"));
+  const frame = useMemo(() => frameForBottom(bottom), [bottom]);
+  const [onCube, setOnCube] = useState(readOnCube);
+  const [showOptions, setShowOptions] = useState(false);
+  const viewPrefs = useCaseViewPrefs(false, "practice");
+  const [attempts, setAttempts] = useState(getTrainerAttempts);
+
+  // ─── which cases ───
+
+  // The solves are read in the background; the sets that need them come up when they are.
+  useEffect(() => (lastTurn ? undefined : openCoachData()), [lastTurn]);
+  const dataVersion = useSyncExternalStore(onCoachData, coachDataVersion);
+  const sets = useMemo((): AlikeSet[] => {
+    const own = alikeSets(kind, alikeData(kind, coachSnapshot().rows, getTrainerAttempts()));
+    return asked?.length && !own.some((s) => setKey(s.names) === setKey(asked)) ? [{ names: [...asked], why: { by: "usual" } }, ...own] : own;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, asked, dataVersion]);
+  const [picked, setPicked] = useState<string | null>(asked?.length ? setKey(asked) : null);
+  /** Kept once turning has begun: new data must not change the exercise under the hands. */
+  const begun = useRef<string | null>(null);
+  const set = sets.find((s) => setKey(s.names) === (picked ?? begun.current)) ?? sets[0];
+  const names = lastTurn ? undefined : set.names;
+
+  // ─── the round ───
+
+  const [phase, setPhaseState] = useState<Phase>("covered");
+  const phaseRef = useRef<Phase>("covered");
+  const setPhase = (p: Phase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  };
+  const [current, setCurrent] = useState<Current | null>(null);
+  const currentRef = useRef<Current | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  /** Turns of the scramble, or of the attempt, as the cube reports them. */
+  const [moves, setMoves] = useState<MoveRecord[]>([]);
+  const movesRef = useRef<MoveRecord[]>([]);
+  const stateRef = useRef<State | null>(null);
+  const shownAt = useRef(0);
+  const [failed, setFailed] = useState(false);
+  /** The last layer is lost and nobody turns: how to go on has to be said. */
+  const [stuck, setStuck] = useState(false);
+  const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [gesture] = useState(createRetryGesture);
+  const cubeRef = useRef<CubeVisualisationRef>(null);
+  const connection = useSmartCubeConnection();
+
+  const keep = (list: MoveRecord[]) => {
+    movesRef.current = list;
+    setMoves(list);
+  };
+  const begin = (c: Current, p: Phase) => {
+    clearTimeout(rest.current);
+    currentRef.current = c;
+    setCurrent(c);
+    keep([]);
+    setStuck(false);
+    stateRef.current = c.state;
+    cubeRef.current?.setState(c.scramble ? c.scramble.from : c.state);
+    setPhase(p);
+    if (p === "case") shownAt.current = performance.now();
+    gesture.arm(frame.face.D);
+  };
+  /** Counts the requests for a next case: a scramble found for an older one is thrown away. */
+  const asking = useRef(0);
+  const next = async (again?: LastLayerCase, uncovered = false) => {
+    const ticket = ++asking.current;
+    setFailed(false);
+    let c: LastLayerCase = again ?? draw();
+    // not the same case twice in a row, unless that is all there is
+    for (let i = 0; !again && i < 6 && c.name === currentRef.current?.name; i++) c = draw();
+    if (!onCube) return begin({ ...c, retry: !!again, scramble: null }, uncovered ? "case" : "covered");
+    const from = connection?.session?.state;
+    if (!from) return;
+    setPhase("scramble");
+    setCurrent(null);
+    currentRef.current = null;
+    const way = (await cubecoreSolver().solveBetween(from, c.state).catch(() => null)) ?? (await cubecoreSolver().solveBetween(from, c.state, { maxLength: 25 }).catch(() => null));
+    if (ticket !== asking.current) return;
+    // turned meanwhile: from where it is now
+    const now = connection?.session?.state;
+    if (now && !statesEqual(now, from)) return void next(c);
+    if (!way || !statesEqual(applyMoves(from, way), c.state)) return setFailed(true);
+    begin({ ...c, retry: !!again, scramble: { text: formatAlg(way), from } }, "scramble");
+  };
+  const draw = (): LastLayerCase => (lastTurn ? pllWithLastTurn(frame) : alikeCase(kind, set.names, frame));
+
+  const finish = (outcome: "solved" | "other") => {
+    clearTimeout(rest.current);
+    const c = currentRef.current!;
+    const list = movesRef.current;
+    const timed = list.map((m) => ({ move: m.move, at: m.timestamp }));
+    const turn = outcome === "solved" && lastTurn ? lastTurnOf(c.state, timed, frame) : null;
+    const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
+    const passed = outcome === "solved" && (!lastTurn || (turn !== null && inOneGo(turn)));
+    const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
+    // the exercise goes on whatever happens to the record
+    setResult({ name: c.name, passed, lastTurn: turn, did });
+    void next(outcome === "other" ? c : undefined);
+    saveTrainerAttempt({
+      id: crypto.randomUUID(),
+      endedAt: Date.now(),
+      type: lastTurn ? "last-turn" : "ll-alike",
+      slot: kind,
+      caseName: c.name,
+      face: frame.face.D,
+      frameId: frame.id,
+      targetLength: 0,
+      optimalLength: 0,
+      overhead: 0,
+      scramble: c.scramble?.text ?? "",
+      caseState: encodeState(c.state) ?? undefined,
+      virtual: !c.scramble,
+      recognitionMs: Math.max(0, list[0].timestamp - shownAt.current),
+      timeMs,
+      execMs: timeMs,
+      moves: list,
+      moveCount: list.length,
+      passed,
+      ...(turn && { lastTurn: turn }),
+      ...(did && { did }),
+      ...(c.retry && { retry: true }),
+      isDNF: outcome === "other" && lastTurn,
+      cube: activeCubeId(),
+    });
+    coachProgressChanged();
+    setAttempts(getTrainerAttempts());
+  };
+
+  /** The hands rest: was that an algorithm, and whose? */
+  const settle = () => {
+    if (phaseRef.current !== "turning" || !stateRef.current) return;
+    const s = viewOf(stateRef.current, frame);
+    if (movesRef.current.filter((m) => m.move[0] !== frame.face.U).length < ALGORITHM_TURNS) return;
+    if (!checks.f2lSolved(s)) return setStuck(true);
+    const onlyTop = ["", "U", "U2", "U'"].some((u) => isSolved(u ? applyMoves(s, u) : s));
+    // solved but for the top: telling cases apart is done, the last turn is still being thought about
+    if (onlyTop && kind === "pll") return lastTurn ? undefined : finish("solved");
+    finish("other");
+  };
+
+  const reveal = () => {
+    if (phaseRef.current !== "covered") return;
+    shownAt.current = performance.now();
+    setPhase("case");
+  };
+  const again = () => {
+    const c = currentRef.current;
+    if (c) void next({ state: c.state, name: c.name }, true);
+  };
+
+  const cube = useSmartCube({
+    onMove: (move, timestamp) => {
+      if (showOptions) return;
+      const c = currentRef.current;
+      const p = phaseRef.current;
+      if (!c || !move) return;
+      if (p === "covered") {
+        // the bottom is the face of "once more": it uncovers nothing
+        if (move[0] !== frame.face.D) reveal();
+        return;
+      }
+      const record: MoveRecord = { move, timestamp, relativeMs: movesRef.current.length ? timestamp - movesRef.current[0].timestamp : 0, phase: p === "scramble" ? "setup" : "active" };
+      const list = [...movesRef.current, record];
+      cubeRef.current?.addMove(move);
+      keep(list);
+      if (p === "scramble") {
+        const done = sequenceProgress(c.scramble!.text, { start: c.scramble!.from, frame: IDENTITY_FRAME }, list.map((m) => m.move))?.complete;
+        if (!done) return;
+        keep([]);
+        stateRef.current = c.state;
+        shownAt.current = timestamp;
+        setPhase("case");
+        return;
+      }
+      for (const t of parseAlg(move)) stateRef.current = applyMove(stateRef.current!, t);
+      if (p === "case") {
+        begun.current = names ? setKey(names) : null;
+        setPhase("turning");
+      }
+      if (gesture.push(move, timestamp)) return again();
+      setStuck(false);
+      clearTimeout(rest.current);
+      const s = viewOf(stateRef.current!, frame);
+      if (kind === "oll" ? checks.f2lSolved(s) && checks.topOriented(s) : isSolved(stateRef.current!)) return finish("solved");
+      rest.current = setTimeout(settle, REST_MS);
+    },
+  });
+
+  const key = names ? setKey(names) : "";
+  useEffect(() => {
+    setResult(null);
+    void next(undefined, true);
+    return () => {
+      clearTimeout(rest.current);
+      asking.current++;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercise, kind, key, frame, onCube, onCube && cube.connected]);
+
+  // ─── on screen ───
+
+  const mask = useMemo(() => buildMask(kind === "oll" ? CFOP_MASKS.oll : CFOP_MASKS.pll, frame), [kind, frame]);
+  const turning = phase === "turning";
+  const recede = turning ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
+  const covered = phase === "covered";
+  const bottomName = BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase();
+  const started = lastTurn ? attempts.some((a) => a.type === "last-turn") : attempts.some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
+
+  return (
+    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="last-layer-drill">
+      <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
+        <GroupSelect group={kind} onPick={onAlgorithms} />
+        <ExerciseSelect kind={kind} exercise={exercise} onPick={(e) => (e ? onExercise(e) : onAlgorithms(kind))} />
+        {!lastTurn && (
+          <select aria-label="Cases" className={SELECT} value={setKey(set.names)} onChange={(e) => setPicked(e.target.value)}>
+            {sets.map((s) => (
+              <option key={setKey(s.names)} value={setKey(s.names)}>
+                {listText(s.names)}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className={`${QUIET} ml-auto`} onClick={() => setShowOptions(true)}>
+          <SlidersHorizontal size={16} /> Options
+        </button>
+      </header>
+
+      {block && (
+        <div className={turning ? "invisible" : ""}>
+          <BlockLine running={block} />
+        </div>
+      )}
+
+      <div className={`mt-6 flex flex-col gap-3 ${onCube ? "sm:min-h-[9.25rem]" : ""} ${turning ? "invisible" : ""}`}>
+        {cube.connected ? <HoldLabel frame={frame} /> : <NoCube lost={null} virtual={!onCube} error={cube.error} onConnect={() => void cube.connect()} />}
+        {cube.connected && failed && (
+          <div role="alert" className="flex flex-wrap items-center gap-4">
+            <p className="text-[22px]">No scramble. The solver did not answer in time.</p>
+            <button className={QUIET} onClick={() => void next()}>
+              Try again
+            </button>
+          </div>
+        )}
+        {cube.connected && phase === "scramble" && current?.scramble && (
+          <div className="sm:w-fit max-w-full [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence::part(undo-label)]:normal-case!">
+            <MoveSequenceDisplay
+              displayFrame={frame}
+              moves={current.scramble.text.split(" ")}
+              progress={sequenceProgress(current.scramble.text, { start: current.scramble.from, frame: IDENTITY_FRAME }, moves.map((m) => m.move))}
+              tracking={{ notation: current.scramble.text, target: { start: current.scramble.from, frame: IDENTITY_FRAME }, moves }}
+              arrowTarget={() => cubeRef.current?.arrowTarget()}
+              onTooFarOff={() => void next(current)}
+              completeText=""
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
+        <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={phase}>
+          {turning ? (
+            <div>
+              <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />
+              {stuck ? (
+                <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">That is no last layer any more. Turn the {bottomName} face four times to see the case again.</p>
+              ) : null}
+              <button className={`${QUIET} mt-3 -ml-3`} onClick={again}>
+                See the case again
+              </button>
+            </div>
+          ) : (
+            <>
+              {result && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
+              {cube.connected && covered && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="text-[22px] font-semibold">Turn the top to see {current?.retry ? "it again" : "the next one"}.</p>
+                  <button className={QUIET} onClick={reveal}>
+                    Show it
+                  </button>
+                </div>
+              )}
+              {!result && (
+                <p className="text-[22px] max-w-[36ch] text-pretty text-gray-200">
+                  {phase === "scramble" ? "Do the scramble. Then " : ""}
+                  {lastTurn
+                    ? `${phase === "scramble" ? "d" : "D"}o the PLL, and know its last turn before it ends.`
+                    : `${phase === "scramble" ? "s" : "S"}ay which one it is, then do its algorithm.`}
+                </p>
+              )}
+              {result && phase === "case" && !covered && (
+                <p className="text-[22px] text-gray-200">{lastTurn ? "The next one. What is its last turn?" : "The next one. Which is it?"}</p>
+              )}
+            </>
+          )}
+          <div className={`flex flex-col gap-8 ${turning ? "invisible" : ""}`}>
+            {lastTurn && !started && (
+              <ol className="flex list-decimal flex-col gap-1 pl-5 max-w-prose text-[15px] text-gray-300 marker:text-gray-500">
+                {howTo({ id: "auf-last" }).how.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+            )}
+            {!lastTurn && <SideBySide kind={kind} set={set} frame={frame} attempts={attempts} />}
+            {lastTurn && <LastTurnTrend attempts={attempts} />}
+          </div>
+        </div>
+
+        <div className={`w-full max-w-[27rem] mx-auto`} data-testid="cube">
+          <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
+            <CubeVisualisation
+              ref={cubeRef}
+              visualization="3D"
+              mask={mask}
+              orientation={frame}
+              followGyro
+              hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+              hintFaceletsElevation={viewPrefs.hintElevation}
+              backView={viewPrefs.backView}
+            />
+            {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+          </div>
+        </div>
+      </div>
+
+      {showOptions && (
+        <DrillOptions
+          bottom={bottom}
+          onBottom={(face) => {
+            setBottomColour("ll", face);
+            setBottom(face);
+          }}
+          viewPrefs={viewPrefs}
+          onCube={{
+            on: onCube,
+            set: (on) => {
+              try {
+                localStorage.setItem(ON_CUBE_KEY, String(on));
+              } catch {
+                // for this visit only
+              }
+              setOnCube(on);
+            },
+          }}
+          cubeName={cube.connected ? (cube.deviceName ?? "Smart cube") : null}
+          onDisconnect={() => void cube.disconnect()}
+          onClose={() => setShowOptions(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** How this one went: one line, and what it was. */
+function ResultText({ kind, result, lastTurn }: { kind: "oll" | "pll"; result: Result; lastTurn: boolean }) {
+  const t = result.lastTurn;
+  const name = caseText(kind, result.name);
+  const headline = () => {
+    if (lastTurn && t) {
+      if (t.turn === "") return "No last turn needed";
+      if (t.corrected) return "The last turn went the wrong way first";
+      return inOneGo(t) ? "In one go" : `${seconds(t.waitMs ?? 0)} before the last turn`;
+    }
+    if (result.passed) return `Right, ${name}`;
+    if (result.did === result.name) return "The right algorithm, from the wrong side";
+    return result.did ? `That was the algorithm for ${result.did}` : "That did not solve it";
+  };
+  return (
+    <div data-testid="result" data-passed={result.passed}>
+      <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{headline()}</p>
+      {(lastTurn || !result.passed) && (
+        <p className="mt-2 text-[18px] text-gray-300">
+          {lastTurn && t ? `${name}${t.turn ? `, last turn ${t.turn}` : ""}` : `This one is ${name}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Over many: how often it was in one go, and the usual wait. */
+function LastTurnTrend({ attempts }: { attempts: ReturnType<typeof getTrainerAttempts> }) {
+  const mine = attempts.filter((a) => a.type === "last-turn" && !a.retry && a.lastTurn);
+  const last = mine.slice(-10);
+  if (!last.length) return null;
+  const waits = trend(mine.map((a) => a.lastTurn!.waitMs ?? undefined));
+  return (
+    <div className="flex flex-col gap-2" data-testid="last-turn-trend">
+      <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
+        <span className="font-semibold text-white">
+          {last.filter((a) => a.passed).length} of the last {last.length} in one go.
+        </span>{" "}
+        {waits.now !== null && `The usual wait before the last turn is ${seconds(waits.now)}${waits.before !== null ? `, over the ten before it was ${seconds(waits.before)}` : ""}.`}
+      </p>
+      <p className="text-[15px] text-gray-400">Up to {seconds(FLOW_MS)} counts as one go. That is a rule of thumb.</p>
+    </div>
+  );
+}
+
+const whyText = (set: AlikeSet, kind: "oll" | "pll"): string => {
+  const { why } = set;
+  if (why.by === "mixed-up") return `You took one for the other ${why.times} times lately.`;
+  if (why.by === "slow") return `You look at ${caseText(kind, why.name)} for ${seconds(why.ms)}, at a usual one for ${seconds(why.usual)}.`;
+  return "Often taken for one another. Your solves do not show yet which ones you mix up.";
+};
+
+/** The cases next to each other, and how each goes. */
+function SideBySide({ kind, set, frame, attempts }: { kind: "oll" | "pll"; set: AlikeSet; frame: ReturnType<typeof frameForBottom>; attempts: ReturnType<typeof getTrainerAttempts> }) {
+  const results = alikeResults(kind, set.names, attempts);
+  return (
+    <div className="flex flex-col gap-4" data-testid="side-by-side">
+      <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">{whyText(set, kind)} Find one place where they differ, and look there first.</p>
+      <PaintedFor hold={frame}>
+        <ul className="flex flex-wrap gap-x-8 gap-y-5">
+          {results.map((r) => (
+            <li key={r.name} className="w-28">
+              <div className="size-28">
+                <AlgCaseVisualisation alg={algOf(kind, r.name)} visualization="experimental-2D-LL" stickering={kind === "oll" ? "OLL" : "PLL"} className="size-full" />
+              </div>
+              <p className="mt-2 text-[18px] font-semibold">{r.name}</p>
+              <p className="text-[15px] text-gray-400 tabular-nums">
+                {r.tries ? (
+                  <>
+                    {r.right} of {r.tries} right
+                    {r.look !== null && <span className="block">{seconds(r.look)} to see it</span>}
+                  </>
+                ) : (
+                  "Not tried yet"
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </PaintedFor>
+    </div>
+  );
+}

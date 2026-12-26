@@ -25,6 +25,7 @@ import {
 import type { AlgGroupMeta, AlgCategory, DisplayConfig } from "../types/algorithm";
 import { GroupSettingsModal } from "./GroupSettingsModal";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
+import { QUIET } from "./crossTraining/ui";
 
 interface GroupTabsProps {
   activeId: string;
@@ -151,8 +152,8 @@ export function GroupTabs({ activeId, onSelect, managementEnabled = false, attac
                 if (first) onSelect(first.id);
               }
             }}
-            className={`px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-lg transition-colors shrink-0 ${
-              selectedCategory === c ? "text-white bg-white/[0.08]" : "text-gray-600 hover:text-gray-300 hover:bg-white/[0.03]"
+            className={`min-h-10 px-3 text-[15px] font-medium rounded-lg shrink-0 cursor-pointer ${
+              selectedCategory === c ? "text-white bg-white/[0.08]" : "text-gray-400 hover:text-white hover:bg-white/[0.06]"
             }`}
           >
             {c}
@@ -166,12 +167,11 @@ export function GroupTabs({ activeId, onSelect, managementEnabled = false, attac
           <div key={g.id} className="relative group/tab shrink-0">
             <button
               onClick={() => onSelect(g.id)}
-              className={`flex items-center gap-1.5 pl-1.5 pr-3 py-1 text-xs font-semibold rounded-xl transition-all ${
-                activeId === g.id ? "text-white bg-white/[0.08]" : "text-gray-500 hover:text-gray-300 hover:bg-white/[0.03]"
-              } ${managementEnabled ? "pr-6" : ""}`}
-              style={activeId === g.id ? { boxShadow: "inset 0 0 0 1px var(--accent-glow)" } : undefined}
+              className={`flex min-h-10 items-center gap-2 pl-2 pr-3 text-[15px] font-medium rounded-lg cursor-pointer ${
+                activeId === g.id ? "text-white bg-white/[0.08]" : "text-gray-400 hover:text-white hover:bg-white/[0.06]"
+              } ${managementEnabled ? "pr-11" : ""}`}
             >
-              <span className="w-5 h-5 rounded-md overflow-hidden shrink-0 bg-gray-950/40">
+              <span className="size-6 shrink-0">
                 <GroupTabIcon group={g} />
               </span>
               {g.name}
@@ -182,12 +182,13 @@ export function GroupTabs({ activeId, onSelect, managementEnabled = false, attac
                   e.stopPropagation();
                   setSettingsFor(g);
                 }}
-                title="Group settings (rename, camera/stickering, export, delete)"
-                className={`absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-600 hover:text-gray-200 transition-opacity ${
-                  activeId === g.id ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover/tab:opacity-100"
+                title="Group settings"
+                aria-label={`Settings of ${g.name}`}
+                className={`absolute right-0 top-0 grid size-10 place-items-center rounded-lg cursor-pointer text-gray-400 hover:text-white ${
+                  activeId === g.id ? "" : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
                 }`}
               >
-                <Settings size={11} />
+                <Settings size={16} />
               </button>
             )}
           </div>
@@ -198,13 +199,13 @@ export function GroupTabs({ activeId, onSelect, managementEnabled = false, attac
         )}
 
         {managementEnabled && (
-          <div className="flex items-center gap-0.5 ml-1 pl-2 border-l border-white/[0.08] shrink-0">
+          <div className="flex items-center gap-1 ml-4 shrink-0">
             <button
               onClick={() => setSettingsFor("new")}
               title="New group"
-              className="p-1.5 rounded-lg text-gray-500 hover:text-gray-200 hover:bg-white/[0.04] transition-colors"
+              className={QUIET}
             >
-              <Plus size={14} />
+              <Plus size={16} /> New group
             </button>
             <input
               ref={fileInputRef}
@@ -220,15 +221,15 @@ export function GroupTabs({ activeId, onSelect, managementEnabled = false, attac
             <button
               onClick={() => fileInputRef.current?.click()}
               title="Import group from JSON"
-              className="p-1.5 rounded-lg text-gray-500 hover:text-gray-200 hover:bg-white/[0.04] transition-colors"
+              className={QUIET}
             >
-              <Upload size={14} />
+              <Upload size={16} /> Import
             </button>
           </div>
         )}
       </div>
 
-      {importError && <p className="text-[11px] text-red-400 mt-1">{importError}</p>}
+      {importError && <p className="text-[15px] text-red-400 mt-1">{importError}</p>}
 
       {settingsFor && (
         <GroupSettingsModal

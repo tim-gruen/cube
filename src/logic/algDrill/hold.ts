@@ -94,6 +94,9 @@ export function holdAfter(notation: string, frame: Frame, from: Orientation = id
   return orientationToFrame(Object.fromEntries(FACES.map((f) => [from[f], frame.face[to[f]]])) as unknown as Orientation);
 }
 
+/** The hold in the middle of an algorithm, begun in `frame`, where its rotations have come to `orientation`. */
+export const holdWithin = (frame: Frame, orientation: Orientation): Frame => orientationToFrame(Object.fromEntries(FACES.map((f) => [f, frame.face[orientation[f]]])) as unknown as Orientation);
+
 const sixOf = (colours: readonly string[], frame: Frame) => FACES.map((f) => colours[FACES.indexOf(frame.face[f])]) as unknown as Skin["stickers"]["colors"];
 
 /**

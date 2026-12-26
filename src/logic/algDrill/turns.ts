@@ -33,7 +33,8 @@ export interface TimedMove {
   at: number;
 }
 
-export const tokensOf = (alg: string): string[] => alg.trim().split(/\s+/).filter(Boolean);
+/** The written moves, without the brackets some are grouped with. */
+export const tokensOf = (alg: string): string[] => alg.replace(/[()[\]]/g, " ").trim().split(/\s+/).filter(Boolean);
 
 /** `moves`: lettered as held. Null: nothing to read. */
 export function readTurns(alg: string, moves: readonly TimedMove[], orientation?: Orientation): TurnTrace | null {

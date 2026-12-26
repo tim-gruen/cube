@@ -122,7 +122,7 @@ describe("the weak turn", () => {
     expect(weakTurn(n(5, { slip: 6 }), 14)).toEqual({ state: "few", have: 5, need: MIN_TRIES });
   });
   test("names the turn most go wrong at", () => {
-    expect(weakTurn([...n(9, {}), ...n(4, { slip: 6 }), ...n(1, { slip: 2 })], 14)).toEqual({ state: "slip", at: 6, times: 4, tries: 14 });
+    expect(weakTurn([...n(9, {}), ...n(4, { slip: 6 }), ...n(1, { slip: 2 })], 14)).toEqual({ state: "slip", at: 6, times: 4, all: 5, tries: 14 });
   });
   test("two slips at one place are not enough", () => {
     expect(weakTurn([...n(10, {}), ...n(2, { slip: 6 })], 14).state).toBe("clear");
@@ -131,7 +131,7 @@ describe("the weak turn", () => {
     expect(weakTurn([...n(6, {}), ...[1, 3, 6, 9].flatMap((slip) => n(1, { slip }))], 14)).toEqual({ state: "spread", times: 4, tries: 10 });
   });
   test("a stop, when nothing goes wrong", () => {
-    expect(weakTurn([...n(5, {}), ...n(5, { stall: 7 })], 14)).toEqual({ state: "stall", at: 7, times: 5, tries: 10 });
+    expect(weakTurn([...n(5, {}), ...n(5, { stall: 7 })], 14)).toEqual({ state: "stall", at: 7, times: 5, all: 5, tries: 10 });
   });
   test("tries of another version of the algorithm do not count", () => {
     expect(weakTurn(n(12, { slip: 6 }), 13).state).toBe("few");

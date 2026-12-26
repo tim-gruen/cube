@@ -1,15 +1,15 @@
 /**
  * CaseCard — compact grid card for a single algorithm case.
  *
- * Shows: 2D (or 3D for F2L) cube preview, case name, learning-status cycle
- * button, best/Ao5 stats, algorithm text, selection checkbox, edit button.
+ * The picture is the button (practise this one now), the tick puts the case
+ * into the round. Best time, Ao5 and the algorithm's text are in the list view
+ * and in the editor: they were too small to read here.
  */
 
-import { useState } from "react";
-import { Minus, Bookmark, CheckCircle2, Pencil, Play, Video } from "lucide-react";
+import { Minus, Bookmark, CheckCircle2, Pencil } from "lucide-react";
 import type { AlgorithmCase, AttemptSource, DisplayConfig, LearningStatus } from "../types/algorithm";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
-import { AlgPlaybackModal } from "./AlgPlaybackModal";
+import { QUIET } from "./crossTraining/ui";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
 import { formatTime, computeVariantStatsForSource } from "../logic/statistics";
@@ -22,9 +22,9 @@ interface StatusMeta {
 }
 
 const STATUS_META: Record<LearningStatus, StatusMeta> = {
-  "not-started": { icon: <Minus size={13} />, label: "Not started", color: "text-gray-500 hover:text-gray-300", next: "learning" },
-  learning: { icon: <Bookmark size={13} />, label: "Learning", color: "text-amber-400 hover:text-amber-300", next: "learned" },
-  learned: { icon: <CheckCircle2 size={13} />, label: "Learned", color: "text-emerald-400 hover:text-emerald-300", next: "not-started" },
+  "not-started": { icon: <Minus size={16} />, label: "Not started", color: "text-gray-400 hover:text-gray-100", next: "learning" },
+  learning: { icon: <Bookmark size={16} />, label: "Learning", color: "text-amber-400 hover:text-amber-300", next: "learned" },
+  learned: { icon: <CheckCircle2 size={16} />, label: "Learned", color: "text-emerald-400 hover:text-emerald-300", next: "not-started" },
 };
 
 export interface CaseCardProps {
@@ -43,123 +43,40 @@ export interface CaseCardProps {
 export function CaseCard({ case_, groupDisplayConfig, statsSource, onStatusChange, onSelectedChange, onEdit, onSelect }: CaseCardProps) {
   const defaultVariant = getDefaultVariant(case_);
   const cleanAlg = defaultVariant?.alg.replace(/[()]/g, "").replace(/\s+/g, " ").trim() ?? "";
-  const stats = defaultVariant ? computeVariantStatsForSource(defaultVariant.times, statsSource) : null;
+  const mean = defaultVariant ? computeVariantStatsForSource(defaultVariant.times, statsSource)?.mean : null;
   const displayConfig: DisplayConfig = { ...groupDisplayConfig, ...case_.displayConfigOverride };
-
-  const status: LearningStatus = defaultVariant?.learningStatus ?? "not-started";
-  const meta = STATUS_META[status];
-  const [showPlayback, setShowPlayback] = useState(false);
-
-  const handleStatusClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onStatusChange(meta.next);
-  };
-
-  const handleEditClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onEdit();
-  };
-
-  const handleSelectClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onSelect?.();
-  };
+  const meta = STATUS_META[defaultVariant?.learningStatus ?? "not-started"];
+  const small = `${QUIET} w-10 px-0`;
 
   return (
-    <div
-      className={`group relative flex flex-col rounded-xl overflow-hidden transition-all select-none border ${
-        case_.selected
-          ? "border-[var(--accent)]/50 bg-[var(--accent)]/[0.06]"
-          : "border-white/[0.06] bg-gray-900/40 hover:border-white/15"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-1 px-2.5 pt-2 pb-0">
-        <span
-          className={`text-[11px] font-semibold text-white truncate leading-tight ${onSelect ? "cursor-pointer hover:underline" : ""}`}
-          onClick={onSelect ? handleSelectClick : undefined}
-          title={onSelect ? "Practice this now" : undefined}
-        >
-          {case_.name}
-        </span>
-        <div className="flex items-center gap-0.5 shrink-0">
-          {onSelect && (
-            <button onClick={handleSelectClick} title="Practice this now" className="p-1 rounded transition-colors opacity-0 group-hover:opacity-100" style={{ color: "var(--accent-bright)" }}>
-              <Play size={12} fill="currentColor" />
-            </button>
-          )}
-          {defaultVariant && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowPlayback(true);
-              }}
-              title="Show how to perform this algorithm"
-              className="p-1 rounded text-gray-600 hover:text-white transition-colors opacity-0 group-hover:opacity-100"
-            >
-              <Video size={12} />
-            </button>
-          )}
-          <button onClick={handleStatusClick} title={`Status: ${meta.label} (click to advance)`} className={`p-1 rounded transition-colors ${meta.color}`}>
-            {meta.icon}
-          </button>
-          <button
-            onClick={handleEditClick}
-            title="Edit variants"
-            className="p-1 text-gray-700 hover:text-gray-300 transition-colors opacity-0 group-hover:opacity-100"
-          >
-            <Pencil size={11} />
-          </button>
-        </div>
-      </div>
+    <div className={`flex flex-col rounded-xl select-none ${case_.selected ? "bg-white/[0.08]" : ""}`}>
+      <label className="flex min-h-10 items-center justify-between gap-2 pl-3 pr-3 cursor-pointer">
+        <span className="text-[15px] font-semibold text-gray-100 truncate">{case_.name}</span>
+        <input type="checkbox" checked={!!case_.selected} onChange={(e) => onSelectedChange(e.target.checked)} className="shrink-0 size-5 cursor-pointer" style={{ accentColor: "var(--accent)" }} />
+      </label>
 
-      <div className="px-2 py-1 flex items-center justify-center cursor-pointer" onClick={handleEditClick} title="Edit variants">
-        <div className="w-full aspect-square">
-          <AlgCaseVisualisation
-            alg={cleanAlg}
-            visualization={displayConfig.cardVisualization}
-            cameraLatitude={displayConfig.cameraLatitude}
-            cameraLongitude={displayConfig.cameraLongitude}
-            {...resolveStickeringProps(displayConfig.stickering)}
-            className="size-full"
-          />
-        </div>
-      </div>
-
-      <div className="px-2.5 flex gap-3 text-[10px] text-gray-500 tabular-nums font-mono">
-        <span>
-          PB <span className="text-gray-300">{stats?.bestTime != null ? formatTime(stats.bestTime) : "—"}</span>
-        </span>
-        <span>
-          Avg <span className="text-gray-300">{stats?.mean != null ? formatTime(stats.mean) : "—"}</span>
-        </span>
-        <span>
-          Ao5 <span className="text-gray-300">{stats?.ao5 != null ? formatTime(stats.ao5) : "—"}</span>
-        </span>
-      </div>
-
-      <div className="flex items-center justify-between gap-1 px-2.5 py-2 mt-auto">
-        <span className="text-[9px] text-gray-600 font-mono truncate" title={defaultVariant?.alg}>
-          {defaultVariant?.alg ?? ""}
-        </span>
-        <input
-          type="checkbox"
-          checked={!!case_.selected}
-          onChange={(e) => onSelectedChange(e.target.checked)}
-          onClick={(e) => e.stopPropagation()}
-          className="shrink-0 w-3.5 h-3.5 rounded cursor-pointer"
-          style={{ accentColor: "var(--accent)" }}
-        />
-      </div>
-
-      {showPlayback && defaultVariant && (
-        <AlgPlaybackModal
-          title={case_.name}
-          subtitle={defaultVariant.name}
-          alg={defaultVariant.alg}
+      <button className="mx-2 aspect-square rounded-lg cursor-pointer hover:bg-white/[0.06]" onClick={onSelect ?? onEdit} aria-label={`${onSelect ? "Practise" : "Edit"} ${case_.name}`}>
+        <AlgCaseVisualisation
+          alg={cleanAlg}
+          visualization={displayConfig.cardVisualization}
+          cameraLatitude={displayConfig.cameraLatitude}
+          cameraLongitude={displayConfig.cameraLongitude}
           {...resolveStickeringProps(displayConfig.stickering)}
-          onClose={() => setShowPlayback(false)}
+          className="size-full pointer-events-none"
         />
-      )}
+      </button>
+
+      <div className="flex min-h-10 items-center pl-3 pr-1">
+        <span className="mr-auto text-[15px] text-gray-300 tabular-nums" title="Average">
+          {mean != null ? `${formatTime(mean)} s` : ""}
+        </span>
+        <button onClick={() => onStatusChange(meta.next)} title={`${meta.label}. Press to change.`} aria-label={`${meta.label}. Press to change.`} className={`${small} ${meta.color}`}>
+          {meta.icon}
+        </button>
+        <button onClick={onEdit} title="Algorithms and settings" aria-label={`Algorithms and settings of ${case_.name}`} className={small}>
+          <Pencil size={16} />
+        </button>
+      </div>
     </div>
   );
 }

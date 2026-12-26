@@ -73,13 +73,13 @@ export function CaseListItem({ case_, groupDisplayConfig, statsSource, isActive,
         }}
         title={onSelect ? "Practice this now" : onEdit ? "Edit algorithm" : undefined}
       >
-        <p className={`text-sm font-medium truncate ${isActive ? "text-white" : "text-gray-300"}`}>{case_.name}</p>
-        <p className="text-[10px] text-gray-600 font-mono truncate mt-0.5">{defV?.alg ?? ""}</p>
+        <p className={`text-[15px] font-medium truncate ${isActive ? "text-white" : "text-gray-300"}`}>{case_.name}</p>
+        <p className="text-[13px] text-gray-400 truncate mt-0.5">{defV?.alg ?? ""}</p>
         {stats && stats.count > 0 && (
           <div className="flex items-center gap-2 mt-0.5">
-            {stats.bestTime !== null && <span className="text-[9px] text-emerald-500 font-mono">PB {formatTime(stats.bestTime)}</span>}
-            {stats.mean !== null && <span className="text-[9px] text-gray-400 font-mono">Avg {formatTime(stats.mean)}</span>}
-            {stats.ao5 !== null && <span className="text-[9px] font-mono" style={{ color: "var(--accent-bright)" }}>Ao5 {formatTime(stats.ao5)}</span>}
+            {stats.bestTime !== null && <span className="text-[13px] text-emerald-500 tabular-nums">PB {formatTime(stats.bestTime)}</span>}
+            {stats.mean !== null && <span className="text-[13px] text-gray-400 tabular-nums">Avg {formatTime(stats.mean)}</span>}
+            {stats.ao5 !== null && <span className="text-[13px] tabular-nums" style={{ color: "var(--accent-bright)" }}>Ao5 {formatTime(stats.ao5)}</span>}
           </div>
         )}
       </div>
@@ -90,11 +90,11 @@ export function CaseListItem({ case_, groupDisplayConfig, statsSource, isActive,
             e.stopPropagation();
             onSelect();
           }}
-          className="p-1 shrink-0 transition-colors opacity-0 group-hover:opacity-100"
+          className="p-2 shrink-0 transition-colors opacity-0 group-hover:opacity-100"
           style={{ color: "var(--accent-bright)" }}
           title="Practice this now"
         >
-          <Play size={12} fill="currentColor" />
+          <Play size={16} fill="currentColor" />
         </button>
       )}
 
@@ -104,10 +104,10 @@ export function CaseListItem({ case_, groupDisplayConfig, statsSource, isActive,
             e.stopPropagation();
             onEdit();
           }}
-          className="p-1 text-gray-700 hover:text-gray-300 transition-colors shrink-0 opacity-0 group-hover:opacity-100"
+          className="p-2 text-gray-400 hover:text-white shrink-0"
           title="Edit case"
         >
-          <Pencil size={11} />
+          <Pencil size={16} />
         </button>
       )}
 
