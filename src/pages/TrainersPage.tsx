@@ -611,16 +611,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     return `${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`;
   };
 
-  /** The solver's part, and saving (which never throws). Without an answer it is saved without. */
+  /** Saving (which never throws), then the solver's part: the page may be closed before that is there. */
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
+    saveTrainerAttempt(base);
+    coachProgressChanged();
     let attempt = base;
     try {
       attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
     } catch (err) {
       console.error("Trainer: analysis", err);
+      return;
     }
+    // Deleted meanwhile: it stays deleted.
+    if (!attemptsRef.current.some((x) => x.id === attempt.id)) return;
     saveTrainerAttempt(attempt);
-    coachProgressChanged();
     attemptsRef.current = attemptsRef.current.map((x) => (x.id === attempt.id ? attempt : x));
     setAttempts(attemptsRef.current);
     if (lastAttempt.current?.id === attempt.id) lastAttempt.current = attempt;
