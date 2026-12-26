@@ -349,6 +349,14 @@ function AttackPageInner() {
     setRestartToken((t) => t + 1); // force a full re-arm (target, UNDO stack, cube view) even on a same-case restart
   }
 
+  // The cube broke off in the middle: this run has no honest time any more, and its case was dropped with the turns so far.
+  const wasConnected = useRef(cube.connected);
+  useEffect(() => {
+    if (wasConnected.current && !cube.connected) handleRestart();
+    wasConnected.current = cube.connected;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.connected]);
+
   const progress = selectCurrentProgress(state);
   const targetTokens = variant ? variant.alg.trim().split(/\s+/).filter(Boolean) : [];
   // `completed` itself resets to [] the instant the queue refills (it has

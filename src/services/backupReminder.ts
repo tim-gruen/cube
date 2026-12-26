@@ -26,7 +26,7 @@ const write = (key: string, value: string) => {
   }
 };
 
-/** When a backup was last saved or read in on this browser (epoch ms), or null. */
+/** When a backup was last saved on this browser (epoch ms), or null. */
 export const lastBackup = (): number | null => Number(read(LAST_KEY)) || null;
 export const noteBackup = (at = Date.now()): void => write(LAST_KEY, String(at));
 

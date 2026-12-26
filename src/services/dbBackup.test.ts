@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import "../testSetup";
 import { attemptRecords, recordDb, solveRecords } from "./db";
-import { buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
+import { backupContents, buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
 import { goalChoice, setGoal } from "./coachPlan";
 import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
 import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
@@ -79,6 +79,24 @@ describe("backup", () => {
     expect(localStorage.getItem("nact_last_cube_device")).toBeNull();
   });
 
+  it("what was set up by hand goes along, also what is stored as a bare word", async () => {
+    const kept = { nact_bld: '{"hold":"x"}', nact_bld_letters: "{}", nact_bld_mode: "letters", nact_turn_arrows: "true", nact_turn_arrows_shape: "box", nact_versus_mode: "cases", nact_versus_names: '["A"]', nact_attack_order_pll: "[1]", nact_academy_selected: "{}" };
+    for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);
+    const text = JSON.stringify(await buildBackup());
+    localStorage.clear();
+    await importBackup(text);
+    for (const [k, v] of Object.entries(kept)) expect([k, localStorage.getItem(k)]).toEqual([k, v]);
+  });
+
+  it("a backup without solves leaves those here in their session", async () => {
+    fill();
+    const text = JSON.stringify({ nact_sessions: [session("there", "There")], nact_trainer_attempts: [] });
+    expect(backupContents(text)).toEqual({ solves: null, attempts: 0 });
+    await importBackup(text);
+    expect(getSolves()).toHaveLength(2);
+    expect(getSessions().map((s) => s.id)).toEqual(["there", "main"]);
+  });
+
   it("the previous build can import it", async () => {
     fill();
     previous.import(JSON.stringify(await buildBackup()));
@@ -95,7 +113,7 @@ describe("backup", () => {
 
   it("a file that is no backup changes nothing", async () => {
     fill();
-    for (const text of ["nope", "[]", '{"nact_solves":{}}', '{"nact_solves":[{"id":1}]}']) expect(importBackup(text)).rejects.toThrow(SyntaxError);
+    for (const text of ["nope", "[]", "{}", '{"name":"x","version":"1"}', '{"nact_sessions":[null]}', '{"nact_solves":{}}', '{"nact_solves":[{"id":1}]}']) expect(importBackup(text)).rejects.toThrow(SyntaxError);
     await Promise.resolve();
     expect(getSolves()).toHaveLength(2);
   });

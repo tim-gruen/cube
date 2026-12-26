@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { applyMoves, faceletsOf, formatMove, solvedState, statesEqual } from "@wodzik/cubecore/core";
 import { SimulatedCube, SmartCubeSession } from "@wodzik/cubecore/bluetooth";
-import { guardTurns, HOLD_MS, turnsBetween, wayBetween } from "./turnGuard";
+import { awaitReport, guardTurns, HOLD_MS, stateReported, turnsBetween, wayBetween } from "./turnGuard";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Private there: only a test needs to say something a cube would not. */
@@ -157,6 +157,31 @@ describe("a turn that got lost", () => {
     await settled();
     expect(r.turns).toEqual(["U", "R"]);
     expect(r.inStep()).toBe(true);
+  });
+});
+
+describe("a cube that comes back", () => {
+  it("is waited for until it has said where it is, but not for ever", async () => {
+    const session = guardTurns(new SmartCubeSession(Object.assign(new SimulatedCube(), { sendCommand: async () => {} })));
+    const cube = session as unknown as { connection: SimulatedCube };
+    const from = performance.now();
+    await awaitReport(session, 80);
+    expect(performance.now() - from).toBeGreaterThan(70);
+    expect(stateReported(session)).toBe(false);
+    const state = applyMoves(solvedState(), "R U F");
+    setTimeout(() => emit(cube.connection, { type: "FACELETS", timestamp: performance.now(), facelets: faceletsOf(state) }), 20);
+    await awaitReport(session, 5000);
+    expect(performance.now() - from).toBeLessThan(2000);
+    expect(stateReported(session)).toBe(true);
+    expect(statesEqual(session.state, state)).toBe(true);
+  });
+  it("is not waited for when it breaks off again", async () => {
+    const session = guardTurns(new SmartCubeSession(Object.assign(new SimulatedCube(), { sendCommand: async () => {} })));
+    const cube = session as unknown as { connection: SimulatedCube };
+    const from = performance.now();
+    setTimeout(() => emit(cube.connection, { type: "DISCONNECT", timestamp: performance.now() }), 20);
+    await awaitReport(session, 3000);
+    expect(performance.now() - from).toBeLessThan(1500);
   });
 });
 

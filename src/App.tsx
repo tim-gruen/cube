@@ -100,7 +100,7 @@ export default function App() {
     []
   );
   // The pages of every day, so that they open at once and don't need the server any more.
-  useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, { load: () => import("./components/SolveAnalysis") }, { load: () => import("./components/StatsChart") }]), []);
+  useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, { load: () => import("./components/SolveAnalysis") }, { load: () => import("./components/StatsChart") }, { load: () => import("./services/dbBackup") }]), []);
   useWakeLock();
   const { state: sharedSolve, close: closeSharedSolve } = useSharedSolve();
 
