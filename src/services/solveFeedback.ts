@@ -1,0 +1,157 @@
+/**
+ * What the Solve page says about solving, across solves: after a solve at
+ * most one sentence about a pattern (logic/solveFeedback/patterns, say), and
+ * after a dozen, or when the page is opened again, the session's summary
+ * (logic/solveFeedback/session). What was said is kept in localStorage, so a
+ * reload does not start the same advice again.
+ *
+ * Decided once, when the solve ends (`noteSolve`), so nothing changes under
+ * the reader's eyes when old solves are still being read in the background.
+ *
+ * WHERE F2L'S PATTERNS JOIN. Slots not looked ahead to, where lookahead breaks
+ * down and cases without a good solution are found by services/f2lPatterns.
+ * Its strongest finding is handed over here, at the one place that decides
+ * what stands out, and goes first there:
+ *
+ *   standsOutFrom(() => topF2lFinding())   // Finding | null, logic/solveFeedback/session
+ */
+
+import { eligibleFacts, recordBestMs } from "../hooks/useSolveInsights";
+import { type CostId, turnsMissing } from "../logic/insights/takeaway";
+import type { SolveFacts } from "../logic/insights/types";
+import { countTopics, type TopicId, topicById } from "../logic/solveFeedback/patterns";
+import { forgetGoal, remember, type SaidMemory, sayWords, whatToSay } from "../logic/solveFeedback/say";
+import { type Finding, SUMMARY_AFTER, SUMMARY_MIN, type SessionSummary, sittingLength, standing, summarise } from "../logic/solveFeedback/session";
+import { SITTING_GAP_MS } from "../logic/insights/types";
+import type { SolveRecord } from "../types/solve";
+import { current, recentFacts } from "./focusSet";
+
+const KEY = "nact_solve_feedback";
+/** A mistake is about this solve alone, and said, from this much on: in one of some forty solves. */
+const BIG_MISTAKE_MS = 3000;
+const BIG_MISTAKE_SHARE = 0.2;
+/** A best needs this many solves before it. */
+const BEST_AFTER = 5;
+
+/** After one solve. "mistake" | "best" | "missing": this solve is out of the ordinary, its own words are the takeaway's. */
+export type SolveFeedback = { exception: "mistake" | "best" | "missing" } | { exception: null; what: string; next: string | null; costs: CostId[] };
+
+interface Memory {
+  said: SaidMemory;
+  /** endedAt of the newest solve the last summary covered. */
+  summedUp: number;
+  /** What it named: not named again in the same sitting. */
+  named: string | null;
+}
+
+let f2lFinding: () => Finding | null = () => null;
+export function standsOutFrom(fn: () => Finding | null): void {
+  f2lFinding = fn;
+}
+
+const listeners = new Set<() => void>();
+let last: { solveId: string; feedback: SolveFeedback | null } | null = null;
+let summary: SessionSummary | null = null;
+/** The focus set that trains what was said last. */
+let goal: string | null = null;
+
+function read(): Memory {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Memory> | null;
+    return { said: m?.said && typeof m.said === "object" ? m.said : {}, summedUp: Number.isFinite(m?.summedUp) ? m!.summedUp! : 0, named: m?.named ?? null };
+  } catch {
+    return { said: {}, summedUp: 0, named: null };
+  }
+}
+function write(m: Memory): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(m));
+  } catch {
+    // not kept: something may be said twice
+  }
+}
+function show(next: SessionSummary | null, trains: string | null = next?.goal ?? goal): void {
+  if (next === summary && trains === goal) return;
+  summary = next;
+  goal = trains;
+  listeners.forEach((fn) => fn());
+}
+
+export const feedbackOf = (solveId: string): SolveFeedback | null => (last?.solveId === solveId ? last.feedback : null);
+export const sessionSummary = (): SessionSummary | null => summary;
+/** What to offer first; stays until something else is said. */
+export const saidGoal = (): string | null => goal;
+/** …and when `saidGoal` changes. */
+export function onSessionSummary(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function exceptionOf(rec: SolveRecord, f: SolveFacts | null): "mistake" | "best" | "missing" | null {
+  if (rec.method !== "CFOP" || !f) return null;
+  if (turnsMissing(rec)) return "missing";
+  const best = recordBestMs(f.population, f.endedAt);
+  const known = eligibleFacts().filter((e) => e.population === f.population && e.endedAt < f.endedAt).length;
+  if (best !== null && known >= BEST_AFTER && f.timeMs < best) return "best";
+  return f.mistakes.some((m) => m.ms >= Math.max(BIG_MISTAKE_MS, BIG_MISTAKE_SHARE * f.timeMs)) ? "mistake" : null;
+}
+
+/** The summary of the newest solves not summed up yet, once there are enough of them. */
+function sumUp(facts: readonly SolveFacts[], reopened: boolean): SessionSummary | null {
+  const m = read();
+  const sitting = sittingLength(facts);
+  const n = facts.slice(0, sitting).filter((f) => f.endedAt > m.summedUp).length;
+  if (n < (reopened ? SUMMARY_MIN : SUMMARY_AFTER)) return null;
+  // named already since this sitting began?
+  const named = m.named !== null && n < sitting ? m.named : null;
+  const f2l = f2lFinding();
+  const finding = f2l && f2l.id !== named ? f2l : standing(facts, named ? [named] : []);
+  const s = summarise(facts, n, finding, reopened);
+  // a pattern it names has been said: not again after the next solve
+  const said = finding && topicById(finding.id) ? remember(m.said, finding.id as TopicId, s.at) : m.said;
+  write({ said, summedUp: s.at, named: finding?.id ?? named });
+  return s;
+}
+
+/** A solve ended (after its facts are known and a focus set has counted it). */
+export function noteSolve(rec: SolveRecord, facts: SolveFacts | null): void {
+  const exception = exceptionOf(rec, facts);
+  last = { solveId: rec.id, feedback: exception ? { exception } : null };
+  const set = current();
+  if (set) {
+    // the set speaks; once it is over its topic may come up again
+    if (set.endedAt !== null) {
+      const m = read();
+      write({ ...m, said: forgetGoal(m.said, set.goal) });
+    }
+    return show(null);
+  }
+  const recent = recentFacts();
+  // a solve that does not count (a scramble of one's own, another way of timing) is no evidence
+  if (!facts || recent[0]?.id !== facts.id) return show(null);
+  const s = sumUp(recent, false);
+  show(s);
+  if (s || exception) return;
+  const m = read();
+  const say = whatToSay(countTopics(recent), m.said, recent.map((f) => f.endedAt));
+  if (!say) return;
+  write({ ...m, said: remember(m.said, say.topic, facts.endedAt, say.kind === "gone") });
+  const topic = topicById(say.topic)!;
+  if (say.kind === "new" || say.kind === "more") show(null, topic.goal);
+  last = { solveId: rec.id, feedback: { exception: null, ...sayWords(say), costs: topic.costs } };
+}
+
+/** The Solve page was opened: the last sitting, if it is over and was not summed up. Once its facts are read. */
+export function noteOpened(now = Date.now()): void {
+  if (summary || current()) return;
+  const recent = recentFacts();
+  if (!recent.length || now - recent[0].endedAt <= SITTING_GAP_MS) return;
+  show(sumUp(recent, true));
+}
+
+/** For the tests: what a reload does. */
+export function resetSolveFeedback(): void {
+  last = null;
+  summary = null;
+  goal = null;
+}

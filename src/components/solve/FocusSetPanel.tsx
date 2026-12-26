@@ -8,6 +8,10 @@
  * of either leads back to the plan. Own sets are offered again when the plan
  * is done, or on a day without one.
  *
+ * After a dozen solves, or when the page is opened on another day, the
+ * session's summary stands above the step (services/solveFeedback), and the
+ * goal offered is the one that trains what it names.
+ *
  * The goal offered first is the one with the most to win for this user now
  * (rankGoals: the Session focus lever if it has a goal, else the wait
  * furthest over its target), with the number it is based on. The others sit
@@ -17,9 +21,9 @@
  * still to do, so the shapes say it without the colour.
  */
 
-import { memo, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFocusSet } from "../../hooks/useFocusSet";
-import { useInsightsVersion } from "../../hooks/useSolveInsights";
+import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsights";
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
@@ -30,6 +34,7 @@ import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
 import { coachPlanVersion, justFinished, onCoachPlanChange, startBlock, todaysPlan } from "../../services/coachPlan";
+import { noteOpened, onSessionSummary, saidGoal, sessionSummary } from "../../services/solveFeedback";
 import { openTab } from "../../services/tabNav";
 
 const PRIMARY = "min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white active:scale-[0.98]";
@@ -120,19 +125,21 @@ function because(goal: FocusGoal, usual: number | null): string {
   return `Your ${name[0].toLowerCase()}${name.slice(1)} is usually ${markText(usual)}.`;
 }
 
-function Offer() {
+/** `about`: the goal that trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. */
+function Offer({ about, quiet }: { about: string | null; quiet: boolean }) {
   const v = useInsightsVersion();
   const level = useGoalLevel();
   const { trends } = useTrends({ population: null });
   const [open, setOpen] = useState(false);
   const { goals, usual } = useMemo(() => {
     const recent = recentFacts();
-    const goals = rankGoals(GOALS, level, recent, pickFocus(trends)?.id ?? null);
+    const ranked = rankGoals(GOALS, level, recent, pickFocus(trends)?.id ?? null);
+    const goals = [...ranked.filter((g) => g.id === about), ...ranked.filter((g) => g.id !== about)];
     const over = room(goals[0], level, recent);
     return { goals, usual: over === null ? null : over + goals[0].target(level) };
     // `v`: the facts are read from their store
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, level, trends]);
+  }, [v, level, trends, about]);
   const [first, ...others] = goals;
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
@@ -144,7 +151,7 @@ function Offer() {
           Another goal
         </button>
       </div>
-      {usual !== null && !open && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
+      {usual !== null && !open && !quiet && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
       {open && (
         <ul className="flex flex-col items-start">
           {others.map((g) => (
@@ -224,7 +231,23 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube }: { cube: boole
   const set = useFocusSet();
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
   // "just finished" depends on the solves
-  useInsightsVersion();
+  const v = useInsightsVersion();
+  const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
+  const trains = useSyncExternalStore(onSessionSummary, saidGoal, saidGoal);
+  useEffect(() => {
+    if (backfillPending() === 0) noteOpened();
+  }, [v]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
-  return planStep(todaysPlan(), cube) ?? (cube ? <Offer /> : null);
+  const step = planStep(todaysPlan(), cube) ?? (cube ? <Offer about={trains} quiet={summary !== null} /> : null);
+  if (!summary) return step;
+  return (
+    <div className="flex flex-col items-start gap-5">
+      <section aria-label="Your last solves" className="max-w-[60rem]">
+        <p className="text-[18px] leading-snug text-gray-300 tabular-nums">{summary.lead}</p>
+        {summary.what && <p className="mt-1 text-[22px] leading-snug font-semibold text-pretty text-white tabular-nums">{summary.what}</p>}
+        {summary.next && <p className="mt-1 text-[18px] leading-snug text-pretty text-gray-300 tabular-nums">{summary.next}</p>}
+      </section>
+      {step}
+    </div>
+  );
 });
