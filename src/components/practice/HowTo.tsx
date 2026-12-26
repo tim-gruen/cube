@@ -15,9 +15,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
-import { draftBlock } from "../../logic/coach/plan";
 import type { PartId } from "../../logic/coach/types";
-import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, startPractice, todaysBlock } from "../../services/coachPlan";
+import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, practiceTitle, startPractice, todaysBlock } from "../../services/coachPlan";
 
 export const PRACTICE_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-white/10 px-4 text-[15px] font-semibold text-gray-100 hover:bg-white/20 disabled:opacity-60";
 
@@ -26,8 +25,7 @@ export function PracticeButton({ how, why, part, className = PRACTICE_BUTTON }: 
   const [state, setState] = useState<"" | "opening" | "failed">("");
   const skill = skillOf(how);
   if (!skill) return null;
-  // the number and the name are the same whatever the marks are
-  const { title } = draftBlock(skill, { rows: [], level: 12, history: [] });
+  const title = practiceTitle(how);
   const start = () => {
     setState("opening");
     startPractice(how, why, part).then(
@@ -44,6 +42,9 @@ export function PracticeButton({ how, why, part, className = PRACTICE_BUTTON }: 
     </span>
   );
 }
+
+/** For the middle of a sentence; "F2L 4" and "PLL" stay as they are. */
+const inner = (s: string) => (/^[A-Z][a-z ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 function Steps({ how }: { how: readonly string[] }) {
   if (how.length === 1) return <p>{how[0]}</p>;
@@ -62,9 +63,9 @@ function Exercise({ how, planned }: { how: PracticeRef; planned: boolean }) {
   const draft = planned ? null : practiceDraft(how);
   return (
     <>
-      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>What counts: {draft.goal[0].toLowerCase() + draft.goal.slice(1)}.</p>}
+      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>What counts: {inner(draft.goal)}.</p>}
       <p>
-        It works when: {h.check[0].toLowerCase() + h.check.slice(1)}
+        It works when: {inner(h.check)}
         {h.basis === "thumb" && " These steps are a rule of thumb."}
       </p>
     </>

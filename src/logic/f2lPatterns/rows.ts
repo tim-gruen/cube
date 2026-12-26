@@ -24,8 +24,10 @@ import { clearlyBetter } from "./good";
 import { heldSlot, heldTokens } from "./held";
 import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read";
 
+/** The first turns of a pair, as the coach has it (coach/rows). */
+const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `2.${STAGES_VERSION}`;
+export const ROW_VERSION = `3.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -52,6 +54,8 @@ export interface PairRow {
   /** Turns that achieved nothing, and of what kind. */
   lost: number;
   kinds: LostKind[];
+  /** Of `lost`: those begun when the pair was already under way. The way was not known, rather than the pair not found. */
+  lostInside: number;
   used: number;
   /** Turns a good solution takes, the own one if no other is clearly better; null: not known (two pairs at once). */
   good: number | null;
@@ -172,6 +176,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       stop: waitMs !== null && (raw.src === "drill" ? isStop(waitMs, beat) : waitMs + beat >= STOP_MS),
       lost: mine.reduce((a, l) => a + l.turns, 0),
       kinds: [...new Set(mine.map((l) => l.kind))],
+      lostInside: mine.reduce((a, l) => a + (l.from - p.first > START_TURNS ? l.turns : 0), 0),
       used: p.used,
       // an own way that is not clearly worse is a good one
       good: p.good && (clearlyBetter(p.good, p.tokens) ? p.good.turns : Math.max(p.good.turns, p.used - mine.reduce((a, l) => a + l.turns, 0))),

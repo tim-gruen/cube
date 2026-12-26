@@ -10,18 +10,19 @@ import { sharedPictures } from "@wodzik/cubecore/render";
 import { useCubeLook } from "../../hooks/useCubeLook";
 import { SLOT_WORDS } from "../../logic/f2lPatterns/held";
 import type { WeakCase } from "../../logic/f2lPatterns/patterns";
-import { type Practice, caseName, weakCounts } from "../../logic/f2lPatterns/words";
+import { weakCounts, weakHow, weakText } from "../../logic/f2lPatterns/words";
 import { focusMask } from "../../logic/stepFocus";
 import { exampleFor } from "../../services/f2lPatterns";
 import { QUIET, More } from "../coach/parts";
+import { PracticeButton } from "../practice/HowTo";
 import { StepPlayer } from "../player/StepPlayer";
 
 const FIRST = 3;
 const pageTheme = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
 
-export function WeakCases({ weak, onPractise }: { weak: readonly WeakCase[]; onPractise: (p: Practice) => void }) {
+export function WeakCases({ weak }: { weak: readonly WeakCase[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const one = (w: WeakCase) => <Weak key={w.caseId} weak={w} open={open === w.caseId} onOpen={() => setOpen(open === w.caseId ? null : w.caseId)} onPractise={onPractise} />;
+  const one = (w: WeakCase) => <Weak key={w.caseId} weak={w} open={open === w.caseId} onOpen={() => setOpen(open === w.caseId ? null : w.caseId)} />;
   return (
     <>
       <ul className="flex flex-col gap-8">{weak.slice(0, FIRST).map(one)}</ul>
@@ -34,7 +35,7 @@ export function WeakCases({ weak, onPractise }: { weak: readonly WeakCase[]; onP
   );
 }
 
-function Weak({ weak: w, open, onOpen, onPractise }: { weak: WeakCase; open: boolean; onOpen: () => void; onPractise: (p: Practice) => void }) {
+function Weak({ weak: w, open, onOpen }: { weak: WeakCase; open: boolean; onOpen: () => void }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ex = useMemo(() => exampleFor(w.example, w.caseId), [w.example.id, w.example.slot, w.caseId]);
   const { skin } = useCubeLook();
@@ -67,7 +68,7 @@ function Weak({ weak: w, open, onOpen, onPractise }: { weak: WeakCase; open: boo
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-[18px] font-semibold text-gray-100">
-              {caseName(w.caseId)}, {SLOT_WORDS[w.slot]}
+              {w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}
             </h3>
             <p className="text-[15px] text-gray-400">{weakCounts(w)}</p>
           </div>
@@ -77,10 +78,8 @@ function Weak({ weak: w, open, onOpen, onPractise }: { weak: WeakCase; open: boo
               {way("A better way", ex.better, true, ex.written)}
             </dl>
           )}
-          <div className="-ml-3 flex flex-wrap gap-x-2">
-            <button className={QUIET} onClick={() => onPractise({ type: "case", caseId: w.caseId, slot: w.slot, variantId: ex?.variantId })}>
-              Practise this case
-            </button>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+            <PracticeButton how={weakHow(w)} why={weakText(w)} part="f2l_turn" />
             {ex && (
               <button className={QUIET} onClick={onOpen} aria-expanded={open}>
                 {open ? "Close the cube" : "Show the better way"}

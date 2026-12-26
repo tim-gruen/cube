@@ -4,7 +4,9 @@ Every piece of advice on the site has to answer that question. It names one weak
 
 - **aware**: knowing it is enough, one cue. **drill**: needs repetitions.
 - Marks and numbers come from the coach's own block for the skill (`coach/plan draftBlock`), so advice and plan cannot differ.
-- No exercise in the app: the entry says so and gives one that needs only a cube (`offApp`).
+- One source: no page keeps advice of its own. `solveFeedback/advice` and `f2lPatterns/words` only map what was found to an entry; the sentences come from the catalogue.
+- Whatever a button starts is a block of the coach's day (`services/coachPlan startPractice`). A try counts for one block, by the drill's own rule for passing.
+- No exercise in the app
 - Vague weaknesses are split by what was measured before anything is advised. If no cause stands out, that is the answer.
 
 ## The audit
@@ -33,8 +35,8 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | plan: 13 cues under the timed solves | "Turn the OLL in one go", "Keep one even pace" … | mostly no | – | the entry's `cue` |
 | trends: 11 tips | "Look ahead: find the next pair …" | mostly no | – | deleted: shown nowhere |
 | cross trainer | Turn slower and keep going. Find it while you plan. Look for edges that move into place together. Settle for the first way that works. | no | you are in it | four sentences that say what to do in the next attempt |
-| timer: a solve's takeaway | names the slip and one thing to do | yes | no | may stay; keys below |
-| timer: patterns (`solveFeedback/advice`) | one cue each | yes | 5 of 13 | keys below add the drills |
+| timer: a solve's takeaway | names the slip and one thing to do | yes | no | own texts, now only in the full analysis of one solve |
+| timer: patterns (`solveFeedback/advice`) | one cue each | yes | 5 of 13 | cue and exercise of the entry |
 | timer: a set missed by turning slowly | Turn at your normal speed. Slower turning only hides the wait. | no | – | cue of `f2l-pauses` |
 | lookahead drill | says why it stopped, never what to do | no | you are in it | `f2l-pauses`, `hidden-piece`, `rotations`, `late-pair` |
 
@@ -47,8 +49,8 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | turn taken back within the first two turns of a pair | `undo-start` | F2Ls to a beat |
 | … later in the pair | `undo-inside` | F2Ls that count moves, no clock |
 | … in the cross | `cross-undo` | crosses |
-| OLL or PLL that breaks | `alg-wrong` with its name | that algorithm slowly, only the clean ones count (new skill `fix:`) |
-| the algorithm of another case | `misread` with both names | recognition, all cases mixed |
+| OLL or PLL that breaks | `alg-wrong` with its name | first only the turns it goes wrong at, then all of it slowly; only clean ones count (skill `fix:`) |
+| the algorithm of another case | `misread` with both names | these cases mixed, right algorithm at the first go (skill `alike:`) |
 | the top turned back and forth | `auf-before` | recognition |
 | pair in the wrong slot / twisted / taken out again | `wrong-slot`, `wrong-way-round`, `pair-broken` | solves that count when nothing went wrong |
 | nothing stands out | `mistakes-mixed` | the same solves, and noting the kind |
@@ -63,17 +65,36 @@ Why a turn was taken back is not in the data. That it is mostly a pair not yet s
 |---|---|
 | cross_wait | `cross-stops` |
 | first_pair | `first-pair` |
-| f2l_wait | `f2l-pauses` |
+| f2l_wait | `f2l-pauses`, only while no F2L pattern says where |
 | f2l_turn | `f2l-moves` |
 | oll_look / pll_look | `oll-see` / `pll-see` |
-| alg_stop, ll_turn | `case-slow` with kind and name when one case stands out |
+| alg_stop, ll_turn | `case-slow`, with kind and name when one case stands out |
 | final_auf | `auf-last` |
-| mistake_undo | `undo-start`, `undo-inside` or `cross-undo` |
-| mistake_pair | `wrong-slot`, `wrong-way-round` or `pair-broken` |
-| mistake_alg | `alg-wrong` or `misread`, with the name |
-| mistake_auf | `auf-before` |
+| mistake_… | the cause `practice/mistakes` finds, with the name of the algorithm |
 
-F2L patterns: a slot not looked at in time `slot-unseen` (slots), a piece out of sight `hidden-piece`, one pair of the four late `late-pair` (pair), a case without a good way `case-long` (kind, name). Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
+## F2L: who says what
+
+One weakness has one name and one number on every page.
+
+| Question | Answered by | Entry |
+|---|---|---|
+| Which slot is seen late | F2L patterns | `slot-unseen` (slots) |
+| Which pair of the four | F2L patterns | `first-pair`, `second-pair`, `late-pair` (pair 3, 4) |
+| After what: a long pair, a pair at the back | F2L patterns | `after-long`, `after-back` |
+| A piece out of sight, a piece stuck in a slot | F2L patterns | `hidden-piece`, `stuck-piece` |
+| From which beat on it breaks down | F2L patterns | `pace-limit` |
+| Turns for nothing at the start or in the middle of a pair | F2L patterns, in seconds the coach | `undo-start`, `undo-inside` |
+| A case without a good way | F2L patterns | `case-long`; `alg-wrong` when the way is good and only goes wrong |
+| Wait after the cross, turning the whole cube, turning speed | coach | `first-pair`, `rotations`, `f2l-speed` |
+| The wait before pairs as a whole | coach, only when no pattern is found | `f2l-pauses` |
+
+`coach/f2lFindings` brings the patterns into the plan. One case, or pieces stuck in a slot, stands for "too many turns in F2L" only from 40 % of it on (rule of thumb); below that it is what the finding is based on. Two findings with the same exercise become one. On the Solve page the strongest pattern comes in through `standsOutFrom()`.
+
+The second pair has its own drill, the cross with two pairs (`second-pair`, skill `two-pairs`).
+
+Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
+
+Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
 
 ## Where it comes from
 

@@ -28,7 +28,7 @@ describe("what the mistakes were", () => {
     expect(mistakeCause(times(5, row([undo({ stage: "cross" })]))).how.id).toBe("cross-undo");
     // the largest, but not most of it
     const some = [...times(5, row([undo(), undo({ kind: "slot", ms: 700 }), undo({ kind: "twist", ms: 700 })]))];
-    expect(mistakeCause(some).words).toBe("most of all turns you take back in the middle of a pair");
+    expect(mistakeCause(some).words).toBe("most of all turns for nothing in the middle of a pair");
     // four kinds alike: none of them
     const even = row([undo(), undo({ kind: "slot" }), undo({ kind: "twist" }), undo({ stage: "cross" })]);
     expect(mistakeCause(times(9, even))).toEqual({ how: { id: "mistakes-mixed" }, words: "of different kinds", n: 0, share: 0 });

@@ -1,7 +1,7 @@
 /**
  * "Your F2L patterns": what many tries and solves show together. At most three
- * statements, dearest first, each with what to do and one button that starts
- * exactly that; then the four slots; then the cases that still take too many
+ * statements, dearest first, each with its entry of the one catalogue
+ * (components/practice/HowTo) and the button that starts exactly that; then the four slots; then the cases that still take too many
  * turns. How it is counted opens on request. With too little for a statement
  * the counts are there all the same, and it says what is missing.
  */
@@ -10,8 +10,8 @@ import { type ReactNode, useState } from "react";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { MIN_F2LS, type Report } from "../../logic/f2lPatterns/patterns";
 import type { Source } from "../../logic/f2lPatterns/rows";
-import { NOT_HELD, type Practice, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
-import { exampleFor } from "../../services/f2lPatterns";
+import { NOT_HELD, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
+import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More, PRIMARY, QUIET, Section } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
 import { WeakCases } from "./WeakCases";
@@ -23,14 +23,17 @@ const SOURCES: readonly (readonly [Source, string])[] = [
 ];
 const ORDER = ["First", "Second", "Third", "Last"];
 
-export function Patterns({ onPractise, onBack }: { onPractise: (p: Practice) => void; onBack: () => void }) {
+export function Patterns({ onBack }: { onBack: () => void }) {
   const { ready, done, total, report } = useF2lPatterns();
   const reading = !ready || done < total;
-  const start = (p: Practice, i: number) => {
-    const s = report.statements[i];
-    onPractise(p.type === "case" && s?.type === "case" ? { ...p, variantId: exampleFor(s.weak.example, s.weak.caseId)?.variantId } : p);
-  };
   const n = report.f2ls.drill + report.f2ls.solve;
+  // the cases have their own list below, with a picture
+  const statements = report.statements.filter((s) => s.type !== "case");
+  const cases = n >= MIN_F2LS && (
+    <Section title="F2L cases that cost you turns">
+      {report.weak.length ? <WeakCases weak={report.weak} /> : <p className="max-w-prose text-[15px] text-gray-300">No case takes you clearly more turns than a good solution.</p>}
+    </Section>
+  );
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-12 px-4 py-6 sm:px-6 sm:py-10">
       <div className="flex flex-col gap-1">
@@ -48,56 +51,37 @@ export function Patterns({ onPractise, onBack }: { onPractise: (p: Practice) => 
       {/* what is said must not change under the eyes: only when all is read */}
       {!reading && (
         <>
-          {report.statements.length > 0 ? (
+          {statements.length > 0 ? (
             <ol className="flex flex-col gap-10">
-              {report.statements.map((s, i) => {
+              {statements.map((s, i) => {
                 const t = statementText(s);
                 return (
                   <li key={t.title} className="flex flex-col gap-3">
                     <h2 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h2>
                     <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
-                    {i === 0 ? <Steps steps={t.how.steps} /> : <More label="How to do it"><Steps steps={t.how.steps} /></More>}
-                    <p className="max-w-prose text-[15px] leading-normal text-gray-300">
-                      {t.how.practice} {t.how.done}
-                    </p>
-                    <button className={`${i === 0 ? PRIMARY : SECOND} mt-1 self-start`} onClick={() => start(t.practice, i)}>
-                      {t.button}
-                    </button>
+                    <PracticeButton how={t.how} why={t.line} part={s.type === "waste" ? "mistakes" : s.type === "stuck" ? "f2l_turn" : "f2l_wait"} className={i === 0 ? PRIMARY : SECOND} />
+                    <HowTo how={t.how} open={i === 0} />
                   </li>
                 );
               })}
             </ol>
-          ) : (
+          ) : report.weak.length > 0 ? null : (
             <div className="flex flex-col gap-5">
               <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
-              <button className={`${PRIMARY} self-start`} onClick={() => onPractise({ type: "drill", focus: null })}>
+              <button className={`${PRIMARY} self-start`} onClick={onBack}>
                 Start the beat
               </button>
             </div>
           )}
+          {/* nothing to say above: the cases are the first thing to do */}
+          {!statements.length && report.weak.length > 0 && cases}
           {n > 0 && <Slots report={report} />}
-          {n >= MIN_F2LS && (
-            <Section title="Cases to learn a better way for">
-              {report.weak.length ? <WeakCases weak={report.weak} onPractise={onPractise} /> : <p className="max-w-prose text-[15px] text-gray-300">No case takes you clearly more turns than a good solution.</p>}
-            </Section>
-          )}
+          {(statements.length > 0 || !report.weak.length) && cases}
           {n > 0 && <Turns report={report} />}
           {n > 0 && <Counted report={report} />}
         </>
       )}
     </main>
-  );
-}
-
-/** In this order, so numbered; one alone is a cue. */
-function Steps({ steps }: { steps: readonly string[] }) {
-  if (steps.length === 1) return <p className="max-w-prose text-[18px] leading-snug text-gray-100">{steps[0]}</p>;
-  return (
-    <ol className="flex max-w-prose list-decimal flex-col gap-2 pl-6 text-[18px] leading-snug text-gray-100 marker:text-gray-400">
-      {steps.map((x) => (
-        <li key={x}>{x}</li>
-      ))}
-    </ol>
   );
 }
 
@@ -132,7 +116,7 @@ function Slots({ report }: { report: Report }) {
     <Section title="Pairs you had in time" aside={pick}>
       <SlotPicture slots={report.slots[src]} />
       {!report.enough && <p className="max-w-prose text-[15px] text-gray-400">Counts only. So few can look uneven by chance.</p>}
-      {!report.held[src] && <p className="max-w-prose text-[15px] text-gray-400">{NOT_HELD}</p>}
+      {!report.held[src] && !report.statements.some((s) => s.type === "habit" && s.habit.atStart) && <p className="max-w-prose text-[15px] text-gray-400">{NOT_HELD}</p>}
       <More label="By place in the order">
         <ul className="flex flex-col gap-1 text-[15px] tabular-nums text-gray-300">
           {report.order[src].map((o, i) => o.n > 0 && <li key={i}>{`${ORDER[i]} pair: ${o.n - o.broke} of ${o.n} in time`}</li>)}

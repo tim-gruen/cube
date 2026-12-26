@@ -36,7 +36,6 @@
 
 import { type Change, change, holm, mean, tTail, winsor } from "../coach/stats";
 import type { PairSlot } from "../lookahead/turns";
-import { GOAL, PASSES, SET, type WeaknessKey } from "./howTo";
 import type { LostKind } from "./read";
 import type { F2lRow, PairRow, Source } from "./rows";
 
@@ -62,6 +61,8 @@ export const MIN_CASE = 4;
 const MIN_CASE_MORE = 0.25;
 /** A pair before it this long is a long one. */
 export const LONG = 10;
+/** Tries of the drill after which it is worth looking here again. */
+export const SET = 10;
 const ALL_SLOTS: readonly PairSlot[] = ["BL", "BR", "FL", "FR"];
 
 export type HabitKind = "slot" | "back" | "hidden" | "stuck" | "order" | "long" | "after-back" | "turned";
@@ -69,6 +70,8 @@ export interface Habit {
   kind: HabitKind;
   /** As held (as at the start of an F2L where no gyroscope knew). */
   slot?: PairSlot;
+  /** The slot is named as at the start of the F2L: nothing knew how the cube was held. */
+  atStart?: true;
   /** 1 … 4. */
   order?: number;
   /** Pairs of the kind, and how many broke. */
@@ -93,9 +96,13 @@ export interface WeakCase {
   caseId: string;
   /** As held (see Habit): where most of the turns are lost. */
   slot: PairSlot;
+  /** False: as at the start of the F2L, the grip is not known. */
+  held: boolean;
   n: number;
   used: number;
   good: number;
+  /** Turns the ways used take over a good one, what achieved nothing left out: is there another way to learn? */
+  over: number;
   broke: number;
   /** Different ways of solving it in that slot. */
   ways: number;
@@ -119,12 +126,14 @@ export interface StuckCost {
 }
 /** How often an F2L had turns that achieved nothing, or a pair put in wrong. */
 export interface Waste {
-  key: "f2l-filler" | "f2l-wrong";
+  key: "filler" | "wrong";
   /** F2Ls with it, of how many. */
   n: number;
   f2ls: number;
   /** Turns each time. */
   turns: number;
+  /** Most of them when the pair was already under way. */
+  inside: boolean;
   p: number;
   cost: number;
 }
@@ -163,7 +172,8 @@ export interface Report {
   efficiency: Record<Source, Efficiency | null>;
 }
 
-const costOf = (s: Statement) => (s.type === "habit" ? s.habit.cost : s.type === "pace" ? s.pace.cost : s.type === "case" ? s.weak.cost : s.type === "stuck" ? s.stuck.cost : s.waste.cost);
+/** Turns an F2L. */
+export const costOf = (s: Statement) => (s.type === "habit" ? s.habit.cost : s.type === "pace" ? s.pace.cost : s.type === "case" ? s.weak.cost : s.type === "stuck" ? s.stuck.cost : s.waste.cost);
 
 /** A pair that could have been looked for, with what came before it. */
 interface Asked {
@@ -274,6 +284,15 @@ function habits(xs: readonly Asked[], f2ls: number): Habit[] {
   return out;
 }
 
+/** Both back slots, one after the other: that is the back, said once. */
+function bothAtBack(hs: readonly Habit[]): Habit[] {
+  const two = hs.filter((h) => h.kind === "slot" && h.slot![0] === "B");
+  if (two.length < 2) return [...hs];
+  const [a, b] = two;
+  const back: Habit = { kind: "back", n: a.n + b.n, broke: a.broke + b.broke, restN: a.restN - b.n, restBroke: a.restBroke - b.broke, p: Math.min(a.p, b.p), cost: a.cost + b.cost };
+  return hs.flatMap((h) => (h === a ? [back] : h === b || h.kind === "back" ? [] : [h]));
+}
+
 /** The beat from which on it breaks down. The drill's own pairs only: a timed solve has no beat. */
 function paceLimit(xs: readonly Asked[], f2ls: number): PaceLimit | null {
   const drill = xs.filter((a) => a.row.pace !== null);
@@ -298,8 +317,8 @@ function paceLimit(xs: readonly Asked[], f2ls: number): PaceLimit | null {
 
 /** Kinds of lost moments, and the share of F2Ls that may have one before it is a habit. */
 const WASTE: Record<Waste["key"], { kinds: readonly LostKind[]; usual: number }> = {
-  "f2l-filler": { kinds: ["to-and-fro", "undone", "detour"], usual: 0.35 },
-  "f2l-wrong": { kinds: ["wrong"], usual: 0.2 },
+  filler: { kinds: ["to-and-fro", "undone", "detour"], usual: 0.35 },
+  wrong: { kinds: ["wrong"], usual: 0.2 },
 };
 const wasted = (r: F2lRow, key: Waste["key"]) => r.pairs.filter((p) => p.kinds.some((k) => WASTE[key].kinds.includes(k)));
 function wastes(rows: readonly F2lRow[]): Waste[] {
@@ -307,9 +326,10 @@ function wastes(rows: readonly F2lRow[]): Waste[] {
   const all = keys.map((key): Waste & { still: boolean } => {
     const has = rows.filter((r) => wasted(r, key).length > 0);
     const turns = has.reduce((a, r) => a + wasted(r, key).reduce((b, p) => b + p.lost, 0), 0);
+    const lostInside = has.reduce((a, r) => a + wasted(r, key).reduce((b, p) => b + p.lostInside, 0), 0);
     const newest = rows.slice(0, Math.max(MIN_F2LS, Math.ceil(rows.length / 3)));
     const still = newest.filter((r) => wasted(r, key).length > 0).length / newest.length >= WASTE[key].usual;
-    return { key, n: has.length, f2ls: rows.length, turns: turns / Math.max(1, has.length), p: binomialTail(has.length, rows.length, WASTE[key].usual), cost: turns / rows.length, still };
+    return { key, n: has.length, f2ls: rows.length, turns: turns / Math.max(1, has.length), inside: lostInside * 2 > turns, p: binomialTail(has.length, rows.length, WASTE[key].usual), cost: turns / rows.length, still };
   });
   const ps = holm(all.map((w) => w.p));
   return all.flatMap(({ still, ...w }, i) => (still && ps[i] < ALPHA.waste ? [{ ...w, p: ps[i] }] : []));
@@ -321,7 +341,11 @@ interface Try {
   /** Turns over a good solution, those that achieved nothing left out. */
   over: number;
   slot: PairSlot;
+  /** `slot` is as held; else as at the start of the F2L. */
+  held: boolean;
 }
+/** "Front right" as held and as at the start of an F2L are two names: never one count. */
+const bySlotName = (t: Try) => `${t.slot}${t.held ? "" : "?"}`;
 const groupBy = <T>(xs: readonly T[], key: (x: T) => string) => {
   const out = new Map<string, T[]>();
   for (const x of xs) {
@@ -342,7 +366,7 @@ function usualTry(ts: readonly Try[]): { t: Try; usual: boolean; share: number; 
 }
 
 function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: StuckCost | null } {
-  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot }])));
+  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot, held: p.into !== null }])));
   if (rows.length < MIN_F2LS) return { weak: [], stuck: null };
   const cases = tries.filter((t) => t.p.caseId !== null);
   const trapped = tries.filter((t) => t.p.caseId === null);
@@ -379,18 +403,22 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
   const ps = holm([...asked.map((a) => a.p), stuckP]);
 
   const describe = (caseId: string, ts: readonly Try[], why: WeakCase["why"], p: number | null): WeakCase => {
-    const bySlot = [...groupBy(ts, (t) => t.slot).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
+    // tries whose slot is known as held name it, where there are enough of them
+    const known = ts.filter((t) => t.held);
+    const bySlot = [...groupBy(known.length >= MIN_CASE ? known : ts, bySlotName).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
     const u = usualTry(bySlot[0]);
     const over = why === "lost" ? mean(ts.map((t) => lostTurns(t.p))) : mean(ts.map((t) => t.over));
     return {
       caseId,
       slot: bySlot[0][0].slot,
+      held: bySlot[0][0].held,
       n: ts.length,
       used: mean(ts.map((t) => t.p.used - (why === "long" ? t.p.lost : 0))),
       good: mean(ts.map((t) => t.p.good!)),
       broke: ts.filter((t) => brokeAt(t.p)).length,
       ways: u.ways,
       usual: u.usual,
+      over: mean(ts.map((t) => t.over)),
       why,
       p,
       cost: (Math.max(0, over) * ts.length) / rows.length,
@@ -404,7 +432,7 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
   // many ways, none of them usual: seen, not inferred, so no test; listed only where they cost turns
   for (const [caseId, ts] of groups)
     if (!weak.has(caseId))
-      for (const own of groupBy(ts, (t) => t.slot).values()) {
+      for (const own of groupBy(ts, bySlotName).values()) {
         const u = usualTry(own);
         if (own.length >= MIN_CASE && u.ways >= 3 && u.share <= 0.5 && mean(own.map((t) => t.over)) >= MIN_EXCESS) {
           weak.set(caseId, describe(caseId, own, "many", null));
@@ -450,34 +478,21 @@ const askedOf = (rows: readonly F2lRow[], held: boolean): Asked[] =>
     row.pairs.flatMap((p, k): Asked[] => (p.wait === null ? [] : [{ p, row, prev: k ? row.pairs[k - 1] : null, slot: held ? p.held : p.slot, broke: brokeAt(p), recent: i < Math.max(MIN_F2LS, rows.length / 3), stratum: String(p.n) }]))
   );
 
-/** What a set of the drill is counted by: the pattern it was started from. */
-export interface Goal {
-  key: WeaknessKey;
-  habit?: Pick<Habit, "kind" | "slot" | "order">;
-  /** The beat to stay at ("f2l-pace"). */
-  holds?: number;
-}
+/** What a set of the drill is looked at for: the pattern it was started from. */
+export type Goal = { habit: Pick<Habit, "kind" | "slot" | "order"> } | { waste: Waste["key"] };
 export interface SetResult {
-  /** Pairs in question that came in time; without a `habit`: tries that were as they should be. */
+  /** Pairs in question that came in time; waste: F2Ls without it. */
   good: number;
   n: number;
-  done: boolean;
 }
-/** `rows`: the set's; `passed`: how many of it passed. */
-export function setResult(goal: Goal, rows: readonly F2lRow[], passed: number): SetResult {
-  if (goal.habit) {
+export function setResult(goal: Goal, rows: readonly F2lRow[]): SetResult {
+  if ("habit" in goal) {
     const { kind, slot, order } = goal.habit;
     const q = QUESTIONS.find((x) => x.habit.kind === kind && x.habit.slot === slot && x.habit.order === order);
     const mine = q ? askedOf(rows, knowsGrip(rows)).filter((a) => (!q.known || q.known(a)) && q.is(a)) : [];
-    const good = mine.filter((a) => !a.broke).length;
-    return { good, n: mine.length, done: mine.length > 0 && good / mine.length >= GOAL };
+    return { good: mine.filter((a) => !a.broke).length, n: mine.length };
   }
-  if (goal.key === "f2l-filler" || goal.key === "f2l-wrong") {
-    const key = goal.key;
-    const good = rows.filter((r) => !wasted(r, key).length).length;
-    return { good, n: rows.length, done: good >= rows.length - (key === "f2l-filler" ? 2 : 1) };
-  }
-  return { good: passed, n: rows.length, done: passed >= (PASSES / SET) * rows.length };
+  return { good: rows.filter((r) => !wasted(r, goal.waste).length).length, n: rows.length };
 }
 
 /** `rows` in any order. */
@@ -499,20 +514,29 @@ export function patterns(all: readonly F2lRow[]): Report {
   const order = (src: Source) => [1, 2, 3, 4].map((n) => count(asked.filter((a) => a.row.src === src && a.p.n === n)));
 
   const { weak, stuck } = turnsFindings(rows);
+  // One source knows how the cube was held, the other does not (solves without a gyroscope): "back left" is two
+  // different things there, so the other's slots are left out of the question. Its pairs count for all the rest.
+  const grip = held.drill || held.solve;
+  const named = grip ? asked.map((a) => (held[a.row.src] ? a : { ...a, slot: null })) : asked;
+  const found = enough ? bothAtBack(habits(named, rows.length)).map((h): Habit => (h.slot && !grip ? { ...h, atStart: true } : h)) : [];
   const pace = enough ? paceLimit(asked, Math.max(1, f2ls.drill)) : null;
   const statements: Statement[] = [
-    ...(enough ? habits(asked, rows.length) : []).map((habit): Statement => ({ type: "habit", habit })),
+    ...found.map((habit): Statement => ({ type: "habit", habit })),
     ...(pace ? [{ type: "pace", pace } as const] : []),
     ...(enough ? wastes(rows) : []).map((waste): Statement => ({ type: "waste", waste })),
     ...(stuck ? [{ type: "stuck", stuck } as const] : []),
     // one case may stand among the three; the list has the others
     ...weak.filter((w) => w.p !== null).slice(0, 1).map((w): Statement => ({ type: "case", weak: w })),
   ];
+  statements.sort((a, b) => costOf(b) - costOf(a));
+  // pairs with a stuck piece come late, and take too many turns: one weakness, said once, as what costs more
+  const isStuck = (s: Statement) => s.type === "stuck" || (s.type === "habit" && s.habit.kind === "stuck");
+  const once = statements.filter((s) => !isStuck(s) || s === statements.find(isStuck));
   return {
     f2ls,
     enough,
     more: Math.max(0, MIN_F2LS - rows.length),
-    statements: statements.sort((a, b) => costOf(b) - costOf(a)).slice(0, 3),
+    statements: once.slice(0, 3),
     weak,
     slots: { drill: slots("drill"), solve: slots("solve") },
     held,

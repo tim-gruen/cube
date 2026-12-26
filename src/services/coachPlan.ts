@@ -14,25 +14,26 @@
  * belongs into backups.
  */
 
-import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
 import type { Face } from "@wodzik/cubecore/core";
-import { solvedState } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, draftBlock, makePlan, replan } from "../logic/coach/plan";
-import { type CoachAttempt, type DrillTry, countBlock, isDone, shareSolves, solveTry } from "../logic/coach/progress";
-import type { CoachRow, PlanMinutes, PracticeBlock, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
+import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
-import { caseLocation } from "../logic/solveCases";
-import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
+import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
+import { drillSetup } from "../logic/f2lPatterns/words";
+import { STEP } from "../logic/lookahead/pace";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { cubecoreSolver } from "./cubecoreSolver";
-import { openDrill } from "./drillNav";
+import { openAlikes, openDrill, openLastTurn } from "./drillNav";
+import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
-import { openLookahead } from "./lookahead";
+import { betterWayOf, f2lReport } from "./f2lPatterns";
+import { lookaheadSettings, openLookahead } from "./lookahead";
+import { getSubgroupCases } from "./algGroupRegistry";
 import { openTab } from "./tabNav";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -128,7 +129,7 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
 
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level) : [], history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
@@ -165,7 +166,18 @@ export function setMinutes(minutes: PlanMinutes): void {
 
 // ─── counting ───
 
-const algsOf = (b: StoredBlock) => (b.spec.type === "drill" ? (drillCase(b.spec.kind, b.spec.name)?.algList ?? []) : []);
+/** Where a drill block's case lies: an F2L case has a set of algorithms for each slot. */
+function placeOf(b: StoredBlock): ReturnType<typeof caseLocation> | null {
+  if (b.spec.type !== "drill") return null;
+  const slot = b.spec.kind === "f2l" ? b.how?.slots?.[0] : undefined;
+  return caseLocation(b.spec.kind, slot && SLOT_SUBGROUP[slot]);
+}
+function algsOf(b: StoredBlock) {
+  if (b.spec.type !== "drill") return [];
+  const { name, kind } = b.spec;
+  const { group, subgroup } = placeOf(b)!;
+  return (subgroup ? getSubgroupCases(group, subgroup).find((c) => c.name === name) : drillCase(kind, name))?.algList ?? [];
+}
 /** Drill tries carry no date: those beyond what each algorithm had at the start. */
 const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
 
@@ -193,10 +205,10 @@ function recount(): boolean {
   if (!plan || !open.length) return false;
   const since = Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? []));
   const shared = open.some((b) => b.spec.type === "solves") ? solvesByBlock(plan) : null;
-  const attempts = getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[];
+  const attempts = shareAttempts(plan.blocks, getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[]);
   let changed = false;
   for (const b of open) {
-    const c = countBlock(b, { attempts, solves: shared?.get(b.id) ?? [], drill: drillTries });
+    const c = countBlock(b, { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
     b.passed = c.passed;
@@ -232,6 +244,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 // ─── starting ───
 
+/** So many clean tries of a part, and the drill goes on to the whole algorithm. */
+const CLEAN_PARTS = 10;
 /** Opens the place the block is practised in, set up for it. */
 export async function openBlock(block: StoredBlock): Promise<void> {
   const spec = block.spec;
@@ -240,29 +254,25 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     return openTab("solve");
   }
   if (spec.type === "drill") {
-    const { group, subgroup } = caseLocation(spec.kind);
-    return openDrill({ group, subgroup, caseName: spec.name });
+    const { group, subgroup } = placeOf(block)!;
+    // the turns it goes wrong at come first, once
+    const part = spec.parts && partTries(getTrainerAttempts(), block.startedAt ?? Date.now(), group, spec.name).passed < CLEAN_PARTS;
+    return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? betterWayOf(spec.name) : undefined, ...(part && { exercise: "part" }), block: block.id });
   }
-  if (spec.type === "lookahead") return openLookahead();
-  const bottom = spec.bottom as Face;
-  const frame = frameForBottom(bottom);
-  if (spec.type === "recog") {
-    const c = llCase(spec.kind, "all", frame);
-    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state, block: { id: block.id } });
+  if (spec.type === "last-turn") return openLastTurn(block.id);
+  if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
+  if (spec.type === "lookahead") {
+    // the beat it asks for is where it begins; from there the drill moves it by itself
+    const setup = drillSetup(howOf(block));
+    const now = lookaheadSettings().pace;
+    return openLookahead({ block: block.id, pace: block.done ? null : (setup.pace ?? (setup.slower && now !== null ? now - STEP : null)) });
   }
-  if (spec.type === "cross") {
-    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
-    if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
-  }
-  if (spec.type === "cross-pair") {
-    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
-    if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross-pair", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxWaitMs: spec.maxWaitMs } } });
-  }
-  const slots = spec.slots;
-  const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
-  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
+  // no case with it: the trainer draws one of this kind from where the cube is, so the first scramble is as short as the next ones
+  const open = { bottom: spec.bottom as Face, virtual: spec.type === "recog" };
+  if (spec.type === "recog") return openTrainer({ ...open, type: spec.kind, variant: "all", block: { id: block.id } });
+  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
+  const { type, level, bottom: _, ...cross } = spec;
+  openTrainer({ ...open, type, level, block: { id: block.id, cross } });
 }
 
 /** A set of a block that is not in today's plan any more (another day, an import) has nothing to count. */
@@ -305,12 +315,21 @@ function rowsForMarks(): readonly CoachRow[] {
   if (marksOf?.newest !== newest || !marksOf) marksOf = { newest, rows: mainRows(list.slice(0, ROWS_FOR_MARKS).flatMap((s) => rowOfSolve(s) ?? [])) };
   return marksOf.rows;
 }
-/** The exercise for it with today's marks, as a block would have it; null: the app has none. */
+const openToday = (skill: SkillId, how: PracticeRef) => state().plans.find((p) => p.day === planDay())?.blocks.find((b) => !isDone(b) && practiceKey(b) === practiceKey({ skill, how }));
+/** The exercise for it with today's marks: the block of today's plan that is about it, or as such a block would be; null: the app has none. */
 export function practiceDraft(how: PracticeRef): ReturnType<typeof draftBlock> | null {
   const skill = skillOf(how);
+  const planned = skill && openToday(skill, how);
+  if (planned) return planned;
   const rows = rowsForMarks();
   const level = todaysPlan()?.level ?? levelFor(state().goal, rows.length ? rows.reduce((a, r) => a + r.ms, 0) / rows.length : null);
-  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[] });
+  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[] }, state().minutes > 15, how);
+}
+/** Its name alone: the same whatever the marks are, so no solve is read for it. */
+export function practiceTitle(how: PracticeRef): string {
+  const skill = skillOf(how);
+  if (!skill) return "";
+  return (openToday(skill, how) ?? draftBlock(skill, { rows: [], level: 12, history: [] }, state().minutes > 15, how)).title;
 }
 /**
  * Starts its exercise as a block of today: it counts, says when it is done and
@@ -322,7 +341,7 @@ export async function startPractice(how: PracticeRef, why = "", part: StoredBloc
   if (!skill) return;
   const day = planDay();
   let plan = state().plans.find((p) => p.day === day);
-  const same = plan?.blocks.find((b) => !isDone(b) && practiceKey(b) === practiceKey({ skill, how }));
+  const same = openToday(skill, how);
   if (same) return startBlock(same.id);
   const draft = practiceDraft(how)!;
   if (!plan) {
@@ -343,7 +362,7 @@ export function blockHow(id: string): PracticeRef | null {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" ? undefined : spec.type;
+  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 
@@ -361,6 +380,10 @@ export function justFinished(b: StoredBlock): boolean {
   const last = solvesByBlock(plan).get(b.id)?.at(-1);
   return last !== undefined && last.id === coachSolves()[0]?.id;
 }
+
+/** The lookahead block being practised, when the drill is opened by its tab. */
+export const openLookaheadBlock = (): string | null =>
+  todaysPlan()?.blocks.filter((b) => b.spec.type === "lookahead" && b.startedAt !== null && !isDone(b)).sort((x, y) => y.startedAt! - x.startedAt!)[0]?.id ?? null;
 
 /** Today's started drill of this case (the algorithm pages know it by group and name), also when it is done. */
 export function drillBlockOf(group: string, caseName: string): string | null {

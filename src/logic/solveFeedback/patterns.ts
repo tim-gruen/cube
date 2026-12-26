@@ -18,7 +18,11 @@
  * Pure.
  */
 
-import type { Weakness } from "./advice";
+import { slipsOf } from "../coach/rows";
+import type { DrillKind } from "../coach/cases";
+import type { PracticeRef } from "../practice/howTo";
+import { mistakeCause } from "../practice/mistakes";
+import { adviceFor } from "./advice";
 import { median } from "../insights/baselines";
 import { gapBefore, pairUnits } from "../insights/f2lFlow";
 import { type LevelParts, typicalAt } from "../insights/levels";
@@ -36,6 +40,9 @@ const USUAL_OF = 36;
 const USUAL_MIN = 20;
 /** The solves the average is taken from, the window among them. */
 const AVERAGE_OF = 50;
+
+/** Stopped inside an algorithm. */
+const STOPPED_MS = 400;
 
 export type TopicId = "cross_wait" | "first_pair" | "oll_look" | "pll_look" | "alg_stop" | "final_auf" | "mistake";
 
@@ -149,21 +156,32 @@ export function needed(base: number): number {
   return k;
 }
 
-/** What most of the mistakes in these solves were; the advice says "most", so it has to be over half. */
-function commonMistake(facts: readonly SolveFacts[]): Weakness {
-  const n: Partial<Record<Weakness, number>> = {};
-  for (const m of facts.flatMap((f) => f.mistakes)) {
-    const w: Weakness = m.kind === "undo" ? "mistake_undo" : m.kind === "auf" ? "mistake_auf" : m.kind === "alg" || m.kind === "broken" ? "mistake_alg" : "mistake_pair";
-    n[w] = (n[w] ?? 0) + 1;
-  }
-  const all = Object.values(n).reduce((a, b) => a + b, 0);
-  return (Object.entries(n).find(([, k]) => k * 2 > all)?.[0] ?? "mistake_mixed") as Weakness;
+/** What went wrong most in these solves, as the coach asks it of more of them: the same answer in the same words. */
+function commonMistake(facts: readonly SolveFacts[]): { how: PracticeRef; detail: string } {
+  const caseOf = (f: SolveFacts, id: string) => ({ case: f.units.find((u) => u.id === id)?.case?.name ?? null });
+  const { how, words } = mistakeCause(facts.map((f) => ({ slips: slipsOf(f), oll: caseOf(f, "oll"), pll: caseOf(f, "pll") })));
+  return { how, detail: words };
+}
+/** The algorithm with more of the stops than any other, where to start; null: not the same one twice. */
+function stoppedIn(facts: readonly SolveFacts[]): PracticeRef | null {
+  const n = new Map<string, { kind: DrillKind; name: string; times: number }>();
+  for (const f of facts)
+    for (const kind of ["oll", "pll"] as const) {
+      const u = unit(f, kind);
+      if (!u?.case || u.case.name === "other" || u.pauseMs <= STOPPED_MS) continue;
+      const k = `${kind}:${u.case.name}`;
+      n.set(k, { kind, name: u.case.name, times: (n.get(k)?.times ?? 0) + 1 });
+    }
+  const [top, second] = [...n.values()].sort((a, b) => b.times - a.times);
+  return top?.times >= 2 && top.times > (second?.times ?? 0) ? { id: "case-slow", kind: top.kind, name: top.name } : null;
 }
 
 export interface Count {
   topic: TopicId;
-  /** What it is, for the advice (advice.ts). */
-  weakness: Weakness;
+  /** What trains it. */
+  how: PracticeRef;
+  /** What it was mostly, for the middle of the sentence. */
+  detail?: string;
   /** Of WINDOW. */
   count: number;
   /** ms */
@@ -186,6 +204,6 @@ export function countTopics(facts: readonly SolveFacts[]): Count[] {
     const over = recent.map(isOver);
     const before = facts.slice(WINDOW, WINDOW + USUAL_OF);
     const count = over.filter(Boolean).length;
-    return { topic: t.id, weakness: t.id === "mistake" ? commonMistake(recent) : t.id, count, mark, isPattern: count >= needed(t.base), inNewest: over[0], usual: before.length < USUAL_MIN ? null : (before.filter(isOver).length / before.length) * WINDOW };
+    return { topic: t.id, ...(t.id === "mistake" ? commonMistake(recent) : { how: (t.id === "alg_stop" && stoppedIn(recent)) || adviceFor(t.id).how }), count, mark, isPattern: count >= needed(t.base), inNewest: over[0], usual: before.length < USUAL_MIN ? null : (before.filter(isOver).length / before.length) * WINDOW };
   });
 }

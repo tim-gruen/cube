@@ -16,6 +16,7 @@ import { groupOf } from "../insights/baselines";
 import { gapBefore, pairUnits } from "../insights/f2lFlow";
 import { CROSS_GAP_MS, GAP_TARGETS } from "../insights/gapTargets";
 import { type Level, LEVEL_TARGETS } from "../insights/levels";
+import { howTo, type PracticeId } from "../practice/howTo";
 import type { CostId } from "../insights/takeaway";
 import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
 
@@ -93,6 +94,8 @@ export interface FocusGoal {
   target: (level: Level) => number;
 }
 
+/** What to think of is said by the one catalogue. */
+const cue = (id: PracticeId) => howTo({ id }).cue;
 const over = (gap: number) => Math.max(0, gap - TURN_ALLOWANCE_MS);
 
 /** The goals the Solve page offers; order is the one used when nothing stands out. */
@@ -102,7 +105,7 @@ export const GOALS: readonly FocusGoal[] = [
     button: "without long waits in F2L",
     title: "No wait over {mark} before a pair",
     next: "no wait over {mark} before a pair",
-    cue: "Find the next pair while this one goes in.",
+    cue: cue("f2l-pauses"),
     measure: "f2l_gap",
     guards: ["f2l_time"],
     costs: ["pair_gap", "first_pair"],
@@ -114,7 +117,7 @@ export const GOALS: readonly FocusGoal[] = [
     button: "with the first pair planned",
     title: "First pair within {mark} of the cross",
     next: "the first pair within {mark} of the cross",
-    cue: "Plan the cross, then find the first pair before you start.",
+    cue: cue("first-pair"),
     measure: "first_pair_gap",
     guards: ["cross_and_pair"],
     costs: ["first_pair"],
@@ -126,7 +129,7 @@ export const GOALS: readonly FocusGoal[] = [
     button: "with the cross in one go",
     title: "At most {mark} of waiting inside the cross",
     next: "at most {mark} of waiting inside the cross",
-    cue: "See the cross through to its last turn before you start.",
+    cue: cue("cross-stops"),
     measure: "cross_wait",
     guards: ["cross_time"],
     costs: ["cross_wait", "cross_moves"],
@@ -138,7 +141,7 @@ export const GOALS: readonly FocusGoal[] = [
     button: "with OLL and PLL seen early",
     title: "OLL and PLL each seen within {mark}",
     next: "OLL and PLL each seen within {mark}",
-    cue: "Look at the top while the last pair goes in.",
+    cue: cue("oll-see"),
     measure: "last_layer_look",
     guards: [],
     costs: ["oll_look", "pll_look"],
@@ -151,9 +154,9 @@ export const GOALS: readonly FocusGoal[] = [
 const CLEAN: FocusGoal = {
   id: "clean",
   button: "without a mistake",
-  title: "Nothing undone, no wrong pair or algorithm, no corrected U turn",
+  title: "No turn taken back, no wrong pair, no wrong algorithm",
   next: "no mistake",
-  cue: "When something goes wrong, stop, look, then go on.",
+  cue: cue("mistakes-mixed"),
   measure: "mistakes",
   guards: [],
   costs: ["mistake"],

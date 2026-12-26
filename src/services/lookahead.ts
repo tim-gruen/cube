@@ -9,7 +9,6 @@ import type { CoachRow } from "../logic/coach/types";
 import { mostFace } from "../logic/coach/plan";
 import { mainRows } from "../logic/coach/rows";
 import { type Focus, f2lFor } from "../logic/f2lPatterns/focus";
-import type { Goal } from "../logic/f2lPatterns/patterns";
 import { type Usual, clampPace, usualOf } from "../logic/lookahead/pace";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
@@ -70,18 +69,27 @@ export async function readUsual(): Promise<FromSolves> {
   return { ...usualOf(main), bottom: mostFace(main) as Face };
 }
 
-/** What the drill is opened for: `focus`: F2Ls that hold more of it (logic/f2lPatterns/focus); `pace`: at this beat, not the one it has got to. */
 export interface LookaheadRequest {
-  focus?: Focus | null;
+  /** The coach's block: what its F2Ls are picked for and how many there are. */
+  block?: string;
+  /** At this beat; else where the drill left it. */
   pace?: number | null;
-  /** What the set is counted by. */
-  goal?: Goal;
 }
 let asked: LookaheadRequest | null = null;
+let times = 0;
+const listeners = new Set<() => void>();
+/** Counts the openings: from the drill's own page (its patterns) no tab changes, and it has to begin again all the same. */
+export const timesAsked = () => times;
+export function onLookaheadAsked(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
 /** Opened by "Start" in the coach's plan, or by a pattern: that click has already started it. */
 export function openLookahead(request: LookaheadRequest = {}): void {
   asked = request;
+  times++;
   openTab("lookahead");
+  for (const l of [...listeners]) l();
 }
 /** What it was opened for that way; null: by its tab. Until the page has begun it (`askedDone`): a render may be thrown away. */
 export const whatWasAsked = (): LookaheadRequest | null => asked;

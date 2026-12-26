@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { computeFacts } from "../insights/facts";
 import type { SolveFacts } from "../insights/types";
-import { ADVICE } from "./advice";
+import { ADVICE, cueOf } from "./advice";
 import { atLeast, type Count, countTopics, needed, TOPICS, WINDOW } from "./patterns";
 import { forgetGoal, remember, type SaidMemory, type Say, sayWords, whatToSay } from "./say";
 import { changes, sittingLength, standing, summarise } from "./session";
@@ -51,11 +51,15 @@ describe("patterns", () => {
     expect(said.map((s) => s.kind)).toContain("gone");
     expect(said.at(-1)!.kind).toBe("gone");
   }, 20_000);
-  it("'most were' only of what is over half of the mistakes", () => {
+  it("'mostly' only of what is over half of the mistakes", () => {
     const facts = factsFor({ seed: 11, solves: 12 });
-    const of = (...kinds: string[]) => countTopics(facts.map((f, i) => ({ ...f, mistakes: kinds[i] ? [{ kind: kinds[i], ms: 900 }] : [] }) as unknown as SolveFacts)).find((c) => c.topic === "mistake")!.weakness;
-    expect(of("undo", "undo", "undo", "alg", "twisted")).toBe("mistake_undo");
-    expect(of("undo", "undo", "alg", "twisted", "auf")).toBe("mistake_mixed");
+    const of = (...kinds: string[]) => countTopics(facts.map((f, i) => ({ ...f, mistakes: kinds[i] ? [{ kind: kinds[i], ms: 900, unit: f.units.find((u) => u.group === "f2l")!.id }] : [] }) as unknown as SolveFacts)).find((c) => c.topic === "mistake")!;
+    expect(of("misslot", "misslot", "misslot", "misslot", "misslot", "pairBroken", "twisted").detail).toBe("mostly pairs put into the wrong slot");
+    // five of eleven: the most frequent, not most of them
+    const five = of("misslot", "misslot", "misslot", "misslot", "misslot", "pairBroken", "pairBroken", "pairBroken", "twisted", "twisted", "twisted");
+    expect(five.how.id).toBe("wrong-slot");
+    expect(five.detail).toBe("most of all pairs put into the wrong slot");
+    expect(of("misslot", "misslot", "pairBroken", "twisted", "undo").how.id).toBe("mistakes-mixed");
   });
   it("says nothing before there are twelve solves", () => {
     expect(countTopics(factsFor({ seed: 11, solves: 11, plants: { firstPairMs: 900 } }))).toEqual([]);
@@ -64,7 +68,7 @@ describe("patterns", () => {
 
 describe("what was said stays said", () => {
   const times = Array.from({ length: 60 }, (_, i) => 1000 - i);
-  const c = (x: Partial<Count>): Count => ({ topic: "oll_look", weakness: "oll_look", count: 8, mark: 1100, isPattern: true, inNewest: true, usual: 8, ...x });
+  const c = (x: Partial<Count>): Count => ({ topic: "oll_look", how: { id: "oll-see" }, count: 8, mark: 1100, isPattern: true, inNewest: true, usual: 8, ...x });
   it("only after a solve that shows it", () => {
     expect(whatToSay([c({})], {}, times)?.kind).toBe("new");
     expect(whatToSay([c({ inNewest: false })], {}, times)).toBeNull();
@@ -96,7 +100,7 @@ describe("the session's summary", () => {
     expect(s.what).toMatch(/^Against the 50 before, you waited \d\.\d s more in F2L\.$/);
     expect(s.goal).toBe("f2l_flow");
   });
-  it("what got worse comes with something to do", () => expect(summarise(f2lWorse, 12, null, false).next).toBe(ADVICE.f2l_wait.cue));
+  it("what got worse comes with something to do", () => expect(summarise(f2lWorse, 12, null, false).next).toBe(cueOf(ADVICE.f2l_wait.how)));
   it("nothing changed: it says that", () => {
     expect(changes(steady, 12)).toEqual([]);
     expect(summarise(steady, 12, null, false).what).toBe("No clear change against the 50 before.");

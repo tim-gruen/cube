@@ -12,6 +12,7 @@ import { subjectsOf } from "../logic/coach/plan";
 import { type Practised, type Week, practised, weekOf } from "../logic/coach/review";
 import type { StoredPlan } from "../logic/coach/types";
 import { practiceKey } from "../logic/practice/howTo";
+import { useF2lPatterns } from "./useF2lPatterns";
 import type { Level } from "../logic/insights/levels";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData, refreshCoachData } from "../services/coachData";
 import { checkDay, coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
@@ -23,7 +24,7 @@ export interface CoachView {
   /** Nothing is known yet: draw nothing rather than an empty state that is wrong. */
   loading: boolean;
   /** Reading: solves done, of how many. Null: all read. */
-  reading: { done: number; total: number } | null;
+  reading: { done: number; total: number; /** All of them, only their F2Ls are still being compared. */ f2l: boolean } | null;
   level: Level;
   choice: GoalChoice | null;
   progress: Progress;
@@ -62,7 +63,11 @@ export function useCoach(): CoachView {
   const planV = useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
 
   const data = coachSnapshot();
-  const whole = data.ready && data.done >= data.total;
+  // the F2L patterns decide with: the plan waits for them as well
+  const f2lRead = useF2lPatterns();
+  const f2lWhole = f2lRead.ready && f2lRead.done >= f2lRead.total;
+  const whole = data.ready && data.done >= data.total && f2lWhole;
+  const f2l = f2lWhole ? f2lRead.report : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const progress = useMemo(() => progressOf(data.times), [dataV]);
   const choice = goalChoice();
@@ -70,15 +75,15 @@ export function useCoach(): CoachView {
   const read = useMemo(() => {
     if (!whole && data.rows.length < ENOUGH_TO_SHOW) return { gap: null, findings: [] };
     const gap = gapOf(data.rows, level);
-    return { gap, findings: whole && gap ? findingsOf(data.rows, level) : [] };
+    return { gap, findings: whole && gap ? findingsOf(data.rows, level, f2l) : [] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataV, level, whole]);
+  }, [dataV, level, whole, f2l]);
   const review = useMemo(() => {
     if (!whole) return { week: null, practised: [], whys: new Map<string, string>() };
     const plans = storedPlans();
     // which parts moved waits until all are read: from half of them the answer would change a second later
     const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
-    const whys = new Map(subjectsOf({ ...read, rows: data.rows, level }).map((s) => [practiceKey(s), s.why]));
+    const whys = new Map(subjectsOf({ ...read, f2l, rows: data.rows, level }).map((s) => [practiceKey(s), s.why]));
     return { week, practised: practised(plans, data.all), whys };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);
@@ -88,5 +93,5 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, whole]);
 
-  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
+  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total, f2l: data.ready && data.done >= data.total }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
 }

@@ -1,90 +1,58 @@
 /**
- * The patterns in words: what happens and what starts exactly the practice
- * for it. How to do it is in howTo.ts. Only what the turns show is stated.
+ * The patterns in words: what happens, and which entry of the one catalogue
+ * (logic/practice/howTo) says how to train it. Every page that names an F2L
+ * pattern takes its sentence from here, so it has one name and one number
+ * everywhere. Only what the turns show is stated.
  *
  * Pure.
  */
 
-import type { PairSlot } from "../lookahead/turns";
+import type { PracticeRef } from "../practice/howTo";
+import { GROUP_WORDS } from "../practice/mistakes";
+import type { Slot } from "../insights/types";
 import type { Focus } from "./focus";
 import { SLOT_WORDS } from "./held";
-import { GOAL, type HowTo, ORDER_WORDS as ORDER, PASSES, SET, type WeaknessKey, howTo } from "./howTo";
-import { type Efficiency, type Goal, type Habit, type HabitKind, LONG, type Report, type SetResult, type Statement, type WeakCase } from "./patterns";
-
-export type Practice =
-  /** The lookahead drill; `pace`: at this beat; `slower`: one step under the one it has got to; `goal`: what the set is counted by. */
-  | { type: "drill"; focus: Focus | null; pace?: number; slower?: true; goal?: Goal }
-  /** Drill Algorithms on this case. */
-  | { type: "case"; caseId: string; slot: PairSlot; variantId?: string }
-  /** Timed solves. */
-  | { type: "solves" };
+import { type Efficiency, type Goal, type Habit, type HabitKind, LONG, MIN_EXCESS, type Report, type SetResult, type Statement, type WeakCase } from "./patterns";
 
 export interface StatementText {
-  key: WeaknessKey;
   /** What happens. */
   title: string;
-  /** How to do it better, what the button starts, and when it is done. */
-  how: HowTo;
+  /** How to train it. */
+  how: PracticeRef;
   /** What it is seen in. */
   counts: string;
-  button: string;
-  practice: Practice;
+  /** Both in one sentence, for a page that says no more of it. */
+  line: string;
 }
 
+const ORDER = ["first", "second", "third", "last"] as const;
 const n1 = (x: number) => String(Math.round(x));
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
-/** "F2L 25" in a sentence. */
-export const caseName = (id: string) => id.replace("F2L ", "F2L case ");
 
-const HABIT_KEY: Record<HabitKind, WeaknessKey> = { slot: "f2l-slot", back: "f2l-back", hidden: "f2l-hidden", stuck: "f2l-stuck", order: "f2l-order", long: "f2l-after-long", "after-back": "f2l-after-back", turned: "f2l-after-rotation" };
-/** Title, button, and what the drill's F2Ls are picked for (null: any, one step slower). */
-function habitParts(h: Habit): [title: string, button: string, focus: Focus | null] {
-  const slower = "Practise a little slower";
-  switch (h.kind) {
-    case "slot":
-      return [`The ${SLOT_WORDS[h.slot!]} pair often comes late.`, `Practise ${SLOT_WORDS[h.slot!]}`, { kind: "slot", slot: h.slot! }];
-    case "back":
-      return ["Pairs at the back often come late.", "Practise the back", { kind: "back" }];
-    case "hidden":
-      return ["Pairs with a piece in the back left slot often come late.", "Practise hidden pieces", { kind: "hidden" }];
-    case "stuck":
-      return ["Pairs with a piece stuck in another slot often come late.", "Practise stuck pieces", { kind: "stuck" }];
-    case "order":
-      return [`The ${ORDER[h.order! - 1]} pair often comes late.`, h.order === 1 ? "Do timed solves" : slower, null];
-    case "long":
-      return [`After a pair of ${LONG} turns or more, the next often comes late.`, slower, null];
-    case "after-back":
-      return ["After a pair at the back, the next often comes late.", "Practise the back", { kind: "back" }];
-    case "turned":
-      return ["When you turn the whole cube, the pair often comes late.", slower, null];
-  }
-}
 function habitText(h: Habit): StatementText {
-  const [title, button, focus] = habitParts(h);
-  const key = HABIT_KEY[h.kind];
-  const goal: Goal = { key, habit: { kind: h.kind, slot: h.slot, order: h.order } };
-  return {
-    key,
-    title,
-    how: howTo(key, h),
-    counts: `Late ${times(h.broke)} in ${h.n}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.`,
-    button,
-    practice: h.kind === "order" && h.order === 1 ? { type: "solves" } : { type: "drill", focus, ...(focus ? {} : { slower: true }), goal },
-  };
-}
-
-/** What the drill's F2Ls are picked for. */
-export function focusText(f: Focus): string {
-  switch (f.kind) {
-    case "slot":
-      return `F2Ls with a harder ${SLOT_WORDS[f.slot]} pair.`;
-    case "back":
-      return "F2Ls with harder pairs at the back.";
-    case "hidden":
-      return "F2Ls with pieces in the back left slot.";
-    case "stuck":
-      return "F2Ls with pieces stuck in other slots.";
-  }
+  const [title, how] = ((): [string, PracticeRef] => {
+    switch (h.kind) {
+      case "slot":
+        return [`The ${SLOT_WORDS[h.slot!]} pair often comes late.`, { id: "slot-unseen", slots: [h.slot!] }];
+      case "back":
+        return ["Pairs at the back often come late.", { id: "slot-unseen", slots: ["BR", "BL"] }];
+      case "hidden":
+        return ["Pairs with a piece in the back left slot often come late.", { id: "hidden-piece" }];
+      case "stuck":
+        return ["Pairs with a piece stuck in another slot often come late.", { id: "stuck-piece" }];
+      case "order":
+        return [`The ${ORDER[h.order! - 1]} pair often comes late.`, h.order === 1 ? { id: "first-pair" } : h.order === 2 ? { id: "second-pair" } : { id: "late-pair", pair: h.order! }];
+      case "long":
+        return [`After a pair of ${LONG} turns or more, the next often comes late.`, { id: "after-long" }];
+      case "after-back":
+        return ["After a pair at the back, the next often comes late.", { id: "after-back" }];
+      case "turned":
+        return ["When you turn the whole cube, the pair often comes late.", { id: "rotations" }];
+    }
+  })();
+  const seen = `${times(h.broke)} in ${h.n}`;
+  const counts = `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.`;
+  return { title, how, line: `${title.slice(0, -1)}, ${seen}.`, counts: h.atStart ? `${counts} ${NOT_HELD}` : counts };
 }
 
 const more = (used: number, good: number) => n1(Math.max(1, used - good));
@@ -94,59 +62,99 @@ export function statementText(s: Statement): StatementText {
       return habitText(s.habit);
     case "pace": {
       const { holds, breaks, below, above } = s.pace;
+      const title = `From ${breaks} turns a minute on, pairs come late.`;
+      return { title, line: title, how: { id: "pace-limit", holds, breaks }, counts: `From ${breaks} on, ${above.broke} of ${above.n} pairs were late, below it ${below.broke} of ${below.n}.` };
+    }
+    case "stuck": {
+      const title = `Pairs with a stuck piece take you ${more(s.stuck.used, s.stuck.good)} turns too many.`;
       return {
-        key: "f2l-pace",
-        title: `From ${breaks} turns a minute on, pairs come late.`,
-        how: howTo("f2l-pace", s.pace),
-        counts: `From ${breaks} on, ${above.broke} of ${above.n} pairs were late, below it ${below.broke} of ${below.n}.`,
-        button: `Practise at ${holds}`,
-        practice: { type: "drill", focus: null, pace: holds, goal: { key: "f2l-pace", holds } },
+        title,
+        line: title,
+        how: { id: "stuck-piece" },
+        counts: `${n1(s.stuck.used)} turns on average in ${s.stuck.n} pairs, about ${n1(s.stuck.good)} are enough.`,
       };
     }
-    case "stuck":
-      return {
-        key: "f2l-stuck-turns",
-        title: `Pairs with a stuck piece take you ${more(s.stuck.used, s.stuck.good)} turns too many.`,
-        how: howTo("f2l-stuck-turns"),
-        counts: `${n1(s.stuck.used)} turns on average in ${s.stuck.n} pairs, about ${n1(s.stuck.good)} are enough.`,
-        button: "Practise stuck pieces",
-        practice: { type: "drill", focus: { kind: "stuck" }, goal: { key: "f2l-stuck-turns" } },
-      };
     case "waste": {
-      const { key, n, f2ls, turns } = s.waste;
+      const { key, n, f2ls, turns, inside } = s.waste;
+      const title = key === "filler" ? `You often make ${GROUP_WORDS[inside ? "undo-inside" : "undo-start"]}.` : "Pairs often go in wrong or come out again.";
       return {
-        key,
-        title: key === "f2l-filler" ? "You often make turns for nothing." : "Pairs often go in wrong or come out again.",
-        how: howTo(key),
-        counts: `In ${n} of ${f2ls} F2Ls, about ${n1(turns)} turns each time.${key === "f2l-filler" ? " The top back and forth, moves taken back, or a detour." : ""}`,
-        button: "Practise a little slower",
-        practice: { type: "drill", focus: null, slower: true, goal: { key } },
+        title,
+        line: `${title.slice(0, -1)}, in ${n} of ${f2ls} F2Ls.`,
+        how: { id: key === "wrong" ? "wrong-slot" : inside ? "undo-inside" : "undo-start" },
+        counts: `In ${n} of ${f2ls} F2Ls, about ${n1(turns)} turns each time.${key === "filler" ? " The top back and forth, moves taken back, or a detour." : ""}`,
       };
     }
     case "case":
-      return { key: "f2l-case", title: weakText(s.weak), how: howTo("f2l-case", s.weak), counts: weakCounts(s.weak), button: "Practise this case", practice: { type: "case", caseId: s.weak.caseId, slot: s.weak.slot } };
+      return { title: weakText(s.weak), line: weakText(s.weak), how: weakHow(s.weak), counts: weakCounts(s.weak) };
+  }
+}
+/** Where there is a shorter way, that is what to learn; a case that goes wrong although its way is good is trained slowly. */
+export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why" | "over">): PracticeRef => ({ id: w.why === "lost" && w.over < MIN_EXCESS ? "alg-wrong" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });
+
+/** How the lookahead drill trains an entry: what its F2Ls are picked for, the beat, and what is counted of them. */
+export interface DrillSetup {
+  focus: Focus | null;
+  /** At this beat. */
+  pace: number | null;
+  /** One step under the beat it has got to. */
+  slower: boolean;
+  goal: Goal | null;
+}
+export function drillSetup(how: PracticeRef | null): DrillSetup {
+  const any: DrillSetup = { focus: null, pace: null, slower: false, goal: null };
+  const slots: Slot[] = how?.slots?.length ? how.slots : ["BR", "BL"];
+  switch (how?.id) {
+    case "slot-unseen":
+      return slots.length === 1 ? { ...any, focus: { kind: "slot", slot: slots[0] }, goal: { habit: { kind: "slot", slot: slots[0] } } } : { ...any, focus: { kind: "back" }, goal: { habit: { kind: "back" } } };
+    case "hidden-piece":
+      return { ...any, focus: { kind: "hidden" }, goal: { habit: { kind: "hidden" } } };
+    case "stuck-piece":
+      return { ...any, focus: { kind: "stuck" }, goal: { habit: { kind: "stuck" } } };
+    case "after-back":
+      return { ...any, focus: { kind: "back" }, goal: { habit: { kind: "after-back" } } };
+    case "after-long":
+      return { ...any, slower: true, goal: { habit: { kind: "long" } } };
+    case "late-pair":
+      return { ...any, slower: true, goal: how.pair ? { habit: { kind: "order", order: how.pair } } : null };
+    case "undo-start":
+      return { ...any, slower: true, goal: { waste: "filler" } };
+    case "pace-limit":
+      return { ...any, pace: how.holds ?? null };
+    default:
+      return any;
+  }
+}
+/** After "8 F2Ls": " with harder pairs at the back". */
+export function drillText(how: PracticeRef | null): string {
+  const { focus, pace, slower } = drillSetup(how);
+  if (pace) return ` at ${pace} turns a minute`;
+  if (slower) return " to a slower beat";
+  switch (focus?.kind) {
+    case "slot":
+      return ` with a harder ${SLOT_WORDS[focus.slot]} pair`;
+    case "back":
+      return " with harder pairs at the back";
+    case "hidden":
+      return " with pieces in the back left slot";
+    case "stuck":
+      return " with pieces stuck in other slots";
+    default:
+      return " to a beat";
   }
 }
 
 const GOAL_PAIRS: Record<HabitKind, string> = { slot: "", back: "Pairs at the back", hidden: "Pairs with a piece at the back left", stuck: "Pairs with a stuck piece", order: "", long: "Pairs after a long one", "after-back": "Pairs after one at the back", turned: "Pairs you turned the cube for" };
-/** A set against what it was for: "Back left pair: 7 of 9 in time. The goal is 8 in 10." */
-export function setText(goal: Goal, r: SetResult): string {
-  if (goal.habit) {
-    const { kind, slot, order } = goal.habit;
-    const name = slot ? `${SLOT_WORDS[slot]} pair` : order ? `${ORDER[order - 1]} pair` : GOAL_PAIRS[kind];
-    const pairs = name[0].toUpperCase() + name.slice(1);
-    if (!r.n) return `${pairs}: none in this set.`;
-    return `${pairs}: ${r.good} of ${r.n} in time. ${r.done ? "That is the goal." : `The goal is ${GOAL * 10} in 10.`}`;
-  }
-  if (goal.key === "f2l-filler" || goal.key === "f2l-wrong") {
-    const what = goal.key === "f2l-filler" ? "turns for nothing" : "a pair put in wrong or taken out again";
-    return `${r.n - r.good} of ${r.n} had ${what}. ${r.done ? "That is the goal." : `The goal is at most ${goal.key === "f2l-filler" ? 2 : 1}.`}`;
-  }
-  return `${r.good} of ${r.n} passed. ${r.done ? "That is the goal." : `The goal is ${PASSES} of ${SET}.`}`;
+/** What a set shows of what it was for: "Back left pair: 7 of 9 in time." Whether the set is passed is the block's to say. */
+export function setText(goal: Goal, r: SetResult): string | null {
+  if (!r.n) return null;
+  if ("waste" in goal) return `${r.n - r.good} of ${r.n} had ${goal.waste === "filler" ? "turns for nothing" : "a pair put in wrong or taken out again"}.`;
+  const { kind, slot, order } = goal.habit;
+  const name = slot ? `${SLOT_WORDS[slot]} pair` : order ? `${ORDER[order - 1]} pair` : GOAL_PAIRS[kind];
+  return `${name[0].toUpperCase()}${name.slice(1)}: ${r.good} of ${r.n} in time.`;
 }
 
 export function weakText(w: WeakCase): string {
-  const name = caseName(w.caseId);
+  const name = w.caseId;
   if (w.why === "lost") return `${name} often goes wrong.`;
   if (w.why === "many") return `${name}: you solve it another way each time.`;
   return `${name} takes you ${n1(w.used)} turns, ${n1(w.good)} are enough.`;

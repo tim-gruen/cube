@@ -89,7 +89,7 @@ test("practice started from a piece of advice counts as a block of today, and th
   (globalThis as { window?: unknown }).window = Object.assign(new EventTarget(), { location: { hash: "" }, scrollTo: () => {} });
   onTestFinished(() => void delete (globalThis as { window?: unknown }).window);
   await startPractice({ id: "alg-wrong", kind: "pll", name: "T" }, "It goes wrong");
-  expect(todaysPlan()!.blocks).toMatchObject([{ skill: "fix:pll:T", how: { id: "alg-wrong", name: "T" }, why: "It goes wrong", target: 20, need: 17 }]);
+  expect(todaysPlan()!.blocks).toMatchObject([{ skill: "fix:pll:T", how: { id: "alg-wrong", name: "T" }, why: "It goes wrong", target: 30, need: 26 }]);
   expect(drillBlockOf("pll", "T")).toBe(todaysPlan()!.blocks[0].id);
   // any speed counts, a mistake does not
   const variant = getDefaultVariant(drillCase("pll", "T")!)!.id;
@@ -107,8 +107,26 @@ test("practice started from a piece of advice counts as a block of today, and th
   await startPractice({ id: "wrong-slot" });
   expect(todaysPlan()!.blocks.map((b) => b.skill)).toEqual(["fix:pll:T", "solves", "clean"]);
   expect(focusSet()?.block?.id).toBe(todaysPlan()!.blocks[2].id);
-  // nothing in the app for it: nothing starts
+  // the exercises of the algorithm page: opened with their block, and every try counted once
+  const opened: unknown[] = [];
+  window.addEventListener("act-open-drill", (e) => opened.push((e as CustomEvent).detail));
   await startPractice({ id: "auf-last" });
+  await startPractice({ id: "misread", kind: "pll", name: "Gc", did: "Ga" });
+  const [turn, alike] = todaysPlan()!.blocks.slice(3);
+  expect(opened).toMatchObject([{ exercise: "last-turn", block: turn.id }, { exercise: "alike", cases: ["Ga", "Gb", "Gc", "Gd"], block: alike.id }]);
+  const tried = (x: Partial<TrainerAttempt>) => saveTrainerAttempt({ id: crypto.randomUUID(), endedAt: Date.now(), slot: "pll", face: "D", frameId: "D", scramble: "", moves: [], moveCount: 12, timeMs: 2000, execMs: 2000, targetLength: 0, optimalLength: 0, overhead: 0, isDNF: false, passed: true, ...x } as TrainerAttempt);
+  tried({ type: "last-turn", caseName: "T" });
+  tried({ type: "last-turn", caseName: "T", passed: false });
+  tried({ type: "ll-alike", caseName: "Gb" });
+  tried({ type: "ll-alike", caseName: "Gb", retry: true });
+  tried({ type: "ll-alike", caseName: "Ja" });
+  tried({ type: "alg-part", caseName: "T" });
+  tried({ type: "alg-part", caseName: "Ga" });
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks.map((b) => [b.skill, b.done, b.passed])).toEqual([["fix:pll:T", 3, 2], ["solves", 0, 0], ["clean", 0, 0], ["last-turn", 2, 1], ["alike:pll:Ga+Gc", 1, 1]]);
+  todaysPlan()!.blocks.length = 3;
+  // nothing in the app for it: nothing starts
+  await startPractice({ id: "alg-wrong" });
   expect(todaysPlan()!.blocks).toHaveLength(3);
 });
 

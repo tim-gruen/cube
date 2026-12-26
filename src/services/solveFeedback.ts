@@ -10,10 +10,10 @@
  *
  * WHERE F2L'S PATTERNS JOIN. Slots not looked ahead to, where lookahead breaks
  * down and cases without a good solution are found by services/f2lPatterns.
- * Its strongest finding is handed over here, at the one place that decides
- * what stands out, and goes first there:
+ * Its strongest finding is handed over here (components/solve/FocusSetPanel),
+ * at the one place that decides what stands out, and goes first there:
  *
- *   standsOutFrom(() => topF2lFinding())   // Finding | null, logic/solveFeedback/session
+ *   standsOutFrom(topF2lFinding)   // Finding | null, logic/solveFeedback/session
  */
 
 import { eligibleFacts, recordBestMs } from "../hooks/useSolveInsights";
@@ -24,6 +24,7 @@ import { countTopics, type TopicId, topicById } from "../logic/solveFeedback/pat
 import { forgetGoal, remember, type SaidMemory, sayWords, whatToSay } from "../logic/solveFeedback/say";
 import { type Finding, SUMMARY_AFTER, SUMMARY_MIN, type SessionSummary, sittingLength, standing, summarise } from "../logic/solveFeedback/session";
 import { SITTING_GAP_MS } from "../logic/insights/types";
+import type { PracticeRef } from "../logic/practice/howTo";
 import type { SolveRecord } from "../types/solve";
 import { current, recentFacts } from "./focusSet";
 
@@ -53,8 +54,15 @@ export function standsOutFrom(fn: () => Finding | null): void {
 const listeners = new Set<() => void>();
 let last: { solveId: string; feedback: SolveFeedback | null } | null = null;
 let summary: SessionSummary | null = null;
-/** The focus set that trains what was said last. */
-let goal: string | null = null;
+/** What trains what was said last: a focus set, or an exercise. */
+export interface Trains {
+  goal: string | null;
+  how: PracticeRef | null;
+  /** The sentence it was said with: the block's reason. */
+  why: string;
+}
+const NOTHING: Trains = { goal: null, how: null, why: "" };
+let trains = NOTHING;
 
 function read(): Memory {
   try {
@@ -71,18 +79,18 @@ function write(m: Memory): void {
     // not kept: something may be said twice
   }
 }
-function show(next: SessionSummary | null, trains: string | null = next?.goal ?? goal): void {
-  if (next === summary && trains === goal) return;
+function show(next: SessionSummary | null, by: Trains = next?.how ? { goal: next.goal, how: next.how, why: next.why ?? "" } : trains): void {
+  if (next === summary && by === trains) return;
   summary = next;
-  goal = trains;
+  trains = by;
   listeners.forEach((fn) => fn());
 }
 
 export const feedbackOf = (solveId: string): SolveFeedback | null => (last?.solveId === solveId ? last.feedback : null);
 export const sessionSummary = (): SessionSummary | null => summary;
 /** What to offer first; stays until something else is said. */
-export const saidGoal = (): string | null => goal;
-/** …and when `saidGoal` changes. */
+export const saidTrains = (): Trains => trains;
+/** …and when `saidTrains` changes. */
 export function onSessionSummary(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -142,7 +150,7 @@ export function noteSolve(rec: SolveRecord, facts: SolveFacts | null): void {
   if (!say) return;
   write({ ...m, said: remember(m.said, say.topic, facts.endedAt, say.kind === "gone") });
   const topic = topicById(say.topic)!;
-  if (say.kind === "new" || say.kind === "more") show(null, adviceFor(say.weakness).set);
+  if (say.kind === "new" || say.kind === "more") show(null, { goal: adviceFor(say.topic).set, how: say.how, why: sayWords(say).what });
   last = { solveId: rec.id, feedback: { exception: null, ...sayWords(say), costs: topic.costs } };
 }
 
@@ -158,5 +166,5 @@ export function noteOpened(now = Date.now()): void {
 export function resetSolveFeedback(): void {
   last = null;
   summary = null;
-  goal = null;
+  trains = NOTHING;
 }

@@ -14,7 +14,8 @@
 import { change, holm, trimmed, winsor } from "../coach/stats";
 import { SITTING_GAP_MS, type SolveFacts } from "../insights/types";
 import type { CostId } from "../insights/takeaway";
-import { adviceFor, type Weakness } from "./advice";
+import type { PracticeRef } from "../practice/howTo";
+import { adviceFor, cueOf, type Weakness } from "./advice";
 import { countTopics, WINDOW } from "./patterns";
 import { patternWords } from "./say";
 
@@ -55,9 +56,9 @@ export interface Finding {
   id: string;
   /** A whole sentence. */
   what: string;
-  /** What to do about it: a sentence that answers "how do I do that?". */
-  next: string | null;
-  /** The focus set that trains it; null: none does. */
+  /** What trains it. */
+  how: PracticeRef;
+  /** The focus set that does so in timed solves; null: the entry's own exercise. */
   goal: string | null;
   costs?: CostId[];
 }
@@ -71,6 +72,9 @@ export interface SessionSummary {
   what: string | null;
   next: string | null;
   goal: string | null;
+  how: PracticeRef | null;
+  /** The sentence that is the reason for `how`: what the exercise is started with. */
+  why: string | null;
   /** The finding it names. */
   finding: string | null;
 }
@@ -116,8 +120,7 @@ export function standing(facts: readonly SolveFacts[], known: readonly string[] 
     .filter((x) => x.isPattern && !known.includes(x.topic))
     .sort((a, b) => b.count - a.count)[0];
   if (!c) return null;
-  const { cue, set } = adviceFor(c.weakness);
-  return { id: c.topic, what: `${patternWords(c.topic, c.count, c.mark)}.`, next: cue, goal: set };
+  return { id: c.topic, what: `${patternWords(c.topic, c.count, c.mark, c.detail)}.`, how: c.how, goal: adviceFor(c.topic).set };
 }
 
 /**
@@ -138,16 +141,20 @@ export function summarise(facts: readonly SolveFacts[], n: number, finding: Find
     const words = p.words(`${(Math.abs(c.diffMs) / 1000).toFixed(1)} s`, c.diffMs < 0);
     if (c.diffMs > 0) {
       const advice = p.weakness && adviceFor(p.weakness);
-      return { ...base, what: `Against the ${before} before, ${words}.`, next: advice?.cue ?? "No single part of the solve explains it.", goal: advice?.set ?? null, finding: null };
+      const what = `Against the ${before} before, ${words}.`;
+      return { ...base, what, next: advice ? cueOf(advice.how) : "No single part of the solve explains it.", goal: advice?.set ?? null, how: advice?.how ?? null, why: advice ? what : null, finding: null };
     }
     return {
       ...base,
       what: `Against the ${before} before, ${words}.`,
-      next: finding && `${finding.what} ${finding.next ?? ""}`.trim(),
+      // the good news, and what is next; how to do that comes with its button
+      next: finding?.what ?? null,
       goal: finding?.goal ?? null,
+      how: finding?.how ?? null,
+      why: finding?.what ?? null,
       finding: finding?.id ?? null,
     };
   }
-  if (finding) return { ...base, what: finding.what, next: finding.next, goal: finding.goal, finding: finding.id };
-  return { ...base, what: before >= BEFORE_MIN ? `No clear change against the ${before} before.` : null, next: null, goal: null, finding: null };
+  if (finding) return { ...base, what: finding.what, next: cueOf(finding.how), goal: finding.goal, how: finding.how, why: finding.what, finding: finding.id };
+  return { ...base, what: before >= BEFORE_MIN ? `No clear change against the ${before} before.` : null, next: null, goal: null, how: null, why: null, finding: null };
 }

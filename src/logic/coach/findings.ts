@@ -27,6 +27,8 @@
 
 import { SITTING_GAP_MS } from "../insights/types";
 import { typicalAt } from "../insights/levels";
+import type { Report } from "../f2lPatterns/patterns";
+import { withF2l } from "./f2lFindings";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { type DrillKind, caseInfo, meanLength } from "./cases";
@@ -149,7 +151,7 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       part: "f2l_turn",
       title: `Your ${POSITION[k]} pair takes ${s1(h.m)} longer than the other three.`,
       // the turns of the first pair: the wait before it has its own question
-      how: k === 0 ? { id: "pair-stop" } : { id: "late-pair", pair: k + 1 },
+      how: k === 0 ? { id: "pair-stop" } : k === 1 ? { id: "second-pair" } : { id: "late-pair", pair: k + 1 },
       effectMs: h.m,
       n: h.n,
       of: "solves",
@@ -263,7 +265,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   // waiting for the next pair, or stopping inside one: two things to practise
   const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
   const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
-  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, most of it too much inside the pairs.", { id: "pair-stop" }, ["first-pair", "rotations"]);
+  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
   slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
   slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
@@ -455,7 +457,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     // more than the 12 % that is usual at this level (rule of thumb)
     p: rows.length >= 60 ? tTail((rate - 0.12) / Math.sqrt((0.12 * 0.88) / rows.length), 500) : 1,
     still: rows.slice(0, RECENT).filter((r) => r.ms > med * 1.25).length / Math.min(RECENT, rows.length) >= rate / 2,
-    evidence: [`${bad.length} of ${rows.length} solves. They lost most in: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
+    evidence: [`${bad.length} of ${rows.length} solves. The biggest losses: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
     thumb: true,
   });
 
@@ -545,8 +547,8 @@ export function candidates(rows: readonly CoachRow[], level: Level): Candidate[]
   return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
-/** What passes the rules, dearest first. `rows`: newest first (mainRows). */
-export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
+/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, once they are read. */
+export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
   const asked = candidates(rows, level);
   const family = (cs: Candidate[], alpha: number) => {
@@ -592,5 +594,5 @@ export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  return out.sort((a, b) => b.effectMs - a.effectMs);
+  return withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW));
 }

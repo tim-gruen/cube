@@ -5,7 +5,7 @@ import { LEVEL_TARGETS } from "../insights/levels";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
-import { type PlanInput, makePlan, replan, subjectsOf } from "./plan";
+import { type PlanInput, draftBlock, makePlan, replan, subjectsOf } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
 import { casesOf } from "./cases";
 import { blockSet } from "../focusSet/focusSet";
@@ -294,6 +294,15 @@ describe("progress", () => {
     expect(f2l(["BR", "BL"])).toBe(2);
     // no other slots: the same thing
     expect(f2l(["FR", "FL", "BR", "BL"])).toBe(3);
+  });
+  test("cross and two pairs: both waits, an old record without a second pair does not pass", () => {
+    const d = draftBlock("two-pairs", { rows: [], level: 12, history: [] });
+    expect(d.spec).toMatchObject({ type: "cross-pairs", level: 2, maxPauseMs: 500 });
+    const b = block({ target: 9, spec: { type: "cross-pairs", level: 2, bottom: "U", maxPauseMs: 500, maxWaitMs: 900, maxSecondWaitMs: 700 } });
+    const firstPair = { crossTurns: 2, crossMoves: 2, crossMs: 300, slots: ["FR"], startTurn: 2, waitMs: 400 };
+    const pairs = (second: number | null, over: Partial<CoachAttempt> = {}) => attempt({ type: "cross-pairs", targetLength: 2, longestPauseMs: 300, firstPair, secondPair: { firstTurns: 9, slots: ["FL"], startTurn: 9, waitMs: second }, ...over });
+    const attempts = [pairs(600), pairs(null), pairs(1200), pairs(600, { firstPair: { ...firstPair, waitMs: 1500 } }), pairs(600, { secondPair: undefined }), pairs(600, { type: "cross-pair" }), pairs(600, { targetLength: 3 })];
+    expect(countBlock(b, { attempts, solves: [] })).toEqual({ done: 5, passed: 2 });
   });
   test("cross and first pair: as the trainer judges it, each attempt once", () => {
     const b = block({ target: 9, spec: { type: "cross-pair", level: 3, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 } });

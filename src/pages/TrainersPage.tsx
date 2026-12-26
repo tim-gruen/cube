@@ -416,7 +416,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** The last attempt that ended: its case is over. */
   const finished = useRef<Attempt | null>(null);
   /** The case asked for from outside, and the same while it is being set up. */
-  const pendingCase = useRef<WantedCase | null>(null);
+  const pendingCase = useRef<WantedCase | "new" | null>(null);
   const comingCase = useRef<WantedCase | null>(null);
   useEffect(
     () => () => {
@@ -533,7 +533,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       settingsRef.current = forBlock(request, ownRef.current);
       setBlock(request);
     } else setSettings(requested(request, ownRef.current));
-    pendingCase.current = {
+    pendingCase.current = !request.caseState ? "new" : {
       caseState: request.caseState,
       retry: false,
       whole: !request.block,
@@ -566,8 +566,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       pendingCase.current = null;
       startedKey.current = choiceKeyOf(settingsRef.current);
       setSummary(null);
-      setInfo(request?.block ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
-      void startNextAttempt(pending);
+      setInfo(request?.block || pending === "new" ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
+      void startNextAttempt(pending === "new" ? undefined : pending);
     } else if (startedKey.current !== choiceKey) {
       startedKey.current = choiceKey;
       setSummary(null);

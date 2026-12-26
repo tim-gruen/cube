@@ -81,7 +81,7 @@ describe("the page opened again", () => {
     const h = history(35, 20);
     primeInsights([], [h.session]);
     h.solves.forEach((s) => addSolveInsights(s, [h.session]));
-    standsOutFrom(() => ({ id: "f2l:BR", what: "The back right slot is seen late in 9 of your last 12 solves.", next: null, goal: "f2l_flow" }));
+    standsOutFrom(() => ({ id: "f2l:BR", what: "The back right slot is seen late in 9 of your last 12 solves.", how: { id: "slot-unseen", slots: ["BR"] }, goal: "f2l_flow" }));
     const end = h.solves[19].endedAt;
     noteOpened(end + 60_000);
     expect(sessionSummary()).toBeNull();
