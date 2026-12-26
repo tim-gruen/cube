@@ -16,11 +16,15 @@ describe("levels", () => {
   it("the parts, and the stage totals made from them, sum to the level", () => {
     for (const l of LEVELS) {
       expect(sum(LEVEL_PARTS[l])).toBe(l * 1000);
-      expect(Math.abs(sum(LEVEL_TARGETS[l]) - l * 1000)).toBeLessThanOrEqual(2);
+      expect(sum(LEVEL_TARGETS[l])).toBe(l * 1000);
     }
+    // S1 (docs/coach/01-research.md)
+    expect(LEVEL_TARGETS[15]).toEqual({ cross: 2000, f2l: 7500, oll: 2300, pll: 3200 });
+    expect(LEVEL_TARGETS[12]).toEqual({ cross: 1500, f2l: 6000, oll: 1900, pll: 2600 });
+    expect(LEVEL_TARGETS[10]).toEqual({ cross: 1200, f2l: 5000, oll: 1650, pll: 2150 });
   });
 
-  it("plausible for CFOP: every part shrinks with the level, F2L about half, turning at 5 to 7 moves a second", () => {
+  it("plausible for CFOP: every part shrinks with the level, F2L about half, turning at 5 to 8 moves a second", () => {
     for (const [slow, fast] of [[20, 15], [15, 12], [12, 10]] as const)
       for (const k of Object.keys(LEVEL_PARTS[20]) as (keyof (typeof LEVEL_PARTS)[20])[]) expect(LEVEL_PARTS[fast][k]).toBeLessThan(LEVEL_PARTS[slow][k]);
     for (const l of LEVELS) {
@@ -28,7 +32,7 @@ describe("levels", () => {
       expect(share).toBeGreaterThan(0.48);
       expect(share).toBeLessThan(0.56);
       const perMove = LEVEL_PARTS[l].f2lTurn / LEVEL_MOVES[l].f2l;
-      expect(perMove).toBeGreaterThan(140);
+      expect(perMove).toBeGreaterThan(125);
       expect(perMove).toBeLessThan(200);
     }
   });
@@ -46,7 +50,7 @@ describe("levels", () => {
         const c = levelCells(r, l)!;
         expect(c.lookMs + c.pauseMs + c.turnMs).toBe(c.totalMs);
       }
-    expect(levelCells("solve", 20)).toMatchObject({ totalMs: 20000, moves: 68 });
-    expect(levelCells("f2l-2", 12)).toMatchObject({ lookMs: 200, moves: 7.8 });
+    expect(levelCells("solve", 20)).toMatchObject({ totalMs: 20000, moves: 72 });
+    expect(levelCells("f2l-2", 12)).toMatchObject({ lookMs: 268, moves: 8 });
   });
 });

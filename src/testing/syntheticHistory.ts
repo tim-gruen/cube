@@ -33,8 +33,8 @@ export interface Plants {
   slots?: Partial<Record<Slot, number>>;
   /** Extra stop inside the cross. */
   crossPauseMs?: number;
-  /** Extra moves in each pair (a detour that is no undo). */
-  extraMovesPerPair?: number;
+  /** Each pair begins with four moves that only make another case of it (in and out of its own free slot). */
+  detours?: boolean;
   /** The first three solves of a sitting slower by this. */
   warmupMs?: number;
   /** Share of solves with an undone sequence, and its length. */
@@ -68,6 +68,8 @@ export interface History {
 
 const SLOTS: Slot[] = ["FR", "FL", "BR", "BL"];
 const AUFS = ["", "U", "U2", "U'"];
+/** Into the slot and out again: breaks nothing that is solved. */
+const DETOUR: Record<Slot, string[]> = { FR: ["R", "U", "R'", "U"], FL: ["L'", "U'", "L", "U'"], BR: ["R'", "U'", "R", "U'"], BL: ["L", "U", "L'", "U"] };
 const CROSS_FACES = ["R", "L", "F", "B", "D", "U"];
 
 export function rng(seed: number) {
@@ -183,9 +185,7 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
     order.forEach((slot, k) => {
       const c = r.pick(F2L_CASES);
       const alg = turns(`${r.pick(AUFS)} ${(c.algs as Record<Slot, string>)[slot]}`.trim());
-      const extra = plants.extraMovesPerPair ?? 0;
-      // a detour: more turns of the top, which change where the algorithm starts, not what it does
-      const moves = extra ? [...detour(extra, r), ...alg] : alg;
+      const moves = plants.detours ? joined([...DETOUR[slot], ...alg]) : alg;
       const plant = plants.cases?.[`f2l:${c.id}`]?.ms ?? 0;
       const slow = plants.slots?.[slot] ?? 0;
       steps.push({
@@ -287,10 +287,4 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
     });
   }
   return { solves: out, spans, session };
-}
-
-/** `n` more turns of the top layer in several goes (never undone at once). */
-function detour(n: number, r: Rng): string[] {
-  const f = ["U", "D"];
-  return Array.from({ length: n }, (_, i) => f[i % 2] + (i % 2 ? r.pick(["", "'"]) : r.pick(["", "'"])));
 }

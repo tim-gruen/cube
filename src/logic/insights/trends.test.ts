@@ -65,12 +65,12 @@ describe("buildTrends — the lever", () => {
     expect(c.baseMs).toBeNull();
     expect(c.trend).toBeNull();
   });
-  it("gain to the target: the sub-X cross (the band under the usual 16.9 s: sub-15, 1.75 s; or as asked)", () => {
-    expect(lever(buildTrends(series(12, (f) => setCross(f, 1900))), "cross")).toMatchObject({ targetMs: 1750, gainTargetMs: 150 });
+  it("gain to the target: the sub-X cross (the band under the usual 16.9 s: sub-12, as asked; sub-15, 1.94 s)", () => {
+    expect(lever(buildTrends(series(12, (f) => setCross(f, 2044))), "cross")).toMatchObject({ targetMs: 1944, gainTargetMs: 100 });
     const t = buildTrends(series(12, (f) => setCross(f, 1900)), { level: 12 });
     const c = lever(t, "cross")!;
-    expect(c.targetMs).toBe(1350);
-    expect(c.gainTargetMs).toBe(550);
+    expect(c.targetMs).toBe(1460);
+    expect(c.gainTargetMs).toBe(440);
     expect(c.gainOwnMs).toBe(0);
   });
   it("a trend: the window against the 50 solves before it, beyond the noise", () => {

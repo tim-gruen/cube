@@ -10,13 +10,14 @@
  *
  * The pace is a line through the practice days, not through the solves:
  * solves of one day share its form, so days are the independent samples. A
- * direction is only named when its 95 % interval leaves out zero, and the
- * way to the goal is only given as a coarse span.
+ * direction is only named when its 95 % interval leaves out zero, and no
+ * date is ever given: nobody knows how long 15 to 12 takes, and the last
+ * seconds come slower than the first.
  *
  * Pure.
  */
 
-import { LEVELS, LEVEL_PARTS, type Level, type LevelParts, autoLevel } from "../insights/levels";
+import { LEVELS, LEVEL_MOVES, LEVEL_PARTS, LEVEL_TARGETS, TOLERANCE, type Level, type LevelParts, autoLevel } from "../insights/levels";
 import { mean, t975, trimmed } from "./stats";
 import { type CoachRow, PARTS, type PartId, type PartTimes } from "./types";
 
@@ -94,17 +95,6 @@ export function paceOf(times: readonly { at: number; ms: number }[]): Pace {
   return { kind: hi < 0 ? "faster" : lo > 0 ? "slower" : "level", perWeekMs: slope, lo, hi };
 }
 
-/** "about 2 to 4 months": the span a pace leaves for a gap, in words no finer than it knows. Null: no pace to the goal. */
-export function etaText(pace: Pace, gapMs: number): string | null {
-  if (pace.kind !== "faster" || gapMs <= 0) return null;
-  const word = (weeks: number) => (weeks < 3 ? "a few weeks" : weeks < 7 ? "a month" : weeks < 48 ? `${Math.round(weeks / 4.35)} months` : "a year or more");
-  const a = word(gapMs / -pace.lo);
-  const b = word(gapMs / -pace.hi);
-  if (a === b) return a.startsWith("a ") ? a : `about ${a}`;
-  const months = [a, b].map((x) => /^(\d+) months$/.exec(x)?.[1]);
-  return months[0] && months[1] ? `${months[0]} to ${months[1]} months` : `${a} to ${b}`;
-}
-
 export interface GapPart {
   id: PartId;
   nowMs: number;
@@ -113,6 +103,26 @@ export interface GapPart {
   overMs: number;
   /** The same part in your own fastest quarter of these solves. */
   bestMs: number;
+}
+/** Where the F2L gap comes from. The three sum to the F2L's waiting and turning over goal. */
+export interface F2lSplit {
+  /** Fewer pauses. */
+  pausesMs: number;
+  /** Fewer moves (at the goal's time a move). */
+  movesMs: number;
+  /** Faster turning (at your moves). */
+  speedMs: number;
+  moves: number;
+  goalMoves: number;
+}
+/** The stages as S1 counts them: with their share of mistakes and AUF waits. */
+export interface StageGap {
+  id: "cross" | "f2l" | "oll" | "pll";
+  nowMs: number;
+  goalMs: number;
+  overMs: number;
+  /** Within TOLERANCE of the goal. */
+  near: boolean;
 }
 export interface Gap {
   level: Level;
@@ -124,6 +134,10 @@ export interface Gap {
   bestQuarterMs: number;
   /** Solves it is made of (after leaving out the extremes). */
   n: number;
+  stages: StageGap[];
+  f2l: F2lSplit;
+  /** The average solve, for drawing: waiting and turning in order. Sums to averageMs. */
+  strip: { stage: "cross" | "f2l" | "oll" | "pll" | "auf"; pair?: number; waitMs: number; turnMs: number }[];
 }
 
 /** `rows`: newest first. Null: fewer than MIN_GAP. */
@@ -135,8 +149,36 @@ export function gapOf(rows: readonly CoachRow[], level: Level): Gap | null {
   const goal = targetParts(LEVEL_PARTS[level]);
   const quick = [...kept].sort((a, b) => a.ms - b.ms).slice(0, Math.ceil(kept.length / 4));
   const best = meanParts(quick);
+  const at = (p: PartId) => now[p];
+  // a stage's own time, its mistakes, its AUF waits (all of them stand before or after the PLL, but for a few)
+  const wrong = (k: keyof CoachRow["wrongIn"]) => mean(kept.map((r) => r.wrongIn[k]));
+  const stageNow = {
+    cross: at("cross") + wrong("cross"),
+    f2l: at("f2l_wait") + at("f2l_turn") + wrong("f2l"),
+    oll: at("oll_recog") + at("oll_exec") + wrong("oll") + at("auf") * 0.2,
+    pll: at("pll_recog") + at("pll_exec") + wrong("pll") + at("auf") * 0.8 + at("stop"),
+  };
+  const stages = (["cross", "f2l", "oll", "pll"] as const).map((id): StageGap => {
+    const goalMs = LEVEL_TARGETS[level][id];
+    return { id, nowMs: stageNow[id], goalMs, overMs: stageNow[id] - goalMs, near: stageNow[id] <= goalMs * (1 + TOLERANCE) };
+  });
+  const moves = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)));
+  const goalMoves = LEVEL_MOVES[level].f2l;
+  const goalPer = goal.f2l_turn / goalMoves;
+  const movesMs = (moves - goalMoves) * goalPer;
+  const f2l: F2lSplit = { pausesMs: now.f2l_wait - goal.f2l_wait, movesMs, speedMs: now.f2l_turn - goal.f2l_turn - movesMs, moves, goalMoves };
+  const strip: Gap["strip"] = [{ stage: "cross", waitMs: 0, turnMs: stageNow.cross }];
+  const pairs = Math.max(0, ...kept.map((r) => r.pairs.length));
+  const pairOf = (k: number, v: (p: CoachRow["pairs"][number]) => number) => mean(kept.map((r) => (r.pairs[k] ? v(r.pairs[k]) : 0)));
+  for (let k = 0; k < pairs; k++) strip.push({ stage: "f2l", pair: k + 1, waitMs: pairOf(k, (p) => p.look + p.pause), turnMs: pairOf(k, (p) => p.turn) + wrong("f2l") / pairs });
+  strip.push({ stage: "oll", waitMs: at("oll_recog"), turnMs: at("oll_exec") + wrong("oll") });
+  strip.push({ stage: "pll", waitMs: at("pll_recog"), turnMs: at("pll_exec") + wrong("pll") });
+  strip.push({ stage: "auf", waitMs: at("auf") + at("stop"), turnMs: 0 });
   return {
     level,
+    stages,
+    f2l,
+    strip,
     averageMs: average,
     overMs: average - level * 1000,
     parts: PARTS.map((id) => ({ id, nowMs: now[id], goalMs: goal[id], overMs: now[id] - goal[id], bestMs: best[id] })),

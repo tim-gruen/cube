@@ -1,27 +1,26 @@
 /**
- * Level targets — what an average at a sub-X level is made of. RULES OF
- * THUMB, labelled as such wherever they are shown: what to train, never a
- * verdict.
+ * Level targets — what an average at a sub-X level is made of. What to train,
+ * never a verdict; shown as "typical" (the stages) and "rule of thumb" (the
+ * parts inside them).
  *
- * How they were set (reviewed for the coach). The old table gave stage
- * totals that did sum to the level, but its parts could not be real: a sub-12
- * solve had 0.0 s of waiting between pairs, 0.1 s of OLL recognition, no AUF
- * wait and not one mistake, so the turning targets silently carried all of it
- * (0.21 s a move, slower than a 15 s solver turns) and the coach would have
- * called turning fine and waiting hopeless. Now each level is a full
- * partition of an AVERAGE, in the same parts the facts measure (facts.ts):
+ * The stage totals are S1 of docs/coach/01-research.md: Feliks Zemdegs' CFOP
+ * splits (sub-12 = cross 1.5, F2L 6.0, OLL 1.9, PLL with the last AUF 2.6),
+ * each with its recognition. They sum to the level. An expert's estimate, not
+ * a measurement: he calls a difference under 20 % (TOLERANCE) not very
+ * significant. Sub-20 is not in our notes; it continues the 12 → 15 step.
  *
- *   - the stage shares stay those usual for CFOP: cross ≈ 12 %, F2L ≈ 52 %,
- *     OLL ≈ 15 %, PLL with AUF ≈ 20 %;
- *   - a gap up to TURN_ALLOWANCE_MS counts as turning, the rest as waiting, so
- *     a 0.5 s look before a pair is 0.2 s of waiting;
- *   - F2L turning is its moves × the time a move takes: 34 × 0.17 s (sub-15),
- *     31 × 0.16 s (sub-12), 28 × 0.16 s (sub-10);
- *   - an average holds some mistakes and some AUF hesitation at every level.
+ * The split inside a stage is ours [P], in the parts the facts measure
+ * (facts.ts). The old table could not be real there: its sub-12 solve had 0.0 s
+ * of waiting between pairs, no AUF wait and not one mistake. Now:
+ *   - a gap up to TURN_ALLOWANCE_MS is turning, the rest waiting, so the 0.6 s
+ *     before an OLL of section 8 is 0.3 s of waiting here;
+ *   - F2L waiting falls by 20 % from 15 to 12 and by half to 10 (S3's ratios:
+ *     our seconds of waiting are not comparable with theirs);
+ *   - an average holds some mistakes and some AUF hesitation at every level;
+ *   - what is left is turning: F2L 0.16 s a move at 15, 0.14 s at 12.
  *
- * `LEVEL_PARTS` is the source and sums exactly to the level (tested); the
- * stage totals of the scorecard are derived from it, the allowance for
- * mistakes and AUF shared out over the stages, and sum to the level too.
+ * `LEVEL_PARTS` is the source; `LEVEL_TARGETS` adds each stage's share of the
+ * mistakes and AUF waits back. Both sum exactly to the level (tested).
  *
  * Pure.
  */
@@ -47,19 +46,22 @@ export interface LevelParts {
 }
 
 export const LEVEL_PARTS: Record<Level, LevelParts> = {
-  20: { cross: 2400, f2lBetween: 2500, f2lInside: 800, f2lTurn: 7100, ollRecog: 650, ollExec: 2100, pllRecog: 850, pllExec: 2130, auf: 530, mistakes: 940 },
-  15: { cross: 1750, f2lBetween: 1300, f2lInside: 500, f2lTurn: 5850, ollRecog: 400, ollExec: 1750, pllRecog: 500, pllExec: 2050, auf: 350, mistakes: 550 },
-  12: { cross: 1350, f2lBetween: 800, f2lInside: 250, f2lTurn: 5000, ollRecog: 250, ollExec: 1550, pllRecog: 350, pllExec: 1800, auf: 250, mistakes: 400 },
-  10: { cross: 1170, f2lBetween: 450, f2lInside: 150, f2lTurn: 4450, ollRecog: 170, ollExec: 1360, pllRecog: 250, pllExec: 1570, auf: 190, mistakes: 240 },
+  20: { cross: 2560, f2lBetween: 2200, f2lInside: 700, f2lTurn: 6560, ollRecog: 700, ollExec: 2115, pllRecog: 950, pllExec: 2815, auf: 500, mistakes: 900 },
+  15: { cross: 1944, f2lBetween: 1350, f2lInside: 450, f2lTurn: 5364, ollRecog: 400, ollExec: 1746, pllRecog: 600, pllExec: 2236, auf: 350, mistakes: 560 },
+  12: { cross: 1460, f2lBetween: 1070, f2lInside: 350, f2lTurn: 4340, ollRecog: 300, ollExec: 1490, pllRecog: 500, pllExec: 1840, auf: 250, mistakes: 400 },
+  10: { cross: 1176, f2lBetween: 700, f2lInside: 200, f2lTurn: 3956, ollRecog: 150, ollExec: 1424, pllRecog: 300, pllExec: 1654, auf: 200, mistakes: 240 },
 };
 
-/** Moves (half turns count one) usual at the level. */
+/** Moves (half turns count one) usual at the level: sections 1.2 and 8. */
 export const LEVEL_MOVES: Record<Level, { cross: number; f2l: number; total: number }> = {
-  20: { cross: 8, f2l: 37, total: 68 },
-  15: { cross: 7.5, f2l: 34, total: 63 },
-  12: { cross: 7, f2l: 31, total: 59 },
-  10: { cross: 6.5, f2l: 28, total: 55 },
+  20: { cross: 8.5, f2l: 36, total: 72 },
+  15: { cross: 8, f2l: 34, total: 66 },
+  12: { cross: 7, f2l: 32, total: 62 },
+  10: { cross: 6.5, f2l: 30, total: 58 },
 };
+
+/** A stage this share off its target is still within what is normal (S1). */
+export const TOLERANCE = 0.2;
 
 /** How the mistakes and the AUF waits of an average spread over the stages. */
 const MISTAKE_SHARE = { cross: 0.1, f2l: 0.6, oll: 0.15, pll: 0.15 };
