@@ -312,7 +312,8 @@
 /* The cubecore sequence element (<cube-scramble> / <cube-alg-practice>) in act's palette. */
 .act-sequence {
   --cc-seq-size: var(--scramble-size, 1.875rem);
-  --cc-seq-font: inherit;
+  /* A real family: `inherit` leaves the variable unset, and the element's whole font (size and weight too) with it. */
+  --cc-seq-font: "Archivo", system-ui, sans-serif;
   --cc-seq-gap: 0.45em;
   --cc-seq-done: var(--seq-done);
   --cc-seq-current: var(--move-current);

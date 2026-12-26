@@ -12,6 +12,7 @@ describe("focus set words", () => {
     expect(solveWords(s, r(false, 1400), "Look into the slots.")).toEqual({ what: "Missed. Longest wait before a pair 1.4 s, the mark is 0.9 s.", next: "Look into the slots." });
     expect(solveWords(s, r(false, 940), null)).toEqual({ what: "Missed. Longest wait before a pair 0.94 s, the mark is 0.9 s.", next: "Find the next pair." });
     expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 9100, max: 8300 } }, null).what).toBe("Missed: the goal was met, but F2L took 9.1 s. The limit is 8.3 s.");
+    expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 8004, max: 8000 } }, null).what).toContain("F2L took 8.01 s. The limit is 8.0 s.");
     expect(solveWords(s, r(null, null), null).what).toBe("This one does not count for the set.");
   });
   it("on the way and at the end", () => {
@@ -19,7 +20,7 @@ describe("focus set words", () => {
     expect(progressWords(set([r(true), r(false), r(null)]))).toBe("1 of 2 passed, 6 to go");
     const done = set([...Array(6).fill(0).map(() => r(true)), r(false), r(false)], { endedAt: 1 });
     expect(summaryWords(done)).toBe("6 of 8 passed. Average 14.00, 0.4 s faster than usual.");
-    expect(nextWords(done)).toBe("Next set: no wait over 0.8 s before a pair.");
+    expect(nextWords(done)).toBe("Next set: no wait over 0.7 s before a pair.");
     expect(nextWords({ ...done, results: done.results.map((x, i) => ({ ...x, pass: i < 4 })) })).toBe("Next set the same: no wait over 0.9 s before a pair, until three in four pass.");
     // a block of the plan: the coach sets the next mark
     const block = { id: "b", spec: { type: "solves" as const, mark: "f2l_flow" as const, maxMs: 600 }, need: 6 };

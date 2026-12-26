@@ -7,7 +7,7 @@ import { type CrossSolver, crossCandidates, distinctSolutions, isTidy } from "./
 import { coachCrossWith } from "./coach";
 import { compareWithCoached } from "./compare";
 import { crossKey, isCrossDone, parseTokens, readCross, tokensOf, turn, turnAll } from "./crossModel";
-import { afterRotation, effortOf } from "./effort";
+import { NOTICEABLE, afterRotation, effortOf } from "./effort";
 import { solutionSteps } from "./steps";
 import type { CoachedSolution } from "./types";
 
@@ -141,7 +141,12 @@ describe("coachCross", () => {
       expect(list.length).toBeLessThanOrEqual(5);
       expect(new Set(list.map((s) => `${s.front}: ${s.alg}`)).size).toBe(list.length);
       expect(list.some((s) => s.over === 0)).toBe(true);
-      expect(list.map((s) => s.effort)).toEqual(list.map((s) => s.effort).sort((a, b) => a - b));
+      // Easiest first; one more move leads only when it is noticeably easier.
+      const shortest = list.find((s) => s.over === 0)!;
+      if (list[0].over) expect(shortest.effort - list[0].effort).toBeGreaterThanOrEqual(NOTICEABLE);
+      const rest = list.filter((s) => s !== list[0]).map((s) => s.effort);
+      expect(rest).toEqual([...rest].sort((a, b) => a - b));
+      if (list[0].over || list[0] !== shortest) expect(list[0].effort).toBe(Math.min(...list.map((s) => s.effort)));
       for (const s of list) {
         expect(s.alg).toBe(s.tokens.join(" "));
         expect(s.moves).toBe(s.tokens.length);

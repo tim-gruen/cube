@@ -12,7 +12,9 @@
  * lettered for it.
  *
  * The easiest of the optimal solutions is always among those returned (given
- * room), to compare with.
+ * room), to compare with. A longer one comes before it only when it is
+ * noticeably easier: one more move is a certain cost, and a smaller difference
+ * is below what the finger model can tell.
  */
 
 import { type Frame, FRAMES, type State, reframe } from "@wodzik/cubecore/core";
@@ -71,6 +73,10 @@ export async function coachCrossWith(solver: CrossSolver, state: State, frame: F
   }
   ranked.sort((a, b) => a.effort - b.effort || a.moves.length - b.moves.length || a.moves.join().localeCompare(b.moves.join()));
   const shortest = ranked.find((r) => r.moves.length === optimal)!;
+  if (shortest !== ranked[0] && shortest.effort - ranked[0].effort < NOTICEABLE) {
+    ranked.splice(ranked.indexOf(shortest), 1);
+    ranked.unshift(shortest);
+  }
   const list = ranked.slice(0, limit);
   if (limit > 1 && !list.includes(shortest)) list[list.length - 1] = shortest;
 

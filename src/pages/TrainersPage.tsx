@@ -230,13 +230,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const settingsRef = useRef(settings);
   const setSettings = useCallback((patch: Partial<TrainerSettings>) => {
     // The ref at once: the next case may be drawn before React renders again.
-    const next = { ...ownRef.current, ...patch };
+    // A choice made in a block is made about what is practised there, not about what was before it.
+    const leaves = blockRef.current && Object.keys(patch).some((k) => !BLOCK_KEEPS.has(k));
+    const next = { ...ownRef.current, ...(leaves ? requested(blockRef.current!, ownRef.current) : {}), ...patch };
     ownRef.current = next;
     settingsRef.current = next;
     setOwn(next);
     // Choosing something else to practise ends the block's setup; how it looks and sounds does not.
-    if (Object.keys(patch).some((k) => !BLOCK_KEEPS.has(k))) setBlock(null);
-    else settingsRef.current = blockRef.current ? forBlock(blockRef.current, next) : next;
+    if (leaves) {
+      blockRef.current = null;
+      setBlock(null);
+    } else settingsRef.current = blockRef.current ? forBlock(blockRef.current, next) : next;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -1056,6 +1060,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               progress={selectCurrentProgress(state)}
               tracking={selectTracking(state)}
               arrowTarget={() => cubeRef.current?.arrowTarget()}
+              onTooFarOff={() => void startNextAttempt(current ? caseAgain(current) : undefined)}
               completeText=""
               loading={isGenerating}
               loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
@@ -1123,7 +1128,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   mark={settings.passMark}
                   main={connected && !blockDone}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={connected && (scrambling || covered) ? `or turn the ${bottomName} face four times` : undefined}
+                  retryHint={connected && (scrambling || covered) ? `Turn the ${bottomName} face four times to try it again` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
                   onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
                   onFollow={connected && !virtual ? setFollowing : undefined}
