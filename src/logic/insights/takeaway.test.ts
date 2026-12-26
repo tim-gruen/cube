@@ -83,7 +83,7 @@ describe("costsOf", () => {
 describe("takeawayOf", () => {
   it("says what cost the most on real solves", () => {
     expect(of("s2").what).toBe("You waited 1.5 s between the cross and the first pair.");
-    expect(of("s2").next).toContain("choose the first pair too");
+    expect(of("s2").next).toContain("Pick the first corner");
     // faster than usual: that first, the cost after it
     expect(of("s13").what).toBe("0.7 s faster than usual.");
     expect(of("s13").next).toContain("You waited 3.6 s before three pairs, longest before the second pair.");

@@ -27,7 +27,7 @@ import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read"
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `3.${STAGES_VERSION}`;
+export const ROW_VERSION = `4.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -59,6 +59,8 @@ export interface PairRow {
   used: number;
   /** Turns a good solution takes, the own one if no other is clearly better; null: not known (two pairs at once). */
   good: number | null;
+  /** Turns of the way recommended for it, whatever the own one is; null: as `good`. */
+  ideal: number | null;
   /** "F2L 25"; null: a piece was stuck in another slot. */
   caseId: string | null;
   /** How it was solved, as one text (insights/f2lAlgs pairText): the same way twice is the same text. */
@@ -180,6 +182,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       used: p.used,
       // an own way that is not clearly worse is a good one
       good: p.good && (clearlyBetter(p.good, p.tokens) ? p.good.turns : Math.max(p.good.turns, p.used - mine.reduce((a, l) => a + l.turns, 0))),
+      ideal: p.good?.turns ?? null,
       caseId: p.good?.caseId ?? null,
       way: pairText(p.tokens),
       corner: place(at.corner),

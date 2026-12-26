@@ -14,6 +14,7 @@
  * cross's number of moves is no measure for it, and there is no wait.
  */
 
+import { cueFor, howTo, NOW } from "../practice/howTo";
 import { longestPause } from "./execution";
 import { crossPart, isXCross, pairText } from "./firstPair";
 import type { TrainerAttempt } from "../../types/trainer";
@@ -125,16 +126,16 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   return { head: "Not passed", why: missed ? `${reasons[missed]}.` : "It missed the pass mark set at the time.", passed: false };
 }
 
-/** What to do with that: one thing for the next attempt. */
+/** What to do with that: one thing for the next attempt, in the words of the catalogue. */
 export function advice(a: TrainerAttempt, mark: PassMark): string | null {
   if (a.trainMode !== "plan") return null;
   const missed = misses(a, mark);
-  if (missed.includes("hint")) return "Plan it once more without looking.";
+  if (missed.includes("hint")) return NOW.planAgain;
   const p = longestPause(crossPart(a).moves);
-  if (missed.includes("pause") && p) return p.beforeMove <= 1 ? "Next time turn at half speed from the first move on, so that you need no stop." : `Before you start, know what comes after move ${p.beforeMove - 1}.`;
-  if (missed.includes("wait")) return "Before you start, choose one corner of the pair and watch it while the cross goes in.";
-  if (missed.includes("second")) return "Once the first pair is on its way in, stop looking at it: search for one corner of the next.";
-  if (missed.includes("moves")) return "Before you start, look for two cross edges that one turn brings into place together, and begin with those.";
-  if (missed.includes("late")) return "When half the time is over, stop looking for a better way and go through the one you have.";
+  if (missed.includes("pause") && p) return p.beforeMove <= 1 ? NOW.halfSpeed : NOW.knowAfter(p.beforeMove - 1);
+  if (missed.includes("wait")) return cueFor({ id: "first-pair" });
+  if (missed.includes("second")) return cueFor({ id: "second-pair" });
+  if (missed.includes("moves")) return howTo({ id: "cross-moves" }).how[0];
+  if (missed.includes("late")) return NOW.halfTime;
   return null;
 }

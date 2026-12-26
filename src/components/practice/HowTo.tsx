@@ -15,6 +15,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
+import { F2lWay } from "./F2lWay";
 import type { PartId } from "../../logic/coach/types";
 import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, practiceTitle, startPractice, todaysBlock } from "../../services/coachPlan";
 
@@ -77,7 +78,7 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
   const [shown, setShown] = useState(open);
   const h = howTo(how);
   if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300">{h.how[0]}{h.basis === "thumb" && " That is a rule of thumb."}</p>;
-  return (
+  const steps = (
     <details open={open} onToggle={(e) => setShown(e.currentTarget.open)}>
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
         <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
@@ -90,6 +91,15 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
         </div>
       )}
     </details>
+  );
+  // "F2L 4" says nothing to anybody, and a way to learn has to be seen: its picture stands there from the start
+  return how.kind === "f2l" && how.name ? (
+    <div className="flex flex-col gap-1">
+      <F2lWay caseId={how.name} slot={how.slots?.[0] ?? "FR"} />
+      {steps}
+    </div>
+  ) : (
+    steps
   );
 }
 

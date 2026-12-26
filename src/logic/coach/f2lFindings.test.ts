@@ -19,9 +19,19 @@ const rows = mainRows(syntheticHistory({ solves: 120, seed: 5, fromMs: 14900, to
 const f = (id: string, effectMs: number, x: Partial<Finding> = {}): Finding => ({ id, part: "f2l_wait", title: id, how: null, effectMs, n: 100, of: "solves", p: 0, sure: "clear", evidence: [], skill: null, ...x });
 const habit = (kind: string, cost: number, x = {}): Statement => ({ type: "habit", habit: { kind, n: 40, broke: 20, restN: 100, restBroke: 10, p: 0, cost, ...x } }) as Statement;
 const waste: Statement = { type: "waste", waste: { key: "filler", inside: false, n: 30, f2ls: 60, turns: 4, p: 0, cost: 2 } };
-const weak = (caseId: string, cost: number) => ({ caseId, slot: "BL", n: 9, used: 11, good: 8, broke: 1, ways: 1, why: "long", p: 0, cost, usual: true, example: { id: "x", src: "solve", slot: "BL" } }) as Report["weak"][number];
+const weak = (caseId: string, cost: number) => ({ caseId, slot: "BL", held: true, n: 9, used: 11, good: 8, over: 3, late: { n: 8, stops: 1, restN: 90, restStops: 9 }, wasted: 0, wrong: false, ways: 1, why: "long", p: 0, cost, usual: true, clean: true, example: { id: "x", src: "solve", slot: "BL" } }) as Report["weak"][number];
 const report = (statements: Statement[], x: Partial<Report> = {}): Report => ({ ...patterns([]), enough: true, statements, ...x });
 const ids = (fs: readonly Finding[]) => fs.map((x) => x.id);
+
+test("a case that is only late, or in which turns are taken back, is a finding of its own and says nothing of how many turns F2L takes", () => {
+  const moves = f("f2l-moves", 500, { part: "f2l_turn" });
+  for (const why of ["late", "wasted"] as const) {
+    const w = { ...weak("F2L 4", 0.6), why };
+    const out = withF2l([moves], report([{ type: "case", weak: w }], { weak: [w] }), rows);
+    expect(ids(out)).toEqual(["f2l-moves", `case-${why}:F2L 4`]);
+    expect(out[1].part).toBe(why === "late" ? "f2l_wait" : "mistakes");
+  }
+});
 
 describe("a pattern takes the place of what the coach says about the same", () => {
   test("nothing read yet: as before", () => expect(ids(withF2l([f("pair-4", 300)], null, rows))).toEqual(["pair-4"]));

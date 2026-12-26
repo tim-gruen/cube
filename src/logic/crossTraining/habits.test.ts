@@ -4,9 +4,17 @@ import { seededRandom } from "@wodzik/cubecore/solve";
 import type { TrainerAttempt } from "../../types/trainer";
 import { readCross } from "../crossCoach/crossModel";
 import { howTo } from "../practice/howTo";
-import { habits } from "./habits";
+import { habits, nothingFound } from "./habits";
 import { DEFAULT_PASS_MARK } from "./passMark";
 import { shortScramble } from "./shortScramble";
+
+test("nothing found is no all-clear before about 60 tries, and says how many more it takes", () => {
+  expect(nothingFound(4)).toBe("Too early to say. Do 6 more.");
+  expect(nothingFound(10)).toContain("about 50 more");
+  expect(nothingFound(33)).toContain("about 30 more");
+  expect(nothingFound(59)).toContain("about 10 more");
+  for (const n of [60, 200]) expect(nothingFound(n)).toBe("Nothing stands out in your last 60 tries. A clear weakness would most likely have shown by now.");
+});
 
 const D = frameFor("D");
 /** Tries as they come: a cross, extra moves and a longest stop drawn from `make`. */

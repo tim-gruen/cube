@@ -4,13 +4,14 @@
  * (a weakness: one of those in WEAK, and today's plan should be about it).
  * `f2l`: the back left pair is seen late, in the solves and in 120 tries of the
  * lookahead drill. `f2l-cases`: two F2L cases are done the long way in 120 tries.
+ * `f2l-late`, `f2l-wasted`: F2L 4 is done in a good way, but seen late, or with turns taken back.
  * DEV ONLY, never run by the build. Load it into a FRESH browser profile:
  * it replaces the solve history of whatever it is loaded into.
  */
 import "../src/testSetup";
 import { writeFileSync } from "node:fs";
 import { casesOf } from "../src/logic/coach/cases";
-import { syntheticF2ls } from "../src/testing/syntheticF2l";
+import { type F2lPlants, syntheticF2ls } from "../src/testing/syntheticF2l";
 import { type Plants, syntheticHistory } from "../src/testing/syntheticHistory";
 
 const late = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
@@ -24,6 +25,8 @@ const WEAK: Record<string, Plants> = {
   mistakes: { mistakeShare: 0.6, mistakeMs: 2600 },
   "undone-inside": { mistakeShare: 0.6, mistakeMs: 2600, mistakeIn: { step: "pair", at: 5 } },
   "f2l-cases": {},
+  "f2l-late": {},
+  "f2l-wasted": {},
   f2l: { slots: { BL: 900 } },
   "alg-wrong": { mistakeShare: 0.6, mistakeMs: 2600, mistakeIn: { step: "pll", at: 6 } },
   // sub-15 as the goal: the plan is a drill of it
@@ -40,6 +43,12 @@ const h = syntheticHistory({
   endAt: Date.now() - 3 * 3_600_000,
   plants: WEAK[kind],
 });
-const drill = kind.startsWith("f2l") ? { nact_trainer_attempts: JSON.stringify(syntheticF2ls({ tries: 120, seed: 8, endAt: Date.now() - 26 * 3_600_000, plants: kind === "f2l" ? { slots: { BL: 0.45 } } : { longCases: ["F2L 1", "F2L 4"] } }).map((m) => m.attempt)) } : {};
+const F2L: Record<string, F2lPlants> = {
+  f2l: { slots: { BL: 0.45 } },
+  "f2l-cases": { longCases: ["F2L 1", "F2L 4"] },
+  "f2l-late": { cases: { "F2L 4": { more: 0.6, way: "stop" } } },
+  "f2l-wasted": { cases: { "F2L 4": { more: 0.6, way: "undone" } } },
+};
+const drill = kind.startsWith("f2l") ? { nact_trainer_attempts: JSON.stringify(syntheticF2ls({ tries: 120, seed: kind === "f2l-late" || kind === "f2l-wasted" ? 9 : 8, endAt: Date.now() - 26 * 3_600_000, plants: F2L[kind] }).map((m) => m.attempt)) } : {};
 writeFileSync(out, JSON.stringify({ nact_solves: JSON.stringify(h.solves.map(({ reducedMoves: _r, scrambleMoves: _s, moves, ...rest }) => ({ ...rest, moves: moves.map(({ move, relativeMs }) => ({ move, relativeMs })) }))), nact_sessions: JSON.stringify([h.session]), ...drill }));
 console.log(`${h.solves.length} solves written`);

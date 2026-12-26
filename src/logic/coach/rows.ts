@@ -7,6 +7,11 @@
  * Pure.
  */
 
+import type { Face } from "@wodzik/cubecore/core";
+import { heldSlot } from "../f2lPatterns/held";
+import { heldAt } from "../insights/f2lFlow";
+import type { PairSlot } from "../lookahead/turns";
+import { frameForBottom } from "../trainerCatalog";
 import { isSkip, usable } from "../insights/baselines";
 import type { Mistake, SolveFacts, UnitFacts } from "../insights/types";
 import type { SolveRecord } from "../../types/solve";
@@ -14,7 +19,7 @@ import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { caseInfo } from "./cases";
 import type { CoachRow, LastLayerRow, PairRow, PartTimes, Slip } from "./types";
 
-type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves"> & { planMs?: number };
+type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves" | "startRotation" | "rotations"> & { planMs?: number };
 
 /**
  * Some standard F2L algorithms put the pair in twisted, or take a piece out
@@ -74,6 +79,18 @@ export function slipsOf(f: SolveFacts): Slip[] {
   });
 }
 
+/**
+ * What a slot is called in these rows, the same rule as in the F2L patterns:
+ * as held where most pairs know it, and then the others are left out; else by
+ * colours, as at the start of an F2L. "Front left" is two different things in
+ * the two, so they are never one count.
+ */
+export function slotNames(rows: readonly CoachRow[]): { held: boolean; of: (p: PairRow) => PairRow["slot"] } {
+  const ps = rows.flatMap((r) => r.pairs.filter((p) => p.slot));
+  const held = ps.length > 0 && ps.filter((p) => p.held).length >= ps.length * 0.6;
+  return { held, of: held ? (p) => p.held : (p) => p.slot };
+}
+
 /** Null: not a CFOP solve. */
 export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
   if (!facts.population.startsWith("CFOP|") || facts.isDNF) return null;
@@ -98,9 +115,15 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
   };
   parts.stop = f.timeMs - Object.values(parts).reduce((a, b) => a + b, 0);
 
+  const down = rec.cfop?.find((b) => b.stage === "cross")?.detail;
+  const heldIn = (u: UnitFacts): PairRow["held"] => {
+    const grip = down && u.case?.slot && u.endMove !== null ? heldAt(rec, u.endMove) : null;
+    return grip && heldSlot(u.case!.slot as PairSlot, frameForBottom(down as Face), grip);
+  };
   const pairs = f2l.map(
     (u): PairRow => ({
       slot: (u.case?.slot as PairRow["slot"]) ?? null,
+      held: heldIn(u),
       case: u.case && u.case.name !== "skip" && u.case.name !== "other" ? `${u.case.kind}:${u.case.name}` : null,
       look: u.lookMs,
       pause: u.pauseMs,

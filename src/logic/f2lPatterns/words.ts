@@ -12,7 +12,7 @@ import { GROUP_WORDS } from "../practice/mistakes";
 import type { Slot } from "../insights/types";
 import type { Focus } from "./focus";
 import { SLOT_WORDS } from "./held";
-import { type Efficiency, type Goal, type Habit, type HabitKind, LONG, MIN_EXCESS, type Report, type SetResult, type Statement, type WeakCase } from "./patterns";
+import { type Efficiency, type Goal, type Habit, type HabitKind, LONG, type Report, type SetResult, type Statement, type WeakCase } from "./patterns";
 
 export interface StatementText {
   /** What happens. */
@@ -88,8 +88,8 @@ export function statementText(s: Statement): StatementText {
       return { title: weakText(s.weak), line: weakText(s.weak), how: weakHow(s.weak), counts: weakCounts(s.weak) };
   }
 }
-/** Where there is a shorter way, that is what to learn; a case that goes wrong although its way is good is trained slowly. */
-export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why" | "over">): PracticeRef => ({ id: w.why === "lost" && w.over < MIN_EXCESS ? "alg-wrong" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });
+/** No good way yet: that is what to learn. A good one is trained slowly where turns are taken back, and found sooner where only the stop before it is long. */
+export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why">): PracticeRef => ({ id: w.why === "wasted" ? "alg-wrong" : w.why === "late" ? "case-late" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });
 
 /** How the lookahead drill trains an entry: what its F2Ls are picked for, the beat, and what is counted of them. */
 export interface DrillSetup {
@@ -120,6 +120,8 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
       return { ...any, slower: true, goal: { waste: "filler" } };
     case "pace-limit":
       return { ...any, pace: how.holds ?? null };
+    case "case-late":
+      return how.name ? { ...any, focus: { kind: "case", caseId: how.name, slot: how.slots?.[0] ?? "FR" }, goal: { caseId: how.name } } : any;
     default:
       return any;
   }
@@ -138,6 +140,8 @@ export function drillText(how: PracticeRef | null): string {
       return " with pieces in the back left slot";
     case "stuck":
       return " with pieces stuck in other slots";
+    case "case":
+      return ` with ${focus.caseId} after an easy pair`;
     default:
       return " to a beat";
   }
@@ -148,6 +152,7 @@ const GOAL_PAIRS: Record<HabitKind, string> = { slot: "", back: "Pairs at the ba
 export function setText(goal: Goal, r: SetResult): string | null {
   if (!r.n) return null;
   if ("waste" in goal) return `${r.n - r.good} of ${r.n} had ${goal.waste === "filler" ? "turns for nothing" : "a pair put in wrong or taken out again"}.`;
+  if ("caseId" in goal) return `${goal.caseId}: ${r.good} of ${r.n} in time.`;
   const { kind, slot, order } = goal.habit;
   const name = slot ? `${SLOT_WORDS[slot]} pair` : order ? `${ORDER[order - 1]} pair` : GOAL_PAIRS[kind];
   return `${name[0].toUpperCase()}${name.slice(1)}: ${r.good} of ${r.n} in time.`;
@@ -155,13 +160,23 @@ export function setText(goal: Goal, r: SetResult): string | null {
 
 export function weakText(w: WeakCase): string {
   const name = w.caseId;
-  if (w.why === "lost") return `${name} often goes wrong.`;
-  if (w.why === "many") return `${name}: you solve it another way each time.`;
+  if (w.why === "late") return `${name} often comes late.`;
+  if (w.why === "wasted") return w.wrong ? `${name} often goes in wrong or comes out again.` : `You often make turns for nothing in ${name}.`;
+  if (w.why === "many") return `You solve ${name} in ${w.ways} different ways.`;
   return `${name} takes you ${n1(w.used)} turns, ${n1(w.good)} are enough.`;
 }
 export function weakCounts(w: WeakCase): string {
-  const parts = [`Seen ${w.n} times`, ...(w.why === "long" ? [] : [`${n1(w.used)} turns on average, ${n1(w.good)} are enough`]), ...(w.broke ? [`late ${times(w.broke)}`] : []), ...(w.ways > 2 ? [`${w.ways} different ways`] : [])];
-  return `${parts.join(", ")}.`;
+  const { n, stops, restN, restStops } = w.late;
+  switch (w.why) {
+    case "late":
+      return `You stopped before it ${times(stops)} in ${n}. Before the other cases you stop about ${times(Math.round((10 * restStops) / Math.max(1, restN)))} in 10.`;
+    case "wasted":
+      return `That was so in ${w.wasted} of the ${w.n} times you had it.${w.usual && w.over <= 0.5 ? " The way you use is a good one." : ""}`;
+    case "many":
+      return Math.round(w.used) > Math.round(w.good) ? `You had it ${w.n} times and took ${n1(w.used)} turns on average, where ${n1(w.good)} are enough.` : `You had it ${w.n} times.`;
+    default:
+      return `That is your average from the ${w.n} times you had it${w.ways > 2 ? `, in ${w.ways} different ways` : ""}.`;
+  }
 }
 
 /** "Your F2L takes 35 turns, good solutions of the same pairs 29." */

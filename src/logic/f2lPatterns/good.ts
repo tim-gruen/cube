@@ -16,7 +16,7 @@
  * Pure; states are seen with the cross on D (`view`).
  */
 
-import { type Move, type State, applyMove, applyMoves, checks, formatAlg, formatMove, parseAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
+import { type Move, type State, applyMove, applyMoves, checks, formatAlg, formatMove, invert, parseAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
 import { type F2LSlot, recognizeF2L } from "@wodzik/cubecore/cfop";
 import { algEffort, turnedTokens } from "../crossCoach/algEffort";
 import { pairText } from "../insights/f2lAlgs";
@@ -113,6 +113,12 @@ function find(v: State, slot: F2LSlot, depth: number): { caseId: string | null; 
     }
   }
   return best && { caseId: null, ...best };
+}
+
+/** The position a case is, in a slot, everything else done; null: no such case. */
+export function positionOf(caseId: string, slot: F2LSlot, solved: State): State | null {
+  const way = F2L_WAYS[slot][caseId]?.[0];
+  return way ? applyMoves(solved, formatAlg(invert(facesOf(way)))) : null;
 }
 
 /** Null: not a position with the cross done, or the pair is in. */

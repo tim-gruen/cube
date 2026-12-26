@@ -108,6 +108,24 @@ describe("findings", () => {
     SLOW
   );
   test(
+    "a slow slot is named as it was held; solves in which that is not known are not counted with it",
+    () => {
+      const made = rows({ seed: 4, plants: { slots: { FL: 700 } } });
+      // always turned by y' before F2L: what is front left by its colours is at the back left in the hands
+      const AS_HELD = { FL: "BL", BL: "BR", BR: "FR", FR: "FL" } as const;
+      const held = made.map((r) => ({ ...r, pairs: r.pairs.map((p) => ({ ...p, held: p.slot && AS_HELD[p.slot] })) }));
+      const slots = (rs: CoachRow[]) => findingsOf(rs, 12).filter((f) => f.id.startsWith("slots:"));
+      expect(slots(held).map((f) => f.id)).toEqual(["slots:one:BL"]);
+      expect(slots(held)[0].evidence.join(" ")).toMatch(/^The back left pair takes you \d\.\d s on average, the others \d\.\d s\.$/);
+      const mixed = slots(held.map((r, i) => (i % 4 ? r : { ...r, pairs: r.pairs.map((p) => ({ ...p, held: null })) })));
+      expect(mixed.map((f) => f.id)).toEqual(["slots:one:BL"]);
+      expect(mixed[0].n).toBeLessThan(slots(held)[0].n);
+      // nobody knows: by colours, and it says so
+      expect(slots(made)[0].evidence.join(" ")).toContain("as at the start of an F2L");
+    },
+    SLOW
+  );
+  test(
     "one weakness, one finding",
     () => {
       const ids = (o: HistoryOptions) => findingsOf(rows(o), 12).map((f) => f.id);

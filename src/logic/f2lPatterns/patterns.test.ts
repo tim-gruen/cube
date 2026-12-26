@@ -1,15 +1,15 @@
 /** Many seeds were measured by hand (20 each, see the numbers below); here a few, so that the suite stays quick. */
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { unreframe, view } from "@wodzik/cubecore/core";
+import { type State, applyMoves, checks, unreframe, view } from "@wodzik/cubecore/core";
 import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { frameForBottom } from "../trainerCatalog";
 import { rng } from "../../testing/syntheticHistory";
 import { type Focus, f2lFor, fits } from "./focus";
-import { type Report, type Statement, patterns, setResult } from "./patterns";
+import { type Report, type Statement, type WeakCase, patterns, setResult } from "./patterns";
 import { type F2lRow, exampleOf, rawOfAttempt, rowOf } from "./rows";
 import { type PracticeId, howTo, skillOf } from "../practice/howTo";
-import { drillSetup, setText, silence, statementText } from "./words";
-import { solves } from "./good";
+import { drillSetup, setText, silence, statementText, weakCounts, weakHow, weakText } from "./words";
+import { goodSolution, solves } from "./good";
 
 // hundreds of F2Ls are made up and read
 setDefaultTimeout(180_000);
@@ -70,6 +70,53 @@ describe("slots as held, and slots as at the start of an F2L", () => {
     const [known, not] = [rows({ ...long, seed: 8 }), asSolves(rows({ ...long, seed: 9 }))];
     expect(patterns([...known, ...not]).weak.find((w) => w.caseId === "F2L 4")!.held).toBe(true);
     expect(patterns(not).weak.every((w) => !w.held)).toBe(true);
+  });
+});
+
+describe("one weak case: what is said and trained is what the turns show", () => {
+  /** In and out once, then the good way: always too long, and hardly twice the same. */
+  const several: F2lOptions["way"] = (v, slot, next) => {
+    if (goodSolution(v, slot)?.caseId !== "F2L 4") return null;
+    const side = { FR: "R", FL: "L'", BR: "R'", BL: "L" }[slot];
+    const back = side.endsWith("'") ? side[0] : `${side}'`;
+    const head = [side, ["U", "U'", "U2"][Math.floor(next() * 3)], back];
+    const rest = goodSolution(applyMoves(v, head.join(" ")), slot);
+    return rest && [...head, ...rest.tokens];
+  };
+  const weakOf = (o: F2lOptions) => patterns(rows({ tries: 120, ...o })).weak.find((w) => w.caseId === "F2L 4")!;
+  test.each([
+    ["too long", { seed: 9, plants: { longCases: ["F2L 4"] } }, "long", "case-long", /^F2L 4 takes you \d+ turns, \d are enough\.$/],
+    ["several ways", { seed: 9, way: several }, "long", "case-long", /different ways|takes you/],
+    ["turns taken back in a good way", { seed: 9, plants: { cases: { "F2L 4": { more: 0.6, way: "undone" } } } }, "wasted", "alg-wrong", /^You often make turns for nothing in F2L 4\.$/],
+    ["only the stop before it", { seed: 9, plants: { cases: { "F2L 4": { more: 0.6, way: "stop" } } } }, "late", "case-late", /^F2L 4 often comes late\.$/],
+  ] as [string, F2lOptions, WeakCase["why"], PracticeId, RegExp][])("%s", (_n, o, why, how, text) => {
+    const w = weakOf(o);
+    expect({ why: w.why, how: weakHow(w).id }).toEqual({ why, how });
+    expect(weakText(w)).toMatch(text);
+    expect(`${weakText(w)} ${weakCounts(w)}`).not.toContain("goes wrong");
+    if (why === "long") expect(w.used - w.good).toBeGreaterThan(1.5);
+    // a good way: nothing of too many turns
+    else expect([w.usual, w.over <= 0.5, weakCounts(w).includes("are enough")]).toEqual([true, true, false]);
+  });
+  test("already good: not named", () => expect(weakOf({ seed: 9 })).toBeUndefined());
+  test("several ways that all cost turns, none of them usual", () => {
+    const base = rows({ tries: 40, seed: 3 });
+    const ways = ["a", "b", "c", "d", "e", "f"].map((way, i): F2lRow => ({ ...base[i], id: way, pairs: [{ ...base[i].pairs[1], caseId: "F2L 41", way, used: 10, lost: 0, kinds: [], good: 7, ideal: 7, stop: false, into: "FR" }] }));
+    const w = patterns([...base, ...ways]).weak.find((x) => x.caseId === "F2L 41")!;
+    expect(weakHow(w).id).toBe("case-long");
+    expect(`${weakText(w)} ${weakCounts(w)}`).toContain("6 different ways");
+  });
+  test("a case that comes late: F2Ls in which it is next after an easy pair, counted by itself", () => {
+    const focus: Focus = { kind: "case", caseId: "F2L 37", slot: "BL" };
+    expect(drillSetup({ id: "case-late", kind: "f2l", name: "F2L 37", slots: ["BL"] })).toMatchObject({ focus, goal: { caseId: "F2L 37" } });
+    for (const seed of [1, 2, 3]) {
+      const search = f2lFor(focus, rng(seed).next);
+      let r = search.next();
+      while (!r.done) r = search.next();
+      expect(checks.crossSolved(r.value) && checks.solvedPairs(r.value).length === 0).toBe(true);
+      const after = checks.SLOTS.filter((s) => s !== "BL").map((s) => applyMoves(r.value as State, goodSolution(r.value as State, s)!.tokens.join(" ")));
+      expect(after.some((v) => goodSolution(v, "BL")?.caseId === "F2L 37")).toBe(true);
+    }
   });
 });
 

@@ -11,6 +11,13 @@ import { howOf, practiceKey } from "../../logic/practice/howTo";
 import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More } from "./parts";
 
+/** To be read in passing: what was seen, what it costs, how sure that is. */
+function basis(f: Finding): string {
+  const cost = f.effectMs < 50 ? "less than 0.1 s" : `about ${(f.effectMs / 1000).toFixed(1)} s`;
+  const from = f.of === "times seen" ? `the ${f.n} times it came up` : `${f.n} ${f.of}`;
+  return [...f.evidence, `It costs you ${cost} a solve.`, `This comes from ${from} and is ${f.sure === "clear" ? "hardly" : "probably not"} chance.`, ...(f.thumb ? ["What is typical is a rule of thumb."] : [])].join(" ");
+}
+
 function One({ f }: { f: Finding }) {
   return (
     <li className="flex max-w-prose flex-col gap-1">
@@ -22,15 +29,7 @@ function One({ f }: { f: Finding }) {
       )}
       {f.how && <HowTo how={f.how} />}
       <More label="What this is based on">
-        <ul className="flex flex-col gap-1 text-[15px] text-gray-400">
-          {f.evidence.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-          <li>
-            It costs you about {(f.effectMs / 1000).toFixed(f.effectMs < 100 ? 2 : 1)} s a solve. From {f.n} {f.of}, {f.sure === "clear" ? "well beyond chance" : "probably not chance"}.
-            {f.thumb && " What is typical is a rule of thumb."}
-          </li>
-        </ul>
+        <p className="text-[15px] leading-normal text-gray-400">{basis(f)}</p>
       </More>
     </li>
   );

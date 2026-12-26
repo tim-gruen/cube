@@ -20,8 +20,8 @@
  *                          is there only when it is more than chance.
  *   pauseF2lPatterns(on)   nothing is read while a solve is running
  *   topF2lFinding()        what stands out most, for the Solve page's summary
- *   exampleFor(e)          a weak case's own usual way against a better one,
- *                          as held, for a StepPlayer
+ *   caseShown(id, slot)    a case's position, the way to do it, and the own way
+ *                          where there is one, as held, for a StepPlayer
  *   knownWays()            every F2L algorithm of the app's sets as text
  *
  * Reading an F2L takes a few ms, so each is read once and kept as a small row
@@ -34,18 +34,19 @@
  * try of the lookahead drill.
  */
 
-import { formatAlg, toFaceTurns } from "@wodzik/cubecore/core";
+import { formatAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rawOfSolve, rowOf } from "../logic/f2lPatterns/rows";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { algEffort } from "../logic/crossCoach/algEffort";
 import { NOTICEABLE } from "../logic/crossCoach/effort";
-import { clearlyBetter, goodSolution, solves, withAuf } from "../logic/f2lPatterns/good";
-import { type Goal, type Report, type SetResult, WINDOW, patterns, setResult } from "../logic/f2lPatterns/patterns";
+import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../logic/f2lPatterns/good";
+import { type Goal, type Report, type SetResult, WINDOW, type WeakCase, patterns, setResult } from "../logic/f2lPatterns/patterns";
 import { statementText } from "../logic/f2lPatterns/words";
 import { pairText } from "../logic/insights/f2lAlgs";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
+import { frameForBottom } from "../logic/trainerCatalog";
 import type { Finding } from "../logic/solveFeedback/session";
 import type { SolveRecord } from "../types/solve";
 import type { TrainerAttempt } from "../types/trainer";
@@ -294,10 +295,10 @@ export function topF2lFinding(): Finding | null {
   return { id, what: line, how, goal: id === "first_pair" ? "first_pair" : null };
 }
 
-/** The algorithm to practise a weak case with: the better way the patterns show for it. */
+/** The algorithm to practise a weak case with: the way the patterns show for it. */
 export function betterWayOf(caseId: string): string | undefined {
-  const w = f2lReport()?.weak.find((x) => x.caseId === caseId);
-  return w && exampleFor(w.example, caseId)?.variantId;
+  const w = weakCase(caseId);
+  return w ? caseShown(caseId, w.slot, w)?.variantId : undefined;
 }
 
 /** The newest tries of the drill against what they were for. */
@@ -309,53 +310,75 @@ export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): Se
   return setResult(goal, read);
 }
 
+/** A case as it is shown: the position, and the way to do it. */
 export interface CaseExample extends Example {
-  /** The better way is this algorithm of the case, in the drill's sets. */
+  /** The own way is as good as any: nothing is set against it. */
+  ownFine: boolean;
+  /** This algorithm of the case, in the drill's sets, is the way to practise: the good one, or the own one where that is fine. */
   variantId?: string;
-  /** … as it is turned (a wide turn, a rotation), the U turn before it included. */
-  written?: string;
+  /** `better` as it is turned (a wide turn, a rotation), the U turn before it included. */
+  written: string;
 }
 /**
- * The better way for the slot as it was held (the way recommended for a front
- * slot is no good for the same pair at the back). The algorithm the user has
- * chosen for the case stands in for it where it is as easy: they know it
- * already. Null: the own way was fine, there is nothing better to show.
+ * The way recommended for the slot as it was held (the one for a front slot is
+ * no good for the same pair at the back). The algorithm the user has chosen
+ * for the case stands in for it where it is as easy: they know it already.
+ * `clearlyBetter` decides only whether the own way is set against it.
  */
-function betterWay(ex: Example, slot: PairSlot): CaseExample | null {
+function shown(ex: Example, slot: PairSlot): CaseExample | null {
   const good = goodSolution(ex.setup, slot);
-  if (!good || !clearlyBetter(good, ex.own)) return null;
-  const best = { ...ex, better: good.tokens, written: good.written };
+  if (!good) return null;
+  const ownFine = ex.own.length > 0 && !clearlyBetter(good, ex.own);
+  const best: CaseExample = { ...ex, ownFine, better: good.tokens, written: good.written };
   const c = good.caseId ? getSubgroupCases("f2l", SLOT_SUBGROUP[slot]).find((x) => x.name === good.caseId) : undefined;
   if (!c) return best;
   const first = getDefaultVariant(c);
   const text = pairText(good.tokens);
+  const own = pairText(ex.own);
+  let found: CaseExample | null = null;
   for (const v of [...(first ? [first] : []), ...c.algList]) {
     try {
+      const turns = pairText(turnsOfAlg(v.alg));
+      if (ownFine && turns === own) return { ...(found ?? best), variantId: v.id };
+      if (found) continue;
       const mine = v === first;
-      if (!mine && pairText(turnsOfAlg(v.alg)) !== text) continue;
+      if (!mine && turns !== text) continue;
       for (const auf of ["", "U", "U2", "U'"]) {
         const written = withAuf(auf, v.alg.replace(/[()]/g, " "));
         const better = turnsOfAlg(written);
         if (!solves(ex.setup, slot, better)) continue;
-        const fine = !mine || (algEffort(written) <= algEffort(good.written) + NOTICEABLE && clearlyBetter({ ...good, tokens: better, turns: better.length, written }, ex.own));
-        if (fine) return { ...ex, better, variantId: v.id, written };
+        const asEasy = !mine || (algEffort(written) <= algEffort(good.written) + NOTICEABLE && (ownFine || !ex.own.length || clearlyBetter({ ...good, tokens: better, turns: better.length, written }, ex.own)));
+        if (asEasy) found = { ...best, better, variantId: v.id, written };
+        if (found) break;
       }
     } catch {
       // not an algorithm
     }
   }
-  return best;
+  return found ?? best;
 }
 
-/** Null: the record is gone, or no longer read the same way, or the own way was as good as any. The case is read from the position; `_caseId` is not needed any more. */
-export function exampleFor(e: { id: string; src: Source; slot: PairSlot }, _caseId?: string): CaseExample | null {
+/** One pair of a try or a solve; null: the record is gone, or no longer read the same way. */
+export function exampleFor(e: { id: string; src: Source; slot: PairSlot }): CaseExample | null {
   const item = items.find((i) => i.record.id === e.id);
   if (!item) return null;
   try {
     const raw = rawOf(item);
     const ex = raw && exampleOf(raw, e.slot);
-    return ex && betterWay(ex, ex.slot ?? e.slot);
+    return ex && shown(ex, ex.slot ?? e.slot);
   } catch {
     return null;
   }
+}
+/** The case by itself, white down and everything else done; null: no such case. */
+export function plainCase(caseId: string, slot: PairSlot): CaseExample | null {
+  const frame = frameForBottom("U");
+  const setup = positionOf(caseId, slot, view(solvedState(), frame));
+  return setup && shown({ setup, own: [], better: [], slot, frame }, slot);
+}
+/** The weak case of this name, once the patterns are read. */
+export const weakCase = (caseId: string): WeakCase | null => f2lReport()?.weak.find((x) => x.caseId === caseId) ?? null;
+/** What to show of a case: the solver's own try where there is one, else the case by itself. */
+export function caseShown(caseId: string, slot: PairSlot, weak: WeakCase | null = weakCase(caseId)): CaseExample | null {
+  return (weak && exampleFor(weak.example)) ?? plainCase(caseId, weak?.slot ?? slot);
 }
