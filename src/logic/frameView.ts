@@ -6,7 +6,7 @@
  * for the holder.
  */
 
-import { FACES, type Face, type Frame, type Move, type MoveFamily, formatMove } from "@wodzik/cubecore/core";
+import { FACES, type Face, type Frame, type Move, type MoveFamily, type SequenceTracker, formatMove } from "@wodzik/cubecore/core";
 
 /** The quaternion that turns the drawn cube so `frame`'s faces sit where the holder sees them. */
 export function frameQuaternion(frame: Frame): { x: number; y: number; z: number; w: number } {
@@ -40,3 +40,14 @@ export function heldMoves(moves: readonly Move[], frame: Frame): Move[] {
 }
 
 export const heldAlg = (moves: readonly Move[], frame: Frame): string => heldMoves(moves, frame).map(formatMove).join(" ");
+
+/**
+ * The turns that take a slip back, as the holder names them. An algorithm may
+ * have turned the cube over meanwhile (x, y, r, M): they are named for how it
+ * is held for the move that is due, not for how it was held at the start.
+ */
+export function undoAsHeld(tracker: SequenceTracker, start: Frame): Move[] {
+  const { undo, done } = tracker.progress;
+  const due = tracker.steps[done]?.token;
+  return heldMoves(undo, due === undefined ? start : tracker.frames[due]);
+}
