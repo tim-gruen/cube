@@ -7,12 +7,14 @@
  * - Solves: one already here (same id) is kept as it is; the rest are added,
  *   their session id mapped as above. The result is in time order (endedAt;
  *   solves saved without a date first, as before).
- * - Everything else (settings, cubes, algorithm progress, trainer history)
- *   stays as it is here — SettingsPage only writes solves and sessions, and
+ * - Trainer attempts: those not here yet (same id) are added
+ *   (`newAttempts`).
+ * - Everything else (settings, cubes, algorithm progress) stays as it is
+ *   here — services/dbBackup only writes solves, sessions and attempts, and
  *   adds the backup's gyro tracks.
  *
- * Works on the records as stored (the backup is a dump of localStorage), so
- * nothing about a solve's shape is assumed but `id`, `sessionId`, `endedAt`.
+ * Works on the records as stored in the backup, so nothing about a solve's
+ * shape is assumed but `id`, `sessionId`, `endedAt`.
  *
  * PURE FUNCTIONS.
  */
@@ -30,6 +32,8 @@ interface SessionLike {
 export interface MergeResult<S extends StoredLike, T extends SessionLike> {
   solves: S[];
   sessions: T[];
+  /** The added ones of `solves`, in the backup's order. */
+  newSolves: S[];
   /** Solves added (not here before). */
   added: number;
   /** Solves skipped: already here. */
@@ -40,11 +44,25 @@ export interface MergeResult<S extends StoredLike, T extends SessionLike> {
   sessionsAdded: number;
 }
 
-/** What loading a stored solve needs (solveStore hydrateSolve): an id, its moves, its scramble, its time. */
-const isSolveRecord = (v: unknown): boolean => {
-  const r = v as { id?: unknown; moves?: unknown; scramble?: unknown; timeMs?: unknown; timerStartedAt?: unknown } | null;
-  return !!r && typeof r === "object" && typeof r.id === "string" && Array.isArray(r.moves) && typeof r.scramble === "string" && typeof r.timeMs === "number";
+const areMoves = (v: unknown): boolean => Array.isArray(v) && v.every((m) => !!m && typeof m === "object" && typeof (m as { move?: unknown }).move === "string");
+
+/** What loading a stored solve needs (services/dbKinds): an id, its moves, its scramble, its time. */
+export const isSolveRecord = (v: unknown): boolean => {
+  const r = v as { id?: unknown; moves?: unknown; scramble?: unknown; timeMs?: unknown } | null;
+  return !!r && typeof r === "object" && typeof r.id === "string" && areMoves(r.moves) && typeof r.scramble === "string" && typeof r.timeMs === "number";
 };
+
+/** What loading a stored trainer attempt needs. */
+export const isAttemptRecord = (v: unknown): boolean => {
+  const r = v as { id?: unknown; moves?: unknown; type?: unknown; timeMs?: unknown } | null;
+  return !!r && typeof r === "object" && typeof r.id === "string" && areMoves(r.moves) && typeof r.type === "string" && typeof r.timeMs === "number";
+};
+
+/** The backup's trainer attempts that are not here yet. */
+export function newAttempts<A extends { id: string }>(here: readonly { id: string }[], backup: unknown): A[] {
+  const have = new Set(here.map((a) => a.id));
+  return (Array.isArray(backup) ? (backup.filter(isAttemptRecord) as A[]) : []).filter((a) => !have.has(a.id) && !!have.add(a.id));
+}
 
 const isArray = <X>(v: unknown): v is X[] => Array.isArray(v);
 const dated = (s: StoredLike) => (typeof s.endedAt === "number" && s.endedAt >= 1e12 ? s.endedAt : -Infinity);
@@ -53,7 +71,7 @@ export function mergeBackup<S extends StoredLike, T extends SessionLike>(
   current: { solves: S[]; sessions: T[] },
   backup: { solves: unknown; sessions: unknown }
 ): MergeResult<S, T> {
-  const solves = [...current.solves];
+  const newSolves: S[] = [];
   const sessions = [...current.sessions];
   const all = isArray<unknown>(backup.solves) ? backup.solves : [];
   const inSolves = all.filter(isSolveRecord) as S[];
@@ -72,8 +90,7 @@ export function mergeBackup<S extends StoredLike, T extends SessionLike>(
     }
   }
 
-  const have = new Set(solves.map((s) => s.id));
-  let added = 0;
+  const have = new Set(current.solves.map((s) => s.id));
   let skipped = 0;
   for (const s of inSolves) {
     if (have.has(s.id)) {
@@ -81,14 +98,13 @@ export function mergeBackup<S extends StoredLike, T extends SessionLike>(
       continue;
     }
     have.add(s.id);
-    solves.push(s.sessionId && sessionMap.has(s.sessionId) ? { ...s, sessionId: sessionMap.get(s.sessionId) } : s);
-    added++;
+    newSolves.push(s.sessionId && sessionMap.has(s.sessionId) ? { ...s, sessionId: sessionMap.get(s.sessionId) } : s);
   }
   // Stable: equal keys keep their order.
-  solves.sort((a, b) => {
+  const solves = [...current.solves, ...newSolves].sort((a, b) => {
     const da = dated(a);
     const db = dated(b);
     return da === db ? 0 : da < db ? -1 : 1;
   });
-  return { solves, sessions, added, skipped, invalid, sessionsAdded };
+  return { solves, sessions, newSolves, added: newSolves.length, skipped, invalid, sessionsAdded };
 }
