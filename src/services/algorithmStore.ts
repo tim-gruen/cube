@@ -40,6 +40,7 @@ import antiPllJson from "../algs/anti-pll.json";
 import edgesOfTheLastLayerJson from "../algs/edges-of-the-last-layer.json";
 import cornersLastSlotJson from "../algs/corners-last-slot.json";
 import eo4aJson from "../algs/eo4a.json";
+import { isWithdrawn } from "../algs/withdrawn";
 import { BLD_M2, BLD_OP_CORNERS, BLD_OP_EDGES, BLD_SWAPS } from "../algs/bld";
 
 function storageKey(group: AlgGroup): string {
@@ -107,7 +108,8 @@ function hydrateCase(raw: RawCase, caseIdx: number, group: AlgGroup, builtIn = f
     name: raw.name,
     category: raw.category,
     subcategory: raw.subcategory,
-    algList,
+    // Taken out only now: the ids and positions of the others are the ones they always had.
+    algList: builtIn ? algList.filter((v) => !isWithdrawn(raw.name, v.alg)) : algList,
     displayConfigOverride: raw.displayConfigOverride,
     ...(builtIn ? { builtIn: true } : {}),
   };

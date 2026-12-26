@@ -89,6 +89,7 @@ import { passes } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
+import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
@@ -134,8 +135,6 @@ let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
 const LADDER_STORAGE_KEY = "nact_trainer_ladder";
 const OPTIMAL_SOLUTIONS_SHOWN = 8;
-/** The next case waits for the hands to be still this long, so a turn too many is not its first mistake. */
-const STILL_MS = 350;
 /** Analysing an attempt may take this long; then it is saved without. */
 const ANALYSIS_MS = 8000;
 /** A turn the cube has to send again may come this long after the state report that already holds it. */
@@ -200,6 +199,8 @@ interface Attempt {
   difficulty: Difficulty | null;
   /** The same case once more. */
   retry: boolean;
+  /** This very case was wanted, so another scramble must lead to it as well. A drawn one nobody has seen may give way to another. */
+  wanted: boolean;
   /** The case: the cube's physical state once the scramble is done. */
   caseState: State;
   /** The scramble, physical moves (empty in case mode). */
@@ -311,6 +312,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const hintUsedRef = useRef(false);
   /** How much help this case has given: 1 the first move, 2 a solution. */
   const helpShown = useRef(0);
+  /** The case more help was asked for while the first was still on its way. */
+  const moreHelp = useRef<Attempt | null>(null);
   const viewPrefs = useCaseViewPrefs(def.family === "f2l", "trainer");
 
   const phaseRef = useRef(state.phase);
@@ -452,8 +455,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   };
 
   const startNextAttempt = useCallback(
-    async (wanted?: WantedCase, afterAttempt = false) => {
+    /** `unlessTurned`: the scramble there is still good, so a turn made meanwhile (somebody is putting it right) keeps it. */
+    async (wanted?: WantedCase, afterAttempt = false, unlessTurned = false) => {
       const seq = ++generationSeq.current;
+      const turnedAt = lastTurnAt.current;
       const stale = () => generationSeq.current !== seq;
       comingCase.current = wanted ?? null;
       if (!connectedRef.current) setLost(null); // asked for something else meanwhile
@@ -489,8 +494,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           setIsGenerating(false);
           return;
         }
-        while (!stale() && performance.now() - lastTurnAt.current < STILL_MS) await sleep(50);
+        await untilStill(() => lastTurnAt.current, stale);
         if (stale() || noCube()) return;
+        if (unlessTurned && lastTurnAt.current !== turnedAt) {
+          comingCase.current = null;
+          generating.current = false;
+          setIsGenerating(false);
+          return;
+        }
         // The scramble is only good from the state it was made for: the cube was turned meanwhile, so again.
         if (!next.virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
 
@@ -894,7 +905,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   const nowState = (a: Attempt) => (state.phase === "active" ? applyMoves(a.caseState, state.moveLog.map((m) => m.move).join(" ")) : a.caseState);
   const help = async (whole: boolean) => {
-    if (!current || helping) return;
+    if (!current) return;
+    if (helping) return void (moreHelp.current = current);
     setHelping(true);
     const from = nowState(current);
     try {
@@ -917,10 +929,30 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       setHelping(false);
     }
   };
+  // Asked again (the four turns, twice in a row) while the first move was still worked out: now the solution.
+  useEffect(() => {
+    const asked = moreHelp.current;
+    if (helping || !asked) return;
+    moreHelp.current = null;
+    if (asked === currentRef.current && phaseRef.current === "ready") void help(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [helping]);
   // A hint is for the state it was asked in — the next move makes it stale.
   useEffect(() => {
     if (state.phase === "active") setHint(null);
   }, [state.phase, state.moveLog.length]);
+
+  /** The turns since `first` left the cube as it was: they were no start. The planning time goes on. */
+  const backToPlanning = (a: Attempt, first: number) => {
+    if (!a.virtual) {
+      planFrom.current ??= plannedSince(first);
+      setShownAt(planFrom.current);
+    }
+    // The turns are counted from the start again: what was looked at of the old ones says nothing.
+    checked.current = { attempt: null, turns: 0 };
+    setTargetRef.current("");
+    confirmRef.current();
+  };
 
   // Four turns of the bottom face, which leave the cube as it was: before anything else was turned, help; after that, giving up.
   useEffect(() => {
@@ -930,18 +962,24 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     // Turns that came in with the last of the four are in the log as well.
     const { turned, after } = aroundGesture(state.moveLog, stuck);
     if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
-    // Back to planning: the time goes on.
-    if (!a.virtual) {
-      planFrom.current ??= plannedSince(state.moveLog[0].timestamp);
-      setShownAt(planFrom.current);
-    }
-    setTargetRef.current("");
-    confirmRef.current();
+    backToPlanning(a, state.moveLog[0].timestamp);
     // Started already: no more to help with.
     if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck]);
+
+  // One turn too many at the end of the scramble, taken back straight away: still planning. Once per case.
+  useEffect(() => {
+    const a = currentRef.current;
+    if (!a || a.virtual || !a.scramble.length || state.phase !== "active" || finished.current === a || planFrom.current !== null || state.moveLog.length < 2) return;
+    const first = state.moveLog[0].timestamp;
+    const after = afterSlip(state.moveLog, plannedSince(first));
+    if (!after) return;
+    backToPlanning(a, first);
+    after.forEach((m) => submitCubeMove(m.move, m.timestamp));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase, state.moveLog]);
 
   // ─── progress ───
 
@@ -1141,7 +1179,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               progress={selectCurrentProgress(state)}
               tracking={selectTracking(state)}
               arrowTarget={() => cubeRef.current?.arrowTarget()}
-              onTooFarOff={() => void startNextAttempt(current ? caseAgain(current) : undefined)}
+              onTooFarOff={() => void startNextAttempt(current?.wanted ? caseAgain(current) : undefined, false, !!current)}
+              // An exact cube takes the solver's full scramble, a cross alone or a case not seen yet one like this.
+              shorterAnew={current?.wanted && current.def.id !== "cross" ? FULL_LENGTH : tokens.length}
               completeText=""
               loading={isGenerating}
               loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
@@ -1329,6 +1369,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
       level: a.targetLength || null,
       difficulty: wanted.retry ? null : (a.difficulty ?? null),
       retry: wanted.retry,
+      wanted: true,
       scramble: again?.scramble ?? (await to(wanted.caseState)),
       virtual: s.virtual,
       caseName: a.caseName,
@@ -1338,7 +1379,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
   const variant = variantOf(def, s);
   const frame = frameForBottom(s.bottom[def.family]);
   const level = drawLevel(def, s);
-  const base = { def, variant, slots: s.slots, frame, level, difficulty: difficultyOf(def, s), retry: false, virtual: s.virtual };
+  const base = { def, variant, slots: s.slots, frame, level, difficulty: difficultyOf(def, s), retry: false, wanted: false, virtual: s.virtual };
   if (def.id === "cmll") {
     const pool = CMLL_CASES.filter((c) => c.group !== "Solved" && (variant === "all" || c.group === variant));
     const kase = pool[Math.floor(Math.random() * pool.length)];

@@ -26,6 +26,7 @@ import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/
 import { isRepeat, strayed } from "../../logic/algDrill/round";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
 import { trend } from "../../logic/crossTraining/trends";
+import { untilStill } from "../../logic/crossTraining/scrambling";
 import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
 import { howTo } from "../../logic/practice/howTo";
 import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
@@ -167,6 +168,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   };
   /** Counts the requests for a next case: a scramble found for an older one is thrown away. */
   const asking = useRef(0);
+  const lastTurnAt = useRef(-Infinity);
   /** `again`: this case, a repeat unless it says it is none (not seen yet, only a new way to it). */
   const next = async (again?: LastLayerCase & { retry?: boolean }, uncovered = false) => {
     const ticket = ++asking.current;
@@ -182,6 +184,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     setCurrent(null);
     currentRef.current = null;
     const way = (await cubecoreSolver().solveBetween(from, c.state).catch(() => null)) ?? (await cubecoreSolver().solveBetween(from, c.state, { maxLength: 25 }).catch(() => null));
+    // The hands may still be turning: a scramble shown now would begin with a mistake, or be replaced under them.
+    await untilStill(() => lastTurnAt.current, () => ticket !== asking.current);
     if (ticket !== asking.current) return;
     // turned meanwhile: from where it is now
     const now = connection?.session?.state;
@@ -257,6 +261,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
 
   const cube = useSmartCube({
     onMove: (move, timestamp) => {
+      lastTurnAt.current = performance.now();
       if (showOptions) return;
       const c = currentRef.current;
       const p = phaseRef.current;
