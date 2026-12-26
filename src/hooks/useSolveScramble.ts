@@ -55,51 +55,78 @@ export function useSolveScramble(): UseSolveScrambleReturn {
 
   /** Arm the path from the cube's current state to the official scrambled state. */
   const arm = useCallback(
-    async (o: { moves: string; state: State }) => {
-      const from = cubeRef.current?.session?.state;
+    async (o: { moves: string; state: State }, wanted: () => boolean) => {
       let path = o.moves;
-      if (from && !statesEqual(from, solvedState())) {
+      // Again if the cube was turned, or its state corrected, while the way was looked for.
+      for (let tries = 0; tries < 4; tries++) {
+        const from = cubeRef.current?.session?.state;
+        if (!from || statesEqual(from, solvedState())) {
+          path = o.moves;
+          break;
+        }
         const between = await cubecoreSolver().solveBetween(from, o.state);
-        if (between) path = formatAlg(between);
+        path = between ? formatAlg(between) : o.moves;
+        const now = cubeRef.current?.session?.state;
+        if (!wanted() || !now || statesEqual(now, from)) break;
       }
+      if (!wanted()) return;
       setOfficialScramble(o);
       setTarget(path);
     },
     [setTarget]
   );
 
-  const run = useCallback(async (job: () => Promise<void>) => {
+  // The last one asked for counts. A cube connected while the first scramble was being made asked for another,
+  // and that one replaced the first a moment after it was shown, with the first turns already made.
+  const askedRef = useRef(0);
+  const newOneRef = useRef(false);
+  const run = useCallback(async (job: (wanted: () => boolean) => Promise<void>) => {
+    const mine = ++askedRef.current;
+    const wanted = () => askedRef.current === mine;
     setIsGenerating(true);
     setError(null);
     try {
-      await job();
+      await job(wanted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate scramble");
+      if (wanted()) setError(err instanceof Error ? err.message : "Failed to generate scramble");
     } finally {
-      setIsGenerating(false);
+      if (wanted()) setIsGenerating(false);
     }
   }, []);
 
   const generate = useCallback(
     () =>
-      run(async () => {
-        // One is usually ready (services/scrambleQueue) — no wait for the solver's tables.
-        await arm(await takeScramble());
+      run(async (wanted) => {
+        newOneRef.current = true;
+        try {
+          // One is usually ready (services/scrambleQueue) — no wait for the solver's tables.
+          await arm(await takeScramble(), wanted);
+        } finally {
+          if (wanted()) newOneRef.current = false;
+        }
       }),
     [run, arm]
   );
 
   const use = useCallback(
-    (scramble: string) => run(() => arm({ moves: scramble, state: applyMoves(solvedState(), scramble) })),
+    (scramble: string) => {
+      newOneRef.current = false;
+      return run((wanted) => arm({ moves: scramble, state: applyMoves(solvedState(), scramble) }, wanted));
+    },
     [run, arm]
   );
 
   const rearm = useCallback(async () => {
-    if (officialRef.current) await run(() => arm(officialRef.current!));
+    // A new one on its way starts from wherever the cube is by then.
+    if (newOneRef.current) return;
+    if (officialRef.current) await run((wanted) => arm(officialRef.current!, wanted));
     else setTarget("");
   }, [run, arm, setTarget]);
 
   const manual = useCallback(() => {
+    askedRef.current++;
+    newOneRef.current = false;
+    setIsGenerating(false);
     setOfficialScramble(null);
     setTarget("");
   }, [setTarget]);

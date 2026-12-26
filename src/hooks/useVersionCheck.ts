@@ -9,8 +9,8 @@
  * waiting. `cache: "no-store"` + a timestamp query defeat both browser and
  * GH Pages CDN caching (~10 min) on the version file itself.
  *
- * Once true, stays true — the only way forward is the reload the
- * UpdateNotice popup asks for.
+ * Once true, stays true. The header offers the reload between attempts
+ * (components/HeaderOffer); nothing is reloaded by itself.
  */
 
 import { useEffect, useState } from "react";

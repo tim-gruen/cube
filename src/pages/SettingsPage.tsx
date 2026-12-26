@@ -5,14 +5,14 @@
  * the history) is services/dbBackup; this page only shows it.
  */
 
-import { PageLabel } from "../components/PageLabel";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcw, Trash2, Download, Upload, CheckCircle2, Bluetooth, ChevronDown } from "lucide-react";
+import { RotateCcw, Trash2, Upload, Bluetooth, ChevronDown } from "lucide-react";
 import { SKINS } from "@wodzik/cubecore/render";
 import { skinForCube } from "@wodzik/cubecore/bluetooth";
 import { type KnownCube, cubeName, forgetCube, listCubes, onCubesChange, updateCube } from "../services/cubeRegistry";
 import { getSolves } from "../services/solveStore";
-import { buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
+import { downloadBackup, lastBackup } from "../services/backupReminder";
+import { clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
 import { recordDb } from "../services/db";
 import { isQuotaError } from "../services/dbRecords";
 import { APP_LOGO, type StoredLogo, addLogo, listLogos, onLogosChange, removeLogo } from "../services/logoStore";
@@ -41,7 +41,7 @@ const SKIN_LABELS: Record<SkinName, string> = {
 const STICKERS: [CubeLook["stickers"], string][] = [["", "As the skin is"], ["raised", "Stickered: raised"], ["thin", "Stickered: thin"], ["flat", "Stickered: flat print"]];
 const FINISHES: [CubeLook["finish"], string][] = [["", "The skin's own"], ["matte", "Matte"], ["uv", "UV-coated (glossy)"]];
 
-const selectClass = "bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white";
+const selectClass = "bg-white/[0.04] border border-white/10 rounded-lg px-3 min-h-10 text-[15px] text-white";
 
 function CubeLookSection() {
   const { look, setLook, autoSkin, cubeLook } = useCubeLook();
@@ -51,7 +51,7 @@ function CubeLookSection() {
         <div className="size-40 shrink-0 self-center sm:self-auto">
           <CubeVisualisation cameraLatitude={28} cameraLongitude={32} />
         </div>
-        <p className="text-xs text-gray-500">
+        <p className="text-[15px] leading-snug text-gray-400">
           How the cube is drawn everywhere in the app. <strong className="text-gray-300">Auto</strong> picks the skin that suits the
           connected smart cube (GAN, QiYi, MoYu…) by its name — now: {SKIN_LABELS[autoSkin]}. With a cube connected it always gets the skin that suits it, unless you gave it its own (My cubes).
           {cubeLook && (
@@ -112,7 +112,7 @@ function MoveReadingRow() {
     setMoveReading({ ...reading, [kind]: list.includes(m) ? list.filter((x) => x !== m) : [...list, m] });
   };
   const chip = (on: boolean) =>
-    `w-8 py-1 rounded-md text-xs font-mono font-semibold transition-colors ${on ? "bg-white/10 text-white" : "text-gray-600 hover:text-gray-300 hover:bg-white/[0.04]"}`;
+    `min-h-10 w-10 rounded-md text-[15px] font-mono font-semibold transition-colors ${on ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300 hover:bg-white/[0.04]"}`;
   return (
     <SettingsRow
       title="Slices and wide moves"
@@ -219,7 +219,7 @@ function LogoRow({ value, onChange }: { value: string; onChange: (logo: string) 
           {logos.length > 0 && (
             <span className="flex flex-wrap gap-1.5 mt-2">
               {logos.map((l) => (
-                <span key={l.id} className="flex items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-lg bg-white/[0.04] text-[11px] text-gray-300">
+                <span key={l.id} className="flex items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-lg bg-white/[0.04] text-[13px] text-gray-300">
                   <img src={l.image} alt="" className="size-5 object-contain" />
                   {l.name}
                   <button onClick={() => removeLogo(l.id)} className="text-gray-500 hover:text-red-400" title="Remove this logo">
@@ -238,7 +238,7 @@ function LogoRow({ value, onChange }: { value: string; onChange: (logo: string) 
           <select className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
             <LogoOptions logos={logos} />
           </select>
-          <button onClick={() => input.current?.click()} className="btn-secondary text-xs" title="Add an image as a logo">
+          <button onClick={() => input.current?.click()} className={BTN} title="Add an image as a logo">
             <Upload size={13} /> Add
           </button>
           <input
@@ -297,7 +297,7 @@ function MyCubesSection() {
   return (
     <Section title="My cubes">
       {sorted.length === 0 ? (
-        <p className="py-4 text-xs text-gray-500">No cube connected yet — every smart cube you connect is remembered here, with its own settings.</p>
+        <p className="py-4 text-[15px] text-gray-400">No cube connected yet — every smart cube you connect is remembered here, with its own settings.</p>
       ) : (
         sorted.map((c, i) => (
           <KnownCubeCard
@@ -366,18 +366,18 @@ function KnownCubeCard({
         <Bluetooth size={15} className={connected ? "text-emerald-400 shrink-0" : "text-gray-600 shrink-0"} />
         <div className="flex-1 min-w-0">
           <input
-            className="w-full bg-transparent border-b border-transparent hover:border-white/10 focus:border-white/20 text-sm font-semibold text-white outline-none"
+            className="w-full bg-transparent border-b border-transparent hover:border-white/10 focus:border-white/20 text-[16px] font-semibold text-white outline-none"
             defaultValue={c.label ?? ""}
             placeholder={c.deviceName}
             onBlur={(e) => updateCube(c.id, { label: e.target.value.trim() || undefined })}
             title="Your name for this cube"
           />
-          <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+          <p className="mt-0.5 truncate text-[13px] text-gray-400">
             {c.deviceName} · {c.protocol} · last used {new Date(c.lastSeen).toLocaleDateString()} · {records} records
           </p>
         </div>
-        {connected && <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">connected</span>}
-        <button onClick={onToggle} className="btn-secondary text-xs" aria-expanded={open} title={open ? "Hide this cube's settings" : "This cube's settings"}>
+        {connected && <span className="text-[15px] font-semibold text-emerald-400">Connected</span>}
+        <button onClick={onToggle} className={BTN} aria-expanded={open} title={open ? "Hide this cube's settings" : "This cube's settings"}>
           Settings <ChevronDown size={13} className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
         <button
@@ -395,7 +395,7 @@ function KnownCubeCard({
             <div className="size-32 shrink-0 self-center sm:self-auto">
               <CubeVisualisation skin={skin} cameraLatitude={28} cameraLongitude={32} />
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-[15px] leading-snug text-gray-400">
               How this cube is drawn while it's connected. Each setting is its own, or <strong className="text-gray-300">as in Cube look</strong> above — the skin by
               default the one that suits it.
             </p>
@@ -507,19 +507,115 @@ function KnownCubeCard({
   );
 }
 
-async function exportData(): Promise<void> {
-  const blob = new Blob([JSON.stringify(await buildBackup())], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `act-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const failure = (what: string, err: unknown) =>
-  isQuotaError(err) ? `${what} failed — not enough storage space.` : err instanceof SyntaxError ? `${what} failed — this file is not a backup.` : `${what} failed — the storage did not answer.`;
+  isQuotaError(err) ? `${what} failed: not enough storage space.` : err instanceof SyntaxError ? `${what} failed: this file is not a backup.` : `${what} failed: the storage did not answer.`;
+
+/** What the page answers to a click; `reload`: it stays until the page is loaded again. */
+interface Said {
+  text: string;
+  reload: boolean;
+}
+
+const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+/** First on the page: everything is in this browser, and this is the only way to keep it. */
+function BackupSection({ say }: { say: (text: string, reload?: boolean) => void }) {
+  const [last, setLast] = useState(lastBackup);
+  const [busy, setBusy] = useState(false);
+  const merge = useRef<HTMLInputElement>(null);
+  const restore = useRef<HTMLInputElement>(null);
+  const solves = getSolves().length;
+  const attempts = getTrainerAttempts().length;
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+      setLast(lastBackup());
+    }
+  };
+  const save = () =>
+    run(async () => {
+      try {
+        await downloadBackup();
+        say("Backup saved. It is in your downloads.");
+      } catch (err) {
+        say(failure("Saving the backup", err));
+      }
+    });
+  const add = (file: File) =>
+    run(async () => {
+      try {
+        const r = await mergeBackupFile(await file.text());
+        const parts = [
+          `${count(r.added, "solve")} added`,
+          ...(r.attemptsAdded ? [`${count(r.attemptsAdded, "trainer attempt")} added`] : []),
+          ...(r.skipped ? [`${r.skipped} already here`] : []),
+          ...(r.invalid ? [`${r.invalid} unreadable`] : []),
+        ];
+        say(`${parts.join(", ")}.`);
+      } catch (err) {
+        say(`${failure("Adding the backup", err)} Nothing was changed.`);
+      }
+    });
+  const replace = (file: File) =>
+    run(async () => {
+      if (solves + attempts > 0 && !confirm(`Replace the ${count(solves, "solve")} and ${count(attempts, "trainer attempt")} here with the ones in "${file.name}"? What is only here is lost.`)) return;
+      try {
+        const { invalid } = await importBackup(await file.text());
+        say(`Backup restored.${invalid ? ` ${count(invalid, "unreadable record")} left out.` : ""} Reload to see all of it.`, true);
+      } catch (err) {
+        say(`${failure("Restoring", err)} Nothing was changed.`);
+      }
+    });
+  const file = (ref: React.RefObject<HTMLInputElement | null>, label: string, use: (f: File) => void) => (
+    <input
+      ref={ref}
+      type="file"
+      aria-label={label}
+      accept="application/json,.json"
+      className="hidden"
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (f) use(f);
+      }}
+    />
+  );
+
+  return (
+    <Section title="Backup">
+      <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-gray-200">
+        {solves + attempts > 0
+          ? `Your ${[solves && count(solves, "solve"), attempts && count(attempts, "trainer attempt")].filter(Boolean).join(" and ")} are only in this browser. `
+          : "Everything you do here is kept in this browser only. "}
+        {last ? `Last backup: ${day(last)}.` : "Save them as a file, in case its data is ever cleared."}
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button disabled={busy} onClick={() => void save()} className="min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white disabled:opacity-50">
+          Save a backup
+        </button>
+        <button disabled={busy} onClick={() => merge.current?.click()} className={BTN}>
+          Add from a backup
+        </button>
+        <button disabled={busy} onClick={() => restore.current?.click()} className={BTN}>
+          Restore a backup
+        </button>
+        {file(merge, "Backup to add", (f) => void add(f))}
+        {file(restore, "Backup to restore", (f) => void replace(f))}
+      </div>
+      <p className="mt-3 max-w-[60ch] text-[15px] leading-snug text-gray-400">
+        The file holds your solves with their gyro recordings, sessions, trainer attempts, plans, algorithm progress and settings. Adding keeps what is here. Restoring replaces it.
+      </p>
+    </Section>
+  );
+}
+
+const BTN = "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-white/[0.06] px-4 text-[15px] font-medium text-gray-200 hover:bg-white/[0.12] disabled:opacity-50";
+const BTN_DANGER = "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-white/[0.06] px-4 text-[15px] font-medium text-red-400 hover:bg-white/[0.12]";
 
 function SettingsRow({
   title,
@@ -535,8 +631,8 @@ function SettingsRow({
   return (
     <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-x-4 gap-y-2 py-4 ${last ? "" : "border-b border-white/[0.06]"}`}>
       <div>
-        <p className="text-sm font-medium text-white">{title}</p>
-        <div className="text-xs text-gray-500 mt-0.5 max-w-md">{description}</div>
+        <p className="text-[16px] font-semibold text-gray-100">{title}</p>
+        <div className="mt-0.5 max-w-lg text-[15px] leading-snug text-gray-400">{description}</div>
       </div>
       {action}
     </div>
@@ -545,38 +641,41 @@ function SettingsRow({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-6 first:mt-0">
-      <h2 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 px-1">{title}</h2>
-      <div className="panel px-5">{children}</div>
+    <section className="mt-12 first:mt-0">
+      <h2 className="mb-1 text-[22px] font-semibold text-white">{title}</h2>
+      <div>{children}</div>
     </section>
   );
 }
 
 export default function SettingsPage() {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const mergeInputRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const flash = (text: string) => {
-    setMessage(text);
-    setTimeout(() => setMessage(null), 2500);
-  };
+  const [said, setSaid] = useState<Said | null>(null);
+  const say = (text: string, reload = false) => setSaid({ text, reload });
+  useEffect(() => {
+    if (!said || said.reload) return;
+    const timer = setTimeout(() => setSaid(null), 6000);
+    return () => clearTimeout(timer);
+  }, [said]);
   // Part of the history may be out of reach (the notice says so): not cleared then, and never said to be.
   const cleared = (what: string) => (recordDb.complete() ? `${what} cleared.` : `${what}: only what is shown now was cleared.`);
 
   return (
     <div className="px-4 sm:px-6 py-3 pb-24">
-      <PageLabel className="block pt-1.5">Settings</PageLabel>
-      <div className="max-w-2xl mx-auto pt-6">
-      <p className="text-sm text-gray-500 mb-8">Data is stored locally in this browser only — no account, no backend.</p>
+      <div className="max-w-3xl mx-auto pt-6">
+      <h1 className="mb-8 text-[28px] font-semibold text-white">Settings</h1>
 
-      {message && (
-        <div className="mb-5 flex items-center gap-2 px-4 py-2.5 text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-xl">
-          <CheckCircle2 size={15} />
-          {message}
+      {said && (
+        <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/15 bg-gray-900 px-5 py-3 text-[16px] text-gray-100 shadow-lg shadow-black/30">
+          {said.text}
+          {said.reload && (
+            <button onClick={() => location.reload()} className="min-h-10 rounded-lg bg-gray-100 px-4 text-[15px] font-semibold text-gray-950 hover:bg-white">
+              Reload
+            </button>
+          )}
         </div>
       )}
 
+      <BackupSection say={say} />
       <CubeLookSection />
       <TurnArrowsSection />
       <MyCubesSection />
@@ -589,12 +688,13 @@ export default function SettingsPage() {
           action={
             <button
               onClick={() => {
+                if (!confirm("Clear learning status and times of every built-in algorithm set? This cannot be undone.")) return;
                 listGroups()
                   .filter((g) => g.isBuiltIn)
                   .forEach((g) => resetBuiltInGroup(g.id));
-                flash("Algorithm progress reset.");
+                say("Algorithm progress reset.");
               }}
-              className="btn-danger"
+              className={BTN_DANGER}
             >
               <RotateCcw size={13} /> Reset
             </button>
@@ -608,8 +708,10 @@ export default function SettingsPage() {
           description="Deletes every recorded solve and session. Trainer attempts and algorithm times are not affected."
           action={
             <button
-              onClick={() => void clearSolveHistory().then(() => flash(cleared("Solve history")))}
-              className="btn-danger"
+              onClick={() =>
+                confirm(`Delete all ${getSolves().length} solves and every session? This cannot be undone.`) && void clearSolveHistory().then(() => say(cleared("Solve history")))
+              }
+              className={BTN_DANGER}
             >
               <Trash2 size={13} /> Clear
             </button>
@@ -621,8 +723,10 @@ export default function SettingsPage() {
           last
           action={
             <button
-              onClick={() => void clearTrainerHistory().then(() => flash(cleared("Trainer history")))}
-              className="btn-danger"
+              onClick={() =>
+                confirm(`Delete all ${getTrainerAttempts().length} trainer attempts? This cannot be undone.`) && void clearTrainerHistory().then(() => say(cleared("Trainer history")))
+              }
+              className={BTN_DANGER}
             >
               <Trash2 size={13} /> Clear
             </button>
@@ -630,80 +734,6 @@ export default function SettingsPage() {
         />
       </Section>
 
-      <Section title="Backup">
-        <SettingsRow
-          title="Export data"
-          description="Downloads solve history, sessions, trainer history and algorithm progress as a JSON file."
-          action={
-            <button onClick={() => void exportData()} className="btn-secondary">
-              <Download size={13} /> Export
-            </button>
-          }
-        />
-        <SettingsRow
-          title="Merge data"
-          description="Adds the solves (with their gyro recordings) and trainer attempts of an exported JSON file to the ones here. Those already here are kept; a session with the same name is merged. Settings and algorithm progress stay as they are."
-          action={
-            <>
-              <input
-                ref={mergeInputRef}
-                type="file"
-                accept="application/json"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const r = await mergeBackupFile(await file.text());
-                    const parts = [
-                      `${count(r.added, "solve")} added`,
-                      ...(r.attemptsAdded ? [`${count(r.attemptsAdded, "trainer attempt")} added`] : []),
-                      ...(r.skipped ? [`${r.skipped} already here`] : []),
-                      ...(r.invalid ? [`${r.invalid} unreadable skipped`] : []),
-                    ];
-                    flash(`Merged: ${parts.join(", ")}.`);
-                  } catch (err) {
-                    flash(`${failure("Merge", err)} Nothing was changed.`);
-                  }
-                  e.target.value = "";
-                }}
-              />
-              <button onClick={() => mergeInputRef.current?.click()} className="btn-secondary">
-                <Upload size={13} /> Merge
-              </button>
-            </>
-          }
-        />
-        <SettingsRow
-          title="Import data"
-          description="Restores from a previously exported JSON file. Overwrites existing data with matching keys."
-          last
-          action={
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const { invalid } = await importBackup(await file.text());
-                    flash(`Data imported${invalid ? ` (${count(invalid, "unreadable record")} skipped)` : ""} — reload the page to see all of it.`);
-                  } catch (err) {
-                    flash(failure("Import", err));
-                  }
-                  e.target.value = "";
-                }}
-              />
-              <button onClick={() => fileInputRef.current?.click()} className="btn-secondary">
-                <Upload size={13} /> Import
-              </button>
-            </>
-          }
-        />
-      </Section>
       </div>
     </div>
   );

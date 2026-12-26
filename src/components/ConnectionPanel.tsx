@@ -1,16 +1,20 @@
 /**
- * Bluetooth connection panel — cube (required) + timer (optional, solve mode only).
- * Purely presentational: receives connection state + callbacks. (Mark as
- * solved / turn arrows live by the cube — CubeTools.)
+ * The devices of a page's own header row. The cube is in the app's header on
+ * every page (CubeStatus), so what is left here is the separate Bluetooth
+ * timer, and the cube where a dialog covers the header (`cubeHere`).
  */
 
-import { Bluetooth, BluetoothConnected, BatteryFull, BatteryMedium, BatteryLow, Timer } from "lucide-react";
+import { Bluetooth, Timer } from "lucide-react";
 import type { DeviceConnection } from "../types/hardware";
+import { Battery, DISCONNECT } from "./CubeStatus";
+import { HeaderMenu } from "./HeaderMenu";
 
 interface ConnectionPanelProps {
   cube: DeviceConnection;
   onConnectCube: () => void;
   onDisconnectCube: () => void;
+  /** Show the cube as well: this is on top of the app's header. */
+  cubeHere?: boolean;
 
   /** Omit entirely on pages that don't use a separate BT timer. */
   timer?: DeviceConnection;
@@ -18,80 +22,51 @@ interface ConnectionPanelProps {
   onDisconnectTimer?: () => void;
 }
 
-function BatteryIcon({ level }: { level: number | null }) {
-  if (level === null) return null;
-  const Icon = level > 60 ? BatteryFull : level > 25 ? BatteryMedium : BatteryLow;
-  const colorClass = level > 25 ? "text-gray-400" : "text-red-400";
-  return (
-    <span className={`flex items-center gap-1 text-[11px] tabular-nums ${colorClass}`}>
-      <Icon size={13} />
-      {level}%
-    </span>
-  );
-}
+const button = "inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[15px] font-medium text-gray-400 hover:bg-white/[0.06] hover:text-white";
 
-function DeviceButton({
-  connection,
-  label,
-  icon,
-  onConnect,
-  onDisconnect,
-}: {
-  connection: DeviceConnection;
-  label: string;
-  icon: React.ReactNode;
-  onConnect: () => void;
-  onDisconnect: () => void;
-}) {
+function Device({ connection, name, onConnect, onDisconnect }: { connection: DeviceConnection; name: "cube" | "timer"; onConnect: () => void; onDisconnect: () => void }) {
+  const icon = name === "cube" ? <Bluetooth size={18} aria-hidden /> : <Timer size={18} aria-hidden />;
   if (!connection.connected) {
     return (
-      <button onClick={onConnect} className="btn-secondary" title={`Connect ${label}`}>
-        {icon}
-        {label}
+      <button onClick={onConnect} className={button}>
+        {icon} Connect {name}
       </button>
     );
   }
-
   return (
-    <button
-      onClick={onDisconnect}
-      className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 transition-all group"
-      title="Click to disconnect"
+    <HeaderMenu
+      kind="dialog"
+      className={button}
+      panelClassName="w-64 p-4"
+      label={
+        <>
+          {icon}
+          <span className="max-w-32 truncate">{connection.deviceName ?? name}</span>
+          {connection.battery !== null && <Battery level={connection.battery} />}
+        </>
+      }
     >
-      <BluetoothConnected size={13} className="group-hover:hidden" />
-      <span className="hidden group-hover:inline">✕</span>
-      <span className="max-w-24 truncate">{connection.deviceName ?? label}</span>
-      <BatteryIcon level={connection.battery} />
-    </button>
+      {(close) => (
+        <button
+          className={DISCONNECT}
+          onClick={() => {
+            close();
+            onDisconnect();
+          }}
+        >
+          Disconnect the {name}
+        </button>
+      )}
+    </HeaderMenu>
   );
 }
 
-export function ConnectionPanel({
-  cube,
-  onConnectCube,
-  onDisconnectCube,
-  timer,
-  onConnectTimer,
-  onDisconnectTimer,
-}: ConnectionPanelProps) {
+export function ConnectionPanel({ cube, onConnectCube, onDisconnectCube, cubeHere = false, timer, onConnectTimer, onDisconnectTimer }: ConnectionPanelProps) {
+  if (!cubeHere && !timer) return null;
   return (
-    <div className="flex items-center gap-2">
-      <DeviceButton
-        connection={cube}
-        label="Cube"
-        icon={<Bluetooth size={13} />}
-        onConnect={onConnectCube}
-        onDisconnect={onDisconnectCube}
-      />
-      {timer && onConnectTimer && onDisconnectTimer && (
-        <DeviceButton
-          connection={timer}
-          label="Timer"
-          icon={<Timer size={13} />}
-          onConnect={onConnectTimer}
-          onDisconnect={onDisconnectTimer}
-        />
-      )}
+    <div className="flex items-center gap-1">
+      {cubeHere && <Device connection={cube} name="cube" onConnect={onConnectCube} onDisconnect={onDisconnectCube} />}
+      {timer && onConnectTimer && onDisconnectTimer && <Device connection={timer} name="timer" onConnect={onConnectTimer} onDisconnect={onDisconnectTimer} />}
     </div>
   );
 }

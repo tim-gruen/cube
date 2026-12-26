@@ -1,5 +1,5 @@
 /**
- * DebugPage — raw move log from the Bluetooth cube with live 3D visualisation.
+ * DebugPage ("Check the cube") — where a delay comes from (DelayPanel), the raw move log from the Bluetooth cube with live 3D visualisation.
  *
  * Ported from cube_trainer's DebugPage: a passive diagnostic tool, not a
  * trainer mode — no scramble/timer/session, just "every move the connected
@@ -9,23 +9,24 @@
  *
  * Left panel: optional CubeVisualisation that tracks every incoming move.
  * Right panel: scrollable move log table with relative and absolute timestamps.
- * Header: connect/disconnect the cube, toggle cube visibility, reset cube
+ * Header: toggle cube visibility, reset cube
  * state, clear move log.
  */
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Trash2, RotateCcw, Box } from "lucide-react";
 import { useSmartCube } from "../hooks/useSmartCube";
-import { ConnectionPanel } from "../components/ConnectionPanel";
+import { DelayPanel } from "../components/DelayPanel";
 import { CubeVisualisation, type CubeVisualisationRef } from "../components/CubeVisualisation";
 import { TryAlgorithmPanel } from "../components/TryAlgorithmPanel";
 import { GyroDebugPanel } from "../components/GyroDebugPanel";
 
-type DebugTab = "log" | "try" | "gyro";
+type DebugTab = "delay" | "log" | "try" | "gyro";
 
 const TABS: { id: DebugTab; label: string }[] = [
-  { id: "log", label: "Move Log" },
-  { id: "try", label: "Try Algorithm" },
+  { id: "delay", label: "Delay" },
+  { id: "log", label: "Turns" },
+  { id: "try", label: "Try an algorithm" },
   { id: "gyro", label: "Gyroscope" },
 ];
 
@@ -54,7 +55,7 @@ function formatAbsolute(ts: number): string {
 }
 
 export default function DebugPage() {
-  const [activeTab, setActiveTab] = useState<DebugTab>("log");
+  const [activeTab, setActiveTab] = useState<DebugTab>("delay");
   const [moves, setMoves] = useState<MoveEntry[]>([]);
   const [showCube, setShowCube] = useState(true);
   const startTimeRef = useRef<number | null>(null);
@@ -69,7 +70,7 @@ export default function DebugPage() {
     cubeRef.current?.addMove(move);
   }, []);
 
-  const cube = useSmartCube({ onMove: handleMove });
+  useSmartCube({ onMove: handleMove });
 
   // Auto-scroll to the newest move.
   useEffect(() => {
@@ -87,14 +88,14 @@ export default function DebugPage() {
 
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 4rem)" }}>
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-1">
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide rounded-lg transition-colors ${
-                activeTab === t.id ? "text-white bg-white/[0.08]" : "text-gray-600 hover:text-gray-300 hover:bg-white/[0.03]"
+              className={`min-h-10 px-3 text-[15px] font-medium rounded-lg transition-colors ${
+                activeTab === t.id ? "text-white bg-white/[0.08]" : "text-gray-400 hover:text-white hover:bg-white/[0.03]"
               }`}
             >
               {t.label}
@@ -130,12 +131,12 @@ export default function DebugPage() {
               </button>
             </>
           )}
-
-          <ConnectionPanel cube={cube} onConnectCube={cube.connect} onDisconnectCube={cube.disconnect} />
         </div>
       </div>
 
-      {activeTab === "log" ? (
+      {activeTab === "delay" ? (
+        <DelayPanel />
+      ) : activeTab === "log" ? (
         <div className="flex flex-1 min-h-0">
           {showCube && (
             <div className="flex-none w-72 xl:w-96 border-r border-white/[0.06] flex items-center justify-center p-6">

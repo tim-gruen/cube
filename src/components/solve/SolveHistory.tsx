@@ -15,7 +15,7 @@ import { FLUENCY_TOOLTIP, recordFluency } from "../../logic/stageDetection/fluen
 import { formatRelativeTime, formatTime } from "../../logic/statistics";
 import { solveEndedAt } from "../../services/solveStore";
 import type { SolveRecord, StoredSession } from "../../types/solve";
-import { StatsChart } from "../StatsChart";
+import { StatsChart } from "../LazyStatsChart";
 
 type SortKey = "nr" | "time" | "moves" | "tps" | "fluency";
 /** The direction a first click gives: newest, fastest, fewest turns, most turns a second, best fluency on top. */

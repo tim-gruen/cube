@@ -22,7 +22,7 @@ import "@wodzik/cubecore/element"; // registers <cube-player>
 import type { ArrowTarget, CubePlayer } from "@wodzik/cubecore/element";
 import type { Skin } from "@wodzik/cubecore/render";
 import { useCubeLook } from "../hooks/useCubeLook";
-import { type Frame, type Mask, type State, isSolved } from "@wodzik/cubecore/core";
+import { type Frame, type Mask, type State, isSolved, parseAlg } from "@wodzik/cubecore/core";
 import { frameQuaternion } from "../logic/frameView";
 import { IDENTITY } from "@wodzik/cubecore/bluetooth";
 import { calibrateAs, isCalibrated, setShownView } from "../services/gyroOrientation";
@@ -110,6 +110,14 @@ export interface CubeVisualisationRef {
 }
 
 /** cubing.js visualization names → <cube-player> views. */
+/**
+ * A turn made on the real cube is over when its message arrives, so the picture
+ * only has to show which layer it was. cubecore's 120 ms, eased in, made the
+ * first turn after a pause look late: in a row of turns each one cuts the last
+ * one's animation short, that one is seen in full.
+ */
+const LIVE_TURN_MS = 60;
+
 const VIEW: Record<VisualizationMode, string> = { "3D": "3d", PG3D: "3d", "2D": "net", "experimental-2D-LL": "top" };
 
 export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisationProps>(
@@ -258,8 +266,8 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
 
     useImperativeHandle(ref, () => ({
       addMove: (move: string) => {
-        const trimmed = move.trim();
-        if (trimmed) playerRef.current?.pushMove(trimmed);
+        const renderer = playerRef.current?.renderer;
+        for (const m of parseAlg(move.trim())) void renderer?.animate(m, LIVE_TURN_MS);
       },
       reset: () => {
         const p = playerRef.current;
