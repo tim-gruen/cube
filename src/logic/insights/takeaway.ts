@@ -12,30 +12,45 @@
  * is only ever compared with the same case: a long algorithm is not a slow
  * one.
  *
- * `costsOf` reads facts only, so it runs on any earlier solve too (the
- * streak: how many solves in a row had this as their largest cost).
- * `takeawayOf` writes the texts. Advice follows the evidence in the solve:
+ * The level is the user's goal, and someone two or three seconds from it is
+ * over its marks in every solve. The goal stays; the choice of what to say
+ * makes the difference: half of what a topic costs in every recent solve does
+ * not count when topics are ranked, so an unusual loss comes before the
+ * habit; a solve clearly faster than usual says that first; and a wait
+ * shorter than usual says by how much.
+ *
+ * `costsOf` reads facts only, so it runs on any earlier solve too (what each
+ * topic usually costs). `takeawayOf` writes the texts. Advice follows the evidence in the solve:
  * f2lFlow's causes, the time taken to plan, the case. Below MIN_COST_MS
  * nothing is worth changing and it says so instead of inventing a tip.
  *
  * Pure.
  */
 
+import { applyMoves, isSolved } from "@wodzik/cubecore/core";
 import { type CaseKind, caseTitle } from "../solveCases";
 import type { SolveRecord } from "../../types/solve";
 import type { StageBoundary } from "../stageDetection/types";
-import { groupOf, skipAuf, skipOf, usable } from "./baselines";
+import { startStateOf } from "../stageDetection/methodTracker";
+import { groupOf, median, skipAuf, skipOf, usable } from "./baselines";
 import { boundariesOf } from "./facts";
 import { f2lFlow, gapBefore, pairUnits, type PairFlow } from "./f2lFlow";
 import { CROSS_GAP_MS, GAP_TARGETS } from "./gapTargets";
 import { crossDownFrame, crossFaceOf } from "./held";
 import { type Level, autoLevel } from "./levels";
-import { BAD_MADS, type Baselines, MIN_CASE_SAMPLES, MIN_SAMPLES, type Mistake, type SolveFacts, TURN_ALLOWANCE_MS, type UnitFacts } from "./types";
+import { BAD_MADS, type Baselines, caseUsual, MIN_CASE_SAMPLES, MIN_SAMPLES, type Mistake, type SolveFacts, TURN_ALLOWANCE_MS, type UnitFacts } from "./types";
 
 /** Nothing under this is worth a sentence. */
 export const MIN_COST_MS = 500;
 /** More turns than usual in F2L from which the count is the point. */
 const MIN_EXTRA_MOVES = 6;
+/** A solve this much faster than usual was a good one, whatever is left to gain. */
+const GOOD_SOLVE_MS = 500;
+/** This much less of a wait than usual is worth saying. */
+const LESS_WAIT_MS = 300;
+/** What a topic usually costs is taken from this many solves before. */
+const HABIT_WINDOW = 20;
+const WAITS: readonly CostId[] = ["cross_wait", "first_pair", "pair_gap", "oll_look", "pll_look"];
 /** A plan shorter than this left inspection time unused. */
 const SHORT_PLAN_MS = 8000;
 
@@ -63,6 +78,9 @@ export interface Cost {
 
 const unitOf = (f: SolveFacts, id: string) => f.units.find((u) => u.id === id);
 const realCase = (u: UnitFacts | undefined) => (u?.case && u.case.name !== "skip" && u.case.name !== "other" ? u.case : null);
+
+/** The user's own numbers for the unit's case. */
+const ownCase = (u: UnitFacts | undefined, b: Baselines | null) => (realCase(u) ? b?.cases[`${realCase(u)!.kind}:${realCase(u)!.name}`] : undefined);
 
 /** The time before an OLL / PLL algorithm, the top-layer turn and the second look after it included. */
 const lookBefore = (u: UnitFacts) => gapBefore(u) + Math.max(0, u.aufMs - (u.auf?.post?.costMs ?? 0));
@@ -110,8 +128,7 @@ export function costsOf(f: SolveFacts, b: Baselines | null, level: Level): Cost[
     const u = unitOf(f, id);
     if (!u || !usable(u)) continue;
     add(`${id}_look`, lookBefore(u) - T[id], id);
-    const c = realCase(u);
-    const own = c ? b?.cases[`${c.kind}:${c.name}`] : undefined;
+    const own = ownCase(u, b);
     if (own && own.total.n >= MIN_CASE_SAMPLES) {
       const over = u.totalMs - u.lookMs - u.mistakeMs - (own.total.median - own.look.median);
       if (over >= BAD_MADS * own.total.mad) add(`${id}_turn`, over, id);
@@ -135,8 +152,6 @@ export interface Takeaway {
   /** The gap to put its length on (the solve line), and the moment to replay. */
   span: { fromMs: number; toMs: number; fromMove: number; toMove: number; wait: boolean } | null;
   best: boolean;
-  /** Solves in a row, this one included, with the same largest cost. */
-  streak: number;
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -211,7 +226,7 @@ export interface TakeawayInput {
   baselines: Baselines | null;
   /** The sub-X band aimed at; default: from the usual solve (this one, without a history). */
   level?: Level;
-  /** Earlier solves' facts, any order: for the streak. */
+  /** Earlier solves' facts, any order: what each topic usually costs. */
   earlier?: readonly SolveFacts[];
   boundaries?: readonly StageBoundary[];
   /** A raw move's name as the user held the cube. */
@@ -226,19 +241,30 @@ export const levelFor = (f: SolveFacts, b: Baselines | null): Level => autoLevel
 export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b), earlier = [], boundaries = boundariesOf(rec), nameOf = (i) => rec.moves[i]?.move ?? "", about }: TakeawayInput): Takeaway | null {
   if (rec.method !== "CFOP" || !f.units.some((u) => u.startMove !== null)) return null;
   const t: number[] = rec.moves.map((m) => m.relativeMs);
+  // turns that never arrived from the cube: whatever would be said about the solve is not what happened
+  if (!isSolved(applyMoves(startStateOf(rec.scramble), rec.moves.map((m) => m.move).join(" "))))
+    return { id: "clean", ms: 0, what: "Some turns are missing from this solve, so there is nothing to say about it.", next: null, unit: null, span: null, best: false };
   const all = costsOf(f, b, level);
-  const cost = about ? all.find((c) => about.includes(c.id)) : all.find((c) => c.ms >= MIN_COST_MS);
+  const before = earlier
+    .filter((e) => e.endedAt < f.endedAt && e.population === f.population && !e.isDNF)
+    .sort((x, y) => y.endedAt - x.endedAt)
+    .slice(0, HABIT_WINDOW)
+    .map((e) => new Map(costsOf(e, b, level).map((c) => [c.id, c.ms])));
+  /** What this topic costs in the middle one of the solves before; 0 without a history. */
+  const habit = (id: CostId) => (before.length >= MIN_SAMPLES ? median(before.map((m) => m.get(id) ?? 0)) : 0);
+  const news = (c: Cost) => (c.id === "mistake" ? c.ms : c.ms - habit(c.id) / 2);
+  const cost = about ? all.find((c) => about.includes(c.id)) : all.filter((c) => c.ms >= MIN_COST_MS).sort((x, y) => news(y) - news(x))[0];
   const best = !!b && b.n >= MIN_SAMPLES && b.bestTimeMs !== null && f.timeMs < b.bestTimeMs;
   const gapSpan = (i: number, wait = true) => ({ fromMs: i > 0 ? t[i - 1] : 0, toMs: t[i], fromMove: Math.max(0, i - 1), toMove: i, wait });
 
+  const usual = b && b.n >= MIN_SAMPLES ? b.total.median : null;
   if (!cost) {
-    const usual = b && b.n >= MIN_SAMPLES ? b.total.median : null;
     const skip = skipOf(f);
     const d = usual === null ? 0 : usual - f.timeMs;
     const what = best
       ? `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s${skip ? `, with ${skip}` : ""}.`
       : `Nothing cost you more than half a second${skip ? `, and you had ${skip}` : ""}.`;
-    return { id: "clean", ms: 0, what, next: best ? "No long wait and no slip. Solve the next one the same way." : d >= 300 ? `${s1(d)} faster than usual. Solve the next one the same way.` : null, unit: null, span: null, best, streak: 1 };
+    return { id: "clean", ms: 0, what, next: best ? "No long wait and no slip. Solve the next one the same way." : d >= 300 ? `${s1(d)} faster than usual. Solve the next one the same way.` : null, unit: null, span: null, best };
   }
 
   const flow = f2lFlow(rec, f, boundaries);
@@ -315,7 +341,7 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       break;
     case "oll_turn":
     case "pll_turn":
-      what = `${caseWord(u)[0].toUpperCase()}${caseWord(u).slice(1)} took ${s1(cost.ms)} longer to turn than it usually takes you.`;
+      what = `${caseWord(u)[0].toUpperCase()}${caseWord(u).slice(1)} took ${s1(cost.ms)} longer to turn than ${caseUsual(ownCase(u, b)!.total.n) ? "it usually takes you" : `the last ${ownCase(u, b)!.total.n} times`}.`;
       next = u!.pauseMs > 300 ? "You stopped in the middle of it. Do it a few times slowly, without stopping." : `Do ${caseWord(u)} a few times before the next solve.`;
       span = null;
       break;
@@ -338,13 +364,12 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       break;
   }
 
-  let streak = 1;
-  const before = earlier.filter((e) => e.endedAt < f.endedAt && e.population === f.population).sort((x, y) => y.endedAt - x.endedAt);
-  for (const e of before.slice(0, 9)) {
-    if (costsOf(e, b, level).find((c) => c.ms >= MIN_COST_MS)?.id !== cost.id) break;
-    streak++;
+  const less = habit(cost.id) - cost.ms;
+  if (WAITS.includes(cost.id) && less >= LESS_WAIT_MS) next = `That is ${s1(less)} less than usual. ${next ?? ""}`.trim();
+  const faster = usual === null ? 0 : usual - f.timeMs;
+  if (!about && (best || (faster >= GOOD_SOLVE_MS && cost.id !== "mistake"))) {
+    next = `${what} ${next ?? ""}`.trim();
+    what = best ? `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s.` : `${s1(faster)} faster than usual.`;
   }
-  if (best && !about) next = `${what} ${next ?? ""}`.trim();
-  if (best && !about) what = `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s.`;
-  return { id: cost.id, ms: cost.ms, what, next, unit: cost.unit, span, best, streak };
+  return { id: cost.id, ms: cost.ms, what, next, unit: cost.unit, span, best };
 }

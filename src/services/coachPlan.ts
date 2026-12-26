@@ -21,7 +21,7 @@ import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, makePlan, replan } from "../logic/coach/plan";
-import { type CoachAttempt, type DrillTry, countBlock, isDone, shareSolves } from "../logic/coach/progress";
+import { type CoachAttempt, type DrillTry, countBlock, isDone, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { caseLocation } from "../logic/solveCases";
@@ -29,6 +29,7 @@ import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
 import { openDrill } from "./drillNav";
+import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
 import { openLookahead } from "./lookahead";
 import { openTab } from "./tabNav";
 import { openTrainer } from "./trainerNav";
@@ -166,22 +167,34 @@ const algsOf = (b: StoredBlock) => (b.spec.type === "drill" ? (drillCase(b.spec.
 /** Drill tries carry no date: those beyond what each algorithm had at the start. */
 const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
 
+/** Today's solves by the timer block they belong to, oldest first: what the count and the Solve page's set go by. */
+function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number })[]> {
+  const mine = plan.blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null);
+  if (!mine.length) return new Map();
+  const since = Math.min(...mine.map((b) => b.startedAt!));
+  const solves = coachSolves()
+    .filter((s) => s.endedAt >= since)
+    .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
+  return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);
+}
+blockSolvesFrom((id) => {
+  const plan = todaysPlan();
+  return plan?.blocks.some((b) => b.id === id) ? (solvesByBlock(plan).get(id) ?? []) : null;
+});
+
 /** Counts today's started blocks again. True: something changed. */
 function recount(): boolean {
   const plan = todaysPlan();
-  const open = plan?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
+  // the block of the set on show also when it is done: a solve of it can still be deleted
+  const shown = focusSet()?.block?.id;
+  const open = plan?.blocks.filter((b) => b.startedAt !== null && (!isDone(b) || b.id === shown)) ?? [];
   if (!plan || !open.length) return false;
   const since = Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? []));
-  const solves = open.some((b) => b.spec.type === "solves")
-    ? coachSolves()
-        .filter((s) => s.endedAt >= since)
-        .map((s) => ({ at: s.endedAt, record: s }))
-    : [];
-  const shared = shareSolves(plan.blocks, solves);
+  const shared = open.some((b) => b.spec.type === "solves") ? solvesByBlock(plan) : null;
   const attempts = getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[];
   let changed = false;
   for (const b of open) {
-    const c = countBlock(b, { attempts, solves: (shared.get(b.id) ?? []).map((s) => ({ at: s.at, row: rowOfSolve(s.record) })), drill: drillTries });
+    const c = countBlock(b, { attempts, solves: shared?.get(b.id) ?? [], drill: drillTries });
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
     b.passed = c.passed;
@@ -205,6 +218,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       coachProgressChanged();
     }, 0);
   });
+  // the page was opened again on another day
+  queueMicrotask(dropOldSet);
   // another tab
   window.addEventListener("storage", (e) => {
     if (e.key !== COACH_KEY) return;
@@ -218,7 +233,10 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 /** Opens the place the block is practised in, set up for it. */
 export async function openBlock(block: StoredBlock): Promise<void> {
   const spec = block.spec;
-  if (spec.type === "solves") return openTab("solve");
+  if (spec.type === "solves") {
+    startBlockSet(block, todaysPlan()?.level ?? 12);
+    return openTab("solve");
+  }
   if (spec.type === "drill") {
     const { group, subgroup } = caseLocation(spec.kind);
     return openDrill({ group, subgroup, caseName: spec.name });
@@ -240,12 +258,18 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
 }
 
+/** A set of a block that is not in today's plan any more (another day, an import) has nothing to count. */
+function dropOldSet(): void {
+  const id = focusSet()?.block?.id;
+  if (id && !todaysPlan()?.blocks.some((b) => b.id === id)) putSetAway();
+}
 let dayShown = today();
 /** The practice day may have ended while the page was asleep: whoever shows the plan looks again. */
 export function checkDay(): void {
   const day = planDay();
   if (dayShown === day) return;
   dayShown = day;
+  dropOldSet();
   notify();
 }
 
@@ -272,6 +296,14 @@ export function currentBlock(): PracticeBlock | null {
   const open = todaysPlan()?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
   const b = open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
   return b ? asPractice(b) : null;
+}
+
+/** Whether the newest solve was the one that finished this timer block. */
+export function justFinished(b: StoredBlock): boolean {
+  const plan = todaysPlan();
+  if (!plan || !isDone(b)) return false;
+  const last = solvesByBlock(plan).get(b.id)?.at(-1);
+  return last !== undefined && last.id === coachSolves()[0]?.id;
 }
 
 /** One of today's blocks, also when it is done. */

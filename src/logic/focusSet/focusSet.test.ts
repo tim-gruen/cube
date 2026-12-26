@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { SolveFacts, UnitFacts } from "../insights/types";
-import { addSolve, createSet, judge, judged, parseSet, rankGoals, removeSolve, startMark, summarise } from "./focusSet";
+import { countBlock } from "../coach/progress";
+import type { CoachRow, SolveMark, StoredBlock } from "../coach/types";
+import { addSolve, blockSet, createSet, judge, judged, parseSet, rankGoals, removeSolve, startMark, summarise, withBlockSolves } from "./focusSet";
 import { GOALS, goalById, MEASURES } from "./goals";
 
 const unit = (id: string, gapMs: number, x: Partial<UnitFacts> = {}): UnitFacts => ({
@@ -128,5 +130,37 @@ describe("goals", () => {
       expect([g.measure, ...g.guards].every((m) => m in MEASURES)).toBe(true);
       expect(createSet({ id: "x", goal: g, level: 12, recent, startedAt: 1 }).title).toMatch(/\d\.\d s/);
     }
+  });
+});
+
+describe("a block of the coach's plan", () => {
+  const row = (look: number, x: Partial<CoachRow> = {}) =>
+    ({ ms: 14000, parts: { mistakes: 0 }, cross: { moves: 7, pause: 0 }, pairs: [{ moves: 0, look: 0 }, { moves: 8, look }, { moves: 8, look: 900 }], oll: { look: 200, exec: 1500 }, pll: { look: 700, exec: 1800 }, ...x }) as unknown as CoachRow;
+  const block = (mark: SolveMark, maxMs = 400, target = 3): StoredBlock => ({ id: "b", skill: "first-pair", part: null, title: "", why: "", goal: "", target, need: 2, minutes: 5, spec: { type: "solves", mark, maxMs }, startedAt: 100, done: 0, passed: 0 });
+  const make = (b: StoredBlock) => blockSet(b, { id: "s", level: 12, usualMs: null });
+  const rows = [row(300), null, row(500), row(0, { pairs: [] }), row(400), row(100)];
+  const solved = rows.map((r, i) => ({ id: `s${i}`, timeMs: 14000, row: r }));
+  const evidence = { attempts: [], solves: rows.map((r, i) => ({ at: 100 + i, row: r })) };
+
+  it("has the block's mark, count and no guards; the mark is the gap a cuber counts", () => {
+    expect(make(block("first_pair"))).toMatchObject({ goal: "first_pair", size: 3, startedAt: 100, source: "coach", title: "First pair within 0.7 s of the cross", rules: [{ measure: "first_pair_gap", max: 700 }] });
+    expect(make(block("clean", 0))!.title).toBe("No mistake. Slower is fine");
+  });
+  it("normal solves have no set", () => expect([make(block("any")), make(block("time")), make({ ...block("first_pair"), startedAt: null })]).toEqual([null, null, null]));
+  it("counts the same solves the same way as the plan, whatever the mark", () => {
+    for (const mark of ["first_pair", "f2l_flow", "cross_flow", "last_layer", "clean"] as const)
+      for (const target of [2, 3, 10]) {
+        const b = block(mark, 400, target);
+        const s = withBlockSolves(make(b)!, solved, 9);
+        const c = countBlock(b, evidence);
+        expect([judged(s).length, judged(s).filter((r) => r.pass).length]).toEqual([c.done, c.passed]);
+        expect(s.endedAt !== null).toBe(c.done >= target);
+      }
+  });
+  it("a deleted solve is made up for by the next one", () => {
+    const s = withBlockSolves(make(block("first_pair", 400, 2))!, solved, 9);
+    expect(s.results.map((r) => r.solveId)).toEqual(["s0", "s1"]);
+    expect(withBlockSolves(s, solved.slice(1), 9).results.map((r) => r.solveId)).toEqual(["s1", "s2"]);
+    expect(withBlockSolves(s, solved.slice(0, 1), 9).endedAt).toBeNull();
   });
 });

@@ -8,7 +8,7 @@
  */
 
 import type { TrainerAttempt } from "../../types/trainer";
-import type { CoachRow, StoredBlock } from "./types";
+import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
@@ -42,6 +42,30 @@ const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join()
  */
 export const isF2lTry = (a: CoachAttempt, slots: readonly string[]) => a.type === "f2l" && set(a.slots) === set(slots) && (a.slot !== "free" || slots.length === 4);
 
+const longest = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
+/** What a mark looks at, ms; null: this solve cannot say (every pair or both last-layer steps were skips). */
+const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> = {
+  time: (r) => r.ms,
+  clean: (r) => r.parts.mistakes,
+  // the first pair with turns of its own: after an xcross the next one
+  first_pair: (r) => r.pairs.find((p) => p.moves > 0)?.look ?? null,
+  f2l_flow: (r) => longest(r.pairs.filter((p) => p.moves > 0).map((p) => p.look)),
+  cross_flow: (r) => (r.cross.moves > 0 ? r.cross.pause : null),
+  last_layer: (r) => longest([r.oll, r.pll].filter((x) => x.exec > 0).map((x) => x.look)),
+};
+type SolveSpec = Extract<StoredBlock["spec"], { type: "solves" }>;
+/**
+ * One solve against a timer block's mark. The Solve page's focus set shows
+ * exactly this (services/focusSet), so its dots and the plan's count agree.
+ * `pass` null: it does not count, one more to do.
+ */
+export function solveTry(spec: SolveSpec, row: CoachRow | null): { value: number | null; pass: boolean | null } {
+  if (spec.mark === "any") return { value: null, pass: true };
+  if (!row) return { value: null, pass: false };
+  const value = MARKED[spec.mark](row);
+  return { value, pass: value === null ? null : value <= (spec.mark === "clean" ? 0 : spec.maxMs) };
+}
+
 /** Every try of the block so far, oldest first: passed or not. */
 export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   if (block.startedAt === null) return [];
@@ -52,13 +76,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     return ev.solves
       .filter((s) => s.at >= since)
       .sort((a, b) => a.at - b.at)
-      .map(({ row }) => {
-        if (spec.mark === "any") return true;
-        if (!row) return false;
-        if (spec.mark === "time") return row.ms <= spec.maxMs;
-        if (spec.mark === "clean") return row.parts.mistakes === 0;
-        return !!row.pairs[0] && row.pairs[0].look <= spec.maxMs;
-      });
+      .flatMap(({ row }) => solveTry(spec, row).pass ?? []);
   }
   const mine = (a: CoachAttempt): boolean => {
     if (a.endedAt < since || !isTry(a)) return false;
@@ -86,13 +104,18 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
 /**
  * Each solve goes to one block only: of those open when it was done, the one
  * started last. Finished blocks take part, so that theirs don't count again.
+ * A solve that cannot say anything about a block's mark (`counts`) stays with
+ * the block but takes no place in it: one more to do.
  */
-export function shareSolves<S extends { at: number }>(blocks: readonly StoredBlock[], solves: readonly S[]): Map<string, S[]> {
+export function shareSolves<S extends { at: number }>(blocks: readonly StoredBlock[], solves: readonly S[], counts: (b: StoredBlock, s: S) => boolean = () => true): Map<string, S[]> {
   const mine = blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null).sort((a, b) => b.startedAt! - a.startedAt!);
   const out = new Map(mine.map((b) => [b.id, [] as S[]]));
+  const room = new Map(mine.map((b) => [b.id, b.target]));
   for (const s of [...solves].sort((a, b) => a.at - b.at)) {
-    const b = mine.find((x) => x.startedAt! <= s.at && out.get(x.id)!.length < x.target);
-    if (b) out.get(b.id)!.push(s);
+    const b = mine.find((x) => x.startedAt! <= s.at && room.get(x.id)! > 0);
+    if (!b) continue;
+    out.get(b.id)!.push(s);
+    if (counts(b, s)) room.set(b.id, room.get(b.id)! - 1);
   }
   return out;
 }

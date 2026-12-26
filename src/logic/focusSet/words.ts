@@ -7,13 +7,15 @@
  */
 
 import { type FocusResult, type FocusSet, judged, markText, summarise } from "./focusSet";
-import { type FocusGoal, MEASURES } from "./goals";
+import { type FocusGoal, goalById, MEASURES } from "./goals";
 
 /** The solve against the set's goal. `advice`: what the takeaway says about the same topic, if anything. */
 export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, advice: string | null): { what: string; next: string | null } {
   const rule = s.rules[0];
   const name = MEASURES[rule.measure].name;
   if (r.pass === null) return { what: "This one does not count for the set.", next: "A step it is about was skipped. Do one more." };
+  if (rule.measure === "mistakes")
+    return r.pass ? { what: "Passed. No mistake.", next: null } : { what: `Missed. ${r.value === null ? "This solve could not be read" : `Mistakes cost you ${markText(Math.max(100, r.value))}`}.`, next: advice ?? s.cue };
   if (r.pass) return { what: `Passed. ${name} ${markText(r.value!)}.`, next: null };
   if (r.missedGuard) {
     const g = r.missedGuard;
@@ -40,13 +42,16 @@ export function summaryWords(s: FocusSet): string {
   return `${x.passed} of ${x.of} passed. Average ${((x.averageMs ?? 0) / 1000).toFixed(2)}${usual}.`;
 }
 
-/** What the next set would be, and why. */
+/** What the next set would be, and why. A block of the plan: whether it got what was asked; the plan sets its next mark. */
 export function nextWords(s: FocusSet): string {
   const x = summarise(s);
+  if (s.block) return x.passed >= s.block.need ? `The plan asked for ${s.block.need}.` : `The plan asked for ${s.block.need}. The coach sets the next mark from this.`;
+  // a caller's own goal has its own title only
+  const mark = goalById(s.goal)?.next.replace("{mark}", markText(x.nextMark)) ?? markText(x.nextMark);
   if (x.reached) return "You are at the target. Pick another goal, or do it once more to keep it.";
-  if (x.step === "tighter") return `Next time ${markText(x.nextMark)}.`;
-  if (x.step === "looser") return `That mark was too tight. Next time ${markText(x.nextMark)}.`;
-  return `Stay at ${markText(x.nextMark)} until three in four pass.`;
+  if (x.step === "tighter") return `Next set: ${mark}.`;
+  if (x.step === "looser") return `That mark was too tight. Next set: ${mark}.`;
+  return `Next set the same: ${mark}, until three in four pass.`;
 }
 
 export const startLabel = (g: Pick<FocusGoal, "button">, size: number): string => `Start ${size} solves ${g.button}`;

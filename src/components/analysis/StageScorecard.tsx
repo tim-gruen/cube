@@ -19,7 +19,7 @@
  * started and the standard algorithm of its case (user feedback 5).
  *
  * A row opens (one at a time) into the stage's moves, its case and how it
- * was done, the cross's optimal length and "Practise →" — what the stage
+ * was done, the cross's optimal length and "Practise" — what the stage
  * list showed before.
  *
  * The pair choice (insights/pairChoice.ts): a pair row picked while an easy
@@ -55,10 +55,7 @@ interface StageScorecardProps {
   mode: "you" | "level";
   /** 20 | 15 | 12 | 10 */
   level: number;
-  /** The level choice as stored ("auto" or a level). */
-  levelChoice: Level | "auto";
   onModeChange: (m: "you" | "level") => void;
-  onLevelChange: (level: number | "auto") => void;
   cases: Record<string, StageCase>;
   solverFacts: SolverFacts | null;
   /** Per F2L pair: moves against the optimal and the standard algorithm; null while the solver works. */
@@ -138,8 +135,8 @@ function buildRows(record: SolveRecord, facts: SolveFacts, b: Baselines | null):
       if (own && own.look.n >= MIN_CASE_SAMPLES) {
         ref.look = own.look;
         ref.total = own.total;
-        refNote = `n=${own.total.n}`;
-      } else refNote = !own ? "first time" : own.look.n === 1 ? "seen once" : `seen ${own.look.n}×`;
+        refNote = `${own.total.n} before`;
+      } else refNote = !own ? "first time" : own.look.n === 1 ? "1 before" : `${own.look.n} before`;
     }
     const f2l = u.id.match(/^f2l-(\d)$/);
     rows.push({
@@ -217,7 +214,7 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   const d = stageCase.done;
   if (!d) {
     return (
-      <span className="text-[10px] text-gray-500 italic" title="The moves did none of this case's algorithms — intuitive, or one you haven't added to the set">
+      <span className="text-[13px] text-gray-400" title="The moves did none of this case's algorithms — intuitive, or one you haven't added to the set">
         own way
       </span>
     );
@@ -225,9 +222,9 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   // Variant names start with the case's ("OLL 39 [Main] - (R U F)"): the rest says which.
   const short = d.variantName.startsWith(stageCase.name) ? d.variantName.slice(stageCase.name.length).replace(/^\s*-?\s*/, "") : d.variantName;
   return (
-    <span className="text-[10px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "move" : "moves"}` : ""}`}>
+    <span className="text-[13px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "move" : "moves"}` : ""}`}>
       done with {short || "its algorithm"}
-      {d.setup > 0 && <span className="text-gray-400"> · {d.setup} setup</span>}
+      {d.setup > 0 && <span className="text-gray-400"> after {d.setup} more</span>}
     </span>
   );
 }
@@ -246,7 +243,7 @@ function AlgLine({ unit }: { unit: UnitFacts }) {
           ? `Two looks: ${kind} ${a.did} first`
           : "Not one of your algorithms";
   return (
-    <p className="text-[11px]" style={{ color: a.kind === "execution" || a.kind === "misrecognition" ? "var(--insight-slow)" : undefined }}>
+    <p className="text-[13px]" style={{ color: a.kind === "execution" || a.kind === "misrecognition" ? "var(--insight-slow)" : undefined }}>
       {text}
     </p>
   );
@@ -267,7 +264,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] text-gray-400" title="Each pair still open when this one started: its case and the moves of its standard algorithm (alg, +1 for an AUF) — or the fewest moves (opt) when a piece was stuck in another slot">
+        <span className="text-[13px] text-gray-400" title="Each pair still open when this one started: its case and the moves of its standard algorithm (alg, +1 for an AUF) — or the fewest moves (opt) when a piece was stuck in another slot">
           Open pairs here
         </span>
         {opts.map((o) => {
@@ -276,7 +273,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
           return (
             <span
               key={o.slot}
-              className={`text-[11px] rounded-md px-1.5 py-0.5 font-mono tabular-nums ${o.chosen ? "bg-white/10 text-gray-100 font-semibold" : "bg-white/[0.04] text-gray-300"}`}
+              className={`text-[13px] rounded-md px-1.5 py-0.5 tabular-nums ${o.chosen ? "bg-white/10 text-gray-100 font-semibold" : "bg-white/[0.04] text-gray-300"}`}
               style={isEasier ? { color: "var(--insight-fast)" } : undefined}
               title={`${o.slot}: ${caseWords(o)}${cost !== null ? ` — ${cost} moves${o.stdAlg ? ` (${o.stdAlg})` : o.optimalAlg ? ` (fewest: ${o.optimalAlg})` : ""}` : ""}${o.chosen ? " — the one you solved" : ""}`}
             >
@@ -287,7 +284,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
         })}
       </div>
       {easier && choice && (
-        <p className={`text-[11px] ${choice.flag ? "" : "text-gray-400"}`} style={choice.flag ? { color: "var(--insight-slow)" } : undefined}>
+        <p className={`text-[13px] ${choice.flag ? "" : "text-gray-400"}`} style={choice.flag ? { color: "var(--insight-slow)" } : undefined}>
           {easier.slot} was {caseWords(easier)} — {choice.easierCost} moves
           {choice.later
             ? choice.flag
@@ -325,46 +322,46 @@ function OpenRow({
   const optimal = solverFacts?.cross?.optimal;
   return (
     <div className="flex flex-col gap-1.5 px-2 py-2">
-      <p className="text-[11px] font-mono text-gray-400 break-all leading-relaxed">{u.startMove === null ? "—" : renderMoves(u)}</p>
+      <p className="text-[13px] text-gray-400 break-all leading-relaxed">{u.startMove === null ? "—" : renderMoves(u)}</p>
       {rotations && rotations.count > 0 && (
-        <p className="text-[11px] text-gray-400" title="From the gyroscope: the time between moves each took (what overlapped a move counts as turning)">
+        <p className="text-[13px] text-gray-400" title="From the gyroscope: the time between moves each took (what overlapped a move counts as turning)">
           <span className="rotation-mark font-semibold">{rotations.count === 1 ? "1 rotation" : `${rotations.count} rotations`}</span>: {rotationWords(rotations, u.id === "cross")}
         </p>
       )}
       <AlgLine unit={u} />
       {pair && (pair.eff.others?.length ?? 0) > 0 && <PairOptions eff={pair.eff} choice={pair.choice} />}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="sm:hidden text-[11px] text-gray-400 font-mono tabular-nums">{u.moves} moves</span>
+        <span className="sm:hidden text-[13px] text-gray-400 tabular-nums">{u.moves} moves</span>
         {isRealCase(c) && (
           <button
             onClick={(e) => {
               e.stopPropagation();
               onOpenCase(c);
             }}
-            className="text-[11px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200 hover:bg-white/[0.1] transition-colors"
+            className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200 hover:bg-white/[0.1] transition-colors"
             title="This case's algorithms and your stats for it"
           >
             {caseTitle(c)}
           </button>
         )}
         {c?.after ? (
-          <span className="text-[10px] text-gray-400" title="A piece of the pair was stuck in another slot: the case came up once it was out">
+          <span className="text-[13px] text-gray-400" title="A piece of the pair was stuck in another slot: the case came up once it was out">
             after {c.after} {c.after === 1 ? "move" : "moves"}
           </span>
         ) : null}
         {isRealCase(c) && c.done !== undefined && <DoneWith stageCase={c} />}
-        {c?.name === "other" && <span className="text-[10px] text-gray-500">not a standard case</span>}
+        {c?.name === "other" && <span className="text-[13px] text-gray-400">not a standard case</span>}
         {u.id === "cross" &&
           u.startMove !== null &&
           (!solverFacts ? (
-            <span className="text-[10px] text-gray-400 animate-pulse">optimal …</span>
+            <span className="text-[13px] text-gray-400 animate-pulse">optimal …</span>
           ) : optimal === undefined ? null : u.moves <= optimal ? (
-            <span className="text-[11px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours too`}>
-              optimal ✓
+            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours too`}>
+              the fewest possible
             </span>
           ) : (
-            <span className="text-[11px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours took ${u.moves}`}>
-              optimal {optimal} (+{u.moves - optimal})
+            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours took ${u.moves}`}>
+              the shortest way takes {optimal}
             </span>
           ))}
         {practise && (
@@ -373,10 +370,10 @@ function OpenRow({
               e.stopPropagation();
               practise.onClick();
             }}
-            className="ml-auto text-[11px] font-semibold rounded-md px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+            className="ml-auto text-[13px] font-semibold rounded-md px-1.5 py-0.5 text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors"
             title={practise.title}
           >
-            Practise →
+            Practise
           </button>
         )}
       </div>
@@ -390,9 +387,7 @@ export function StageScorecard({
   baselines,
   mode,
   level,
-  levelChoice,
   onModeChange,
-  onLevelChange,
   cases,
   solverFacts,
   pairEfficiency = null,
@@ -402,7 +397,6 @@ export function StageScorecard({
   onOpenCase,
   practiseFor,
 }: StageScorecardProps) {
-  const [levelMenu, setLevelMenu] = useState(false);
   const rows = buildRows(record, facts, baselines);
   const choices = pairEfficiency ? pairChoices(pairEfficiency) : [];
   const nTotal = baselines?.n ?? 0;
@@ -421,61 +415,28 @@ export function StageScorecard({
     const lookPart = look > t.lookMs + t.pauseMs ? `${sec(look - t.lookMs - t.pauseMs)} s is in looks and pauses` : "looks are on target";
     return over <= 0 ? `Within sub-${level}: ${turnPart}; ${lookPart}.` : `Against sub-${level}: ${turnPart}; ${lookPart}.`;
   })();
-  const segment = (active: boolean) => `px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${active ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200"}`;
+  const segment = (active: boolean) => `min-h-10 rounded-lg px-3 text-[15px] ${active ? "bg-white/10 font-semibold text-white" : "text-gray-400 hover:text-white"}`;
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="flex-1 text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Stages</h3>
-        <div className="relative flex items-center gap-0.5 bg-white/[0.04] rounded-lg p-0.5">
-          <button onClick={() => onModeChange("you")} className={segment(mode === "you")}>
-            vs you{nTotal > 0 && <span className="font-mono tabular-nums text-gray-400"> · {nTotal} solves</span>}
-          </button>
-          <button
-            onClick={() => {
-              if (mode !== "level") onModeChange("level");
-              else setLevelMenu((v) => !v);
-            }}
-            className={`${segment(mode === "level")} inline-flex items-center gap-1`}
-          >
-            vs sub-{level}
-            <ChevronDown
-              size={11}
-              onClick={(e) => {
-                e.stopPropagation();
-                setLevelMenu((v) => !v);
-              }}
-            />
-          </button>
-          {levelMenu && (
-            <div className="absolute right-0 top-full mt-1 z-20 flex flex-col bg-gray-900 border border-white/10 rounded-lg p-1 shadow-xl min-w-[7rem]">
-              {(["auto", ...LEVELS] as const).map((l) => (
-                <button
-                  key={l}
-                  onClick={() => {
-                    onLevelChange(l);
-                    onModeChange("level");
-                    setLevelMenu(false);
-                  }}
-                  className={`text-left px-2 py-1 rounded-md text-xs ${levelChoice === l ? "bg-white/10 text-white" : "text-gray-300 hover:bg-white/[0.06]"}`}
-                >
-                  {l === "auto" ? "Auto" : `sub-${l}`}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      <div role="group" aria-label="Compared with" className="flex flex-wrap">
+        <button onClick={() => onModeChange("you")} aria-pressed={mode === "you"} className={segment(mode === "you")}>
+          Against your usual
+        </button>
+        <button onClick={() => onModeChange("level")} aria-pressed={mode === "level"} className={segment(mode === "level")}>
+          Against sub-{level}
+        </button>
       </div>
       {mode === "level" && (
-        <p className="text-[11px] text-gray-400">
+        <p className="text-[15px] text-gray-400">
           {levelLine && <span className="text-gray-300">{levelLine} </span>}
-          Rule of thumb — what to train, not a verdict.
+          The marks are rules of thumb.
         </p>
       )}
-      {mode === "you" && nTotal < MIN_SAMPLES && <p className="text-[11px] text-gray-400">No comparison yet.</p>}
-      <table className="w-full text-xs border-separate border-spacing-y-0.5">
+      {mode === "you" && nTotal < MIN_SAMPLES && <p className="text-[15px] text-gray-400">No comparison yet.</p>}
+      <table className="w-full text-[13px] border-separate border-spacing-y-0.5">
         <thead>
-          <tr className="text-[10px] text-gray-400 uppercase tracking-wider">
+          <tr className="text-[13px] text-gray-400">
             <th className="text-left font-semibold py-1 pl-2">Stage</th>
             {COLS.map((col) => (
               <th key={col} className={`text-right font-semibold py-1 px-1.5 ${colClass(col)}`}>
@@ -503,45 +464,45 @@ export function StageScorecard({
                   <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
                     <span>{row.label}</span>
                     {row.unit?.case && isRealCase(cases[row.unit.id]) && row.unit.group !== "cross" && (
-                      <span className="text-[10px] text-gray-400 font-normal">{caseTitle(cases[row.unit.id])}</span>
+                      <span className="text-[13px] text-gray-400 font-normal">{caseTitle(cases[row.unit.id])}</span>
                     )}
-                    {row.refNote && mode === "you" && <span className="text-[10px] text-gray-400 font-mono font-normal">{row.refNote}</span>}
+                    {row.refNote && mode === "you" && <span className="text-[13px] text-gray-400 font-normal">{row.refNote}</span>}
                     {row.unit?.pairMistake && (
-                      <span className="text-[10px] font-semibold" style={{ color: "var(--insight-slow)" }} title="A pair went into the wrong slot, twisted, or was taken apart: not counted in your pair average">
+                      <span className="text-[13px] font-semibold" style={{ color: "var(--insight-slow)" }} title="A pair went into the wrong slot, twisted, or was taken apart: not counted in your pair average">
                         pair mistake
                       </span>
                     )}
                     {choice?.easier && choice.flag && (
                       <span
-                        className={`text-[10px] font-semibold ${choice.flag ? "" : "text-gray-400"}`}
+                        className={`text-[13px] font-semibold ${choice.flag ? "" : "text-gray-400"}`}
                         style={choice.flag ? { color: "var(--insight-slow)" } : undefined}
                         title={`When this pair started, ${choice.easier.slot} was ${caseWords(choice.easier)} — ${choice.easierCost} moves${choice.later ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}` : ""}`}
                       >
                         easier: {choice.easier.slot}
                       </span>
                     )}
-                    {row.unit && isSkipUnit(row.unit) && <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">skip</span>}
+                    {row.unit && isSkipUnit(row.unit) && <span className="text-[13px] font-bold text-gray-400">skip</span>}
                     {row.unit?.xcross && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400" title="The cross and this pair were finished by the same move: not compared with your usual cross / pair">
+                      <span className="text-[13px] font-bold text-gray-400" title="The cross and this pair were finished by the same move: not compared with your usual cross / pair">
                         xcross
                       </span>
                     )}
                     {row.values.mistake > 0 && (
-                      <span className="text-[10px] font-mono tabular-nums font-semibold" style={{ color: "var(--insight-slow)" }} title="Time taken by mistakes (undone moves, an AUF fumble, an algorithm that fell apart)">
+                      <span className="text-[13px] tabular-nums font-semibold" style={{ color: "var(--insight-slow)" }} title="Time taken by mistakes (undone moves, an AUF fumble, an algorithm that fell apart)">
                         ✕ {sec(row.values.mistake)}
                       </span>
                     )}
                     {rot && rot.count > 0 && (
                       <span
-                        className="text-[10px] font-mono tabular-nums font-semibold rotation-mark"
+                        className="text-[13px] tabular-nums font-semibold rotation-mark"
                         title={`${rot.count === 1 ? "1 cube rotation" : `${rot.count} cube rotations`} (from the gyroscope): ${rotationWords(rot, row.unit!.id === "cross")} — the time between moves spent turning the cube (inside Look / Pause / Turn here; Cube rotations in the budget)`}
                       >
                         ↻ {rot.count}
                         {rot.ms >= 10 && ` · ${sec(rot.ms)}`}
                       </span>
                     )}
-                    {row.unit && !row.unit.reached && <span className="text-[10px] text-gray-400 font-normal">not reached</span>}
-                    {!row.quiet && (row.values.pause ?? 0) > 0 && <span className="sm:hidden text-[10px] font-mono tabular-nums text-gray-400">⏸ {sec(row.values.pause!)}</span>}
+                    {row.unit && !row.unit.reached && <span className="text-[13px] text-gray-400 font-normal">not reached</span>}
+                    {!row.quiet && (row.values.pause ?? 0) > 0 && <span className="sm:hidden text-[13px] tabular-nums text-gray-400">⏸ {sec(row.values.pause!)}</span>}
                   </span>
                 </td>
                 {COLS.map((col) => {
@@ -550,21 +511,21 @@ export function StageScorecard({
                   const { diff, step, small, target } = compare(row, col, value, mode, level, nTotal);
                   const strongStep = step !== null && Math.abs(step) === 2;
                   return (
-                    <td key={col} className={`py-1 px-1.5 text-right align-top font-mono tabular-nums rounded ${colClass(col)}`} style={cellStyle(step)}>
+                    <td key={col} className={`py-1 px-1.5 text-right align-top tabular-nums rounded ${colClass(col)}`} style={cellStyle(step)}>
                       <div className={`${row.quiet ? "text-gray-400" : row.strong ? "text-gray-100 font-semibold" : "text-gray-200"} ${strongStep ? "font-bold" : ""}`}>
                         {value === null ? (row.quiet ? "" : "—") : col === "auf" && value === 0 ? "·" : fmtValue(col, value)}
                       </div>
                       {col === "moves" && pairRow && (pairEfficiency === null || eff) && (
                         <div
-                          className={`text-[11px] leading-[14px] whitespace-nowrap ${pairEfficiency === null ? "text-gray-400 animate-pulse" : ""}`}
+                          className={`text-[13px] leading-[17px] whitespace-nowrap ${pairEfficiency === null ? "text-gray-400 animate-pulse" : ""}`}
                           style={eff?.flag ? { color: "var(--insight-slow)" } : undefined}
                           title="The fewest moves for this pair from where it started · its case's standard algorithm (+1 for an AUF)"
                         >
-                          {eff ? `(opt ${eff.optimal}${eff.stdAlgMoves !== null ? ` · alg ${eff.stdAlgMoves}` : ""})` : "(opt …)"}
+                          {eff ? `best ${eff.optimal}${eff.stdAlgMoves !== null ? `, alg ${eff.stdAlgMoves}` : ""}` : "best …"}
                         </div>
                       )}
                       {diff !== null && !(value === 0 && Math.abs(diff) < 5) && (
-                        <div className="text-[11px] leading-[14px] text-gray-300">
+                        <div className="text-[13px] leading-[17px] text-gray-300">
                           {target !== undefined ? (
                             // vs sub-X: the target itself; the symbol says which side
                             <>
@@ -583,7 +544,7 @@ export function StageScorecard({
                                 </span>
                               ) : null}
                               <span className={step ? (strongStep ? "font-bold" : "") : "text-gray-400"}>{fmtDiff(col, diff)}</span>
-                              {small !== null && <span className="text-gray-400"> n={small}</span>}
+                              {small !== null && <span className="text-gray-400"> of {small}</span>}
                             </>
                           )}
                         </div>

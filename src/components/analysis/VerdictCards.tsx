@@ -1,8 +1,8 @@
 /**
  * VerdictCards — the solve against the user's own earlier ones, under the
- * takeaway (which says what to do): the headline only when there is no row, the ✓ rows with their evidence, and a card per ✗ with its
- * evidence, a streak chip for a repeat, "▶ Show me" (the replay loops that
- * moment) and "Train · …" (the matching trainer or drill). Items the caps
+ * takeaway (which says what to do): what went better, then what went worse,
+ * each with its evidence, "Show me" (the replay plays that moment) and the
+ * matching trainer. The headline only when there is no row. Items the caps
  * cut are behind "Show n more".
  *
  * Read-only (a shared solve): no headline and no Train — only what the
@@ -26,7 +26,7 @@ interface VerdictCardsProps {
   pending?: boolean;
   /** A shared solve: no headline, no Train, no comparison. */
   readOnly?: boolean;
-  /** Items that arrive after the verdict (the solver's pair move counts): appended, unnumbered. */
+  /** Items that arrive after the verdict (the solver's pair move counts): added at the end. */
   lateBad?: readonly VerdictItem[];
 }
 
@@ -49,15 +49,12 @@ function GoodRow({ item }: { item: VerdictItem }) {
 
 function BadRow({
   item,
-  n,
   muted,
   selected,
   onShow,
   train,
 }: {
   item: VerdictItem;
-  /** Its number on the timeline; null: none there. */
-  n: number | null;
   /** Gray, no orange (a personal best). */
   muted: boolean;
   selected: boolean;
@@ -67,11 +64,6 @@ function BadRow({
   return (
     <div className={`-mx-2 rounded-md px-2 py-2 ${selected ? "bg-white/[0.06]" : ""}`}>
       <div className="flex items-baseline gap-2 text-[15px]">
-        {n !== null && (
-          <span className="grid size-5 shrink-0 place-items-center self-center rounded-full text-[13px] font-semibold text-gray-950" style={{ background: "var(--insight-slow)" }}>
-            {n}
-          </span>
-        )}
         <span className="min-w-0 flex-1 font-semibold text-gray-100">{item.title}</span>
         <span className={`tabular-nums ${muted ? "text-gray-400" : ""}`} style={muted ? undefined : { color: "var(--insight-slow)" }}>
           +{sec(item.ms)} s
@@ -84,12 +76,12 @@ function BadRow({
       {(item.replay || train) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {item.replay && (
-            <button onClick={() => onShow(item)} className="btn-secondary min-h-10 text-[15px]">
+            <button onClick={() => onShow(item)} className="btn-secondary min-h-10 text-[15px]!">
               <Play size={13} fill="currentColor" /> Show me
             </button>
           )}
           {train && (
-            <button onClick={train.onClick} disabled={train.disabled} className="btn-secondary min-h-10 text-[15px]" title={train.disabled ? "Working out this cross's optimal length…" : undefined}>
+            <button onClick={train.onClick} disabled={train.disabled} className="btn-secondary min-h-10 text-[15px]!" title={train.disabled ? "Working out this cross's optimal length…" : undefined}>
               {train.label}
             </button>
           )}
@@ -122,11 +114,10 @@ export function VerdictCards({ verdict, rest, selectedId, onShow, trainFor, pend
       {goods.map((item) => (
         <GoodRow key={item.id} item={item} />
       ))}
-      {bads.map((item, i) => (
-        // the rows past the caps have no pin on the timeline: no number (N3); a PB's have none either
-        <BadRow key={item.id} item={item} n={i < verdict.bad.length && !pb ? i + 1 : null} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />
+      {bads.map((item) => (
+        <BadRow key={item.id} item={item} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />
       ))}
-      {!waiting && lateBad.map((item) => <BadRow key={item.id} item={item} n={null} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />)}
+      {!waiting && lateBad.map((item) => <BadRow key={item.id} item={item} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />)}
       {extra > 0 && !readOnly && !waiting && (
         <button onClick={() => setShowMore((v) => !v)} className="min-h-10 self-start text-[15px] text-gray-400 underline decoration-gray-600 underline-offset-4 hover:text-white">
           {showMore ? "Show less" : `Show ${extra} more`}

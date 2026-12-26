@@ -31,7 +31,7 @@ export function solveLineParts(
   rec: Pick<SolveRecord, "moves">,
   f: SolveFacts,
   shadesOf: (group: string) => readonly [string, string],
-  gap: Takeaway["span"] = null,
+  gap: Pick<NonNullable<Takeaway["span"]>, "wait" | "toMove"> | null = null,
   clear: { goalMs: number; scaleMs: number } | null = null
 ): LinePart[] {
   const t: number[] = rec.moves.map((m) => m.relativeMs);

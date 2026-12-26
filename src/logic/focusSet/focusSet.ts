@@ -18,8 +18,10 @@
 
 import type { Level } from "../insights/levels";
 import { quantile } from "../insights/trends";
-import type { SolveFacts } from "../insights/types";
-import { type FocusGoal, guardTarget, MEASURES, type MeasureId } from "./goals";
+import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
+import { solveTry } from "../coach/progress";
+import type { BlockSpec, CoachRow, SolveMark, StoredBlock } from "../coach/types";
+import { type FocusGoal, goalById, guardTarget, MEASURES, type MeasureId } from "./goals";
 
 export const FOCUS_SET_VERSION = 1;
 export const SET_SIZE = 8;
@@ -67,6 +69,34 @@ export interface FocusSet {
   usualMs: number | null;
   /** Who started it, for the caller ("solve", "coach"). */
   source: string;
+  /** A block of the coach's plan: its solves are judged and counted by the plan's own rule (blockResults). */
+  block?: { id: string; spec: SolveSpec; need: number };
+}
+type SolveSpec = Extract<BlockSpec, { type: "solves" }>;
+
+/** The coach measures a wait over the turn allowance; here it is the whole gap between two turns. */
+const GAP_MARKS: readonly SolveMark[] = ["first_pair", "f2l_flow", "last_layer"];
+const shownMs = (spec: SolveSpec, ms: number) => ms + (GAP_MARKS.includes(spec.mark) ? TURN_ALLOWANCE_MS : 0);
+
+/** The set of a timer block, empty; null: a block of normal solves, or one with a mark no goal is about. */
+export function blockSet(b: Pick<StoredBlock, "id" | "spec" | "target" | "need" | "startedAt">, x: { id: string; level: Level; usualMs: number | null }): FocusSet | null {
+  const goal = b.spec.type === "solves" ? goalById(b.spec.mark) : null;
+  if (b.spec.type !== "solves" || !goal || b.startedAt === null) return null;
+  const s = createSet({ ...x, goal: { ...goal, guards: [] }, recent: [], startedAt: b.startedAt, size: b.target, mark: shownMs(b.spec, b.spec.maxMs), source: "coach" });
+  return { ...s, block: { id: b.id, spec: b.spec, need: b.need } };
+}
+
+/** A block's set over these solves, oldest first: always the whole list again, so it cannot drift from the plan's count. */
+export function withBlockSolves(s: FocusSet, solves: readonly { id: string; timeMs: number; row: CoachRow | null }[], now: number): FocusSet {
+  const results: FocusResult[] = [];
+  let left = s.size;
+  for (const x of solves) {
+    if (left === 0) break;
+    const { value, pass } = solveTry(s.block!.spec, x.row);
+    results.push({ solveId: x.id, timeMs: x.timeMs, pass, value: value === null ? null : shownMs(s.block!.spec, value) });
+    if (pass !== null) left--;
+  }
+  return { ...s, results, endedAt: left === 0 ? (s.endedAt ?? now) : null };
 }
 
 const roundUp = (ms: number, step: number) => Math.ceil(ms / step) * step;

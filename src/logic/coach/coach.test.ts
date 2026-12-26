@@ -250,6 +250,8 @@ describe("progress", () => {
       ["b", [2500, 2600]],
       ["a", [1500, 2700, 2800]],
     ]);
+    // one that cannot say anything about the mark takes no place
+    expect(shareSolves(blocks, [2500, 2600, 2700, 2800].map((at) => ({ at })), (_, s) => s.at !== 2500).get("b")!.map((x) => x.at)).toEqual([2500, 2600, 2700]);
   });
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });

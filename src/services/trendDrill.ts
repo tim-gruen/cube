@@ -32,7 +32,7 @@ export function resolveLeverDrill(lever: Lever, solves: readonly SolveRecord[]):
     const c = crossCaseOf(record, boundaries);
     if (!c) return null;
     return {
-      label: "Train · a recent cross",
+      label: "Practise a recent cross",
       run: () => {
         void cubecoreSolver()
           .stageDistance(CFOP_TRAINERS.cross(), c.start, { frame: frameForBottom(c.face) })
@@ -46,6 +46,6 @@ export function resolveLeverDrill(lever: Lever, solves: readonly SolveRecord[]):
   }
   const r = resolveDrill(d.target, record, boundaries, null);
   if (!r) return null;
-  if (d.target.type === "trainer" && d.target.trainer === "f2l") return { ...r, label: "Train · F2L from a recent cross" };
+  if (d.target.type === "trainer" && d.target.trainer === "f2l") return { ...r, label: "Practise F2L from a recent cross" };
   return r;
 }

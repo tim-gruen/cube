@@ -103,8 +103,8 @@ export type SkillId =
   | "clean"
   | "solves";
 
-/** What each solve of a timer block must show to pass. */
-export type SolveMark = "any" | "first_pair" | "clean" | "time";
+/** What each solve of a timer block must show to pass (progress.ts `solveTry`). The plan uses "any", "first_pair" and "clean" so far. */
+export type SolveMark = "any" | "first_pair" | "f2l_flow" | "cross_flow" | "last_layer" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =

@@ -26,7 +26,7 @@
  */
 
 import { LEVEL_MOVES, LEVEL_PARTS, type Level } from "../insights/levels";
-import type { Slot } from "../insights/types";
+import { type Slot, TURN_ALLOWANCE_MS } from "../insights/types";
 import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
@@ -180,7 +180,7 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
   if (skill === "first-pair") {
     const prev = last?.spec.type === "solves" ? last.spec.maxMs : undefined;
     const maxMs = mark(last, prev, quantile(rows.flatMap((r) => (r.pairs[0]?.ok ? [r.pairs[0].look] : [])), 0.4), tenth(LEVEL_PARTS[level].f2lBetween / 4));
-    return { title: "10 solves, first pair ready", goal: `Wait less than ${s1(maxMs)} after the cross, in 7 of 10`, ...n(10), minutes: 8, spec: { type: "solves", mark: "first_pair", maxMs } };
+    return { title: "10 solves, first pair ready", goal: `First pair within ${s1(maxMs + TURN_ALLOWANCE_MS)} of the cross, in 7 of 10`, ...n(10), minutes: 8, spec: { type: "solves", mark: "first_pair", maxMs } };
   }
   if (skill === "lookahead") {
     // the drill moves its own beat so that about 7 in 10 pass; a set of 8 asks for a little less

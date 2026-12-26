@@ -66,6 +66,7 @@ export const MEASURES = {
     value: (f) => max(["oll", "pll"].flatMap((id) => (done(f, id) ? [gapBefore(unit(f, id)!)] : []))),
   },
   solve_time: { name: "Solve", value: (f) => f.timeMs },
+  mistakes: { name: "Mistakes", value: (f) => f.budget.mistakesMs },
 } satisfies Record<string, Measure>;
 
 export type MeasureId = keyof typeof MEASURES;
@@ -76,6 +77,8 @@ export interface FocusGoal {
   button: string;
   /** The goal as a sentence; {mark} is the first rule's mark. */
   title: string;
+  /** The next set's mark, said after a set: "Next set: {next}". */
+  next: string;
   /** The one thing to think of, shown while planning. */
   cue: string;
   /** What must come under its mark. */
@@ -98,6 +101,7 @@ export const GOALS: readonly FocusGoal[] = [
     id: "f2l_flow",
     button: "without long waits in F2L",
     title: "No wait over {mark} before a pair",
+    next: "no wait over {mark} before a pair",
     cue: "Find the next pair while this one goes in.",
     measure: "f2l_gap",
     guards: ["f2l_time"],
@@ -109,6 +113,7 @@ export const GOALS: readonly FocusGoal[] = [
     id: "first_pair",
     button: "with the first pair planned",
     title: "First pair within {mark} of the cross",
+    next: "the first pair within {mark} of the cross",
     cue: "Plan the cross, then find the first pair before you start.",
     measure: "first_pair_gap",
     guards: ["cross_and_pair"],
@@ -120,6 +125,7 @@ export const GOALS: readonly FocusGoal[] = [
     id: "cross_flow",
     button: "with the cross in one go",
     title: "At most {mark} of waiting inside the cross",
+    next: "at most {mark} of waiting inside the cross",
     cue: "See the cross through to its last turn before you start.",
     measure: "cross_wait",
     guards: ["cross_time"],
@@ -131,6 +137,7 @@ export const GOALS: readonly FocusGoal[] = [
     id: "last_layer",
     button: "with OLL and PLL seen early",
     title: "OLL and PLL each seen within {mark}",
+    next: "OLL and PLL each seen within {mark}",
     cue: "Look at the top while the last pair goes in.",
     measure: "last_layer_look",
     guards: [],
@@ -140,7 +147,21 @@ export const GOALS: readonly FocusGoal[] = [
   },
 ];
 
-export const goalById = (id: string): FocusGoal | null => GOALS.find((g) => g.id === id) ?? null;
+/** Only as a block of the coach's plan: it has no mark to tighten, so the Solve page does not offer it. */
+const CLEAN: FocusGoal = {
+  id: "clean",
+  button: "without a mistake",
+  title: "No mistake. Slower is fine",
+  next: "no mistake",
+  cue: "When something goes wrong, stop, look, then go on.",
+  measure: "mistakes",
+  guards: [],
+  costs: ["mistake"],
+  levers: [],
+  target: () => 0,
+};
+
+export const goalById = (id: string): FocusGoal | null => [...GOALS, CLEAN].find((g) => g.id === id) ?? null;
 
 /** What a guard may take at a level, when there is no history to take it from. */
 export function guardTarget(m: MeasureId, level: Level): number | null {

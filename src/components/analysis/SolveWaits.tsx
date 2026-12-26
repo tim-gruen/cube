@@ -76,6 +76,9 @@ export function SolveWaits({ record, facts, boundaries, level, crossOptimal, onP
   }, [record, facts, boundaries, level]);
   const cross = useMemo(() => crossWords(record, facts, crossOptimal), [record, facts, crossOptimal]);
   if (!cross && !rows.length) return null;
+  // one stands out, not everything over a goal that is still far
+  const over = rows.filter((r) => r.goal === null || r.ms > r.goal);
+  const longest = over.sort((a, b) => b.ms - a.ms)[0];
 
   return (
     <div className="flex flex-col gap-5">
@@ -90,7 +93,7 @@ export function SolveWaits({ record, facts, boundaries, level, crossOptimal, onP
           <h3 className="text-[18px] font-semibold text-white">Waiting in F2L</h3>
           <ul className="mt-1">
             {rows.map((r) => {
-              const long = r.goal === null || r.ms > r.goal;
+              const long = r === longest;
               return (
                 <li key={r.id}>
                   <button

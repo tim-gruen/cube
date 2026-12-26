@@ -43,6 +43,9 @@ export interface StepPlayerProps {
   options?: ReactNode;
 }
 
+/** Back, Next, Play: every replay's (analysis/ReplayControls too). */
+export const PLAYER_BUTTON = "h-14 rounded-xl px-4 text-[18px] font-semibold text-gray-100 bg-white/[0.08] hover:bg-white/[0.14] transition-colors disabled:opacity-35 disabled:pointer-events-none";
+
 /** What Play plays. */
 type Extent = "all" | "part" | "repeat";
 const EXTENTS: readonly [Extent, string][] = [
@@ -214,7 +217,6 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
 
   const total = shown.length;
   const atEnd = done >= total;
-  const button = "h-14 rounded-xl px-4 text-[18px] font-semibold text-gray-100 bg-white/[0.08] hover:bg-white/[0.14] transition-colors disabled:opacity-35 disabled:pointer-events-none";
   const small = "grid size-10 place-items-center rounded-lg text-gray-300 hover:bg-white/[0.08] disabled:opacity-35";
 
   return (
@@ -228,13 +230,13 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
             </p>
           </div>
           <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-2">
-            <button type="button" className={button} onClick={back} disabled={done === 0} title="Left arrow key">
+            <button type="button" className={PLAYER_BUTTON} onClick={back} disabled={done === 0} title="Left arrow key">
               Back
             </button>
-            <button type="button" className={button} onClick={() => (atEnd ? goTo(0) : next())} disabled={total === 0} title={atEnd ? "Home key" : "Right arrow key"}>
+            <button type="button" className={PLAYER_BUTTON} onClick={() => (atEnd ? goTo(0) : next())} disabled={total === 0} title={atEnd ? "Home key" : "Right arrow key"}>
               {atEnd ? "From the start" : "Next"}
             </button>
-            <button type="button" className={button} onClick={toggle} disabled={total === 0} title="Space bar">
+            <button type="button" className={PLAYER_BUTTON} onClick={toggle} disabled={total === 0} title="Space bar">
               {playing ? "Stop" : "Play"}
             </button>
           </div>
