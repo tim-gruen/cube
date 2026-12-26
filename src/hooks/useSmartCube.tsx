@@ -88,6 +88,8 @@ interface SmartCubeContextValue extends DeviceConnection {
   link: CubeLink;
   /** Stop waiting for a cube that broke off, and go on without one. */
   letGo: () => void;
+  /** There is no cube because the user said so (let go, disconnected): nothing to ask them about. */
+  letGoByUser: boolean;
   /** The live session (state, gyro, mark solved…), or null when not connected. */
   session: SmartCubeSession | null;
   /** Name of the skin that suits the connected cube (its brand / model), or null. */
@@ -180,6 +182,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DeviceConnection>(INITIAL_DEVICE_CONNECTION);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<CubeLink>("none");
+  const [letGoByUser, setLetGoByUser] = useState(false);
 
   const connectionRef = useRef<SmartCubeSession | null>(null);
   const subscriptionRef = useRef<{ unsubscribe: () => void } | null>(null);
@@ -247,13 +250,18 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     setState(INITIAL_DEVICE_CONNECTION);
   }, []);
 
-  const letGo = useCallback(() => {
+  const putAway = useCallback(() => {
     againRef.current?.stop();
     againRef.current = null;
     lostRef.current = null;
     clear();
     setLink("none");
   }, [clear]);
+
+  const letGo = useCallback(() => {
+    setLetGoByUser(true);
+    putAway();
+  }, [putAway]);
 
   const disconnect = useCallback(async () => {
     const conn = connectionRef.current;
@@ -281,6 +289,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     if (heldOne && !statesEqual(conn.state, heldOne.state)) setResyncs((n) => n + 1);
     if (device) rememberDevice(device.id);
     setLink("on");
+    setLetGoByUser(false);
     connectionRef.current = conn;
     setSession(conn);
     // Remember this cube (the list in Settings; records are stamped with its id).
@@ -363,7 +372,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
             // Asleep or out of reach: again in a moment.
           }
         }
-        if (!stopped.signal.aborted && lostRef.current) letGo();
+        if (!stopped.signal.aborted && lostRef.current) putAway();
       };
       againRef.current = {
         done: run(),
@@ -373,7 +382,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
         },
       };
     },
-    [use, letGo]
+    [use, putAway]
   );
   const connectAgainRef = useRef(connectAgain);
   connectAgainRef.current = connectAgain;
@@ -472,8 +481,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SmartCubeContextValue>(
-    () => ({ ...state, error, link, letGo, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
-    [state, error, link, letGo, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
+    () => ({ ...state, error, link, letGo, letGoByUser, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
+    [state, error, link, letGo, letGoByUser, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
   );
 
   return <SmartCubeContext.Provider value={value}>{children}</SmartCubeContext.Provider>;
@@ -490,6 +499,7 @@ export interface UseSmartCubeReturn extends DeviceConnection {
   error: string | null;
   link: CubeLink;
   letGo: () => void;
+  letGoByUser: boolean;
   session: SmartCubeSession | null;
   suggestedSkin: string | null;
   cubeId: string | null;

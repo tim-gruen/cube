@@ -343,15 +343,20 @@ function SolvePageInner({
   // the meantime (i.e. this reconnect is the reason we're here).
   const wasCubeConnectedRef = useRef(cube.connected);
   /** The cube went away and took the scramble, or the solve, with it: said until it is back or a scramble without it is wanted. */
-  const [lostCube, setLostCube] = useState<"solve" | "scramble" | null>(null);
+  const [lostCube, setLostCube] = useState<"solve" | "scramble" | "let go" | null>(null);
   useEffect(() => {
-    if (wasCubeConnectedRef.current && !cube.connected) setLostCube(state.phase === "active" ? "solve" : "scramble");
+    if (wasCubeConnectedRef.current && !cube.connected) setLostCube(cube.letGoByUser ? "let go" : state.phase === "active" ? "solve" : "scramble");
     if (cube.connected) setLostCube(null);
+    // Said already, in the bar or by disconnecting: not asked again.
+    else if (lostCube === "let go" && state.phase === "idle") {
+      setLostCube(null);
+      startNextAttempt();
+    }
     if (!wasCubeConnectedRef.current && cube.connected && state.phase === "idle") {
       startNextAttempt();
     }
     wasCubeConnectedRef.current = cube.connected;
-  }, [cube.connected, state.phase, startNextAttempt]);
+  }, [cube.connected, cube.letGoByUser, lostCube, state.phase, startNextAttempt]);
 
   // "Mark as solved" (or the state a cube reports after connecting): the
   // scramble in progress is planned again from the cube's new state. Also when
@@ -757,7 +762,7 @@ function SolvePageInner({
               </button>
               {pasteError && <p className="w-full text-[15px] text-red-400">{pasteError}</p>}
             </form>
-          ) : lostCube && state.phase === "idle" ? (
+          ) : lostCube && lostCube !== "let go" && state.phase === "idle" ? (
             <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <p className="text-[22px] text-gray-200">The cube disconnected.{lostCube === "solve" && " That solve was not saved."}</p>
               <button onClick={cube.connect} className="min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
