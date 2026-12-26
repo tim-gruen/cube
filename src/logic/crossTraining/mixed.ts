@@ -19,6 +19,7 @@ const CROSS = { 1: 15, 2: 158, 3: 1394, 4: 9809, 5: 46381, 6: 97254, 7: 34966, 8
 export const LENGTHS: Partial<Record<TrainerType, Readonly<Record<number, number>>>> = {
   cross: CROSS,
   "cross-pair": CROSS,
+  "cross-pairs": CROSS,
   xcross: { 4: 8, 5: 60, 6: 546, 7: 3717, 8: 11222, 9: 4435, 10: 11 },
   xxcross: { 7: 11, 8: 54, 9: 540, 10: 1810, 11: 585 },
 };

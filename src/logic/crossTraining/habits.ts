@@ -1,0 +1,202 @@
+/**
+ * What stands out over many tries: the one or two things that cost something
+ * again and again. One try says little (a stop can be a sneeze), so nothing
+ * here is about a single one.
+ *
+ * Three questions, asked of the last tries (`LOOK_BACK`, the oldest are how it
+ * used to be):
+ *
+ * - Which SITUATION costs extra moves, a stop, or a wait before the pair? What
+ *   the situation is, is read from the case, not from what was done with it.
+ * - WHERE do the stops come: at the start, or from the fourth move on?
+ * - Do tries PLANNED longer pass more often?
+ *
+ * Longer crosses cost more of everything, so a try is compared with what its
+ * length explains. And because ten questions asked every ten tries will find
+ * something in pure chance, the bar is high: `CLEAR` standard errors and a
+ * difference worth caring about. On tries without any pattern it speaks up in
+ * about 1 of 40 looks (the test beside this file). Usually it says nothing.
+ *
+ * Pure. The way to practise is a PracticeRef; the words for it are in
+ * logic/practice/howTo.
+ */
+
+import { type Face, FRAMES, applyMoves, decodeState, reframe, toCubies } from "@wodzik/cubecore/core";
+import type { TrainerAttempt } from "../../types/trainer";
+import { type CrossState, EDGES, bottomOffset, crossKey, readCross, turn } from "../crossCoach/crossModel";
+import type { PracticeRef } from "../practice/howTo";
+import { longestPause } from "./execution";
+import { crossPart, isXCross } from "./firstPair";
+import type { PassMark } from "./passMark";
+import { crossTable } from "./shortScramble";
+
+/** Fewer tries than this say nothing. */
+export const ENOUGH_TRIES = 10;
+export const LOOK_BACK = 60;
+/** At least so many tries on each side of a comparison. */
+const SIDE = 5;
+const CLEAR = 3.2;
+const SHOWN = 2;
+
+export interface Habit {
+  id: string;
+  /** What happens, with its numbers. */
+  text: string;
+  how: PracticeRef;
+}
+interface Found extends Habit {
+  /** How sure, in standard errors. */
+  score: number;
+}
+
+/** Tries that say something about the user: planned, a new case, on their own. */
+export const telling = (attempts: readonly TrainerAttempt[]): TrainerAttempt[] => attempts.filter((a) => a.trainMode === "plan" && !a.retry && !a.hintUsed);
+
+// ─── the situations ───
+
+const DOWN = 3;
+/** Whether every shortest way turns the bottom. */
+function needsBottomTurn(s: CrossState): boolean {
+  const { distance } = crossTable();
+  // Shortest ways without one: follow only turns of the other faces that come closer.
+  const without = (at: CrossState): boolean => {
+    const left = distance[crossKey(at)];
+    if (!left) return true;
+    for (let m = 0; m < 18; m++) {
+      if (Math.floor(m / 3) === DOWN) continue;
+      const next = turn(at, m);
+      if (distance[crossKey(next)] < left && without(next)) return true;
+    }
+    return false;
+  };
+  return !without(s);
+}
+
+const place = (s: CrossState, e: number) => s[e] >> 1;
+const flipped = (s: CrossState, e: number) => s[e] % 2 === 1;
+
+const SITUATIONS: { id: string; when: string; is: (s: CrossState) => boolean }[] = [
+  { id: "flipped-bottom", when: "with an edge in the bottom layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) >= 4 && place(s, e) <= 7 && flipped(s, e)) },
+  { id: "flipped-top", when: "with an edge in the top layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) <= 3 && flipped(s, e)) },
+  {
+    id: "swapped",
+    when: "with two bottom edges in each other's places",
+    is: (s) => EDGES.some((a) => EDGES.some((b) => a < b && bottomOffset(s, a) !== null && bottomOffset(s, b) !== null && place(s, a) === 4 + b && place(s, b) === 4 + a)),
+  },
+  { id: "bottom-turn", when: "that need a turn of the bottom layer", is: needsBottomTurn },
+];
+
+const crossOf = (a: TrainerAttempt): CrossState | null => {
+  const state = a.caseState ? decodeState(a.caseState) : null;
+  const frame = FRAMES.find((f) => f.id === a.frameId);
+  return state && frame ? readCross(reframe(state, frame)) : null;
+};
+
+/** A piece of the first pair was in a slot, not on top, when the cross was done. Null: can't be told. */
+function pairHidden(a: TrainerAttempt): boolean | null {
+  const state = a.caseState ? decodeState(a.caseState) : null;
+  const frame = FRAMES.find((f) => f.id === a.frameId);
+  const p = a.firstPair;
+  if (!state || !frame || !p || p.waitMs === null || p.slots.length !== 1) return null;
+  const c = toCubies(reframe(applyMoves(state, a.moves.slice(0, p.crossTurns).map((m) => m.move).join(" ")), frame));
+  const slot = (["FR", "FL", "BL", "BR"] as `${Face}${Face}`[]).indexOf(p.slots[0] as "FR");
+  return !c || slot < 0 ? null : c.cp.indexOf(4 + slot) >= 4 || c.ep.indexOf(8 + slot) >= 8;
+}
+
+// ─── comparing ───
+
+const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const spread = (xs: readonly number[], m = mean(xs)) => xs.reduce((a, x) => a + (x - m) ** 2, 0);
+
+interface Row {
+  yes: boolean;
+  value: number;
+  length: number;
+}
+
+/** How much more it is with than without, in standard errors, for crosses of the same length; 0 when there is too little to compare. */
+function compare(rows: readonly Row[]): { score: number; withIt: number; without: number } {
+  const of = (yes: boolean) => rows.filter((r) => r.yes === yes);
+  const [a, b] = [of(true), of(false)];
+  if (a.length < SIDE || b.length < SIDE) return { score: 0, withIt: 0, without: 0 };
+  // What the length explains, from both sides on their own, so that the difference between them stays.
+  const slopeParts = [a, b].map((g) => {
+    const [ml, mv] = [mean(g.map((r) => r.length)), mean(g.map((r) => r.value))];
+    return { up: g.reduce((s, r) => s + (r.length - ml) * (r.value - mv), 0), down: spread(g.map((r) => r.length)) };
+  });
+  const down = slopeParts[0].down + slopeParts[1].down;
+  const slope = down > 0 ? (slopeParts[0].up + slopeParts[1].up) / down : 0;
+  const fair = (g: readonly Row[]) => g.map((r) => r.value - slope * r.length);
+  const [fa, fb] = [fair(a), fair(b)];
+  const variance = (spread(fa) + spread(fb)) / (a.length + b.length - (down > 0 ? 3 : 2));
+  // Never surer than a tenth of a unit of noise allows: a handful of equal values is no proof.
+  const error = Math.sqrt(Math.max(variance, 0.01) * (1 / a.length + 1 / b.length));
+  return { score: (mean(fa) - mean(fb)) / error, withIt: mean(a.map((r) => r.value)), without: mean(b.map((r) => r.value)) };
+}
+
+const sec = (s: number) => `${s.toFixed(1)} s`;
+
+/** At most two, the clearest first; [] when nothing is clear. */
+export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Habit[] {
+  const tries = telling(attempts).slice(-LOOK_BACK);
+  if (tries.length < ENOUGH_TRIES) return [];
+  const found: Found[] = [];
+  const whole = tries.filter((a) => !a.isDNF && !isXCross(a) && a.optimalLength > 0);
+  const cases = whole.flatMap((a) => {
+    const s = crossOf(a);
+    return s ? [{ a, s }] : [];
+  });
+
+  for (const x of SITUATIONS) {
+    const rows = (value: (a: TrainerAttempt) => number) => cases.map(({ a, s }) => ({ yes: x.is(s), value: value(a), length: a.optimalLength }));
+    const over = compare(rows((a) => Math.max(0, a.overhead)));
+    // A stop of ten seconds is no worse a sign than one of three.
+    const stop = compare(rows((a) => Math.min(3, (a.longestPauseMs ?? 0) / 1000)));
+    const of = [
+      { ...over, enough: 0.7, how: "cross-moves" as const, text: `Crosses ${x.when} cost you ${over.withIt.toFixed(1)} extra moves, the others ${over.without.toFixed(1)}.` },
+      { ...stop, enough: 0.25, how: "cross-stops" as const, text: `In crosses ${x.when} your longest stop is ${sec(stop.withIt)} on average, in the others ${sec(stop.without)}.` },
+    ].filter((c) => c.score >= CLEAR && c.withIt - c.without >= c.enough);
+    // One thing about one situation is enough.
+    const best = of.sort((p, q) => q.score - p.score)[0];
+    if (best) found.push({ id: x.id, text: best.text, how: { id: best.how }, score: best.score });
+  }
+
+  const hidden = whole.flatMap((a) => {
+    const yes = pairHidden(a);
+    return yes === null ? [] : [{ yes, value: Math.min(4, a.firstPair!.waitMs! / 1000), length: a.optimalLength }];
+  });
+  const wait = compare(hidden);
+  if (wait.score >= CLEAR && wait.withIt - wait.without >= 0.25)
+    found.push({ id: "hidden-pair", score: wait.score, how: { id: "hidden-piece" }, text: `When a piece of your first pair was in a slot, you waited ${sec(wait.withIt)} for it. With both pieces on top it was ${sec(wait.without)}.` });
+
+  // Where the stops come, against stops that come anywhere.
+  const stops = whole.flatMap((a) => {
+    const p = longestPause(crossPart(a).moves);
+    const moves = a.firstPair?.crossMoves ?? a.moveCount;
+    return p && p.ms > mark.maxPauseMs && moves >= 4 ? [{ at: p.beforeMove, moves }] : [];
+  });
+  const LATE = 4;
+  const byChance = stops.map((s) => (s.moves - LATE + 1) / (s.moves - 1));
+  const late = stops.filter((s) => s.at >= LATE).length;
+  const surprise = (late - byChance.reduce((a, b) => a + b, 0)) / Math.sqrt(Math.max(0.25, byChance.reduce((a, p) => a + p * (1 - p), 0)));
+  if (stops.length >= SIDE && surprise >= CLEAR - 0.6)
+    found.push({ id: "stops-late", score: surprise, how: { id: "cross-stops" }, text: `In ${late} of ${stops.length} crosses with a stop, it came at the fourth move or later. You know the first three moves, but not yet the rest.` });
+  if (stops.length >= SIDE && -surprise >= CLEAR - 0.6)
+    found.push({ id: "stops-early", score: -surprise, how: { id: "cross-stops" }, text: `In ${stops.length - late} of ${stops.length} crosses with a stop, it came within the first three moves. You start before the plan is there.` });
+
+  // Planning time against the result.
+  const planned = tries.filter((a) => a.planMs !== undefined && a.planMs <= 60_000);
+  if (planned.length >= 2 * SIDE) {
+    const middle = [...planned.map((a) => a.planMs!)].sort((a, b) => a - b)[planned.length >> 1];
+    const rows = planned.map((a) => ({ yes: a.planMs! >= middle, value: a.passed ? 1 : 0, length: a.optimalLength }));
+    const c = compare(rows);
+    const passed = (yes: boolean) => `${rows.filter((r) => r.yes === yes && r.value).length} of ${rows.filter((r) => r.yes === yes).length}`;
+    if (c.score >= CLEAR && c.withIt - c.without >= 0.3)
+      found.push({ id: "plan-longer", score: c.score, how: { id: "cross-stops" }, text: `Of the tries you planned for ${sec(middle / 1000)} or longer, ${passed(true)} passed, of the shorter ones ${passed(false)}.` });
+  }
+
+  return found
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SHOWN)
+    .map(({ id, text, how }) => ({ id, text, how }));
+}
