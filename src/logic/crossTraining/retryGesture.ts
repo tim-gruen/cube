@@ -55,3 +55,13 @@ export function createRetryGesture(): RetryGesture {
     },
   };
 }
+
+/** The turns before the gesture and those after it; `endedAt`: the time of its last turn. Several turns can come in at once, so it need not be the end of the log. */
+export function aroundGesture<T extends { move: string; timestamp: number }>(moves: readonly T[], endedAt: number): { turned: T[]; after: T[] } {
+  // Turns that come in at once may have the same time: it is the one that ends four alike.
+  const endsFour = (i: number) => moves[i].timestamp === endedAt && i + 1 >= GESTURE_TURNS && moves.slice(i + 1 - GESTURE_TURNS, i).every((x) => x.move === moves[i].move);
+  let at = moves.length - 1;
+  while (at >= 0 && !endsFour(at)) at--;
+  const end = at < 0 ? moves.length : at + 1;
+  return { turned: moves.slice(0, Math.max(0, end - GESTURE_TURNS)), after: moves.slice(end) };
+}

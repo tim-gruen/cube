@@ -89,7 +89,7 @@ import { passes } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
-import { GESTURE_TURNS, createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
   type TrainerSettings,
@@ -360,8 +360,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const lastAttempt = useRef<TrainerAttempt | null>(null);
   const retryRef = useRef<(a: TrainerAttempt) => void>(() => {});
   const revealRef = useRef<() => void>(() => {});
-  /** The gesture during a case, counted: handled below, once the turns are in the log. */
-  const [stuck, setStuck] = useState(0);
+  /** The gesture during a case, by the time of its last turn: handled below, once the turns are in the log. */
+  const [stuck, setStuck] = useState<number | null>(null);
 
   const handleMove = useCallback(
     (move: string, timestamp: number) => {
@@ -379,7 +379,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       // Case mode: the view shows the CASE — fiddling between attempts must not distort it.
       if (!(currentRef.current?.virtual && (phaseRef.current === "done" || phaseRef.current === "idle"))) view.addMove(move);
       if (!again) return;
-      if (phaseRef.current === "ready" || phaseRef.current === "active") setStuck((n) => n + 1);
+      if (phaseRef.current === "ready" || phaseRef.current === "active") setStuck(timestamp);
       else if (lastAttempt.current) retryRef.current(lastAttempt.current);
     },
     [submitCubeMove, view, gesture]
@@ -925,9 +925,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // Four turns of the bottom face, which leave the cube as it was: before anything else was turned, help; after that, giving up.
   useEffect(() => {
     const a = currentRef.current;
-    if (!stuck || !a || state.phase !== "active" || finished.current === a) return;
+    if (stuck === null || !a || state.phase !== "active" || finished.current === a) return;
     if (!settingsRef.current.knowsGesture) setSettings({ knowsGesture: true });
-    const turned = state.moveLog.slice(0, -GESTURE_TURNS);
+    // Turns that came in with the last of the four are in the log as well.
+    const { turned, after } = aroundGesture(state.moveLog, stuck);
     if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
     // Back to planning: the time goes on.
     if (!a.virtual) {
@@ -936,6 +937,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     }
     setTargetRef.current("");
     confirmRef.current();
+    // Started already: no more to help with.
+    if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck]);
