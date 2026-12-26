@@ -103,12 +103,16 @@ export type SkillId =
   | "solves";
 
 /** What each solve of a timer block must show to pass. */
-export type SolveMark = "first_pair" | "f2l_wait" | "clean" | "time";
+export type SolveMark = "any" | "first_pair" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =
-  | { type: "cross"; level: number; bottom: string; maxMs: number; maxPauseMs: number }
-  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "wait" | "time"; maxMs: number }
+  /** `level`: the shortest cross has this many moves. */
+  | { type: "cross"; level: number; bottom: string; maxPauseMs: number; maxMoves: number }
+  /** Pairs into these slots; `max` ms, or moves. */
+  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** A whole F2L judged by its waiting. Opens the F2L trainer until the lookahead drill exists (wave 2: change `openBlock` only). */
+  | { type: "lookahead"; bottom: string; maxMs: number }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
   | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number }
   | { type: "solves"; mark: SolveMark; maxMs: number };

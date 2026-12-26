@@ -528,6 +528,10 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
 
 const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+/** What each case costs you, dearest first — a ranking, not a finding: it says nothing about luck. */
+export const caseCosts = (rows: readonly CoachRow[], kind: DrillKind, level: Level): CaseItem[] =>
+  cases(rows.slice(0, CASE_WINDOW_SOLVES), kind, level).flatMap((c) => c.cases!).sort((a, b) => b.costMs - a.costMs);
+
 /** Everything asked, before the rules (tests look here). */
 export function candidates(rows: readonly CoachRow[], level: Level): Candidate[] {
   const win = rows.slice(0, HABIT_WINDOW);
