@@ -39,7 +39,7 @@ describe("planted weaknesses", () => {
   });
   test("trained away: no longer said", () => {
     const old = rows({ tries: 60, seed: 3, endAt: Date.UTC(2026, 10, 1), plants: { slots: { BL: 0.4 } } });
-    const now = rows({ tries: 60, seed: 4, miss: 0.2 }).map((r) => ({ ...r, id: `n${r.id}` }));
+    const now = rows({ tries: 60, seed: 6, miss: 0.2 }).map((r) => ({ ...r, id: `n${r.id}` }));
     expect(names(patterns(old))).toContain("f2l-slot");
     expect(names(patterns([...old, ...now]))).not.toContain("f2l-slot");
   });

@@ -37,6 +37,11 @@ const EASIER: [string, string, string][] = [
   ["L F D' R", "R U R' U' R' F", "four plain turns before six fluent ones"],
   ["R F D", "R U R' U'", "three before a trigger of four"],
   ["F2 D", "R U R' D", "a half turn before two more turns"],
+  // B: the hand is put there while planning, or has nothing to come back for
+  ["B' R F D L", "R F B' D L", "B first, not in the middle"],
+  ["R F D L B'", "R F B' D L", "B last, not in the middle"],
+  ["R' F D L B'", "L2 D F R2 D' R", "five turns with a B' at the end before six with two half turns"],
+  ["R' F D L", "R' F D B'", "but still the worst side"],
 ];
 
 describe("effort: sequences solvers agree on", () => {

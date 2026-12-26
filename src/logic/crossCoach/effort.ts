@@ -25,7 +25,9 @@
  * - The same finger twice in a row has to go back first. Turns that alternate
  *   between the hands overlap.
  * - F and D next to each other pull the hands apart; D F D' is no trigger.
- * - B makes a hand let go. Dear, not forbidden: fast solvers do use it.
+ * - B makes a hand let go. Dear in the middle, where it has to come back
+ *   between two turns; less so as the first turn (the hand is put there while
+ *   planning) or the last (the first pair needs a new grip anyway).
  * - Opposite sides run together (R L', U D'), except F with B.
  *
  * R U R', R' F R, the sledgehammer and its inverse, R U' R', L' U' L and the
@@ -38,16 +40,19 @@ import { B, D, F, L, R, U, faceOf, isHalf, isOpposite } from "./crossModel";
 /** Smaller differences in effort are not worth talking about. */
 export const NOTICEABLE = 0.5;
 
-const PLAN = 0.7;
+export const PLAN = 0.9;
 const WRIST = 0.9;
 const WRIST_BACK = 0.6;
 const WRIST_ON = 1.1;
-const WRIST_HALF = 1.45;
+const WRIST_HALF = 1.5;
 /** A hand still feels its last wrist turn with at most this many turns in between. */
 const RECENT = 2;
 const REGRIP = 0.9;
-const LET_GO = 2.8;
-const LET_GO_HALF = 4.3;
+const B_TURN = 1.3;
+const B_HALF = 2.7;
+/** For B a hand leaves its grip, and comes back to it. */
+const LEAVE = 0.75;
+const COME_BACK = 0.75;
 const SAME_FINGER = 0.5;
 const HANDS_ALTERNATE = 0.1;
 /** Saved when two opposite sides are turned at once; F and B get in each other's way instead. */
@@ -72,7 +77,7 @@ const FINGERS: Record<number, { pull: ByWrist; push: ByWrist; half: ByWrist; pul
   // U pulled, U' pushed back; after R the index finger is over U already.
   [U]: { pull: [1.1, 0.75, 0.65], push: [1.2, 0.95, 1], half: [1.6, 1.15, 1.1], pulls: 1, puller: INDEX, pusher: INDEX },
   // F pulled over the top edge, F' pushed up by the thumb.
-  [F]: { pull: [0.7, 1.05, 1.4], push: [0.9, 1.2, 1.3], half: [1.45, 1.75, 2.1], pulls: 1, puller: INDEX, pusher: THUMB },
+  [F]: { pull: [0.7, 1.05, 1.4], push: [0.9, 1.2, 1.3], half: [1.55, 1.8, 2.15], pulls: 1, puller: INDEX, pusher: THUMB },
   [D]: { pull: [1.35, 1.15, 1.35], push: [1.6, 1.4, 1.6], half: [2.1, 1.9, 2.1], pulls: -1, puller: RING, pusher: RING },
 };
 
@@ -107,7 +112,7 @@ function findWays(s: number, m: number): Way[] {
   const wrists = [Math.floor(s / DOERS / 3), Math.floor(s / DOERS) % 3];
   const lastHand = last ? Math.floor((last - 1) / 4) : -1;
   const state = (right: number, left: number, by: number) => (right * 3 + left) * DOERS + by;
-  if (face === B) return [{ to: AT_REST, cost: isHalf(m) ? LET_GO_HALF : LET_GO, regrip: 1 }];
+  if (face === B) return [{ to: AT_REST, cost: isHalf(m) ? B_HALF : B_TURN, regrip: 1 }];
   const out: Way[] = [];
   const hand = face === L ? 1 : 0;
   /** +1 / −1 in the terms of a hand; half: 2. */
@@ -148,6 +153,7 @@ function given(moves: readonly number[], i: number): number {
   let cost = 0;
   if (i > 0 && isOpposite(moves[i - 1], m)) cost += face === F || face === B ? F_WITH_B : -TOGETHER;
   if (i > 0 && ((face === D && faceOf(moves[i - 1]) === F) || (face === F && faceOf(moves[i - 1]) === D))) cost += D_WITH_F;
+  if (face === B) return cost + (i > 0 ? LEAVE : 0) + (i < moves.length - 1 ? COME_BACK : 0);
   if (face !== R && face !== L) return cost;
   if (isHalf(m)) return cost + WRIST_HALF;
   for (let k = i - 1; k >= 0 && k >= i - 1 - RECENT; k--) {
