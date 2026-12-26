@@ -1,28 +1,19 @@
 /**
- * The cases without a good solution yet: a picture of one own try, the usual
- * way against a better one, and the drill for it. A case number says nothing
- * to anybody, so the picture comes first.
+ * The F2L cases that cost the solver turns or time: what the turns show, the
+ * way to do it (practice/F2lWay) and the drill for it.
  */
 
-import { useMemo, useState } from "react";
-import { applyMoves, checks } from "@wodzik/cubecore/core";
-import { sharedPictures } from "@wodzik/cubecore/render";
-import { useCubeLook } from "../../hooks/useCubeLook";
 import { SLOT_WORDS } from "../../logic/f2lPatterns/held";
 import type { WeakCase } from "../../logic/f2lPatterns/patterns";
 import { weakCounts, weakHow, weakText } from "../../logic/f2lPatterns/words";
-import { focusMask } from "../../logic/stepFocus";
-import { exampleFor } from "../../services/f2lPatterns";
-import { QUIET, More } from "../coach/parts";
+import { More } from "../coach/parts";
+import { F2lWay } from "../practice/F2lWay";
 import { PracticeButton } from "../practice/HowTo";
-import { StepPlayer } from "../player/StepPlayer";
 
 const FIRST = 3;
-const pageTheme = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
 
 export function WeakCases({ weak }: { weak: readonly WeakCase[] }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const one = (w: WeakCase) => <Weak key={w.caseId} weak={w} open={open === w.caseId} onOpen={() => setOpen(open === w.caseId ? null : w.caseId)} />;
+  const one = (w: WeakCase) => <Weak key={w.caseId} weak={w} />;
   return (
     <>
       <ul className="flex flex-col gap-8">{weak.slice(0, FIRST).map(one)}</ul>
@@ -35,60 +26,22 @@ export function WeakCases({ weak }: { weak: readonly WeakCase[] }) {
   );
 }
 
-function Weak({ weak: w, open, onOpen }: { weak: WeakCase; open: boolean; onOpen: () => void }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ex = useMemo(() => exampleFor(w.example, w.caseId), [w.example.id, w.example.slot, w.caseId]);
-  const { skin } = useCubeLook();
-  const left = (ex?.slot ?? w.slot)[1] === "L";
-  const back = (ex?.slot ?? w.slot)[0] === "B";
-  const camera = useMemo(() => ({ latitude: back ? 42 : 28, longitude: left ? -32 : 32 }), [back, left]);
-  const mask = useMemo(() => ex && focusMask("pair", ex.frame, ex.slot ?? w.example.slot, checks.solvedPairs(ex.setup)), [ex, w.example.slot]);
-  const picture = useMemo(() => {
-    if (!ex) return null;
-    // as it is recognised: the U turn before it done, or its pieces may be out of sight
-    const seen = ex.better[0][0] === "U" ? applyMoves(ex.setup, ex.better[0]) : ex.setup;
-    try {
-      return sharedPictures().draw({ state: seen, mask, skin, theme: pageTheme(), camera, orientation: null }, `pattern|${w.example.id}|${w.example.slot}|${pageTheme()}|${left}`);
-    } catch {
-      return null;
-    }
-  }, [ex, mask, skin, camera, left, w.example.id, w.example.slot]);
-  const way = (label: string, tokens: readonly string[], strong: boolean, written = tokens.join(" ")) => (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-[15px] text-gray-400">
-        {label}, {tokens.length} turns
-      </dt>
-      <dd className={`text-[18px] leading-snug ${strong ? "font-semibold text-gray-100" : "text-gray-300"}`}>{written}</dd>
-    </div>
-  );
+function Weak({ weak: w }: { weak: WeakCase }) {
   return (
-    <li className="flex flex-col gap-4">
-      <div className="grid grid-cols-[5.5rem_1fr] gap-x-4 sm:grid-cols-[7rem_1fr] sm:gap-x-6">
-        <div className="aspect-square">{picture && <img src={picture} alt="" draggable={false} className="size-full select-none object-contain" />}</div>
-        <div className="flex min-w-0 flex-col gap-3">
+    <li>
+      <F2lWay
+        caseId={w.caseId}
+        slot={w.slot}
+        weak={w}
+        head={
           <div className="flex flex-col gap-0.5">
-            <h3 className="text-[18px] font-semibold text-gray-100">
-              {w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}
-            </h3>
-            <p className="text-[15px] text-gray-400">{weakCounts(w)}</p>
+            <h3 className="text-[18px] font-semibold text-gray-100">{w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}</h3>
+            <p className="max-w-prose text-[15px] text-gray-200">{weakText(w)}</p>
+            <p className="max-w-prose text-[15px] text-gray-400">{weakCounts(w)}</p>
           </div>
-          {ex && (
-            <dl className="flex flex-col gap-3">
-              {way(w.usual ? "Your usual way" : "One of your tries", ex.own, false)}
-              {way("A better way", ex.better, true, ex.written)}
-            </dl>
-          )}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-            <PracticeButton how={weakHow(w)} why={weakText(w)} part="f2l_turn" />
-            {ex && (
-              <button className={QUIET} onClick={onOpen} aria-expanded={open}>
-                {open ? "Close the cube" : "Show the better way"}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-      {open && ex && <StepPlayer setup={ex.setup} tokens={ex.better} mask={mask} camera={camera} />}
+        }
+        action={<PracticeButton how={weakHow(w)} why={weakText(w)} part={w.why === "late" ? "f2l_wait" : w.why === "wasted" ? "mistakes" : "f2l_turn"} />}
+      />
     </li>
   );
 }

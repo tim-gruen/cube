@@ -10,7 +10,7 @@ import { formatTimeMs } from "../../logic/statistics";
 import { MIN_COMPARE, RECENT, type Trend, trend } from "../../logic/crossTraining/trends";
 import { type PassMark, countsAsPass } from "../../logic/crossTraining/passMark";
 import { MISSES_DOWN, PASSES_UP } from "../../logic/crossTraining/progression";
-import { ENOUGH_TRIES, LOOK_BACK, habits, telling } from "../../logic/crossTraining/habits";
+import { LOOK_BACK, habits, nothingFound, telling } from "../../logic/crossTraining/habits";
 import { Habits } from "./Habits";
 import { QUIET, SECONDARY } from "./ui";
 
@@ -179,7 +179,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
               <Habits habits={found} tries={Math.min(LOOK_BACK, looked.length)} />
             ) : (
               <p role="status" className="text-[18px] text-gray-200 max-w-[46ch]">
-                {looked.length < ENOUGH_TRIES ? `Too early to say. Do ${ENOUGH_TRIES - looked.length} more.` : `Nothing clear in your last ${Math.min(LOOK_BACK, looked.length)} tries: no kind of cross costs you more than the others.`}
+                {nothingFound(looked.length)}
               </p>
             ))}
         </div>

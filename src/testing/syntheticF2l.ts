@@ -33,6 +33,8 @@ export interface F2lPlants {
   afterLong?: { turns: number; more: number };
   /** … when the beat is above this. */
   abovePace?: { pace: number; more: number };
+  /** Chance more of not seeing it in time in one case, and what is done then. */
+  cases?: Record<string, { more: number; way: LostWay }>;
   /** Cases done with a detour in front, every time. */
   longCases?: readonly string[];
 }
@@ -104,6 +106,8 @@ export function syntheticF2ls(o: F2lOptions = {}): MadeF2l[] {
       const open = checks.SLOTS.filter((s) => !checks.pairSolved(v, s)).sort((a, b) => goodSolution(v, a)!.turns - goodSolution(v, b)!.turns);
       const slot = open[r.next() < 0.6 ? 0 : Math.floor(r.next() * open.length)];
       let p = miss + (plants.slots?.[slot] ?? 0) + (plants.order?.[k] ?? 0);
+      const planted = plants.cases?.[goodSolution(v, slot)?.caseId ?? ""];
+      p += planted?.more ?? 0;
       const c = slotContents(v).BL;
       if (plants.hidden && (c.corner === slot || c.edge === slot)) p += plants.hidden;
       if (plants.afterLong && before >= plants.afterLong.turns) p += plants.afterLong.more;
@@ -114,7 +118,7 @@ export function syntheticF2ls(o: F2lOptions = {}): MadeF2l[] {
       }
       const from = turned;
       if (k > 1 && r.next() < p) {
-        const way = pickWay();
+        const way = planted?.way ?? pickWay();
         missed.push({ pair: k, slot, way });
         if (way === "stop") t += beat * (1 + r.next() * 2);
         else if (way === "to-and-fro") ["U", "U'"].forEach(turn);

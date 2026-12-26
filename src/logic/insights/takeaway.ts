@@ -30,6 +30,7 @@
  */
 
 import { applyMoves, isSolved } from "@wodzik/cubecore/core";
+import { cueFor, NOW } from "../practice/howTo";
 import { type CaseKind, caseTitle } from "../solveCases";
 import type { SolveRecord } from "../../types/solve";
 import type { StageBoundary } from "../stageDetection/types";
@@ -38,7 +39,6 @@ import { groupOf, median, skipAuf, skipOf, usable } from "./baselines";
 import { boundariesOf } from "./facts";
 import { f2lFlow, gapBefore, pairUnits, type PairFlow } from "./f2lFlow";
 import { CROSS_GAP_MS, GAP_TARGETS } from "./gapTargets";
-import { crossDownFrame, crossFaceOf } from "./held";
 import { type Level, autoLevel } from "./levels";
 import { BAD_MADS, type Baselines, caseUsual, MIN_CASE_SAMPLES, MIN_SAMPLES, type Mistake, type SolveFacts, TURN_ALLOWANCE_MS, type UnitFacts } from "./types";
 
@@ -165,7 +165,6 @@ const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const ORDINAL = ["", "first", "second", "third", "last"];
 /** "the second pair". */
 export const pairWord = (unit: string) => `the ${ORDINAL[Number(unit.slice(-1))] ?? "next"} pair`;
-const FACE_COLOUR: Record<string, string> = { U: "white", D: "yellow", F: "green", B: "blue", R: "red", L: "orange" };
 
 /** "OLL 24", "the V perm"; without a known case "the OLL". */
 export function caseWord(u: UnitFacts | undefined): string {
@@ -180,25 +179,26 @@ type Rec = Pick<SolveRecord, "moves" | "scramble" | "method" | "cfop" | "roux" |
 export function pairAdvice(p: PairFlow | undefined): string {
   const has = <K extends PairFlow["causes"][number]["kind"]>(k: K) => p?.causes.find((c) => c.kind === k) as Extract<PairFlow["causes"][number], { kind: K }> | undefined;
   if (p?.first) {
-    if (has("rotation")) return "You turned the whole cube there. In inspection, choose a first pair you can solve without that turn.";
-    return "In inspection, choose the first pair too and watch its two pieces during the last turns of the cross.";
+    if (has("rotation")) return `You turned the whole cube there. ${NOW.stillFirst}`;
+    return cueFor({ id: "first-pair" });
   }
   const rot = has("rotation");
-  if (rot) return `Turning the whole cube took ${s1(rot.ms)} of it. Look for a way to insert this pair without that turn.`;
+  if (rot) return `Turning the whole cube took ${s1(rot.ms)} of it. ${cueFor({ id: "rotations" })}`;
   const back = has("back");
   const piece = (x: "corner" | "edge" | "both") => (x === "both" ? "Both pieces were" : `Its ${x} was`);
-  if (back) return `${piece(back.piece)} in the ${back.where} slot, out of sight. Before you insert a pair, check what is in the back slots.`;
+  if (back) return `${piece(back.piece)} in the ${back.where} slot, out of sight. ${NOW.backSlots}`;
   const stuck = has("stuck");
-  if (stuck) return `${piece(stuck.piece)} still in a slot. While you insert a pair, look into the open slots for the next one.`;
-  if (has("last")) return "Only one pair was left. Find both its pieces while you insert the third.";
-  if (!p?.slot) return "While you insert a pair, look for the next corner and edge instead of watching the insert.";
-  return "Both pieces were on top. Find them before you insert the pair before, then keep your eyes on them.";
+  if (stuck) return `${piece(stuck.piece)} still in a slot. ${cueFor({ id: "stuck-piece" })}`;
+  if (has("last")) return `Only one pair was left. ${cueFor({ id: "late-pair", pair: 4 })}`;
+  if (!p?.slot) return cueFor({ id: "f2l-pauses" });
+  return `Both pieces were on top. ${cueFor({ id: "f2l-pauses" })}`;
 }
 
-function mistakeText(f: SolveFacts, m: Mistake, ms: number, crossColour: string, nameOf: (i: number) => string): { what: string; next: string } {
+function mistakeText(f: SolveFacts, m: Mistake, ms: number, nameOf: (i: number) => string): { what: string; next: string } {
   const u = unitOf(f, m.unit);
   const name = caseWord(u);
   const cost = s1(ms);
+  const again = repeatNow(u);
   const where = u?.group === "cross" ? "the cross" : u?.group === "f2l" ? pairWord(u.id) : name;
   switch (m.kind) {
     case "alg":
@@ -206,25 +206,31 @@ function mistakeText(f: SolveFacts, m: Mistake, ms: number, crossColour: string,
       const a = u?.alg;
       if (a?.kind === "misrecognition") {
         const did = a.did === u?.case?.name ? name : u?.group === "pll" ? `the ${a.did} perm` : caseTitle({ kind: "oll", name: a.did });
-        return { what: `You did ${did}, but the case was ${name}. That cost ${cost}.`, next: `When you think you see ${did}, check once that it is not ${name}.` };
+        return { what: `You did ${did}, but the case was ${name}. That cost ${cost}.`, next: u?.case ? cueFor({ id: "misread", kind: u.group === "pll" ? "pll" : "oll", name: u.case.name, did: a.did }) : again };
       }
       if (a?.kind === "execution")
-        return { what: `A slip in ${name} cost ${cost}: turn ${a.step} was ${a.played}, not ${a.expected}.`, next: `Do ${name} three times slowly before the next solve.` };
-      return { what: `${name[0].toUpperCase()}${name.slice(1)} went wrong and cost ${cost}.`, next: `Do ${name} three times slowly before the next solve.` };
+        return { what: `A slip in ${name} cost ${cost}: turn ${a.step} was ${a.played}, not ${a.expected}.`, next: again };
+      return { what: `${name[0].toUpperCase()}${name.slice(1)} went wrong and cost ${cost}.`, next: again };
     }
     case "misslot":
-      return { what: `A pair went into the wrong slot. That cost ${cost}.`, next: "Before you insert, match the pair's two colours with the centres beside the slot." };
+      return { what: `A pair went into the wrong slot. That cost ${cost}.`, next: cueFor({ id: "wrong-slot" }) };
     case "twisted":
-      return { what: `A pair went in the wrong way round. That cost ${cost}.`, next: `Before you insert, look where the ${crossColour} sticker of the corner points.` };
+      return { what: `A pair went in the wrong way round. That cost ${cost}.`, next: cueFor({ id: "wrong-way-round" }) };
     case "pairBroken":
-      return { what: `You took a finished pair out again. That cost ${cost}.`, next: "Before you insert, see which finished pair is on the side you are about to turn." };
+      return { what: `You took a finished pair out again. That cost ${cost}.`, next: cueFor({ id: "pair-broken" }) };
     case "auf":
-      return { what: `You turned the top back and forth before ${name}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." };
+      return { what: `You turned the top back and forth before ${name}. That cost ${cost}.`, next: cueFor({ id: "auf-before" }) };
     default:
       return m.top
-        ? { what: `You turned the top one way and back in ${where}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." }
-        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Do not start there until you know the first three turns." };
+        ? { what: `You turned the top one way and back in ${where}. That cost ${cost}.`, next: cueFor({ id: u?.group === "f2l" ? "undo-start" : "auf-before" }) }
+        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: u?.group === "cross" ? cueFor({ id: "cross-undo" }) : u?.group === "f2l" ? cueFor({ id: u.startMove !== null && m.fromMove - u.startMove > 2 ? "undo-inside" : "undo-start" }) : again };
   }
+}
+
+/** "Do the T perm three times slowly before the next solve." */
+function repeatNow(u: UnitFacts | undefined): string {
+  const c = realCase(u);
+  return c && (c.kind === "oll" || c.kind === "pll" || c.kind === "f2l") ? NOW.repeat(c.kind, c.name) : NOW.repeat(undefined, c ? caseTitle({ kind: c.kind as CaseKind, name: c.name }) : caseWord(u));
 }
 
 export interface TakeawayInput {
@@ -287,9 +293,7 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
   switch (cost.id) {
     case "mistake": {
       const m = cost.mistake!;
-      const face = crossFaceOf(boundaries);
-      const colour = face ? FACE_COLOUR[crossDownFrame(face).face.D] : "cross-colour";
-      ({ what, next } = mistakeText(f, m, cost.ms, colour, nameOf));
+      ({ what, next } = mistakeText(f, m, cost.ms, nameOf));
       const at = m.atMove ?? m.fromMove;
       span = { fromMs: m.kind === "undo" ? m.fromMs : (t[at] ?? m.fromMs), toMs: m.toMs, fromMove: at, toMove: m.toMove, wait: false };
       break;
@@ -309,8 +313,8 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
           : `You waited ${s1(t[at] - t[at - 1])} inside the cross, after ${turns === 1 ? "one turn" : `${turns} turns`}.`;
       next =
         f.planMs !== undefined && f.planMs < SHORT_PLAN_MS
-          ? `You planned for about ${Math.max(1, Math.round(f.planMs / 1000))} s. Take longer and see the cross through to its last turn.`
-          : "Before you start, go through the whole cross once in your head, to its last turn.";
+          ? `You planned for about ${Math.max(1, Math.round(f.planMs / 1000))} s. ${cueFor({ id: "plan-longer" })}`
+          : cueFor({ id: "cross-stops" });
       span = gapSpan(at);
       break;
     }
@@ -334,20 +338,20 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       const c = realCase(u);
       what = `You stopped for ${s1(stop?.ms ?? cost.ms)} in the middle of ${pairWord(cost.unit)}.`;
       next = stop?.secondLook
-        ? "You turned the top, then looked again. Find both pieces first, then turn."
+        ? `You turned the top, then looked again. ${cueFor({ id: "pair-stop" })}`
         : c
-          ? `It was ${caseTitle({ kind: c.kind as CaseKind, name: c.name })}. Do that case a few times until it runs without a stop.`
-          : "Look at both pieces until you know the whole pair, then turn it in one go.";
+          ? repeatNow(u)
+          : cueFor({ id: "undo-inside" });
       if (stop) span = gapSpan(stop.move);
       break;
     }
     case "oll_look":
       what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
-      next = u!.aufMs > 300 ? "You turned the top and looked again. Recognise the case from where it is, then turn." : "Look at the top while the last pair goes in, not after it.";
+      next = u!.aufMs > 300 ? `You turned the top and looked again. ${cueFor({ id: "auf-before" })}` : cueFor({ id: "oll-see" });
       break;
     case "pll_look":
       what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
-      next = u!.aufMs > 300 ? "You turned the top and looked again. Compare two sides from where they are, then turn." : `Compare the two sides you can see as the OLL ends. This one was ${caseWord(u)}.`;
+      next = u!.aufMs > 300 ? `You turned the top and looked again. ${cueFor({ id: "auf-before" })}` : cueFor({ id: "pll-see" });
       break;
     case "oll_stop":
     case "pll_stop": {
@@ -356,20 +360,20 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       let at = u!.startMove! + (u!.auf?.turns ?? 0) + 1;
       for (let i = at; i <= u!.endMove! - (u!.auf?.post?.turns ?? 0); i++) if (!inMistake(i) && (inMistake(at) || t[i] - t[i - 1] > t[at] - t[at - 1])) at = i;
       what = `You stopped for ${s1(t[at] - t[at - 1])} in the middle of ${caseWord(u)}.`;
-      next = "Do it a few times slowly, without stopping.";
+      next = repeatNow(u);
       span = gapSpan(at);
       break;
     }
     case "oll_turn":
     case "pll_turn":
       what = `${caseWord(u)[0].toUpperCase()}${caseWord(u).slice(1)} took ${s1(cost.ms)} longer to turn than ${caseUsual(ownCase(u, b)!.total.n) ? "it usually takes you" : `the last ${ownCase(u, b)!.total.n} times`}.`;
-      next = u!.pauseMs > 300 ? "You stopped in the middle of it. Do it a few times slowly, without stopping." : `Do ${caseWord(u)} a few times before the next solve.`;
+      next = u!.pauseMs > 300 ? `You stopped in the middle of it. ${repeatNow(u)}` : repeatNow(u);
       span = null;
       break;
     case "final_auf": {
       const post = u!.auf!.post!.turns;
       what = `You waited ${s1(u!.auf!.post!.costMs + TURN_ALLOWANCE_MS)} before the last turn.`;
-      next = `Work out the last turn while ${caseWord(u)} still runs.`;
+      next = cueFor({ id: "auf-last" });
       span = gapSpan(u!.endMove! - post + 1);
       break;
     }

@@ -60,7 +60,7 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
   if (e && moves) {
     drop("f2l-moves");
     const over = (e.used - e.good) * perTurn;
-    if (over >= MIN_MS) out.push({ ...moves, title: efficiencyText(e), effectMs: over, evidence: [`From ${e.f2ls} solves. A good solution is the usual algorithm for each case.`], thumb: undefined });
+    if (over >= MIN_MS) out.push({ ...moves, title: efficiencyText(e), effectMs: over, evidence: [`That is your average from ${e.f2ls} solves. A good solution is the usual algorithm for each case.`], thumb: undefined });
   }
 
   const order: Record<Statement["type"], number> = { habit: 0, pace: 1, waste: 2, stuck: 3, case: 4 };
@@ -91,6 +91,11 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
       if (find("mistakes")) join("mistakes", line);
       else if (ms >= MIN_MS) say("turns:waste", s, "mistakes", { n: s.waste.f2ls, of: "F2Ls", p: s.waste.p });
     } else {
+      if (s.type === "case" && (s.weak.why === "late" || s.weak.why === "wasted")) {
+        // its way is a good one: this is about one wait, or one mistake, and says nothing of how many turns F2L takes
+        if (ms >= MIN_CASE_MS) say(`case-${s.weak.why}:${s.weak.caseId}`, s, s.weak.why === "late" ? "f2l_wait" : "mistakes", { n: s.weak.n, of: "times seen", p: s.weak.p ?? 0 });
+        continue;
+      }
       const all = find("f2l-moves");
       const isCase = s.type === "case";
       if (isCase && find("cases:f2l")?.cases?.some((c) => report.weak.some((w) => w.caseId === c.name))) drop("cases:f2l");
@@ -102,7 +107,7 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
       drop("f2l-moves");
       if (s.type === "stuck") say("turns:stuck", s, "f2l_turn", { n: s.stuck.n, of: "pairs", p: s.stuck.p });
       else if (s.type === "case")
-        say("turns:case", s, "f2l_turn", { n: s.weak.n, of: "times seen", p: s.weak.p ?? 0 }, { evidence: [counts, ...report.weak.filter((w) => w !== s.weak).slice(0, 3).map(weakText)] });
+        say("turns:case", s, "f2l_turn", { n: s.weak.n, of: "times seen", p: s.weak.p ?? 0 }, { evidence: [counts, ...report.weak.filter((w) => w !== s.weak && (w.why === "long" || w.why === "many")).slice(0, 2).map(weakText)] });
     }
   }
   return once(out.sort((a, b) => b.effectMs - a.effectMs));

@@ -33,6 +33,17 @@ import { crossTable } from "./shortScramble";
 /** Fewer tries than this say nothing. */
 export const ENOUGH_TRIES = 10;
 export const LOOK_BACK = 60;
+/**
+ * When nothing stands out: what that means after so many tries. A solver who
+ * wastes two moves on every flipped edge at the bottom is found in 8 % of
+ * made-up histories after 10 tries, 50 % after 20, 63 % after 30, 94 % after
+ * 60. Before that, silence is no all-clear.
+ */
+export function nothingFound(tries: number): string {
+  if (tries < ENOUGH_TRIES) return `Too early to say. Do ${ENOUGH_TRIES - tries} more.`;
+  if (tries < LOOK_BACK) return `Nothing shows yet in your last ${tries} tries. That does not rule a weakness out: most show only after about ${LOOK_BACK}, so do about ${Math.ceil((LOOK_BACK - tries) / 10) * 10} more.`;
+  return `Nothing stands out in your last ${LOOK_BACK} tries. A clear weakness would most likely have shown by now.`;
+}
 /** At least so many tries on each side of a comparison. */
 const SIDE = 5;
 const CLEAR = 3.2;

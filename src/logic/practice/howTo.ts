@@ -60,6 +60,7 @@ export const PRACTICE_IDS = [
   // one case or algorithm
   "case-slow",
   "case-long",
+  "case-late",
   "alg-wrong",
   "misread",
   // the last layer
@@ -130,7 +131,7 @@ const SCAN = "Scan the top, then the two front slots. A piece you find in neithe
 
 type Entry = (r: PracticeRef) => HowTo;
 
-const caseOf = (r: PracticeRef) => (r.name ? caseText(r.kind, r.name) : r.id === "case-slow" ? (r.kind ? `your slowest ${r.kind === "pll" ? "PLL" : "OLL"}` : "the OLL or PLL you stopped in") : "the algorithm that went wrong");
+const caseOf = (r: PracticeRef) => (r.name ? caseText(r.kind, r.name) : r.id === "case-late" ? "the case" : r.id === "case-slow" ? (r.kind ? `your slowest ${r.kind === "pll" ? "PLL" : "OLL"}` : "the OLL or PLL you stopped in") : "the algorithm that went wrong");
 const drillOf = (r: PracticeRef, what: "drill" | "fix"): Exercise =>
   r.name && r.kind ? { skill: `${what}:${r.kind}:${r.name}` } : { offApp: `20 times ${caseOf(r)}, from a solved cube. Done when ten in a row are right.` };
 
@@ -439,14 +440,26 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "case-long": (r) => ({
     kind: "drill",
     how: [
-      `Compare the way shown for ${caseOf(r)} with yours, and take the one with fewer turns.`,
+      `Do ${caseOf(r)} the way shown, always that one.`,
       "Turn it slowly and watch where the two pieces go, until you no longer have to read it.",
-      "From now on use it every time, even where your old way feels faster.",
+      "In solves too, use no other way for it, even where an old one feels faster.",
     ],
-    cue: `When ${caseOf(r)} comes up, use the shorter way, even if it is slower today.`,
+    cue: `When ${caseOf(r)} comes up, use the way you practised, even if it is slower today.`,
     exercise: drillOf(r, "drill"),
     check: `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} takes you fewer turns.`,
     basis: "source",
+  }),
+  "case-late": (r) => ({
+    kind: "drill",
+    how: [
+      `Before you begin, remember what ${caseOf(r)} looks like: where its corner is, and where its edge is.`,
+      "Do the easy pair first. The case comes right after it: look for its two pieces while the easy pair goes in.",
+      "Found both? Go straight on. If not, stop until you see them.",
+    ],
+    cue: `While a pair goes in, look whether ${caseOf(r)} is next.`,
+    exercise: { skill: "lookahead" },
+    check: `You stop less often before ${caseOf(r)}.`,
+    basis: "thumb",
   }),
   "alg-wrong": (r) => ({
     kind: "drill",
@@ -457,7 +470,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     ],
     cue: `When ${caseOf(r)} comes up, start it slowly and let it run.`,
     exercise: drillOf(r, "fix"),
-    check: `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} goes wrong less often.`,
+    check: r.kind === "f2l" ? `You take turns back less often in ${caseOf(r)}.` : `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} goes wrong less often.`,
     basis: "thumb",
   }),
   misread: (r) => {
@@ -620,6 +633,22 @@ const ENTRIES: Record<PracticeId, Entry> = {
   },
 };
 
+/** The one thing to hold in mind, of an entry. */
+export const cueFor = (r: PracticeRef): string => howTo(r).cue;
+/**
+ * For right after one try or solve, where its own turns say what to do at
+ * once. Everything else said there is an entry's cue.
+ */
+export const NOW = {
+  repeat: (kind: DrillKind | undefined, name: string) => `Do ${caseText(kind, name)} three times slowly before the next solve.`,
+  stillFirst: "In inspection, choose a first pair you can solve without that turn.",
+  backSlots: "Before a pair goes in, check what is in the back slots.",
+  planAgain: "Plan it once more without looking.",
+  knowAfter: (move: number) => `Before you start, know what comes after move ${move}.`,
+  halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
+  halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
+};
+
 /** The entry for a part of the solve when no more is known than that it costs time; null: nothing to practise. */
 export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
   cross: { id: "cross-stops" },
@@ -661,7 +690,7 @@ export const howOf = (b: { skill: SkillId; how?: PracticeRef | null }): Practice
 /** One weakness on one page: the skill alone does not tell, several are trained by the same drill. */
 export const practiceKey = (b: { skill: SkillId; how?: PracticeRef | null }) => {
   const how = howOf(b);
-  return [b.skill, how?.id ?? "", how?.slots?.join("+"), how?.pair].filter((x) => x !== undefined).join("|");
+  return [b.skill, how?.id ?? "", how?.name, how?.slots?.join("+"), how?.pair].filter((x) => x !== undefined).join("|");
 };
 
 export const howTo = (r: PracticeRef): HowTo => ENTRIES[r.id](r);

@@ -28,7 +28,9 @@
 import { SITTING_GAP_MS } from "../insights/types";
 import { typicalAt } from "../insights/levels";
 import type { Report } from "../f2lPatterns/patterns";
+import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
+import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { type DrillKind, caseInfo, meanLength } from "./cases";
@@ -128,13 +130,13 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
   const first = habit(good.map((r) => r.pairs[0].look - mean(r.pairs.slice(1).map((p) => p.look))), 150);
   const kept = currentRows(rows);
   const lookNow = waitBefore(kept, 0);
-  const more = lookNow - mean([1, 2, 3].map((k) => waitBefore(kept, k)));
+  const firstMore = lookNow - mean([1, 2, 3].map((k) => waitBefore(kept, k)));
   out.push({
     id: "first-pair",
     part: "f2l_wait",
-    title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(more)} more than before the others.`,
+    title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(firstMore)} more than before the others.`,
     how: { id: "first-pair" },
-    effectMs: more,
+    effectMs: firstMore,
     n: first.n,
     of: "solves",
     p: first.p,
@@ -157,24 +159,33 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       of: "solves",
       p: h.p,
       still: h.still,
-      evidence: [`By pair: ${[0, 1, 2, 3].map((i) => s2(mean(winsor(good.map((r) => pairMs(r.pairs[i])))))).join(", ")}.`],
+      evidence: [`From the first to the last, your pairs take ${list([0, 1, 2, 3].map((i) => s1(mean(winsor(good.map((r) => pairMs(r.pairs[i])))))))}.`],
       unless: ["slots:back", "slots:one"],
     });
   }
 
   // Which slot: against the usual of the place in the order the pair had
   const usual = [0, 1, 2, 3].map((k) => mean(winsor(good.map((r) => pairMs(r.pairs[k])))));
-  const over = good.map((r) => new Map(r.pairs.map((p, k) => [p.slot, pairMs(p) - usual[k]])));
+  const names = slotNames(rows);
+  const over = good.map((r) => r.pairs.flatMap((p, k) => (names.of(p) ? [{ slot: names.of(p)!, ms: pairMs(p) - usual[k] }] : [])));
   const slots = ["FR", "FL", "BR", "BL"] as const;
-  const of = (m: Map<string | null, number>, ss: readonly string[]) => mean(ss.map((x) => m.get(x)!));
-  const full = over.filter((m) => slots.every((x) => m.has(x)));
-  const one = slots.map((x) => ({ x, h: habit(full.map((m) => of(m, [x]) - of(m, slots.filter((y) => y !== x))), 200) }));
-  const back = habit(full.map((m) => of(m, ["BR", "BL"]) - of(m, ["FR", "FL"])), 150);
+  /** Solves with pairs of both kinds (whoever turns the cube may have two in one slot, and none in another): each kind's mean. */
+  const split = (is: (slot: string) => boolean) =>
+    over.flatMap((ps) => {
+      const [mine, rest] = [ps.filter((p) => is(p.slot)), ps.filter((p) => !is(p.slot))];
+      return mine.length && rest.length ? [{ mine: mean(mine.map((p) => p.ms)), rest: mean(rest.map((p) => p.ms)) }] : [];
+    });
+  const more = (xs: ReturnType<typeof split>, floor: number) => habit(xs.map((x) => x.mine - x.rest), floor);
+  const alone = (x: string) => split((s) => s === x);
+  const atBack = split((s) => s[0] === "B");
+  const one = slots.map((x) => ({ x, h: more(alone(x), 200) }));
+  const back = more(atBack, 150);
   const worst = [...one].sort((a, b) => b.h.m - a.h.m);
   // both back slots carry it: it is the back; else the one slot
   const isBack = ["BR", "BL"].includes(worst[0]?.x) && ["BR", "BL"].includes(worst[1]?.x) && worst[1].h.m > worst[0].h.m * 0.35;
-  const slotEvidence = `Against your usual pair: ${one.map((o) => `${SLOT_NAME[o.x]} ${o.h.m >= 0 ? "+" : "−"}${s2(Math.abs(mean(winsor(full.map((m) => of(m, [o.x]))))))}`).join(", ")}.`;
-  if (full.length >= 30) {
+  const base = mean(usual);
+  const takes = (xs: ReturnType<typeof split>, mine: string, rest: string) => `${mine} ${s1(base + mean(winsor(xs.map((x) => x.mine))))} on average, ${rest} ${s1(base + mean(winsor(xs.map((x) => x.rest))))}.${names.held ? "" : ` ${NOT_HELD}`}`;
+  if (Math.min(...one.map((o) => o.h.n)) >= 30) {
     out.push({
       id: "slots:back",
       part: "f2l_turn",
@@ -185,7 +196,7 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       of: "solves",
       p: isBack ? back.p : 1,
       still: back.still,
-      evidence: [slotEvidence],
+      evidence: [takes(atBack, "Pairs at the back take you", "those in front")],
     });
     for (const o of one)
       out.push({
@@ -198,7 +209,7 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
         of: "solves",
         p: isBack ? 1 : o.h.p,
         still: o.h.still,
-        evidence: [slotEvidence],
+        evidence: [takes(alone(o.x), `The ${SLOT_NAME[o.x]} pair takes you`, "the others")],
       });
   }
   return out;
@@ -227,14 +238,14 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
     title: `Your F2L takes ${mMoves.toFixed(0)} moves, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
     how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
-    evidence: [`${mMoves.toFixed(1)} moves in F2L; about ${t.f2lMoves.toFixed(0)} is ${at}. Each move takes you ${s2(mPer)}.`],
+    evidence: [`About ${t.f2lMoves.toFixed(0)} moves are ${at}, and each one takes you ${s2(mPer)}.`],
   });
   add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
     part: "f2l_turn",
     title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} moves a second.`,
     how: { id: "f2l-speed" },
     effectMs: (mPer - usualPer) * mMoves,
-    evidence: [`${s2(mPer)} a move against about ${s2(usualPer)}, ${at}. Your number of moves (${mMoves.toFixed(0)}) is not the reason.`],
+    evidence: [`A move takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each move, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
@@ -246,7 +257,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
     title: `You stop inside the cross for ${s1(mean(winsor(cPause)))}.`,
     how: { id: "cross-stops" },
     effectMs: mean(winsor(cPause)) - usualStop,
-    evidence: [`About ${s2(usualStop)} is ${at}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
+    evidence: [`Stops of about ${s1(usualStop)} in all are ${at}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
   });
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
   add("cross-moves", cMoves, t.crossMoves, 1, {
@@ -254,13 +265,13 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
     title: `Your cross takes ${mean(cMoves).toFixed(1)} moves.`,
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
-    evidence: [`About ${t.crossMoves.toFixed(0)} is ${at}; the shortest cross takes 5.8 on average.`],
+    evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],
   });
   const slow = (id: PartId, title: string, how: PracticeRef, unless: string[] = []) => {
     const ok = rows.filter((r) => (id.startsWith("oll") ? r.oll.ok : id.startsWith("pll") ? r.pll.ok : id === "auf" ? r.oll.ok && r.pll.ok : id === "f2l_wait" ? clean(r) : true));
     const xs = ok.map((r) => r.parts[id]);
     const m = mean(kept.map((r) => r.parts[id]));
-    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), how, unless, effectMs: m - per[id], evidence: [`${s2(m)} against about ${s2(per[id])}, ${at}. It is ${s2(targetParts(LEVEL_PARTS[level])[id])} at sub-${level}.`] });
+    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), how, unless, effectMs: m - per[id], evidence: [`About ${s1(per[id])} is ${at}, and a sub-${level} solver takes ${s1(targetParts(LEVEL_PARTS[level])[id])}.`] });
   };
   // waiting for the next pair, or stopping inside one: two things to practise
   const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
@@ -400,7 +411,7 @@ function sittings(rows: readonly CoachRow[]): Candidate[] {
     of: "sittings",
     p: warm.length >= 6 ? pAbove(warm, 300) : 1,
     still: true,
-    evidence: [`In ${warm.filter((x) => x > 0).length} of ${warm.length} sittings with eight solves or more.`],
+    evidence: [`That was so in ${warm.filter((x) => x > 0).length} of ${warm.length} sittings with eight solves or more.`],
   });
   const long = all.filter((x) => x.length >= 24).map((x) => ms(x.slice(-Math.floor(x.length / 4))) - ms(x.slice(Math.floor(x.length / 4), Math.floor(x.length / 2))));
   out.push({
@@ -413,7 +424,7 @@ function sittings(rows: readonly CoachRow[]): Candidate[] {
     of: "long sittings",
     p: long.length >= 5 ? pAbove(long, 300) : 1,
     still: true,
-    evidence: ["The last quarter against the second quarter of sittings with 24 solves or more."],
+    evidence: ["That compares the last quarter of a sitting with the second one, in sittings of 24 solves or more."],
   });
   return out;
 }
@@ -437,7 +448,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     of: "solves",
     p: h.p,
     still: h.still,
-    evidence: [`${withOne} of ${rows.length} solves had one. By kind: ${kinds.map((x) => `${GROUP_WORDS[x.id]} ${s2(x.ms / rows.length)}`).join(", ")}.`, `About ${s2(usual)} is typical at ${(avg / 1000).toFixed(1)} s.`],
+    evidence: [`They were in ${withOne} of ${rows.length} solves.${kinds.length > 1 ? ` The most time went into ${GROUP_WORDS[kinds[0].id]}, then ${GROUP_WORDS[kinds[1].id]}.` : ""}`, `About ${s1(usual)} a solve is typical at ${(avg / 1000).toFixed(1)} s.`],
     thumb: true,
   });
 
@@ -457,7 +468,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     // more than the 12 % that is usual at this level (rule of thumb)
     p: rows.length >= 60 ? tTail((rate - 0.12) / Math.sqrt((0.12 * 0.88) / rows.length), 500) : 1,
     still: rows.slice(0, RECENT).filter((r) => r.ms > med * 1.25).length / Math.min(RECENT, rows.length) >= rate / 2,
-    evidence: [`${bad.length} of ${rows.length} solves. The biggest losses: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
+    evidence: [`That was ${bad.length} of ${rows.length} solves. Against the others they lose the most in ${PART_PHRASE[lost[0].id]}, ${s1(lost[0].ms)}, then in ${PART_PHRASE[lost[1].id]}, ${s1(lost[1].ms)}.`],
     thumb: true,
   });
 
@@ -487,7 +498,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       of: "solves",
       p: stands(a.by[top]) && stands(b.by[top]) ? 0 : 1,
       still: true,
-      evidence: [`Your fastest and slowest quarters are ${s1(both.d)} apart, ${s1(both.d * both.by[top])} of it there.`],
+      evidence: [`The slowest quarter of your solves takes ${s1(both.d)} longer than the fastest, and ${s1(both.d * both.by[top])} of that is there.`],
       unless: ["mistakes", "disasters", "part:f2l_wait"],
     });
   }
@@ -510,7 +521,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       of: "solves",
       p: c && c.diff > 0 ? c.p : 1,
       still: true,
-      evidence: [`Cross and the wait after it: ${s2(mean(long))} after long planning, ${s2(mean(quick))} after short.`],
+      evidence: [`Cross and the wait after it take you ${s1(mean(long))} after long planning and ${s1(mean(quick))} after short.`],
     });
   }
 
@@ -528,7 +539,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       of: "solves with the gyroscope",
       p: g.p,
       still: g.still,
-      evidence: ["Only the time a rotation took from the gaps between turns counts."],
+      evidence: ["Only the time in which you turned the cube and no side counts."],
     });
   }
   return out;
@@ -585,7 +596,10 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
       of: "times seen",
       p: Math.min(...cs.map((c) => c.p)),
       sure: cs[0].p < 0.001 ? "clear" : "likely",
-      evidence: items.map((i) => `${kind === "pll" ? "PLL " : ""}${i.name}: ${s2(i.meanMs)}, expected ${s2(i.expectedMs)}, slow to ${i.side}. Seen ${i.n} times. Costs ${s2(i.costMs)} a solve.`),
+      evidence: items.map((i, k) => {
+        const name = `${kind === "pll" ? "PLL " : ""}${i.name}`;
+        return k ? `${name} takes ${s1(i.meanMs)} instead of ${s1(i.expectedMs)}.` : `${name} took you ${s1(i.meanMs)} on average in the last ${i.n} times, and ${s1(i.expectedMs)} would fit your other cases. The time goes into ${i.side === "see" ? "seeing it" : "turning it"}.`;
+      }),
       skill: skillOf(how),
       cases: items,
     });

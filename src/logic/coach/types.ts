@@ -12,7 +12,7 @@ import type { TrainerType } from "../../types/trainer";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 2;
+export const ROW_VERSION = 3;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -46,7 +46,10 @@ export const PART_PHRASE: Record<PartId, string> = {
 };
 
 export interface PairRow {
+  /** By its colours: as at the start of an F2L (green in front with white down). */
   slot: Slot | null;
+  /** As the cube was held while it went in; null: not known. Never one count with `slot` (rows.ts slotNames). */
+  held: Slot | null;
   /** "f2l:F2L 5", "af2l:…"; null: a skip or no standard case. */
   case: string | null;
   look: number;

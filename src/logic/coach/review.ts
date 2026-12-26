@@ -12,7 +12,8 @@
  */
 
 import { type Change, change, holm, mean, winsor } from "./stats";
-import { type CoachRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
+import { slotNames } from "./rows";
+import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
 
 /** Solves needed on each side. */
 export const MIN_SIDE = 15;
@@ -20,7 +21,7 @@ const SIDE = 100;
 const DAY = 86_400_000;
 
 /** The seconds of a solve a skill is about; null: this solve says nothing about it. */
-export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
+export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"] = (p) => p.slot): (r: CoachRow) => number | null {
   if (skill === "cross") return (r) => r.parts.cross;
   if (skill === "first-pair") return (r) => (r.pairs[0]?.ok ? r.pairs[0].look : null);
   if (skill === "two-pairs") return (r) => (r.pairs[1]?.ok ? r.pairs[1].look : null);
@@ -29,7 +30,7 @@ export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
   if (skill.startsWith("slots:")) {
     const slots = skill.slice(6).split("+");
     return (r) => {
-      const ps = r.pairs.filter((p) => p.ok && p.slot && slots.includes(p.slot));
+      const ps = r.pairs.filter((p) => p.ok && slots.includes(slotOf(p) ?? ""));
       return ps.length === slots.length ? ps.reduce((a, p) => a + p.look + p.pause + p.turn, 0) : null;
     };
   }
@@ -107,6 +108,7 @@ export interface Practised {
 
 /** What was practised, the newest first. `rows`: newest first. */
 export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[]): Practised[] {
+  const slotOf = slotNames(rows).of;
   const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number }>();
   for (const p of plans)
     for (const b of p.blocks) {
@@ -121,7 +123,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
   return [...by]
     .sort((a, b) => b[1].last - a[1].last)
     .map(([skill, x]): Practised => {
-      const m = measureOf(skill);
+      const m = measureOf(skill, slotOf);
       const take = (rs: readonly CoachRow[]) => rs.flatMap((r) => (m(r) === null ? [] : [{ v: m(r)!, rest: r.ms - m(r)! }])).slice(0, SIDE);
       const after = take(rows.filter((r) => r.at >= x.since));
       const before = take(rows.filter((r) => r.at < x.since));

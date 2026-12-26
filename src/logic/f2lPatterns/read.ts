@@ -148,6 +148,9 @@ export function readF2l(input: { start: State; frame: Frame; moves: readonly Tim
   const lost: Lost[] = [];
   /** Longest first where two are about the same turns. */
   const add = (l: Lost) => {
+    // R U R' R U' R': the last turn taken back, then the one before … is one thing, all of it
+    const inside = lost.filter((o) => l.kind === "undone" && o.kind === "undone" && o.pair === l.pair && l.from <= o.from && o.to <= l.to);
+    for (const o of inside) lost.splice(lost.indexOf(o), 1);
     if (!lost.some((o) => o.from <= l.to && l.from <= o.to)) lost.push(l);
   };
 
@@ -179,6 +182,9 @@ export function readF2l(input: { start: State; frame: Frame; moves: readonly Tim
     let end0 = p.last;
     if (input.known)
       for (let i = p.first - 1; i < p.last; i++) {
+        // begun by taking the last turn back: R U R' R U' R' … is no algorithm put behind another
+        const [turned, next] = [p.tokens[i - p.first], p.tokens[i + 1 - p.first]];
+        if (turned && next && turned[0] === next[0] && (quartersOf(turns[i]) + quartersOf(turns[i + 1])) % 4 === 0) continue;
         const v = after(i);
         if (checks.crossSolved(v) && isKnown(input.known, p.tokens.slice(i + 1 - p.first))) {
           end0 = i;

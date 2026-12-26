@@ -59,6 +59,8 @@ const MIN_STUCK_EXCESS = 3;
 export const MIN_CASE = 4;
 /** A case that broke this much more often than the others is lost, whatever its turns. */
 const MIN_CASE_MORE = 0.25;
+/** Turns taken back in this share of a case's tries belong to the way it is done; and so many of the others have to be good for the way to be a good one. */
+const ALWAYS = 0.75;
 /** A pair before it this long is a long one. */
 export const LONG = 10;
 /** Tries of the drill after which it is worth looking here again. */
@@ -99,19 +101,30 @@ export interface WeakCase {
   /** False: as at the start of the F2L, the grip is not known. */
   held: boolean;
   n: number;
+  /** Turns the ways used take, those taken back left out, and those of the way recommended. */
   used: number;
   good: number;
-  /** Turns the ways used take over a good one, what achieved nothing left out: is there another way to learn? */
   over: number;
-  broke: number;
-  /** Different ways of solving it in that slot. */
+  /** Stops before it, of the times it had to be looked for, and before the other cases. */
+  late: { n: number; stops: number; restN: number; restStops: number };
+  /** Tries with turns taken back, or the pair in wrong (`wrong`: more than half of them). */
+  wasted: number;
+  wrong: boolean;
+  /** Different ways of solving it in that slot, by the tries without turns taken back. */
   ways: number;
-  why: "long" | "lost" | "many";
+  /**
+   * What the turns show, and so what to practise. "long", "many": a good way
+   * has to be learned. "wasted": the way is good, turns are taken back in it.
+   * "late": the way is good, only the stop before it is long.
+   */
+  why: "long" | "many" | "wasted" | "late";
   /** Null: seen in every try, not tested ("many"). */
   p: number | null;
   cost: number;
-  /** The example is how it is mostly done; false: one of several ways, or of the tries that went wrong. */
+  /** The example is how it is mostly done; false: one of several ways. */
   usual: boolean;
+  /** … and nothing was taken back in it. */
+  clean: boolean;
   /** A try of it that took too many turns: the F2L's id and the slot by its colours. */
   example: { id: string; src: Source; slot: PairSlot };
 }
@@ -338,7 +351,7 @@ function wastes(rows: readonly F2lRow[]): Waste[] {
 interface Try {
   p: PairRow;
   row: F2lRow;
-  /** Turns over a good solution, those that achieved nothing left out. */
+  /** Turns over a good solution, those taken back left out. */
   over: number;
   slot: PairSlot;
   /** `slot` is as held; else as at the start of the F2L. */
@@ -356,17 +369,28 @@ const groupBy = <T>(xs: readonly T[], key: (x: T) => string) => {
   }
   return out;
 };
-/** The newest try of the way used most in a slot. */
-function usualTry(ts: readonly Try[]): { t: Try; usual: boolean; share: number; ways: number } {
-  const ways = [...groupBy(ts, (t) => t.p.way).values()].sort((a, b) => b.length - a.length);
-  const long = ts.filter((t) => t.p.used > t.p.good!).sort((a, b) => a.p.used - b.p.used);
-  // no usual way, or one that is good: a middling one of those that were not
-  const usual = ways[0].length > 1 && ways[0][0].p.used > ways[0][0].p.good!;
-  return { t: usual ? ways[0][0] : (long[Math.floor(long.length / 2)] ?? ways[0][0]), usual, share: ways[0].length / ts.length, ways: ways.length };
+/** Turns taken back, or a pair in wrong: those are no way of solving it. A detour is, only a long one. */
+const takenBack = (p: PairRow) => (p.kinds.every((k) => k === "detour") ? 0 : p.lost);
+/** The way used most in a slot, by the tries without turns taken back. */
+function waysOf(ts: readonly Try[]): { top: Try[]; usual: boolean; ways: number; several: boolean; clean: Try[] } {
+  const clean = ts.filter((t) => takenBack(t.p) === 0);
+  const ways = [...groupBy(clean, (t) => t.p.way).values()].sort((a, b) => b.length - a.length);
+  const top = ways[0] ?? [];
+  return { top, usual: top.length > 1 && top.length > (ways[1]?.length ?? 0), ways: ways.length, several: clean.length >= MIN_CASE && ways.length >= 3 && top.length * 2 <= clean.length, clean };
+}
+/** The try to show. `long`: one that took too many turns. */
+function exampleTry(ts: readonly Try[], long: boolean): { t: Try; usual: boolean } {
+  const { top, usual, clean } = waysOf(ts);
+  if (usual && (!long || top[0].over > 0)) return { t: top[0], usual };
+  // as long as they mostly are, not the longest
+  const over = clean.filter((t) => t.over > 0);
+  const typical = mean(over.map((t) => t.p.used));
+  over.sort((a, b) => Math.abs(a.p.used - typical) - Math.abs(b.p.used - typical));
+  return { t: (long ? over[0] : undefined) ?? clean[0] ?? ts[0], usual: false };
 }
 
 function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: StuckCost | null } {
-  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot, held: p.into !== null }])));
+  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - (p.caseId === null ? p.lost : takenBack(p)) - p.good, slot: p.into ?? p.slot, held: p.into !== null }])));
   if (rows.length < MIN_F2LS) return { weak: [], stuck: null };
   const cases = tries.filter((t) => t.p.caseId !== null);
   const trapped = tries.filter((t) => t.p.caseId === null);
@@ -396,32 +420,52 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
     return [
       { caseId, ts, why: "long" as const, p: tTail((m - MIN_EXCESS) / (s.sd / Math.sqrt(ts.length)), s.df), ok: m > MIN_EXCESS && mean(newest.map((t) => t.over)) >= m / 2 },
       // the normal curve is no guide to a handful of tries
-      ...(ts.length >= 6 && base < 0.75 ? [{ caseId, ts, why: "lost" as const, p: binomialTail(ts.filter((t) => brokeAt(t.p)).length, ts.length, base), ok: r - base >= Math.max(MIN_CASE_MORE, se) && rate(newest) >= r / 2 }] : []),
+      ...(ts.length >= 6 && base < 0.75 ? [{ caseId, ts, why: "broke" as const, p: binomialTail(ts.filter((t) => brokeAt(t.p)).length, ts.length, base), ok: r - base >= Math.max(MIN_CASE_MORE, se) && rate(newest) >= r / 2 }] : []),
     ];
   });
   const stuckP = trapped.length >= MIN_REST ? tTail((mean(winsor(trapped.map((t) => t.over))) - MIN_STUCK_EXCESS) / (spread([trapped]).sd / Math.sqrt(trapped.length)), trapped.length - 1) : 1;
   const ps = holm([...asked.map((a) => a.p), stuckP]);
 
-  const describe = (caseId: string, ts: readonly Try[], why: WeakCase["why"], p: number | null): WeakCase => {
+  const share = (ts: readonly Try[], is: (t: Try) => boolean) => ts.filter(is).length / Math.max(1, ts.length);
+  const asked1 = (t: Try) => t.p.wait !== null;
+  const isBack = (t: Try) => takenBack(t.p) > 0;
+  const isLate = (t: Try) => t.p.stop;
+  const describe = (caseId: string, ts: readonly Try[], found: "long" | "broke" | "many", p: number | null): WeakCase => {
     // tries whose slot is known as held name it, where there are enough of them
     const known = ts.filter((t) => t.held);
     const bySlot = [...groupBy(known.length >= MIN_CASE ? known : ts, bySlotName).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
-    const u = usualTry(bySlot[0]);
-    const over = why === "lost" ? mean(ts.map((t) => lostTurns(t.p))) : mean(ts.map((t) => t.over));
+    // Taken back nearly every time, or no good way in the tries without it: that is how it is done, and it is too long.
+    const clean = ts.filter((t) => !isBack(t));
+    const always = share(ts, isBack) >= ALWAYS || (share(clean, (t) => t.over <= 0) < ALWAYS && mean(ts.map((t) => t.p.used - t.p.good!)) >= MIN_EXCESS);
+    const over = mean(ts.map((t) => t.over + (always ? takenBack(t.p) : 0)));
+    const others = cases.filter((t) => t.p.caseId !== caseId);
+    const searched = ts.filter(asked1);
+    // Only what the turns show: a way that is too long, or no way of one's own, is what to learn first, whatever
+    // else goes on. A good way: then it is the turns taken back, or the stop before it, whichever stands out more.
+    const backMore = share(ts, isBack) - share(others, isBack);
+    const lateMore = share(searched, isLate) - share(others.filter(asked1), isLate);
+    const why = found !== "broke" ? found : over >= MIN_EXCESS ? "long" : bySlot.some((b) => waysOf(b).several) ? "many" : backMore > lateMore ? "wasted" : "late";
+    const own = why === "many" ? (bySlot.find((b) => waysOf(b).several) ?? bySlot[0]) : bySlot[0];
+    const u = exampleTry(own, why === "long" || why === "many");
+    const back = ts.filter(isBack);
+    const rest = others.filter(asked1);
     return {
       caseId,
-      slot: bySlot[0][0].slot,
-      held: bySlot[0][0].held,
+      slot: own[0].slot,
+      held: own[0].held,
       n: ts.length,
-      used: mean(ts.map((t) => t.p.used - (why === "long" ? t.p.lost : 0))),
-      good: mean(ts.map((t) => t.p.good!)),
-      broke: ts.filter((t) => brokeAt(t.p)).length,
-      ways: u.ways,
+      used: mean(ts.map((t) => t.p.used - (always ? 0 : takenBack(t.p)))),
+      good: mean(ts.map((t) => t.p.ideal!)),
+      late: { n: searched.length, stops: searched.filter(isLate).length, restN: rest.length, restStops: rest.filter(isLate).length },
+      wasted: back.length,
+      wrong: back.filter((t) => t.p.kinds.includes("wrong")).length * 2 > back.length,
+      ways: waysOf(own).ways,
       usual: u.usual,
-      over: mean(ts.map((t) => t.over)),
+      clean: always || !isBack(u.t),
+      over,
       why,
       p,
-      cost: (Math.max(0, over) * ts.length) / rows.length,
+      cost: (Math.max(0, why === "wasted" || why === "late" ? mean(ts.map((t) => lostTurns(t.p))) : over) * ts.length) / rows.length,
       example: { id: u.t.row.id, src: u.t.row.src, slot: u.t.p.slot },
     };
   };
@@ -433,8 +477,7 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
   for (const [caseId, ts] of groups)
     if (!weak.has(caseId))
       for (const own of groupBy(ts, bySlotName).values()) {
-        const u = usualTry(own);
-        if (own.length >= MIN_CASE && u.ways >= 3 && u.share <= 0.5 && mean(own.map((t) => t.over)) >= MIN_EXCESS) {
+        if (own.length >= MIN_CASE && waysOf(own).several && mean(own.map((t) => t.over)) >= MIN_EXCESS) {
           weak.set(caseId, describe(caseId, own, "many", null));
           break;
         }
@@ -479,7 +522,7 @@ const askedOf = (rows: readonly F2lRow[], held: boolean): Asked[] =>
   );
 
 /** What a set of the drill is looked at for: the pattern it was started from. */
-export type Goal = { habit: Pick<Habit, "kind" | "slot" | "order"> } | { waste: Waste["key"] };
+export type Goal = { habit: Pick<Habit, "kind" | "slot" | "order"> } | { waste: Waste["key"] } | { caseId: string };
 export interface SetResult {
   /** Pairs in question that came in time; waste: F2Ls without it. */
   good: number;
@@ -490,6 +533,10 @@ export function setResult(goal: Goal, rows: readonly F2lRow[]): SetResult {
     const { kind, slot, order } = goal.habit;
     const q = QUESTIONS.find((x) => x.habit.kind === kind && x.habit.slot === slot && x.habit.order === order);
     const mine = q ? askedOf(rows, knowsGrip(rows)).filter((a) => (!q.known || q.known(a)) && q.is(a)) : [];
+    return { good: mine.filter((a) => !a.broke).length, n: mine.length };
+  }
+  if ("caseId" in goal) {
+    const mine = askedOf(rows, knowsGrip(rows)).filter((a) => a.p.caseId === goal.caseId);
     return { good: mine.filter((a) => !a.broke).length, n: mine.length };
   }
   return { good: rows.filter((r) => !wasted(r, goal.waste).length).length, n: rows.length };

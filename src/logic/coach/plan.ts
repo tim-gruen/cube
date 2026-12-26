@@ -46,6 +46,7 @@ import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
+import { slotNames } from "./rows";
 import { mean } from "./stats";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillText, efficiencyText } from "../f2lPatterns/words";
@@ -288,7 +289,8 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
       return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
-    const mine = pairs.filter((p) => p.slot && slots.includes(p.slot));
+    const slotOf = slotNames(rows).of;
+    const mine = pairs.filter((p) => slots.includes(slotOf(p) as Slot));
     const look = mean(mine.map((p) => p.look));
     const goal = ((P.f2l_turn + P.f2l_wait) / 4) * slots.length;
     const fresh = same.length >= FEWEST ? own(same, goal) : mine.length >= FEWEST ? own(mine.map((p) => p.pause + p.turn), 0) * slots.length + look * (slots.length - 1) : goal * 1.5;

@@ -84,7 +84,7 @@ One weakness has one name and one number on every page.
 | A piece out of sight, a piece stuck in a slot | F2L patterns | `hidden-piece`, `stuck-piece` |
 | From which beat on it breaks down | F2L patterns | `pace-limit` |
 | Turns for nothing at the start or in the middle of a pair | F2L patterns, in seconds the coach | `undo-start`, `undo-inside` |
-| A case without a good way | F2L patterns | `case-long`; `alg-wrong` when the way is good and only goes wrong |
+| A case without a good way | F2L patterns | `case-long` when the way is too long or there are several; `alg-wrong` when it is good but turns are taken back; `case-late` when only the stop before it is long |
 | Wait after the cross, turning the whole cube, turning speed | coach | `first-pair`, `rotations`, `f2l-speed` |
 | The wait before pairs as a whole | coach, only when no pattern is found | `f2l-pauses` |
 

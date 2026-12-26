@@ -16,7 +16,7 @@
  * Pure; states are seen with the cross on D (`view`).
  */
 
-import { type Move, type State, applyMove, applyMoves, checks, formatAlg, formatMove, parseAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
+import { type Move, type State, applyMove, applyMoves, checks, formatAlg, formatMove, invert, parseAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
 import { type F2LSlot, recognizeF2L } from "@wodzik/cubecore/cfop";
 import { algEffort, turnedTokens } from "../crossCoach/algEffort";
 import { pairText } from "../insights/f2lAlgs";
@@ -115,6 +115,12 @@ function find(v: State, slot: F2LSlot, depth: number): { caseId: string | null; 
   return best && { caseId: null, ...best };
 }
 
+/** The position a case is, in a slot, everything else done; null: no such case. */
+export function positionOf(caseId: string, slot: F2LSlot, solved: State): State | null {
+  const way = F2L_WAYS[slot][caseId]?.[0];
+  return way ? applyMoves(solved, formatAlg(invert(facesOf(way)))) : null;
+}
+
 /** Null: not a position with the cross done, or the pair is in. */
 export function goodSolution(v: State, slot: F2LSlot): Good | null {
   if (!checks.crossSolved(v) || checks.pairSolved(v, slot)) return null;
@@ -190,9 +196,17 @@ function fineWays(caseId: string): Set<string> {
   return set;
 }
 
+/** Without turns in it that cancel each other: with those it is not the way it amounts to. */
+function asWritten(own: readonly string[]): boolean {
+  let [a, b] = [0, own.length];
+  while (a < b && own[a][0] === "U") a++;
+  while (b > a && own[b - 1][0] === "U") b--;
+  return pairText(own).split(" ").filter(Boolean).length >= b - a;
+}
+
 /** Whether `good` may be shown as better than these turns, which solve the pair too. */
 export function clearlyBetter(good: Good, own: readonly string[]): boolean {
   if (own.length - good.turns < SAVES) return false;
-  if (good.caseId && fineWays(good.caseId).has(pairText(own))) return false;
+  if (good.caseId && fineWays(good.caseId).has(pairText(own)) && asWritten(own)) return false;
   return easiestReading(own) - algEffort(good.written) >= EASIER;
 }
