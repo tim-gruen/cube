@@ -1,0 +1,80 @@
+/**
+ * Everything the Coach page shows, from the stored solves: where you are,
+ * the gap, today's plan, the findings, the review. The solves are read in the
+ * background (services/coachData) while the page is open; what depends on
+ * all of them (the plan) waits until they are.
+ */
+
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { type Finding, findingsOf } from "../logic/coach/findings";
+import { type Gap, type GoalChoice, type Progress, gapOf, progressOf } from "../logic/coach/goal";
+import { subjectsOf } from "../logic/coach/plan";
+import { type Practised, type Week, practised, weekOf } from "../logic/coach/review";
+import type { StoredPlan } from "../logic/coach/types";
+import type { Level } from "../logic/insights/levels";
+import { coachDataVersion, coachSnapshot, onCoachData, openCoachData, refreshCoachData } from "../services/coachData";
+import { coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
+
+/** Rows until the picture is drawn while the rest is still being read. */
+const ENOUGH_TO_SHOW = 50;
+
+export interface CoachView {
+  /** Nothing is known yet: draw nothing rather than an empty state that is wrong. */
+  loading: boolean;
+  /** Reading: solves done, of how many. Null: all read. */
+  reading: { done: number; total: number } | null;
+  level: Level;
+  choice: GoalChoice | null;
+  progress: Progress;
+  times: { at: number; ms: number }[];
+  gap: Gap | null;
+  findings: Finding[];
+  plan: StoredPlan | null;
+  week: Week | null;
+  practised: Practised[];
+}
+
+export function useCoach(): CoachView {
+  useEffect(() => {
+    coachProgressChanged();
+    const close = openCoachData();
+    // another tab of the browser saved a solve
+    const again = () => refreshCoachData();
+    window.addEventListener("storage", again);
+    return () => {
+      window.removeEventListener("storage", again);
+      close();
+    };
+  }, []);
+  const dataV = useSyncExternalStore(onCoachData, coachDataVersion, coachDataVersion);
+  const planV = useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
+
+  const data = coachSnapshot();
+  const whole = data.ready && data.done >= data.total;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const progress = useMemo(() => progressOf(data.times), [dataV]);
+  const choice = goalChoice();
+  const level = levelFor(choice, progress.averageMs);
+  const read = useMemo(() => {
+    if (!whole && data.rows.length < ENOUGH_TO_SHOW) return { gap: null, findings: [] };
+    const gap = gapOf(data.rows, level);
+    return { gap, findings: whole && gap ? findingsOf(data.rows, level) : [] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataV, level, whole]);
+  const review = useMemo(() => {
+    if (!whole) return { week: null, practised: [] };
+    const plans = storedPlans();
+    // next week goes on with what today's plan is about
+    const focus = todaysPlan()?.blocks[0]?.skill;
+    const subjects = subjectsOf({ ...read, rows: data.rows, level }).sort((a, b) => Number(b.skill === focus) - Number(a.skill === focus));
+    return { week: weekOf(data.rows, plans, subjects, Date.now()), practised: practised(plans, data.rows) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataV, planV, read, whole]);
+
+  useEffect(() => {
+    if (whole) ensurePlan(data.rows, progress.averageMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataV, planV, whole]);
+
+  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total }, level, choice, progress, times: data.times, plan: whole ? todaysPlan() : null, ...read, ...review };
+}

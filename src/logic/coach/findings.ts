@@ -569,7 +569,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
       id: set,
       part: cs[0].part,
       title: `${kind === "pll" ? `PLL ${names}` : names} ${items.length === 1 ? "is" : "are"} ${s1(over)} slower than your other ${kind === "f2l" ? "pairs" : `${kind.toUpperCase()}s`} of that length.`,
-      action: seeing ? "You turn them well enough but see them late: practise recognising them." : `Drill ${items.length === 1 ? "it" : "them"} until ${items.length === 1 ? "it runs" : "they run"} without a stop, or find a better algorithm.`,
+      action: seeing ? `You turn ${items.length === 1 ? "it" : "them"} well enough but see ${items.length === 1 ? "it" : "them"} late. Practise recognising ${kind.toUpperCase()}s, all mixed.` : `Drill ${items.length === 1 ? "it" : "them"} until ${items.length === 1 ? "it runs" : "they run"} without a stop, or find a better algorithm.`,
       effectMs: effect,
       n: items.reduce((a, i) => a + i.n, 0),
       of: "times seen",

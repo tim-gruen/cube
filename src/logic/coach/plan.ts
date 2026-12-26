@@ -238,9 +238,12 @@ export function mostFace(rows: readonly CoachRow[]): string {
 
 /** What to keep in mind in the closing solves. */
 const CUE: Record<string, string> = {
+  "slots:BR+BL": "Solve back pairs from where they are, without turning the cube.",
+  "slots:moves": "Take the short way into each pair, even if it is slower today.",
+  "first-pair": "Know the first pair before you start, and go straight to it after the cross.",
   cross: "Know the whole cross before your first turn.",
   f2l_wait: "Look at the next pair while this one goes in.",
-  f2l_turn: "Solve pairs from where they are, without turning the cube.",
+  f2l_turn: "Keep one even pace through all four pairs.",
   oll_recog: "Look at the top while the last pair goes in.",
   oll_exec: "Turn the OLL in one go.",
   pll_recog: "Look at two sides as soon as the OLL ends.",
@@ -270,7 +273,7 @@ export function makePlan(input: PlanInput): StoredPlan {
   if (!gap) {
     // nothing to go by yet: the solves the coach needs, a dozen at a time
     const target = Math.max(1, Math.min(12, input.minSolves - input.solves));
-    return { day, minutes, level, blocks: [block("solves", null, `The coach needs ${input.minSolves} solves to see where your time goes.`, 0, { title: `${target} solves`, target, need: target, minutes: target })] };
+    return { day, minutes, level, blocks: [block("solves", null, "", 0, { title: `${target} solves`, target, need: target, minutes: target })] };
   }
 
   const subjects = subjectsOf(input);
@@ -289,7 +292,7 @@ export function makePlan(input: PlanInput): StoredPlan {
   const solves = minutes === 15 ? 5 : minutes === 30 ? 12 : 20;
   const under = tenth(quantile(rows.slice(0, 50).map((r) => r.ms), 0.5));
   blocks.push(
-    block("solves", focus?.part ?? null, focus ? CUE[focus.part] : "You are at your goal. Keep solving.", blocks.length, {
+    block("solves", focus?.part ?? null, focus ? (CUE[focus.skill] ?? CUE[focus.part]) : "You are at your goal. Keep solving.", blocks.length, {
       title: `${solves} normal solves`,
       goal: `Under ${s1(under)}, in ${Math.ceil(solves / 2)} of ${solves}`,
       target: solves,

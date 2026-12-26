@@ -294,6 +294,20 @@ function matcherOf(kind: CaseKind, kase: AlgorithmCase): VariantMatcher {
   return m;
 }
 
+/** Builds the OLL, PLL and F2L matchers, one a step: before many solves are read in a row, so no step blocks for long. */
+export function* warmMatchers(): Generator<void> {
+  for (const kind of ["oll", "pll"] as const)
+    for (const kase of loadAlgGroup(kind)) {
+      matcherOf(kind, kase);
+      yield;
+    }
+  for (const subgroup of Object.values(SLOT_SUBGROUP))
+    for (const kase of getSubgroupCases("f2l", subgroup)) {
+      matcherOf("f2l", kase);
+      yield;
+    }
+}
+
 function execution(record: SolveRecord, frame: Frame, c: StageCase, from: number, to: number): CaseExecution | null {
   const kase = algorithmsOf(c);
   if (!kase) return null;
