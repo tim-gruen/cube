@@ -1,0 +1,283 @@
+import { describe, expect, test } from "bun:test";
+import { applyMoves, formatMove, parseAlg, solvedState, statesEqual, toCubies, unreframe, view } from "@wodzik/cubecore/core";
+import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
+import { randomScramble, seededRandom, stageSolver } from "@wodzik/cubecore/solve";
+import type { TrainerAttempt } from "../../types/trainer";
+import { heldAlg } from "../frameView";
+import { BOTTOM_COLOURS, frameForBottom, trainerById } from "../trainerCatalog";
+import { unchecked } from "./doneWatch";
+import { lineParts, longestPause, moveSpans, timing } from "./execution";
+import { gripMatters, holdFrame, holdText, regrip } from "./grip";
+import { LENGTHS, pickMixedLevel } from "./mixed";
+import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from "./passMark";
+import { planClock, planText } from "./planning";
+import { levelResults, nextLevel } from "./progression";
+import { createRetryGesture } from "./retryGesture";
+import { DEFAULT_SETTINGS, currentLevel, difficultyOf, drawLevel, readSettings, trainModeOf } from "./settings";
+import { suggest } from "./suggestion";
+import { trend } from "./trends";
+
+const at = (moves: string, times: number[]) => moves.split(" ").map((move, i) => ({ move, timestamp: times[i], relativeMs: times[i] - times[0], phase: "active" as const }));
+
+const attempt = (over: Partial<TrainerAttempt> = {}): TrainerAttempt => ({
+  id: "a", endedAt: 1000, type: "cross", face: "U", targetLength: 5, scramble: "", timeMs: 1000,
+  moves: at("R U F", [0, 200, 400]), moveCount: 5, optimalLength: 5, overhead: 0, isDNF: false,
+  trainMode: "plan", longestPauseMs: 200, ...over,
+});
+
+describe("grip: letters, picture and words from one hold", () => {
+  const white = frameForBottom("U");
+  test("white cross: yellow on top, and no regrip by default", () => {
+    expect(holdText(holdFrame("scramble", "solve", white))).toBe("Yellow on top, green in front");
+    expect(regrip(holdFrame("scramble", "solve", white), holdFrame("solve", "solve", white))).toBe("");
+  });
+  test("the standard grip is white top, green front, and says how to turn over", () => {
+    expect(holdText(holdFrame("scramble", "standard", white))).toBe("White on top, green in front");
+    expect(regrip(holdFrame("scramble", "standard", white), white)).toBe("z2");
+  });
+  test("for every bottom colour, the regrip leads from one hold to the other, and letters mean the same turns", () => {
+    for (const [face] of BOTTOM_COLOURS) {
+      const solve = frameForBottom(face);
+      const from = holdFrame("scramble", "standard", solve);
+      const turned = applyMoves(solvedState(), regrip(from, solve) || "U U'");
+      expect(statesEqual(turned, view(solvedState(), solve))).toBe(true);
+      expect(gripMatters(solve)).toBe(face !== "D");
+      expect(solve.face.D).toBe(face);
+      // The scramble as lettered, done in that hold, reaches the same cube.
+      const physical = parseAlg("R U2 F' L D B2");
+      const lettered = applyMoves(solvedState(), heldAlg(physical, solve));
+      expect(statesEqual(unreframe(lettered, solve), applyMoves(solvedState(), physical))).toBe(true);
+    }
+  });
+});
+
+describe("execution", () => {
+  test("the longest wait, and the written move it came before", () => {
+    const moves = at("R R U F'", [0, 100, 300, 1150]);
+    expect(longestPause(moves)).toEqual({ ms: 850, raw: 3, beforeMove: 3, inside: false });
+    expect(timing(moves, -5000)).toEqual({ planMs: 5000, execMs: 1150, longestPauseMs: 850 });
+  });
+  test("a wait between the two halves of a half turn", () => {
+    expect(longestPause(at("U R R", [0, 200, 900]))).toMatchObject({ beforeMove: 2, inside: true });
+  });
+  test("full turns are not written moves; one turn has no wait", () => {
+    expect(moveSpans(at("U U U U R", [0, 1, 2, 3, 4]))).toEqual([{ first: 4, last: 4 }]);
+    expect(longestPause(at("U", [0]))).toBeNull();
+    expect(timing(at("U", [10]), null)).toEqual({ execMs: 0, longestPauseMs: 0 });
+  });
+  test("the line: flow is one block, a wait is a gap, only the longest is labelled", () => {
+    const parts = lineParts(at("R U F D L", [0, 150, 900, 1050, 1450]), 500);
+    expect(parts.map((p) => p.turning)).toEqual([true, false, true, false, true]);
+    expect(parts.filter((p) => p.label).map((p) => p.label)).toEqual(["0.8 s"]);
+    for (let i = 1; i < parts.length; i++) expect(parts[i].from).toBe(parts[i - 1].to);
+    expect(lineParts(at("R U", [0, 400]), 500).some((p) => p.label)).toBe(false);
+  });
+});
+
+describe("pass mark", () => {
+  test("two moves over without a stop passes; three, a stop or a look does not", () => {
+    expect(passes(attempt({ overhead: 2 }), DEFAULT_PASS_MARK)).toBe(true);
+    expect(passes(attempt({ longestPauseMs: 500 }), DEFAULT_PASS_MARK)).toBe(true);
+    expect(misses(attempt({ overhead: 3, longestPauseMs: 501, hintUsed: true }), DEFAULT_PASS_MARK)).toEqual(["hint", "pause", "moves"]);
+  });
+  test("the verdict says what happened in one sentence", () => {
+    const stop = { moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850 };
+    expect(verdict(attempt({ overhead: 1, passed: true }), DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "Turned without a stop, 1 move longer than needed.", passed: true });
+    expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You waited 0.8 s before move 3.");
+    expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Before you start, know what comes after move 2.");
+    expect(verdict(attempt({ passed: false, overhead: 4 }), DEFAULT_PASS_MARK).why).toBe("It was 4 moves longer than needed.");
+  });
+  test("a verdict given stands when the mark changes later", () => {
+    expect(verdict(attempt({ passed: true, overhead: 2 }), { maxOver: 0, maxPauseMs: 300 }).passed).toBe(true);
+  });
+  test("free: no verdict, and only moves count for the level", () => {
+    const a = attempt({ trainMode: "free", longestPauseMs: 3000, overhead: 1 });
+    expect(verdict(a, DEFAULT_PASS_MARK).passed).toBeNull();
+    expect(countsAsPass(a, DEFAULT_PASS_MARK)).toBe(true);
+  });
+});
+
+describe("mixed", () => {
+  test("the cross weights are the real ones (all 190 080 positions, breadth first)", () => {
+    // Four edges as 0..23 each (position x 2 + flip), moved by the eighteen turns.
+    const step = (["U", "R", "F", "D", "L", "B"] as const).flatMap((f) => [f, `${f}2`, `${f}'`].map((m) => edgeMove(m)));
+    const start = [4, 5, 6, 7].map((p) => p * 2);
+    const key = (e: readonly number[]) => ((e[0] * 24 + e[1]) * 24 + e[2]) * 24 + e[3];
+    const seen = new Set([key(start)]);
+    let frontier = [start];
+    const counts: Record<number, number> = {};
+    for (let depth = 1; frontier.length; depth++) {
+      const next: number[][] = [];
+      for (const e of frontier)
+        for (const m of step) {
+          const n = e.map((x) => m[x]);
+          const k = key(n);
+          if (!seen.has(k)) seen.add(k), next.push(n);
+        }
+      if (next.length) counts[depth] = next.length;
+      frontier = next;
+    }
+    expect(seen.size).toBe(190080);
+    expect(counts).toEqual({ ...LENGTHS.cross });
+  });
+  test("draws in those proportions", () => {
+    const random = seededRandom(7);
+    const n = 20000;
+    const drawn = Array.from({ length: n }, () => pickMixedLevel("cross", random)!);
+    expect(drawn.filter((l) => l === 6).length / n).toBeCloseTo(97254 / 190080, 1);
+    expect(drawn.reduce((a, b) => a + b, 0) / n).toBeCloseTo(5.81, 1);
+    expect(pickMixedLevel("cross", () => 0)).toBe(1);
+    expect(pickMixedLevel("cross", () => 0.9999999)).toBe(8);
+    expect(pickMixedLevel("oll")).toBeNull();
+  });
+});
+
+describe("progression", () => {
+  const range = { min: 3, max: 7 };
+  const r = (s: string) => [...s].map((c) => c === "+");
+  test("up on eight passes, down on six misses, otherwise it stays", () => {
+    expect(nextLevel(r("++++++++"), 5, range)).toBe(6);
+    expect(nextLevel(r("+-+++-++++"), 5, range)).toBe(6);
+    expect(nextLevel(r("-+--+---"), 5, range)).toBe(4);
+    expect(nextLevel(r("++-++--+++"), 5, range)).toBe(5);
+    expect(nextLevel(r("++++++++"), 7, range)).toBe(7);
+    expect(nextLevel(r("------"), 3, range)).toBe(3);
+  });
+  test("counts this level, mode and slot since the last change; repeats don't count", () => {
+    const scope = { type: "cross" as const, variant: "", virtual: false, trainMode: "plan" as const };
+    const list = [
+      attempt({ endedAt: 5 }),
+      attempt({ endedAt: 20, passed: true }),
+      attempt({ endedAt: 21, passed: false }),
+      attempt({ endedAt: 22, passed: true, retry: true }),
+      attempt({ endedAt: 23, passed: true, targetLength: 6 }),
+      attempt({ endedAt: 24, trainMode: undefined }),
+      attempt({ endedAt: 25, virtual: true }),
+    ];
+    expect(levelResults(list, scope, { level: 5, since: 10 }, DEFAULT_PASS_MARK)).toEqual([true, false]);
+  });
+});
+
+describe("planning clock", () => {
+  test("counts down, then on past zero; without a limit it counts up", () => {
+    expect(planClock(0, 15)).toEqual({ seconds: 15, state: "left", hurry: false });
+    expect(planClock(12100, 15)).toEqual({ seconds: 3, state: "left", hurry: true });
+    expect(planClock(17500, 15)).toEqual({ seconds: 2, state: "over", hurry: true });
+    expect(planClock(17500, 0)).toEqual({ seconds: 17, state: "open", hurry: false });
+    expect(planText(9400, 8)).toBe("Planned for 9.4 s, 1.4 s over the clock");
+    expect(planText(9400, 15)).toBe("Planned for 9.4 s");
+  });
+});
+
+describe("retry gesture", () => {
+  const quarters = (moves: readonly string[]) => moves.flatMap((m) => (m.includes("2") ? [m[0], m[0]] : [m]));
+  test("four turns of the bottom face the same way, either way", () => {
+    for (const m of ["U", "U'"]) {
+      const g = createRetryGesture();
+      expect(g.push(m, 0)).toBe(false);
+      g.arm("U");
+      expect([0, 200, 400, 600].map((t) => g.push(m, t))).toEqual([false, false, false, true]);
+    }
+  });
+  test("not with another turn between, the other way, too slowly, or once solving", () => {
+    const run = (moves: string, gap = 200, before?: (g: ReturnType<typeof createRetryGesture>) => void) => {
+      const g = createRetryGesture();
+      g.arm("U");
+      before?.(g);
+      return moves.split(" ").some((m, i) => g.push(m, i * gap));
+    };
+    expect(run("U U R U U")).toBe(false);
+    expect(run("U U U' U U U")).toBe(false);
+    expect(run("D D D D")).toBe(false);
+    expect(run("U U U U", 1000)).toBe(false);
+    expect(run("U U U U", 200, (g) => g.disarm())).toBe(false);
+  });
+  test("no scramble sets it off, even right after an attempt that ended on that face", () => {
+    const random = seededRandom(3);
+    for (let i = 0; i < 60; i++) {
+      const g = createRetryGesture();
+      ["U", "U"].forEach((m, k) => g.push(m, k * 100)); // the end of the attempt
+      g.arm("U");
+      const moves = randomScramble({ random }).moves.map(formatMove);
+      expect(quarters(moves).some((m, k) => g.push(m, 300 + k * 100))).toBe(false);
+    }
+  });
+});
+
+describe("which turn finished it", () => {
+  const frame = frameForBottom("U");
+  test("also when more turns came in the same moment", () => {
+    const def = trainerById("cross")!;
+    // Scrambled with F R: solved again after R' F', and then someone goes on with L.
+    const caseState = applyMoves(solvedState(), "F R");
+    const watched = { def, frame, variant: "", slots: [], caseState };
+    const found = unchecked(watched, [{ move: "R'" }, { move: "F'" }, { move: "L" }], 0);
+    expect(found.at(-1)).toMatchObject({ turns: 2, done: true });
+    expect(unchecked(watched, [{ move: "R'" }], 1)).toEqual([]);
+  });
+  test("the local check agrees with the solver for the crosses", () => {
+    const random = seededRandom(11);
+    for (const [id, variant] of [["cross", ""], ["xcross", "BL"]] as const) {
+      const def = trainerById(id)!;
+      const solver = stageSolver((id === "cross" ? CFOP_TRAINERS.cross() : CFOP_TRAINERS.xcross("BL")) as never);
+      for (let i = 0; i < 8; i++) {
+        const state = randomScramble({ random, frame }).state;
+        const solution = solver.solve(state, { frame })[0];
+        const all = unchecked({ def, frame, variant, slots: [], caseState: state }, solution.map((m) => ({ move: formatMove(m) })), 0);
+        expect(all.map((x) => x.done)).toEqual(solution.map((_, k) => k === solution.length - 1));
+      }
+    }
+  }, 60_000); // the xcross tables are built first
+});
+
+describe("settings", () => {
+  const cross = trainerById("cross")!;
+  test("nothing saved: plan mode, yellow top throughout, mixed cases", () => {
+    const s = readSettings(null, false);
+    expect([s.grip, trainModeOf(cross, s), difficultyOf(cross, s), currentLevel(cross, s)]).toEqual(["solve", "plan", "mixed", null]);
+    expect(drawLevel(cross, s, () => 0.5)).toBe(6);
+  });
+  test("saved by the old version: the grip switch either way becomes 'solve', a chosen level stays", () => {
+    for (const scrambleAsHeld of [true, false]) {
+      const s = readSettings({ type: "xcross", levels: { cross: 6 }, scrambleAsHeld, bottom: { cross: "F" }, virtual: true }, false);
+      expect(s.grip).toBe("solve");
+      expect("scrambleAsHeld" in s).toBe(false);
+      expect([s.type, s.bottom.cross, s.bottom.roux, s.virtual]).toEqual(["xcross", "F", "D", true]);
+      expect([difficultyOf(cross, s), currentLevel(cross, s)]).toEqual(["fixed", 6]);
+      expect(difficultyOf(trainerById("xcross")!, s)).toBe("mixed");
+      expect(difficultyOf(trainerById("fb")!, s)).toBe("fixed");
+    }
+  });
+  test("the Ladder becomes 'adapts to you' from the level it was at, once", () => {
+    const s = readSettings({ levels: { cross: 6 } }, true);
+    expect([difficultyOf(cross, s), currentLevel(cross, s)]).toEqual(["auto", 6]);
+    expect(difficultyOf(cross, readSettings({ ...s, difficulty: { cross: "mixed" } }, true))).toBe("mixed");
+  });
+  test("broken values fall back", () => {
+    const s = readSettings({ type: "nope", slots: [], grip: 3, planSeconds: 99, passMark: { maxOver: 1 } }, false);
+    expect(s).toMatchObject({ type: "cross", slots: ["FR"], grip: "solve", planSeconds: 15, passMark: { maxOver: 1, maxPauseMs: 500 } });
+    expect(readSettings("x", false)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("suggestion and trends", () => {
+  test("the shortest solution that starts like yours", () => {
+    expect(suggest(["R", "U2'", "F"], ["D L", "R U2 B", "R D"])).toEqual({ tokens: ["R", "U2", "B"], alg: "R U2 B", shared: 2 });
+    expect(suggest(["R"], [])).toBeNull();
+  });
+  test("compares ten with the ten before, not with too few", () => {
+    const t = trend([...Array(10).fill(3), ...Array(10).fill(2)]);
+    expect([t.now, t.before, t.values.length]).toEqual([2, 3, 20]);
+    expect(trend([1, 2, undefined, 3]).before).toBeNull();
+    expect(trend([]).now).toBeNull();
+  });
+});
+
+/** Where each edge place (position x 2 + flip) goes under a turn, read off cubecore's own. */
+function edgeMove(move: string): number[] {
+  const { ep, eo } = toCubies(applyMoves(solvedState(), move))!;
+  return Array.from({ length: 24 }, (_, v) => {
+    const to = ep.indexOf(v >> 1);
+    return to * 2 + ((v & 1) ^ eo[to]);
+  });
+}
