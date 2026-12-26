@@ -47,7 +47,7 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
-  /** Its button is the page's main one (without a cube, connecting comes first). */
+  /** Its button is the page's main one (without a cube, connecting comes first; after a coach's block, the way back to the plan). */
   main: boolean;
   onRetry?: () => void;
   /** How to do the same with the cube. */
@@ -139,7 +139,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
             </button>
           )}
           {followable && (
-            <button onClick={() => follow(way.tokens, way.frame, way.steps)} className={PRIMARY}>
+            <button onClick={() => follow(way.tokens, way.frame, way.steps)} className={main ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
               Follow the better way on my cube
             </button>
           )}

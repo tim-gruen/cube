@@ -103,7 +103,7 @@ import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
-import { BlockLine } from "../components/crossTraining/BlockLine";
+import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
@@ -243,6 +243,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       // not persisted
     }
   }, []);
+  const blockDone = useBlockDone(block?.block?.id ?? null);
   const blockRef = useRef(block);
   blockRef.current = block;
   const def = trainerById(settings.type) ?? TRAINERS[0];
@@ -1120,7 +1121,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   {...summary}
                   mark={settings.passMark}
-                  main={connected}
+                  main={connected && !blockDone}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   retryHint={connected && (scrambling || covered) ? `or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}

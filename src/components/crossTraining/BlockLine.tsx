@@ -4,7 +4,14 @@ import { useSyncExternalStore } from "react";
 import type { TrainerType } from "../../types/trainer";
 import { coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
 import { openTab } from "../../services/tabNav";
-import { QUIET } from "./ui";
+import { PRIMARY, QUIET } from "./ui";
+
+/** The block this page was opened for is finished: going back to the plan is then the page's main button. */
+export function useBlockDone(running: string | null): boolean {
+  useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
+  const block = running ? todaysBlock(running) : null;
+  return !!block && block.done >= block.target;
+}
 
 /** `running`: the block this page was opened for; without one, a started block of this trainer can be gone on with. */
 export function BlockLine({ running, trainer }: { running: string | null; trainer?: TrainerType }) {
@@ -18,7 +25,7 @@ export function BlockLine({ running, trainer }: { running: string | null; traine
         <span className="text-gray-200 font-medium">{block.title}.</span> {done ? `Done, ${block.passed} passed.` : `${block.goal}. ${block.done} done, ${block.passed} passed.`}
       </p>
       {done ? (
-        <button className={QUIET} onClick={() => openTab("coach")}>
+        <button className={running ? PRIMARY : QUIET} onClick={() => openTab("coach")}>
           Back to the plan
         </button>
       ) : (
