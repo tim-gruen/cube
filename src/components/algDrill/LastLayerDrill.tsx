@@ -32,6 +32,7 @@ import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
 import { alikeData, alikeResults } from "../../services/alikeData";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
 import { coachProgressChanged } from "../../services/coachPlan";
+import { setAttemptRunning } from "../../services/attemptState";
 import { activeCubeId } from "../../services/cubeRegistry";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
 import { bottomColour, setBottomColour } from "../../services/holdColour";
@@ -303,6 +304,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercise, kind, key, frame, onCube, onCube && cube.connected]);
+
+  // A cube that breaks off now takes the attempt with it (hooks/useSmartCube), else the clock runs on through the gap.
+  useEffect(() => {
+    if (phase !== "turning") return;
+    const me = {};
+    setAttemptRunning(me, true);
+    return () => setAttemptRunning(me, false);
+  }, [phase]);
 
   // On the screen only: the turns of an attempt end with the connection, so it is the same case once more. Till the cube is back nobody could turn: no looking.
   useEffect(() => {
