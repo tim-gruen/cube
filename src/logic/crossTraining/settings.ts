@@ -46,6 +46,11 @@ export interface TrainerSettings {
   /** Cross + first pair: the wait allowed before the pair; null: it follows you (autoWait). */
   pairWaitMs: number | null;
   autoWait: AutoWait | null;
+  /** The same for the second pair, from the end of the first (cross + two pairs). */
+  secondWaitMs: number | null;
+  autoSecondWait: AutoWait | null;
+  /** The four turns of the bottom face have been used for help or giving up: no need to mention them any more. */
+  knowsGesture: boolean;
   /** Seconds to plan, 0: no limit. "Adapts to you" sets its own. */
   planSeconds: number;
   /** Grey stickers on screen from the first turn. */
@@ -69,6 +74,9 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   passMark: DEFAULT_PASS_MARK,
   pairWaitMs: null,
   autoWait: null,
+  secondWaitMs: null,
+  autoSecondWait: null,
+  knowsGesture: false,
   planSeconds: DEFAULT_PLAN_SECONDS,
   hideStickers: false,
   sounds: true,
@@ -154,6 +162,9 @@ export function drawLevel(def: TrainerDef, s: TrainerSettings, random?: () => nu
 
 /** Cross + first pair: the wait allowed before the pair starts. */
 export const pairWait = (s: TrainerSettings): number => s.pairWaitMs ?? s.autoWait?.ms ?? firstWait([]);
+
+/** The wait allowed before the second one starts. */
+export const secondWait = (s: TrainerSettings): number => s.secondWaitMs ?? s.autoSecondWait?.ms ?? firstWait([]);
 
 /** Seconds to plan in force (0: no limit). */
 export function planLimit(def: TrainerDef, s: TrainerSettings): number {

@@ -9,7 +9,8 @@
  * With a time limit set, starting after it does not pass either.
  *
  * Cross + first pair (firstPair.ts): the same for the cross, and the pair has
- * to start in time. An xcross passes: it is more than was asked for, so a
+ * to start in time; with two pairs the second as well, counted from the end of
+ * the first. An xcross passes: it is more than was asked for, so a
  * cross's number of moves is no measure for it, and there is no wait.
  */
 
@@ -31,9 +32,9 @@ export const PAUSE_CHOICES = [300, 400, 500, 700] as const;
 /** Starting this much after the limit still counts as in time: a turn is reported when it is finished. */
 export const LATE_GRACE_MS = 500;
 
-export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait";
+export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait" | "second";
 
-type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair">;
+type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair" | "secondPair">;
 
 /** How long after the limit the first turn came (0: in time, or no limit). */
 export function lateMs(a: Pick<TrainerAttempt, "planMs" | "planSeconds">): number {
@@ -46,11 +47,13 @@ export function misses(a: Judged, mark: PassMark): Miss[] {
   const out: Miss[] = [];
   if (a.isDNF) return ["gaveUp"];
   if (a.hintUsed) out.push("hint");
-  if (isXCross(a)) return out;
+  const late2 = a.secondPair?.waitMs != null && a.secondPair.maxWaitMs !== undefined && a.secondPair.waitMs > a.secondPair.maxWaitMs;
+  if (isXCross(a)) return late2 ? [...out, "second"] : out;
   // A stop means the plan ran out; that comes before the number of moves.
   if ((a.longestPauseMs ?? 0) > mark.maxPauseMs) out.push("pause");
   const { waitMs, maxWaitMs } = a.firstPair ?? {};
   if (waitMs != null && maxWaitMs !== undefined && waitMs > maxWaitMs) out.push("wait");
+  if (late2) out.push("second");
   if (a.overhead > mark.maxOver) out.push("moves");
   if (lateMs(a) > 0) out.push("late");
   return out;
@@ -89,43 +92,37 @@ export interface Verdict {
   passed: boolean | null;
 }
 
-/** The one line after an attempt: passed or not, and why. */
+/** "The green-red pair started 0.4 s after the cross", with a second pair "…, and the second 0.6 s after that". */
+function startedText(a: TrainerAttempt): string {
+  const [first, second] = [a.firstPair?.waitMs, a.secondPair?.waitMs];
+  const one = first != null ? `${capital(a.secondPair ? "the first pair" : pairText(a))} started ${sec(first)} after the cross` : `XCross: ${pairText(a)} went in with the cross`;
+  if (!a.secondPair) return one;
+  return `${one}, and the second ${second != null ? `${first != null ? "" : "started "}${sec(second)} after that` : "went in with it"}`;
+}
+
+/** After an attempt: passed or not, and the one fact that decided it. */
 export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   // CMLL, OLL, PLL and the big F2L drills have no shortest solution to compare with.
   const measured = a.optimalLength > 0;
-  const pair = a.firstPair ? pairText(a) : "";
-  const started = a.firstPair?.waitMs != null ? `${pair} started ${sec(a.firstPair.waitMs)} after the cross` : "";
   if (a.trainMode !== "plan") {
     if (a.hintUsed) return { head: "Solved with help", why: "Try it once more on your own.", passed: null };
-    if (isXCross(a)) return { head: "XCross", why: `${capital(pair)} went in with the cross.`, passed: null };
-    if (started) return { head: "Done", why: `${capital(started)}. The cross took ${count(a.firstPair!.crossMoves)}, and the shortest way is ${a.optimalLength}.`, passed: null };
+    if (a.firstPair) return { head: isXCross(a) ? "XCross" : "Done", why: `${startedText(a)}.`, passed: null };
     if (!measured) return { head: "Done", why: `${count(a.moveCount)}.`, passed: null };
     return { head: a.overhead <= 0 ? "Shortest way" : `${count(a.overhead)} over`, why: `You used ${a.moveCount}. The shortest way is ${a.optimalLength}.`, passed: null };
   }
-  const missed = misses(a, mark);
+  const [missed] = misses(a, mark);
   // The verdict given at the time stands, even if the pass mark was changed since.
-  if (a.passed ?? missed.length === 0) {
-    if (isXCross(a)) {
-      const stop = (a.longestPauseMs ?? 0) > mark.maxPauseMs ? ` ${pauseText(a)}.` : "";
-      return { head: "Passed", why: `XCross: ${pair} went in with the cross.${stop}`, passed: true };
-    }
-    if (started) return { head: "Passed", why: `${capital(started)}. The cross: no pause, ${overText(a.overhead)}.`, passed: true };
-    return { head: "Passed", why: `No pause, ${overText(a.overhead)}.`, passed: true };
-  }
-  const over = `${count(a.overhead)} longer than needed`;
-  const pause = pauseText(a);
+  if (a.passed ?? !missed) return { head: "Passed", why: a.firstPair ? `${startedText(a)}.` : `No pause, ${overText(a.overhead)}.`, passed: true };
   const reasons: Record<Miss, string> = {
-    gaveUp: `you gave up after ${count(a.moveCount)}`,
-    hint: "you looked at the solution",
-    pause: `you paused ${pause?.replace("You paused ", "") ?? ""}`,
-    wait: started,
-    moves: `${started ? "the cross" : "it"} was ${over}`,
-    late: `you started ${sec(lateMs(a))} after the limit`,
+    gaveUp: `You gave up after ${count(a.moveCount)}`,
+    hint: "You looked at the solution",
+    pause: pauseText(a) ?? "",
+    wait: `${capital(pairText(a))} started ${sec(a.firstPair?.waitMs ?? 0)} after the cross`,
+    second: `${capital(pairText(a, "second"))} started ${sec(a.secondPair?.waitMs ?? 0)} after the first`,
+    moves: `${a.firstPair ? "The cross" : "It"} was ${count(a.overhead)} longer than needed`,
+    late: `You started ${sec(lateMs(a))} after the limit`,
   };
-  const said = missed.includes("hint") ? [reasons.hint] : missed.map((m) => reasons[m]);
-  const line = said.length > 2 ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}` : said.join(", and ");
-  const why = line ? `${capital(line)}.` : "It missed the pass mark set at the time.";
-  return { head: "Not passed", why, passed: false };
+  return { head: "Not passed", why: missed ? `${reasons[missed]}.` : "It missed the pass mark set at the time.", passed: false };
 }
 
 /** What to do with that: one thing for the next attempt. */
@@ -136,6 +133,7 @@ export function advice(a: TrainerAttempt, mark: PassMark): string | null {
   const p = longestPause(crossPart(a).moves);
   if (missed.includes("pause") && p) return p.beforeMove <= 1 ? "Next time turn at half speed from the first move on, so that you need no stop." : `Before you start, know what comes after move ${p.beforeMove - 1}.`;
   if (missed.includes("wait")) return "Before you start, choose one corner of the pair and watch it while the cross goes in.";
+  if (missed.includes("second")) return "Once the first pair is on its way in, stop looking at it: search for one corner of the next.";
   if (missed.includes("moves")) return "Before you start, look for two cross edges that one turn brings into place together, and begin with those.";
   if (missed.includes("late")) return "When half the time is over, stop looking for a better way and go through the one you have.";
   return null;

@@ -19,14 +19,17 @@
  * Turn times mark finished turns, so a wait contains the turn itself (0.1 to
  * 0.2 s) and is never quite 0.
  *
+ * CROSS + TWO PAIRS is the same once more: the second pair's wait runs from the
+ * end of the first pair, and its first turn is found by the same rules.
+ *
  * AN XCROSS, the pair done with the cross's last turn, has no wait: null, not
  * 0. It is a pass (passMark) and left out of everything that averages waits.
  */
 
 import { type Frame, FRAMES, type State, applyMoves, checks, decodeState, reframe, statesEqual, toCubies, view } from "@wodzik/cubecore/core";
-import type { FirstPair, TrainerAttempt } from "../../types/trainer";
+import type { FirstPair, SecondPair, TrainerAttempt } from "../../types/trainer";
 import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
-import { BOTTOM_COLOURS } from "../trainerCatalog";
+import { BOTTOM_COLOURS, pairsOf } from "../trainerCatalog";
 import { type LinePart, TURN_MS, lineParts } from "./execution";
 
 /** A top turn followed by the next turn within this is part of it (the research's "no stop": 0.4 s). */
@@ -34,9 +37,32 @@ export const RUN_ON_MS = 400;
 
 type Turn = { move: string; timestamp: number };
 
-export function readFirstPair(moves: readonly Turn[], caseState: State, frame: Frame): FirstPair | null {
+/** The case, and the cube after each turn. */
+function through(moves: readonly Turn[], caseState: State): State[] {
   const states = [caseState];
   for (const m of moves) states.push(applyMoves(states.at(-1)!, m.move));
+  return states;
+}
+
+/** The turn that begins what comes after the first `done` turns, by the rules above. */
+function beginning(moves: readonly Turn[], states: readonly State[], done: number, frame: Frame): { startTurn: number; waitMs: number } {
+  const at = (i: number) => moves[i].timestamp;
+  const top = frame.face.U;
+  const waiting = [states[done]];
+  for (let k = 0; k < 3; k++) waiting.push(applyMoves(waiting[k], top));
+  let start = moves.length - 1;
+  while (start > done && !waiting.some((s) => statesEqual(s, states[start]))) start--;
+  const lead = moves[start - 1]?.move;
+  for (let quarters = 0; quarters < 2 && start > done; quarters++) {
+    if (lead[0] !== top || moves[start - 1].move !== lead || at(start) - at(start - 1) > RUN_ON_MS) break;
+    start--;
+  }
+  return { startTurn: start, waitMs: Math.max(0, at(start) - at(done - 1)) };
+}
+
+/** `moves`: up to the end of the first pair. */
+export function readFirstPair(moves: readonly Turn[], caseState: State, frame: Frame): FirstPair | null {
+  const states = through(moves, caseState);
   const crossTurns = states.findIndex((s, i) => i > 0 && checks.crossSolved(view(s, frame)));
   if (crossTurns < 0) return null;
   const at = (i: number) => moves[i].timestamp;
@@ -48,19 +74,25 @@ export function readFirstPair(moves: readonly Turn[], caseState: State, frame: F
     startTurn: null,
     waitMs: null,
   };
-  if (crossTurns === moves.length) return found;
+  return crossTurns === moves.length ? found : { ...found, ...beginning(moves, states, crossTurns, frame) };
+}
 
-  const top = frame.face.U;
-  const waiting = [states[crossTurns]];
-  for (let k = 0; k < 3; k++) waiting.push(applyMoves(waiting[k], top));
-  let start = moves.length - 1;
-  while (start > crossTurns && !waiting.some((s) => statesEqual(s, states[start]))) start--;
-  const lead = moves[start - 1]?.move;
-  for (let quarters = 0; quarters < 2 && start > crossTurns; quarters++) {
-    if (lead[0] !== top || moves[start - 1].move !== lead || at(start) - at(start - 1) > RUN_ON_MS) break;
-    start--;
-  }
-  return { ...found, startTurn: start, waitMs: Math.max(0, at(start) - at(crossTurns - 1)) };
+/** What came after the first pair; null while there is none. */
+function readSecondPair(moves: readonly Turn[], caseState: State, frame: Frame): SecondPair | null {
+  const states = through(moves, caseState);
+  const pairs = (s: State) => (checks.crossSolved(view(s, frame)) ? checks.solvedPairs(view(s, frame)) : []);
+  const firstTurns = states.findIndex((s, i) => i > 0 && pairs(s).length > 0);
+  if (firstTurns < 0) return null;
+  const first = pairs(states[firstTurns]);
+  const found: SecondPair = { firstTurns, slots: pairs(states.at(-1)!).filter((s) => !first.includes(s as never)), startTurn: null, waitMs: null };
+  return firstTurns === moves.length ? found : { ...found, ...beginning(moves, states, firstTurns, frame) };
+}
+
+/** A finished attempt at the cross and `asked` pairs. */
+export function readPairs(moves: readonly Turn[], caseState: State, frame: Frame, asked: 1 | 2): Pick<TrainerAttempt, "firstPair" | "secondPair"> {
+  const secondPair = asked === 2 ? readSecondPair(moves, caseState, frame) : null;
+  const firstPair = readFirstPair(secondPair ? moves.slice(0, secondPair.firstTurns) : moves, caseState, frame);
+  return firstPair ? { firstPair, ...(secondPair ? { secondPair } : {}) } : {};
 }
 
 /** The pair went in with the cross. */
@@ -69,8 +101,9 @@ export const isXCross = (a: Pick<TrainerAttempt, "firstPair">): boolean => !!a.f
 /** The cross alone, as an attempt of its own: what the solver, the coach and the review can judge. */
 export function crossPart(a: TrainerAttempt): TrainerAttempt {
   // Given up: a cross that was done by then is one of its own, else it is one given up.
-  const p = a.firstPair ?? (a.type === "cross-pair" && a.isDNF ? doneCross(a) : null);
-  if (!p) return a.type === "cross-pair" ? { ...a, type: "cross" } : a;
+  const withPairs = pairsOf(a.type) > 0;
+  const p = a.firstPair ?? (withPairs && a.isDNF ? doneCross(a) : null);
+  if (!p) return withPairs ? { ...a, type: "cross" } : a;
   return {
     ...a,
     type: "cross",
@@ -81,6 +114,7 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
     execMs: p.crossMs,
     isDNF: false,
     firstPair: undefined,
+    secondPair: undefined,
   };
 }
 
@@ -90,14 +124,20 @@ function doneCross(a: TrainerAttempt): FirstPair | null {
   return start && frame ? readFirstPair(a.moves, start, frame) : null;
 }
 
-/** The attempt as time: the cross, the wait (the turns made to look around are part of it), the pair. */
-export function pairLine(a: Pick<TrainerAttempt, "moves">, p: FirstPair, labelFromMs: number): (LinePart & { pair: boolean })[] {
-  const cross = lineParts(a.moves.slice(0, p.crossTurns), labelFromMs).map((x) => ({ ...x, pair: false }));
-  if (p.startTurn === null || p.waitMs === null) return cross;
-  const end = cross.at(-1)!.to;
-  const later = a.moves[p.startTurn].timestamp - a.moves[0].timestamp;
-  const pair = lineParts(a.moves.slice(p.startTurn), Infinity).map((x) => ({ ...x, from: Math.max(end, x.from + later), to: x.to + later, pair: true }));
-  return [...cross, { from: end, to: pair[0].from, turning: false, pair: false, label: `${(p.waitMs / 1000).toFixed(1)} s` }, ...pair];
+/** The attempt as time: the cross, then each pair after its wait (the turns made to look around are part of it). */
+export function pairLine(a: Pick<TrainerAttempt, "moves" | "secondPair">, p: FirstPair, labelFromMs: number): (LinePart & { pair: boolean })[] {
+  const line = lineParts(a.moves.slice(0, p.crossTurns), labelFromMs).map((x) => ({ ...x, pair: false }));
+  const add = (start: number | null, stop: number, waitMs: number | null) => {
+    if (start === null || waitMs === null) return;
+    const end = line.at(-1)!.to;
+    const later = a.moves[start].timestamp - a.moves[0].timestamp;
+    const pair = lineParts(a.moves.slice(start, stop), Infinity).map((x) => ({ ...x, from: Math.max(end, x.from + later), to: x.to + later, pair: true }));
+    line.push({ from: end, to: pair[0].from, turning: false, pair: false, label: `${(waitMs / 1000).toFixed(1)} s` }, ...pair);
+  };
+  const second = a.secondPair;
+  add(p.startTurn, second?.firstTurns ?? a.moves.length, p.waitMs);
+  if (second) add(second.startTurn, a.moves.length, second.waitMs);
+  return line;
 }
 
 // ─── in words ───
@@ -107,11 +147,13 @@ const colourOf = (frame: Frame, side: string) => BOTTOM_COLOURS.find(([f]) => f 
 const slotName = (frame: Frame, slot: string) => `${colourOf(frame, slot[0])}-${colourOf(frame, slot[1])}`;
 const frameOf = (a: Pick<TrainerAttempt, "frameId">) => FRAMES.find((f) => f.id === a.frameId) ?? null;
 
+export type Which = "first" | "second";
+
 /** "the green-red pair", "the green-red and blue-red pairs" */
-export function pairText(a: Pick<TrainerAttempt, "firstPair" | "frameId">): string {
+export function pairText(a: Pick<TrainerAttempt, "firstPair" | "secondPair" | "frameId">, which: Which = "first"): string {
   const frame = frameOf(a);
-  const slots = a.firstPair?.slots ?? [];
-  if (!frame || !slots.length) return "the pair";
+  const slots = (which === "first" ? a.firstPair : a.secondPair)?.slots ?? [];
+  if (!frame || !slots.length) return which === "first" ? "the pair" : "the second pair";
   return `the ${slots.map((s) => slotName(frame, s)).join(" and ")} ${slots.length > 1 ? "pairs" : "pair"}`;
 }
 
@@ -119,13 +161,14 @@ export function pairText(a: Pick<TrainerAttempt, "firstPair" | "frameId">): stri
 const CORNERS = ["UFR", "UFL", "UBL", "UBR", "FR", "FL", "BL", "BR"];
 const EDGES = ["UR", "UF", "UL", "UB", "DR", "DF", "DL", "DB", "FR", "FL", "BL", "BR"];
 
-/** Where the pair's two pieces were when the cross was done, read from the cube: one sentence; null: can't be told. */
-export function whereWasThePair(a: Pick<TrainerAttempt, "firstPair" | "frameId" | "caseState" | "moves">): string | null {
+/** Where the pair's two pieces were when what came before was done, read from the cube: one sentence; null: can't be told. */
+export function whereWasThePair(a: Pick<TrainerAttempt, "firstPair" | "secondPair" | "frameId" | "caseState" | "moves">, which: Which = "first"): string | null {
   const frame = frameOf(a);
-  const p = a.firstPair;
+  const p = which === "first" ? a.firstPair : a.secondPair;
+  const turns = which === "first" ? a.firstPair?.crossTurns : a.secondPair?.firstTurns;
   const start = a.caseState ? decodeState(a.caseState) : null;
   if (!frame || !start || !p || p.slots.length !== 1 || p.waitMs === null) return null;
-  const pieces = toCubies(reframe(applyMoves(start, a.moves.slice(0, p.crossTurns).map((m) => m.move).join(" ")), frame));
+  const pieces = toCubies(reframe(applyMoves(start, a.moves.slice(0, turns).map((m) => m.move).join(" ")), frame));
   if (!pieces) return null;
   const slot = p.slots[0];
   const corner = CORNERS[pieces.cp.indexOf(CORNERS.indexOf(slot))];
@@ -135,7 +178,7 @@ export function whereWasThePair(a: Pick<TrainerAttempt, "firstPair" | "frameId" 
     if (at[0] !== "U") return `in the ${slotName(frame, at)} slot`;
     return at.length === 3 ? `on top between ${colourOf(frame, at[1])} and ${colourOf(frame, at[2])}` : `on top on the ${colourOf(frame, at[1])} side`;
   };
-  return `When the cross was done, its corner was ${place(corner)} and its edge ${place(edge)}.`;
+  return `When the ${which === "first" ? "cross" : "first pair"} was done, its corner was ${place(corner)} and its edge ${place(edge)}.`;
 }
 
 // ─── how long it may take ───
@@ -166,18 +209,46 @@ export function firstWait(recent: readonly number[]): number {
 const WINDOW = 10;
 const WITHIN = 8;
 
+/** What was waited before a pair. Given up: endless for the pair that was not found; undefined: there was none to find yet, or it went in with what came before. */
+function waited(a: TrainerAttempt, which: Which): number | undefined {
+  if (!a.isDNF) return (which === "first" ? a.firstPair : a.secondPair)?.waitMs ?? undefined;
+  const start = a.caseState ? decodeState(a.caseState) : null;
+  const frame = frameOf(a);
+  const { firstPair, secondPair } = start && frame ? readPairs(a.moves, start, frame, 2) : {};
+  if (!firstPair) return undefined;
+  if (which === "first") return secondPair ? (firstPair.waitMs ?? undefined) : Infinity;
+  return secondPair ? Infinity : undefined;
+}
+
 /**
  * The next limit: when 8 of the last 10 waits were within this one, what 6 of
  * them were within, and at least 0.1 s less. It never gets looser (a longer
  * cross is harder; for that the length goes back). Null: stays.
  */
-export function tighterWait(attempts: readonly TrainerAttempt[], now: AutoWait): number | null {
+export function tighterWait(attempts: readonly TrainerAttempt[], now: AutoWait, which: Which = "first"): number | null {
   if (now.ms <= GOAL_WAIT_MS) return null;
   const waits = attempts
     .filter((a) => a.trainMode === "plan" && !a.retry && !a.hintUsed && a.endedAt > now.since)
-    // Given up once the cross was done: the pair was not found at all.
-    .flatMap((a) => (a.isDNF ? (crossPart(a).isDNF ? [] : Infinity) : (a.firstPair?.waitMs ?? [])))
+    .flatMap((a) => waited(a, which) ?? [])
     .slice(-WINDOW);
   if (waits.length < WINDOW || waits.filter((w) => w <= now.ms).length < WITHIN) return null;
   return Math.max(GOAL_WAIT_MS, Math.min(now.ms - 100, tenth(quantile(waits, 0.5))));
+}
+
+// ─── for a coach's block ───
+
+/** What a block asks for: `services/trainerNav` hands these to the page, and the page's own verdict goes by the same. */
+export interface PairMark {
+  maxPauseMs: number;
+  maxWaitMs: number;
+  /** Cross + two pairs. */
+  maxSecondWaitMs?: number;
+}
+
+/** Whether a finished attempt keeps it, whatever the user's own limits were. A pair that went in with what came before was not waited for, and with an xcross the cross is not judged. */
+export function keepsMark(a: Pick<TrainerAttempt, "firstPair" | "secondPair" | "longestPauseMs" | "isDNF" | "hintUsed">, m: PairMark): boolean {
+  const p = a.firstPair;
+  if (!p || a.isDNF || a.hintUsed) return false;
+  if (p.waitMs !== null && ((a.longestPauseMs ?? 0) > m.maxPauseMs || p.waitMs > m.maxWaitMs)) return false;
+  return m.maxSecondWaitMs === undefined || (!!a.secondPair && (a.secondPair.waitMs ?? 0) <= m.maxSecondWaitMs);
 }
