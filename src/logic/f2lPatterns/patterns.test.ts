@@ -1,6 +1,6 @@
 /** Many seeds were measured by hand (20 each, see the numbers below); here a few, so that the suite stays quick. */
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { type State, applyMoves, checks, unreframe, view } from "@wodzik/cubecore/core";
+import { type State, applyMoves, checks, formatAlg, solvedState, toFaceTurns, unreframe, view } from "@wodzik/cubecore/core";
 import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { frameForBottom } from "../trainerCatalog";
 import { rng } from "../../testing/syntheticHistory";
@@ -9,7 +9,9 @@ import { type Report, type Statement, type WeakCase, patterns, setResult } from 
 import { type F2lRow, exampleOf, rawOfAttempt, rowOf } from "./rows";
 import { type PracticeId, howTo, skillOf } from "../practice/howTo";
 import { drillSetup, setText, silence, statementText, weakCounts, weakHow, weakText } from "./words";
-import { goodSolution, solves } from "./good";
+import { pairText } from "../insights/f2lAlgs";
+import { F2L_WAYS } from "./cases";
+import { clearlyBetter, goodSolution, solves } from "./good";
 
 // hundreds of F2Ls are made up and read
 setDefaultTimeout(180_000);
@@ -97,6 +99,15 @@ describe("one weak case: what is said and trained is what the turns show", () =>
     if (why === "long") expect(w.used - w.good).toBeGreaterThan(1.5);
     // a good way: nothing of too many turns
     else expect([w.usual, w.over <= 0.5, weakCounts(w).includes("are enough")]).toEqual([true, true, false]);
+  });
+  test("the same with the app's algorithms known: a turn taken back is not the start of the next algorithm", () => {
+    const known = new Set(Object.values(F2L_WAYS).flatMap((ways) => Object.values(ways).flat().map((alg) => pairText(formatAlg(toFaceTurns(alg).moves).split(" ")))));
+    const made = syntheticF2ls({ tries: 120, seed: 9, plants: { cases: { "F2L 4": { more: 0.6, way: "undone" } } } });
+    const w = patterns(made.flatMap((m) => rowOf(rawOfAttempt(m.attempt)!, known) ?? [])).weak.find((x) => x.caseId === "F2L 4")!;
+    expect([w.why, w.usual, w.wasted > w.n / 2]).toEqual(["wasted", true, true]);
+    // … and turns that cancel do not make a long way a listed one
+    const v = applyMoves(solvedState(), "R U' R'");
+    expect(clearlyBetter(goodSolution(v, "FR")!, "R U R' R U' R' R U R'".split(" "))).toBe(true);
   });
   test("already good: not named", () => expect(weakOf({ seed: 9 })).toBeUndefined());
   test("several ways that all cost turns, none of them usual", () => {

@@ -196,9 +196,17 @@ function fineWays(caseId: string): Set<string> {
   return set;
 }
 
+/** Without turns in it that cancel each other: with those it is not the way it amounts to. */
+function asWritten(own: readonly string[]): boolean {
+  let [a, b] = [0, own.length];
+  while (a < b && own[a][0] === "U") a++;
+  while (b > a && own[b - 1][0] === "U") b--;
+  return pairText(own).split(" ").filter(Boolean).length >= b - a;
+}
+
 /** Whether `good` may be shown as better than these turns, which solve the pair too. */
 export function clearlyBetter(good: Good, own: readonly string[]): boolean {
   if (own.length - good.turns < SAVES) return false;
-  if (good.caseId && fineWays(good.caseId).has(pairText(own))) return false;
+  if (good.caseId && fineWays(good.caseId).has(pairText(own)) && asWritten(own)) return false;
   return easiestReading(own) - algEffort(good.written) >= EASIER;
 }

@@ -382,8 +382,11 @@ function waysOf(ts: readonly Try[]): { top: Try[]; usual: boolean; ways: number;
 function exampleTry(ts: readonly Try[], long: boolean): { t: Try; usual: boolean } {
   const { top, usual, clean } = waysOf(ts);
   if (usual && (!long || top[0].over > 0)) return { t: top[0], usual };
-  const over = clean.filter((t) => t.over > 0).sort((a, b) => a.p.used - b.p.used);
-  return { t: (long ? over[Math.floor(over.length / 2)] : undefined) ?? clean[0] ?? ts[0], usual: false };
+  // as long as they mostly are, not the longest
+  const over = clean.filter((t) => t.over > 0);
+  const typical = mean(over.map((t) => t.p.used));
+  over.sort((a, b) => Math.abs(a.p.used - typical) - Math.abs(b.p.used - typical));
+  return { t: (long ? over[0] : undefined) ?? clean[0] ?? ts[0], usual: false };
 }
 
 function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: StuckCost | null } {

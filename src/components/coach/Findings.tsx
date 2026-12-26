@@ -14,8 +14,10 @@ import { More } from "./parts";
 /** To be read in passing: what was seen, what it costs, how sure that is. */
 function basis(f: Finding): string {
   const cost = f.effectMs < 50 ? "less than 0.1 s" : `about ${(f.effectMs / 1000).toFixed(1)} s`;
-  const from = f.of === "times seen" ? `the ${f.n} times it came up` : `${f.n} ${f.of}`;
-  return [...f.evidence, `It costs you ${cost} a solve.`, `This comes from ${from} and is ${f.sure === "clear" ? "hardly" : "probably not"} chance.`, ...(f.thumb ? ["What is typical is a rule of thumb."] : [])].join(" ");
+  const chance = f.sure === "clear" ? "hardly" : "probably not";
+  // (how often a case came up is in what was seen)
+  const from = f.of === "times seen" ? `and is ${chance} chance.` : `a solve. This comes from ${f.n} ${f.of} and is ${chance} chance.`;
+  return [...f.evidence, f.of === "times seen" ? `It costs you ${cost} a solve ${from}` : `It costs you ${cost} ${from}`, ...(f.thumb ? ["What is typical is a rule of thumb."] : [])].join(" ");
 }
 
 function One({ f }: { f: Finding }) {

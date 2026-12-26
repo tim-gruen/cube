@@ -598,7 +598,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
       sure: cs[0].p < 0.001 ? "clear" : "likely",
       evidence: items.map((i, k) => {
         const name = `${kind === "pll" ? "PLL " : ""}${i.name}`;
-        return k ? `${name} takes ${s1(i.meanMs)} instead of ${s1(i.expectedMs)}.` : `${name} takes you ${s1(i.meanMs)}, and ${s1(i.expectedMs)} would fit your other cases. The time goes into ${i.side === "see" ? "seeing it" : "turning it"}.`;
+        return k ? `${name} takes ${s1(i.meanMs)} instead of ${s1(i.expectedMs)}.` : `${name} took you ${s1(i.meanMs)} on average in the last ${i.n} times, and ${s1(i.expectedMs)} would fit your other cases. The time goes into ${i.side === "see" ? "seeing it" : "turning it"}.`;
       }),
       skill: skillOf(how),
       cases: items,

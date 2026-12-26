@@ -94,7 +94,7 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
   );
   // "F2L 4" says nothing to anybody, and a way to learn has to be seen: its picture stands there from the start
   return how.kind === "f2l" && how.name ? (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 pt-3">
       <F2lWay caseId={how.name} slot={how.slots?.[0] ?? "FR"} />
       {steps}
     </div>
