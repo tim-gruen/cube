@@ -96,7 +96,7 @@ describe("the mark and the words", () => {
     const a = make("F' D R2 D' R:1300 U R'");
     expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["wait"]);
     expect(verdict(a, DEFAULT_PASS_MARK).why).toContain("started 1.3 s after the cross");
-    expect(advice(a, DEFAULT_PASS_MARK)).toBe("Find it while you plan.");
+    expect(advice(a, DEFAULT_PASS_MARK)).toBe("Before you start, choose one corner of the pair and watch it while the cross goes in.");
     expect(whereWasThePair(a)).toMatch(/^When the cross was done, its corner was .* and its edge .*\.$/);
   });
   test("where it was is true for every bottom colour: the pieces with those colours are there", () => {

@@ -104,6 +104,7 @@ import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
 import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
+import { BlockSteps } from "../components/practice/HowTo";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
@@ -1144,6 +1145,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               )}
             </>
           )}
+          {/* on a phone the cube is below: once it is to be planned from, it comes first */}
+          {connected && !active && !summary && <BlockSteps block={block?.block?.id ?? null} className={`mt-8 ${ready && !virtual ? "max-lg:hidden" : ""}`} />}
           {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>

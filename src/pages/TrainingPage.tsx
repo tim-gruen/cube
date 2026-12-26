@@ -22,6 +22,7 @@
 import { activeCubeId } from "../services/cubeRegistry";
 import { coachProgressChanged, drillBlockOf } from "../services/coachPlan";
 import { BlockLine } from "../components/crossTraining/BlockLine";
+import { BlockSteps } from "../components/practice/HowTo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Video, ChevronLeft, ListChecks, RotateCcw, Compass } from "lucide-react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -668,6 +669,7 @@ function TrainingPageInner({ request }: { request: DrillRequest | null }) {
             {coachBlock && (
               <div className="mb-3 px-1">
                 <BlockLine running={coachBlock} />
+                <BlockSteps block={coachBlock} turning={timerState === "solving"} />
               </div>
             )}
             </>

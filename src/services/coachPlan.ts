@@ -20,13 +20,15 @@ import { solvedState } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
-import { type PlanInput, makePlan, replan } from "../logic/coach/plan";
+import { type PlanInput, draftBlock, makePlan, replan } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { mainRows } from "../logic/coach/rows";
+import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { caseLocation } from "../logic/solveCases";
 import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
-import { coachSolves, rowOfSolve } from "./coachData";
+import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
 import { openDrill } from "./drillNav";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
@@ -143,7 +145,7 @@ export function ensurePlan(rows: readonly CoachRow[], averageMs: number | null):
   const level = levelFor(s.goal, averageMs);
   const have = s.plans.find((p) => p.day === day);
   const rename = have && s.goal !== null && have.level !== level;
-  if (have && !rename && have.minutes === s.minutes && !(isStarter(have) && isDone(have.blocks[0]))) return have;
+  if (have && !have.own && !rename && have.minutes === s.minutes && !(isStarter(have) && isDone(have.blocks[0]))) return have;
   const next = build(rows, have && !rename ? have.level : level, s.minutes, day);
   // the first plan is done and there is still nothing to go by: some more solves
   const plan = have && !isStarter(have) ? replan(have, next) : next;
@@ -288,6 +290,55 @@ export async function startBlock(id: string): Promise<void> {
     commit();
   }
   await openBlock(block);
+}
+
+// ─── practising one thing, from a piece of advice anywhere on the site ───
+
+/** Solves read for the marks when no Coach page has read them yet. */
+const ROWS_FOR_MARKS = 50;
+let marksOf: { newest: string | undefined; rows: CoachRow[] } | null = null;
+function rowsForMarks(): readonly CoachRow[] {
+  const read = coachSnapshot().rows;
+  if (read.length >= ROWS_FOR_MARKS) return read;
+  const list = coachSolves();
+  const newest = list[0]?.id;
+  if (marksOf?.newest !== newest || !marksOf) marksOf = { newest, rows: mainRows(list.slice(0, ROWS_FOR_MARKS).flatMap((s) => rowOfSolve(s) ?? [])) };
+  return marksOf.rows;
+}
+/** The exercise for it with today's marks, as a block would have it; null: the app has none. */
+export function practiceDraft(how: PracticeRef): ReturnType<typeof draftBlock> | null {
+  const skill = skillOf(how);
+  const rows = rowsForMarks();
+  const level = todaysPlan()?.level ?? levelFor(state().goal, rows.length ? rows.reduce((a, r) => a + r.ms, 0) / rows.length : null);
+  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[] });
+}
+/**
+ * Starts its exercise as a block of today: it counts, says when it is done and
+ * leads back to the plan. Begun already today: goes on with that. `why`: the
+ * sentence it was offered with.
+ */
+export async function startPractice(how: PracticeRef, why = "", part: StoredBlock["part"] = null): Promise<void> {
+  const skill = skillOf(how);
+  if (!skill) return;
+  const day = planDay();
+  let plan = state().plans.find((p) => p.day === day);
+  const same = plan?.blocks.find((b) => !isDone(b) && practiceKey(b) === practiceKey({ skill, how }));
+  if (same) return startBlock(same.id);
+  const draft = practiceDraft(how)!;
+  if (!plan) {
+    // the coach has not been asked today: its plan is made around this once it is
+    plan = { day, minutes: state().minutes, level: levelFor(state().goal, null), own: true, blocks: [] };
+    state().plans = [...state().plans, plan];
+  }
+  const id = `${day}-own${plan.blocks.length}-${skill}`;
+  plan.blocks = [...plan.blocks, { id, ...draft, skill, part, why, how, startedAt: null, done: 0, passed: 0 }];
+  await startBlock(id);
+}
+
+/** How to practise the block of this id, while it is one of today's; null: nothing to say. */
+export function blockHow(id: string): PracticeRef | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  return b ? howOf(b) : null;
 }
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */

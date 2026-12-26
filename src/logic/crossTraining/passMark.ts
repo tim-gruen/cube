@@ -134,9 +134,9 @@ export function advice(a: TrainerAttempt, mark: PassMark): string | null {
   const missed = misses(a, mark);
   if (missed.includes("hint")) return "Plan it once more without looking.";
   const p = longestPause(crossPart(a).moves);
-  if (missed.includes("pause") && p) return p.beforeMove <= 1 ? "Turn slower and keep going." : `Before you start, know what comes after move ${p.beforeMove - 1}.`;
-  if (missed.includes("wait")) return "Find it while you plan.";
-  if (missed.includes("moves")) return "Look for edges that move into place together.";
-  if (missed.includes("late")) return "Settle for the first way that works.";
+  if (missed.includes("pause") && p) return p.beforeMove <= 1 ? "Next time turn at half speed from the first move on, so that you need no stop." : `Before you start, know what comes after move ${p.beforeMove - 1}.`;
+  if (missed.includes("wait")) return "Before you start, choose one corner of the pair and watch it while the cross goes in.";
+  if (missed.includes("moves")) return "Before you start, look for two cross edges that one turn brings into place together, and begin with those.";
+  if (missed.includes("late")) return "When half the time is over, stop looking for a better way and go through the one you have.";
   return null;
 }

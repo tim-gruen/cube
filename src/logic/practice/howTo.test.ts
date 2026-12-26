@@ -1,0 +1,49 @@
+import { describe, expect, test } from "bun:test";
+import "../../testSetup";
+import { draftBlock } from "../coach/plan";
+import { drillCase } from "../caseStats";
+import { PRACTICE_IDS, type PracticeRef, howTo, skillOf } from "./howTo";
+
+/** Each entry as its callers use it, and bare: a caller may not know the case. */
+const REFS: PracticeRef[] = [
+  ...PRACTICE_IDS.map((id): PracticeRef => ({ id })),
+  { id: "case-slow", kind: "pll", name: "T" },
+  { id: "case-long", kind: "f2l", name: "F2L 5" },
+  { id: "alg-wrong", kind: "oll", name: "OLL 33" },
+  { id: "misread", kind: "pll", name: "Ja", did: "Jb" },
+  { id: "slot-slow", slots: ["BR", "BL"] },
+  { id: "slot-slow", slots: ["FL"] },
+  { id: "slot-unseen", slots: ["BL"] },
+  { id: "late-pair", pair: 4 },
+  { id: "late-pair", pair: 2 },
+  { id: "slow-turns", sequence: ["R", "U'", "D"] },
+];
+
+describe("how to practise", () => {
+  test("at most three short steps, each something the hands or eyes do", () => {
+    for (const r of REFS) {
+      const h = howTo(r);
+      expect(h.how.length).toBeGreaterThan(0);
+      expect(h.how.length).toBeLessThanOrEqual(3);
+      for (const s of [...h.how, h.cue, h.check]) {
+        expect(s).toMatch(/^[A-Z].*[.?]$/);
+        expect(s.length).toBeLessThan(190);
+        // goals, not steps; unknown words; typography the site does not use
+        expect(s).not.toMatch(/be (more )?careful|look ahead more|make fewer|try harder|focus on|concentrate|undefined|null|lookahead|AUF|→|·|—/i);
+      }
+      expect(h.kind === "drill" ? h.exercise : true).toBeTruthy();
+    }
+  });
+
+  test("an exercise in the app is one the coach can build, with a number and what counts", () => {
+    for (const r of REFS) {
+      const skill = skillOf(r);
+      if (!skill) continue;
+      const b = draftBlock(skill, { rows: [], level: 12, history: [] });
+      expect(b.target).toBeGreaterThanOrEqual(8);
+      expect(b.need).toBeLessThanOrEqual(b.target);
+      expect(b.goal).toContain(`in ${b.need} of ${b.target}`);
+      if (b.spec.type === "drill") expect(drillCase(b.spec.kind, b.spec.name)).toBeTruthy();
+    }
+  });
+});

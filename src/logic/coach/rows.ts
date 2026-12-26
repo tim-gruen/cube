@@ -8,11 +8,11 @@
  */
 
 import { isSkip, usable } from "../insights/baselines";
-import type { SolveFacts, UnitFacts } from "../insights/types";
+import type { Mistake, SolveFacts, UnitFacts } from "../insights/types";
 import type { SolveRecord } from "../../types/solve";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { caseInfo } from "./cases";
-import type { CoachRow, LastLayerRow, PairRow, PartTimes } from "./types";
+import type { CoachRow, LastLayerRow, PairRow, PartTimes, Slip } from "./types";
 
 type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves"> & { planMs?: number };
 
@@ -48,6 +48,30 @@ function withoutFalseAlarms(f: SolveFacts, moves: RowRecord["moves"]): SolveFact
     return { ...rest, turnMs: u.turnMs + b.turn, pauseMs: u.pauseMs + b.wait, mistakeMs: Math.max(0, u.mistakeMs - b.turn - b.wait) };
   });
   return { ...f, units, mistakes };
+}
+
+/** The first turns of a pair, as raw quarter turns: a U2 and the turn after it. */
+const START_TURNS = 2;
+const SLIP: Record<Mistake["kind"], Slip["kind"]> = { undo: "undo", auf: "auf", broken: "alg", alg: "alg", misslot: "slot", twisted: "twist", pairBroken: "out" };
+
+function slipsOf(f: SolveFacts): Slip[] {
+  return f.mistakes.flatMap((m): Slip[] => {
+    const u = f.units.find((x) => x.id === m.unit);
+    const stage = u?.group;
+    if (!u || (stage !== "cross" && stage !== "f2l" && stage !== "oll" && stage !== "pll")) return [];
+    const last = stage === "oll" || stage === "pll";
+    // the top turned one way and back before an algorithm: undecided, not a broken algorithm
+    const kind = m.kind === "undo" && m.top && last ? "auf" : SLIP[m.kind];
+    const slip: Slip = { kind, stage, ms: m.ms };
+    if (kind === "undo" && stage === "f2l" && u.startMove !== null && m.fromMove - u.startMove <= START_TURNS) slip.atStart = true;
+    if (last && kind !== "auf") {
+      const mixed = m.kind === "alg" && u.alg?.kind === "misrecognition" ? u.alg : null;
+      const name = mixed?.was ?? u.case?.name;
+      if (name && name !== "skip" && name !== "other") slip.case = name;
+      if (mixed) slip.did = mixed.did;
+    }
+    return [slip];
+  });
 }
 
 /** Null: not a CFOP solve. */
@@ -108,6 +132,8 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
     pll: last(pll),
     wrong,
     wrongIn: { cross: sum(cross, "mistakeMs"), f2l: sum(f2l, "mistakeMs"), oll: sum(oll, "mistakeMs"), pll: sum(pll, "mistakeMs") },
+    slips: slipsOf(f),
+    lastAuf: Math.min(parts.auf, pll[0]?.auf?.post?.costMs ?? 0),
     rotation: f.rotation ? { ms: f.rotation.list.reduce((a, r) => a + r.ms, 0), n: f.rotation.list.length } : null,
     planMs: typeof rec.planMs === "number" && rec.planMs > 0 ? rec.planMs : null,
   };

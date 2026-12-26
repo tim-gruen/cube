@@ -1,0 +1,88 @@
+# Advice: "how do I do that?"
+
+Every piece of advice on the site has to answer that question. It names one weakness, and the weakness has one entry in one catalogue: `src/logic/practice/howTo.ts`. An entry says what hands and eyes do (at most three steps), the exercise with its number and what counts, and the number that shows it works.
+
+- **aware**: knowing it is enough, one cue. **drill**: needs repetitions.
+- Marks and numbers come from the coach's own block for the skill (`coach/plan draftBlock`), so advice and plan cannot differ.
+- No exercise in the app: the entry says so and gives one that needs only a cube (`offApp`).
+- Vague weaknesses are split by what was measured before anything is advised. If no cause stands out, that is the answer.
+
+## The audit
+
+The texts as they were. "How" = says what to do with hands or eyes. "Drill" = there was something fitting to start.
+
+| Where | What it said | How | Drill | Now |
+|---|---|---|---|---|
+| findings: mistakes | Do sets where the only goal is a solve without a mistake, a little slower | no | clean solves only | split by cause, see below |
+| findings: disasters | After a mistake, stop for a moment and look | half | clean solves | `bad-solves`, or the part most time was lost in |
+| findings: fast-or-slow | Speed elsewhere will not make you steadier; this will | no | no | the entry of that part |
+| findings: first-pair | Find the first pair during inspection, keep your eyes on it | half | yes | `first-pair` |
+| findings: F2L pauses | Turn slower and never stop: look for the next pair | no | yes | `f2l-pauses` between pairs, `pair-stop` inside one |
+| findings: a late pair | Slow down a little on the pair before it | half | yes | `late-pair` |
+| findings: back slots, one slot | Practise the two back slots alone | no | yes | `slot-slow` |
+| findings: F2L moves | Look up your longest pair cases | half | wrong one (beat drill) | `f2l-moves`, F2Ls that count moves |
+| findings: F2L speed | Repeat your most common cases until they run | no | wrong one (beat drill) | `f2l-speed`, fast F2Ls |
+| findings: cross stop | Plan the cross to its last move, turn it in one go | half | yes | `cross-stops` |
+| findings: cross moves | Look for one shorter way; 8 or fewer is always possible | half | yes | `cross-moves` |
+| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | `oll-see`, `pll-see` |
+| findings: U turns | Decide the U turn while the algorithm before it runs | half | wrong one for the last turn | `auf-before`, or `auf-last` when most of it is at the end |
+| findings: a slow case | Drill it until it runs without a stop, or find a better algorithm | half | yes | `case-slow`; `case-long` when a pair takes a detour |
+| findings: warm-up, long sittings | three solves that do not count; a break after twenty | yes | not needed | `warm-up`, `tired`, one sentence each |
+| findings: planning | Use more of the inspection | no | cross | `short-plan` |
+| findings: rotations | Solve back pairs from where they are | half | yes | `rotations` |
+| plan: 13 cues under the timed solves | "Turn the OLL in one go", "Keep one even pace" … | mostly no | – | the entry's `cue` |
+| trends: 11 tips | "Look ahead: find the next pair …" | mostly no | – | deleted: shown nowhere |
+| cross trainer | Turn slower and keep going. Find it while you plan. Look for edges that move into place together. Settle for the first way that works. | no | you are in it | four sentences that say what to do in the next attempt |
+| timer: a solve's takeaway | names the slip and one thing to do | yes | no | may stay; keys below |
+| timer: patterns (`solveFeedback/advice`) | one cue each | yes | 5 of 13 | keys below add the drills |
+| timer: a set missed by turning slowly | Turn at your normal speed. Slower turning only hides the wait. | no | – | cue of `f2l-pauses` |
+| lookahead drill | says why it stopped, never what to do | no | you are in it | `f2l-pauses`, `hidden-piece`, `rotations`, `late-pair` |
+
+## Mistakes, by cause
+
+`logic/practice/mistakes.ts` over the newest 200 solves. A cause is named from 5 times and 35 % of the time lost on, an algorithm from 3 times and a quarter of the times it came up. These limits are rules of thumb.
+
+| In the data | Entry | Practised with |
+|---|---|---|
+| turn taken back within the first two turns of a pair | `undo-start` | F2Ls to a beat |
+| … later in the pair | `undo-inside` | F2Ls that count moves, no clock |
+| … in the cross | `cross-undo` | crosses |
+| OLL or PLL that breaks | `alg-wrong` with its name | that algorithm slowly, only the clean ones count (new skill `fix:`) |
+| the algorithm of another case | `misread` with both names | recognition, all cases mixed |
+| the top turned back and forth | `auf-before` | recognition |
+| pair in the wrong slot / twisted / taken out again | `wrong-slot`, `wrong-way-round`, `pair-broken` | solves that count when nothing went wrong |
+| nothing stands out | `mistakes-mixed` | the same solves, and noting the kind |
+
+Why a turn was taken back is not in the data. That it is mostly a pair not yet seen is our reading of *where* it happens, not a measurement.
+
+## Entries for the other pages
+
+`<PracticeButton how={ref} why={sentence} />` and `<HowTo how={ref} />` (`components/practice/HowTo.tsx`) are all a page needs; `howTo(ref).cue` is the one sentence. `<BlockSteps block={id} />` shows a block's steps until its first try is over.
+
+| `solveFeedback/advice` key | Entry |
+|---|---|
+| cross_wait | `cross-stops` |
+| first_pair | `first-pair` |
+| f2l_wait | `f2l-pauses` |
+| f2l_turn | `f2l-moves` |
+| oll_look / pll_look | `oll-see` / `pll-see` |
+| alg_stop, ll_turn | `case-slow` with kind and name when one case stands out |
+| final_auf | `auf-last` |
+| mistake_undo | `undo-start`, `undo-inside` or `cross-undo` |
+| mistake_pair | `wrong-slot`, `wrong-way-round` or `pair-broken` |
+| mistake_alg | `alg-wrong` or `misread`, with the name |
+| mistake_auf | `auf-before` |
+
+F2L patterns: a slot not looked at in time `slot-unseen` (slots), a piece out of sight `hidden-piece`, one pair of the four late `late-pair` (pair), a case without a good way `case-long` (kind, name). Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
+
+## Where it comes from
+
+`basis: "source"`:
+
+- Lookahead: slow down the last three moves of a pair and look for the next one, keep the cube still ([Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). One move per beat, corner first, then its edge ([Cubefreak, lookahead](https://defhacks.github.io/cubefreak-mirror/speed/articles/lookahead.html)).
+- Cross with closed eyes until there are no mistakes; PLL from two sides ([Cubefreak, tips](https://defhacks.github.io/cubefreak-mirror/speed/articles/tips.html)).
+- First pair in inspection, fewer rotations and moves ([J Perm, F2L](https://jperm.net/3x3/cfop/f2l)).
+- Repeating algorithms, regrips, several fingerings ([Zemdegs, turning speed](https://www.cubeskills.com/blog/improving-turning-speed)).
+- At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
+
+`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, predicting the last turn, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.

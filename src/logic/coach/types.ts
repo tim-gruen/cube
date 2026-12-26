@@ -9,9 +9,10 @@
 import type { Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
 import type { TrainerType } from "../../types/trainer";
+import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 1;
+export const ROW_VERSION = 2;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -66,6 +67,19 @@ export interface LastLayerRow {
   ok: boolean;
 }
 
+/** One mistake, by what it was (insights/mistakes). */
+export interface Slip {
+  /** A turn taken back; a pair in the wrong slot, the wrong way round, out again; an algorithm broken; the top turned back and forth. */
+  kind: "undo" | "slot" | "twist" | "out" | "alg" | "auf";
+  stage: "cross" | "f2l" | "oll" | "pll";
+  ms: number;
+  /** An undo within the first turns of a pair. */
+  atStart?: true;
+  /** OLL, PLL: the case it was, and the one whose algorithm was done instead. */
+  case?: string;
+  did?: string;
+}
+
 /** One solve as the coach sees it: a few hundred bytes, so a long history stays light. */
 export interface CoachRow {
   id: string;
@@ -85,6 +99,10 @@ export interface CoachRow {
   /** Mistake ms by kind, and by the stage they were in (for drawing). */
   wrong: { undo: number; pair: number; alg: number; auf: number };
   wrongIn: { cross: number; f2l: number; oll: number; pll: number };
+  /** Each of them, for finding out what they have in common (practice/mistakes). */
+  slips: Slip[];
+  /** Of parts.auf: the wait before the last turn of the solve. */
+  lastAuf: number;
   /** Gyroscope solves: ms and number of y regrips in cross and F2L; null: not recorded. */
   rotation: { ms: number; n: number } | null;
   /** SolveRecord.planMs. */
@@ -98,6 +116,8 @@ export type SkillId =
   | "lookahead"
   | `slots:${string}`
   | `drill:${string}`
+  /** An algorithm that goes wrong: at any speed, only without a mistake. */
+  | `fix:${string}`
   | "recog:oll"
   | "recog:pll"
   | "clean"
@@ -132,6 +152,8 @@ export interface StoredBlock {
   part: PartId | null;
   title: string;
   why: string;
+  /** How to practise it (practice/howTo). Absent: a plan from before there was one; refOf(skill) then. */
+  how?: PracticeRef;
   goal: string;
   target: number;
   /** Passes needed for the block to count as passed. */
@@ -154,6 +176,8 @@ export interface StoredPlan {
   day: string;
   minutes: PlanMinutes;
   level: Level;
+  /** Only blocks the user started from a piece of advice: the day's own plan is still to be made. */
+  own?: true;
   blocks: StoredBlock[];
 }
 export const PLAN_MINUTES = [15, 30, 45] as const;

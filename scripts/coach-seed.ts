@@ -19,6 +19,8 @@ const WEAK: Record<string, Plants> = {
   cross: { crossPauseMs: 900 },
   "back-slots": { slots: { BL: 700, BR: 700 } },
   mistakes: { mistakeShare: 0.6, mistakeMs: 2600 },
+  "undone-inside": { mistakeShare: 0.6, mistakeMs: 2600, mistakeIn: { step: "pair", at: 5 } },
+  "alg-wrong": { mistakeShare: 0.6, mistakeMs: 2600, mistakeIn: { step: "pll", at: 6 } },
   // sub-15 as the goal: the plan is a drill of it
   "one-case": { cases: { "pll:T": { ms: 5000 } } },
 };

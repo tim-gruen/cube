@@ -63,8 +63,6 @@ interface LeverDef {
   id: LeverId;
   group: LeverGroup;
   title: string;
-  /** How to work on it, one line. */
-  tip: string;
   /** "mean": mostly 0 (mistakes, rotations) — a median says nothing. */
   agg: "median" | "mean";
   /** The verdict items of the same topic, ids or id prefixes ("auf" → "auf:pll"…): leverOfVerdict. */
@@ -86,7 +84,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "cross",
     group: "cross",
     title: "Cross",
-    tip: "Plan the whole cross in inspection, then turn it without stopping.",
     agg: "median",
     verdictIds: ["stage:cross", "cross_pause", "turn:cross"],
     value: (f) => (ok(f, "cross") ? sum(f, "cross", (u) => u.totalMs - u.mistakeMs) : null),
@@ -96,7 +93,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "f2l_between",
     group: "f2l",
     title: "Pauses before F2L pairs",
-    tip: "Look ahead: find the next pair while the last one goes in.",
     agg: "median",
     verdictIds: ["f2l_between"],
     value: pause("f2l_between"),
@@ -106,7 +102,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "f2l_inside",
     group: "f2l",
     title: "Pauses inside F2L pairs",
-    tip: "Know each pair case's moves well enough to turn them in one go.",
     agg: "median",
     verdictIds: ["f2l_inside"],
     value: pause("f2l_inside"),
@@ -116,7 +111,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "f2l_turn",
     group: "f2l",
     title: "F2L turning",
-    tip: "Fewer moves per pair and faster fingertricks: drill the pair cases.",
     agg: "median",
     verdictIds: ["stage:f2l", "turn:f2l"],
     value: (f) => (ok(f, "f2l") ? sum(f, "f2l", (u) => u.turnMs) : null),
@@ -126,7 +120,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "oll_recog",
     group: "oll",
     title: "OLL recognition",
-    tip: "Recognise the case from the top and sides at a glance.",
     agg: "median",
     verdictIds: ["oll_recog"],
     value: (f) => (idleSample(f, "oll_recog") ? idleValue(f, "oll_recog") : null),
@@ -136,7 +129,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "oll_exec",
     group: "oll",
     title: "OLL execution",
-    tip: "Drill your slowest OLL algorithms until they run without a stop.",
     agg: "median",
     verdictIds: ["stage:oll", "turn:oll"],
     value: (f) => (ok(f, "oll") ? sum(f, "oll", (u) => u.turnMs + u.pauseMs) : null),
@@ -146,7 +138,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "pll_recog",
     group: "pll",
     title: "PLL recognition",
-    tip: "Recognise PLLs from two sides (headlights, blocks).",
     agg: "median",
     verdictIds: ["pll_recog"],
     value: (f) => (idleSample(f, "pll_recog") ? idleValue(f, "pll_recog") : null),
@@ -156,7 +147,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "pll_exec",
     group: "pll",
     title: "PLL execution",
-    tip: "Drill your slowest PLL algorithms until they run without a stop.",
     agg: "median",
     verdictIds: ["stage:pll", "turn:pll"],
     value: (f) => (ok(f, "pll") ? sum(f, "pll", (u) => u.turnMs + u.pauseMs) : null),
@@ -166,7 +156,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "auf",
     group: "solve",
     title: "AUF waits",
-    tip: "Predict the AUF during the algorithm before it; recognise from any angle.",
     agg: "median",
     verdictIds: ["auf", "mistake:auf"],
     value: (f) => (idleSample(f, "auf") ? idleValue(f, "auf") : null),
@@ -176,7 +165,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "mistakes",
     group: "solve",
     title: "Mistakes",
-    tip: "Slow down where they happen: undone moves, wrong slots, broken algorithms.",
     agg: "mean",
     verdictIds: ["mistake:undo", "mistake:pair", "mistake:alg", "mistake:broken"],
     value: (f) => f.budget.mistakesMs,
@@ -186,7 +174,6 @@ export const LEVERS: readonly LeverDef[] = [
     id: "rotation",
     group: "f2l",
     title: "Cube rotations",
-    tip: "Solve back pairs from where they are: d / U moves instead of a y.",
     agg: "mean",
     verdictIds: ["rotation"],
     value: (f, gyro) => (gyro && idleSample(f, "rotation") ? idleValue(f, "rotation") : null),
@@ -203,7 +190,6 @@ export interface Lever {
   id: LeverId;
   group: LeverGroup;
   title: string;
-  tip: string;
   verdictIds: string[];
   /** The window's figure (median, or mean for mistakes / rotations) and samples. */
   recentMs: number;
@@ -367,7 +353,6 @@ export function buildTrends(facts: readonly SolveFacts[], options: { population?
       id: def.id,
       group: def.group,
       title: def.title,
-      tip: def.tip,
       verdictIds: def.verdictIds,
       recentMs,
       recent,

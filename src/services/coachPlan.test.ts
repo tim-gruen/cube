@@ -1,7 +1,7 @@
-import { beforeEach, expect, setSystemTime, test } from "bun:test";
+import { beforeEach, expect, onTestFinished, setSystemTime, test } from "bun:test";
 import "../testSetup";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, drillBlockOf, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
+import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, drillBlockOf, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, startPractice, today, todaysPlan } from "./coachPlan";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { getDefaultVariant } from "../logic/algGroupConfig";
@@ -82,6 +82,34 @@ test("one plan a day; other minutes or another goal keep what was started; broke
   expect([q.minutes, q.level]).toEqual([45, 10]);
   await Promise.resolve();
   expect(JSON.parse(localStorage.getItem(COACH_KEY)!).plans).toHaveLength(1);
+});
+
+test("practice started from a piece of advice counts as a block of today, and the day still gets its own plan", async () => {
+  // opening a page is an event nobody hears here
+  (globalThis as { window?: unknown }).window = Object.assign(new EventTarget(), { location: { hash: "" }, scrollTo: () => {} });
+  onTestFinished(() => void delete (globalThis as { window?: unknown }).window);
+  await startPractice({ id: "alg-wrong", kind: "pll", name: "T" }, "It goes wrong");
+  expect(todaysPlan()!.blocks).toMatchObject([{ skill: "fix:pll:T", how: { id: "alg-wrong", name: "T" }, why: "It goes wrong", target: 20, need: 17 }]);
+  expect(drillBlockOf("pll", "T")).toBe(todaysPlan()!.blocks[0].id);
+  // any speed counts, a mistake does not
+  const variant = getDefaultVariant(drillCase("pll", "T")!)!.id;
+  recordAttempt("pll", "T", variant, { time: 9, hadErrors: false, source: "training" });
+  recordAttempt("pll", "T", variant, { time: 1, hadErrors: true, source: "training" });
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 2, passed: 1 });
+  // again: goes on with it
+  await startPractice({ id: "alg-wrong", kind: "pll", name: "T" });
+  expect(todaysPlan()!.blocks).toHaveLength(1);
+  const p = ensurePlan([], null);
+  expect(p.own).toBeUndefined();
+  expect(p.blocks.map((b) => [b.skill, b.done])).toEqual([["fix:pll:T", 2], ["solves", 0]]);
+  // with a plan it comes after what is there
+  await startPractice({ id: "wrong-slot" });
+  expect(todaysPlan()!.blocks.map((b) => b.skill)).toEqual(["fix:pll:T", "solves", "clean"]);
+  expect(focusSet()?.block?.id).toBe(todaysPlan()!.blocks[2].id);
+  // nothing in the app for it: nothing starts
+  await startPractice({ id: "auf-last" });
+  expect(todaysPlan()!.blocks).toHaveLength(3);
 });
 
 test("at the goal the plan is solves alone: done, it stays done", () => {

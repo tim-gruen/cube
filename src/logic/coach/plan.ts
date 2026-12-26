@@ -10,7 +10,8 @@
  * minutes leave room for a short second drill, of another stage. Where no mark
  * fits (a single case, the speed of turning), or the solver is already where
  * it stops tightening, the solves are normal ones with something to keep in
- * mind.
+ * mind. Mistakes are trained by what they were (practice/mistakes): the drill
+ * for that cause, then solves that count when nothing went wrong.
  *
  * Which weakness: every part of the solve that is over the goal has a REACH,
  * the seconds you could plausibly get there soon: not more than its gap; what
@@ -40,11 +41,13 @@ import { type Slot, TURN_ALLOWANCE_MS } from "../insights/types";
 import { blockTitle, markTarget } from "../focusSet/focusSet";
 import { goalById } from "../focusSet/goals";
 import type { DrillKind } from "./cases";
-import { type CaseItem, type Finding, caseCosts } from "./findings";
+import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { mean } from "./stats";
+import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
+import { mistakeCause } from "../practice/mistakes";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -56,6 +59,8 @@ const PROVEN = 0.8;
 /** Of the tries: what a block asks for, and what its first mark lets through today. */
 const NEED = 0.7;
 const REACHED = 0.6;
+/** A drill without a limit: nobody takes a minute for one algorithm. */
+const ANY_SPEED_MS = 60_000;
 /** Fewer tries say nothing about a mark. */
 const FEWEST = 8;
 
@@ -84,6 +89,7 @@ export interface Subject {
   stage: string;
   reachMs: number;
   why: string;
+  how: PracticeRef | null;
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -105,10 +111,12 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "rows" | 
   const lift = (ms: number, f: Finding | undefined) => (f ? Math.max(ms, f.effectMs * PROVEN) : ms);
   const against = (id: PartId) => `${PART_PHRASE[id][0].toUpperCase()}${PART_PHRASE[id].slice(1)} takes you ${s1(part(id).nowMs)}. Sub-${level} has ${s1(part(id).goalMs)}.`;
   const out: Subject[] = [];
+  /** `how` of the finding, where it is trained by the same drill; else what the skill stands for. */
+  const add = (s: Omit<Subject, "how">, f?: Finding) => out.push({ ...s, how: f?.how && f.skill === s.skill ? f.how : refOf(s.skill) });
 
   const cross = part("cross");
   const fc = found("cross-", "planning");
-  out.push({ skill: "cross", part: "cross", stage: "cross", reachMs: lift(reach(cross.overMs, cross.nowMs - cross.bestMs, "cross"), fc), why: fc?.title ?? against("cross") });
+  add({ skill: "cross", part: "cross", stage: "cross", reachMs: lift(reach(cross.overMs, cross.nowMs - cross.bestMs, "cross"), fc), why: fc?.title ?? against("cross") }, fc);
 
   // F2L: the largest of the three only
   const wait = part("f2l_wait");
@@ -121,10 +129,11 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "rows" | 
   const speed = lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? found("f2l-speed"));
   if (pauses >= moves && pauses >= speed) {
     const f = first ?? found("part:f2l_wait", "rotations");
-    out.push({ skill: first ? "first-pair" : "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: f?.title ?? against("f2l_wait") });
-  } else if (slots && speed >= moves) out.push({ skill: slots.skill!, part: "f2l_turn", stage: "f2l", reachMs: speed, why: slots.title });
-  else if (moves > speed) out.push({ skill: "slots:moves", part: "f2l_turn", stage: "f2l", reachMs: moves, why: found("f2l-moves")?.title ?? `Your F2L takes ${gap.f2l.moves.toFixed(0)} moves. ${gap.f2l.goalMoves} are enough for sub-${level}.` });
-  else out.push({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: speed, why: found("f2l-speed")?.title ?? against("f2l_turn") });
+    // what the finding names: the first pair, whole-cube turns, stops inside the pairs; else looking ahead
+    add({ skill: f?.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: f?.title ?? against("f2l_wait") }, f);
+  } else if (slots && speed >= moves) add({ skill: slots.skill!, part: "f2l_turn", stage: "f2l", reachMs: speed, why: slots.title }, slots);
+  else if (moves > speed) add({ skill: "slots:moves", part: "f2l_turn", stage: "f2l", reachMs: moves, why: found("f2l-moves")?.title ?? `Your F2L takes ${gap.f2l.moves.toFixed(0)} moves. ${gap.f2l.goalMoves} are enough for sub-${level}.` });
+  else add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: speed, why: found("f2l-speed")?.title ?? against("f2l_turn") });
 
   for (const kind of ["oll", "pll"] as const) {
     const see = part(`${kind}_recog`);
@@ -139,16 +148,19 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "rows" | 
     if (f || seeing >= drill || !dear.length) {
       const skill = f?.skill ?? (`recog:${kind}` as SkillId);
       const p: PartId = skill.startsWith("recog") ? `${kind}_recog` : `${kind}_exec`;
-      out.push({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, skill.startsWith("recog") ? 0 : drill), f), why: f?.title ?? against(p) });
-    } else out.push({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
+      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, skill.startsWith("recog") ? 0 : drill), f), why: f?.title ?? against(p) }, f);
+    } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
   }
 
   const late = out.filter((s) => s.skill.startsWith("recog:")).sort((a, b) => b.reachMs - a.reachMs);
   if (late.length === 2) late[0].reachMs += late[1].reachMs;
 
   const wrong = part("mistakes");
-  const fm = found("mistakes", "disasters");
-  out.push({ skill: "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm?.skill === "clean" ? fm : undefined), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve on average.` });
+  const fm = found("mistakes") ?? findings.find((f) => f.id === "disasters" && f.how?.id === "bad-solves");
+  const cause = mistakeCause(rows.slice(0, HABIT_WINDOW));
+  const how = fm?.how ?? cause.how;
+  // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
+  out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how });
   return out.filter((s) => s.reachMs >= 30).sort((a, b) => b.reachMs - a.reachMs);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
@@ -275,6 +287,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false): Dra
     const x = n([20, 7], [30, 10]);
     return { title: `${x.target} times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs } };
   }
+  if (skill.startsWith("fix:")) {
+    // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
+    const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
+    const name = rest.join(":");
+    const x = n([20, 7], [30, 10], 0.85);
+    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, goal: `Without a mistake, at any speed, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS } };
+  }
   // clean: solving is the drill
   const x = n([8, 7], [12, 10], 0.6);
   const spec: SolveSpec = { type: "solves", mark: "clean", maxMs: 0 };
@@ -293,6 +312,13 @@ const SOLVE_MINUTES = 0.85;
 /** The timed solves after a drill: with its mark, or normal ones where that has nothing to ask. */
 function solvesAfter(focus: Subject, input: DraftInput, count: number): Draft & { skill: SkillId; why: string } {
   const minutes = Math.round(count * SOLVE_MINUTES);
+  const cue = focus.how ? howTo(focus.how).cue : "";
+  if (focus.part === "mistakes" && focus.skill !== "clean") {
+    // whatever drill it was, what is wanted in the solves is that nothing goes wrong
+    const need = Math.ceil(count * 0.6 - 1e-9);
+    const spec: SolveSpec = { type: "solves", mark: "clean", maxMs: 0 };
+    return { skill: "solves:clean", title: `${count} timed solves`, goal: `${blockTitle(spec)}, in ${need} of ${count}`, target: count, need, minutes, spec, why: cue };
+  }
   const what = markFor(focus.skill);
   const goal = what && goalById(what);
   if (what && goal) {
@@ -304,10 +330,10 @@ function solvesAfter(focus: Subject, input: DraftInput, count: number): Draft & 
     if (now.length < FEWEST || quantile(now, REACHED) > target) {
       const spec: SolveSpec = { type: "solves", mark: what, maxMs: mark(last, prev, own(now, target), target) };
       const need = Math.ceil(count * NEED - 1e-9);
-      return { skill: `solves:${what}`, title: `${count} timed solves`, goal: `${blockTitle(spec)}, in ${need} of ${count}`, target: count, need, minutes, spec, why: goal.cue };
+      return { skill: `solves:${what}`, title: `${count} timed solves`, goal: `${blockTitle(spec)}, in ${need} of ${count}`, target: count, need, minutes, spec, why: cue };
     }
   }
-  return { ...normalSolves(count), skill: "solves", why: CUE[focus.skill] ?? CUE[focus.part] };
+  return { ...normalSolves(count), skill: "solves", why: cue };
 }
 /** They have no pass mark: a time to beat turns them into another drill, and a dozen solves say nothing about an average. */
 const normalSolves = (count: number): Draft => ({ title: `${count} normal solves`, goal: "Every solve counts", target: count, need: count, minutes: Math.round(count * SOLVE_MINUTES), spec: { type: "solves", mark: "any", maxMs: 0 } });
@@ -318,23 +344,6 @@ export function mostFace(rows: readonly CoachRow[]): string {
   for (const r of rows) if (r.face) count.set(r.face, (count.get(r.face) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "U";
 }
-
-/** What to keep in mind in normal solves after a drill. */
-const CUE: Record<string, string> = {
-  "slots:BR+BL": "Solve back pairs from where they are, without turning the cube.",
-  "slots:moves": "Take the short way into each pair, even if it is slower today.",
-  "first-pair": "Know the first pair before you start, and go straight to it after the cross.",
-  cross: "Know the whole cross before your first turn.",
-  f2l_wait: "Look at the next pair while this one goes in.",
-  f2l_turn: "Keep one even pace through all four pairs.",
-  oll_recog: "Look at the top while the last pair goes in.",
-  oll_exec: "Turn the OLL in one go.",
-  pll_recog: "Look at two sides as soon as the OLL ends.",
-  pll_exec: "Turn the PLL in one go.",
-  auf: "Decide the last U turn before the PLL ends.",
-  mistakes: "When something goes wrong, stop, look, then go on.",
-  stop: "Stop the timer at once.",
-};
 
 /** Whether the focus of the last days still holds, and since when. */
 function focusBefore(history: readonly StoredPlan[], day: string): { skill: SkillId; days: number } | null {
@@ -352,7 +361,7 @@ function focusBefore(history: readonly StoredPlan[], day: string): { skill: Skil
 
 export function makePlan(input: PlanInput): StoredPlan {
   const { day, minutes, level, gap, history } = input;
-  const block = (skill: SkillId, part: PartId | null, why: string, k: number, draft: Draft): StoredBlock => ({ id: `${day}-${k}-${skill}`, startedAt: null, done: 0, passed: 0, ...draft, skill, part, why });
+  const block = (skill: SkillId, part: PartId | null, why: string, k: number, draft: Draft, how: PracticeRef | null = null): StoredBlock => ({ id: `${day}-${k}-${skill}`, startedAt: null, done: 0, passed: 0, ...draft, skill, part, why, ...(how && { how }) });
 
   if (!gap) {
     // nothing to go by yet: the solves the coach needs, a dozen at a time
@@ -369,14 +378,14 @@ export function makePlan(input: PlanInput): StoredPlan {
   if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
 
   const after = solvesAfter(focus, input, count);
-  const blocks = [block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15)), block(after.skill, focus.part, after.why, 1, after)];
+  const blocks = [block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15), focus.how), block(after.skill, focus.part, after.why, 1, after)];
   if (minutes === 45) {
     // of another stage; what was second last time steps back when something is worth nearly as much
     const lastDay = [...history].filter((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null)).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
     const seenLast = new Set(lastDay?.blocks.slice(1).filter((b) => b.done > 0).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
-    const second = subjects.filter((s) => s.stage !== focus.stage).sort((a, b) => worth(b) - worth(a))[0];
-    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input)));
+    const second = subjects.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
+    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input), second.how));
   }
   return { day, minutes, level, blocks };
 }
