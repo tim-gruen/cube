@@ -89,6 +89,7 @@ import { passes } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
+import { afterSlip } from "../logic/crossTraining/scrambling";
 import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
@@ -967,6 +968,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck]);
+
+  // One turn too many at the end of the scramble, taken back straight away: still planning. Once per case.
+  useEffect(() => {
+    const a = currentRef.current;
+    if (!a || a.virtual || !a.scramble.length || state.phase !== "active" || finished.current === a || planFrom.current !== null || state.moveLog.length < 2) return;
+    const first = state.moveLog[0].timestamp;
+    const after = afterSlip(state.moveLog, plannedSince(first));
+    if (!after) return;
+    backToPlanning(a, first);
+    after.forEach((m) => submitCubeMove(m.move, m.timestamp));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase, state.moveLog]);
 
   // ─── progress ───
 
