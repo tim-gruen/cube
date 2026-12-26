@@ -68,6 +68,8 @@ export interface TrainerDef {
   /** The solver stage (null: no exact solver — F2L with 3+ slots). */
   stage: (variant: string, slots: readonly F2LSlot[]) => AnyStageDef | null;
   mask: (variant: string, slots: readonly F2LSlot[]) => MaskRule;
+  /** The cross and so many pairs, any of them; the level and the stage are the cross's. */
+  pairs?: 1 | 2;
   /** Moves counted in slice turns (M = 1) — Roux. */
   stm?: boolean;
 }
@@ -133,6 +135,18 @@ export const TRAINERS: readonly TrainerDef[] = [
     goal: "Solve the cross and any one pair!",
     // The length is the cross's; 2 to 3 moves to start with (docs/coach/01-research.md, 2.2 B).
     levels: { min: 1, max: 8, default: 3 },
+    pairs: 1,
+    stage: () => CFOP_TRAINERS.cross(),
+    mask: () => CFOP_MASKS.f2l,
+  },
+  {
+    id: "cross-pairs",
+    family: "cross",
+    label: "Cross + two pairs",
+    goal: "Solve the cross and any two pairs!",
+    // Two pairs to follow are enough to think about: the crosses start short.
+    levels: { min: 1, max: 8, default: 2 },
+    pairs: 2,
     stage: () => CFOP_TRAINERS.cross(),
     mask: () => CFOP_MASKS.f2l,
   },
@@ -263,6 +277,9 @@ function eoMask(def: AnyStageDef): MaskRule {
   };
 }
 
+/** How many pairs belong to the exercise (0: none, or it is not a cross). */
+export const pairsOf = (type: TrainerType): 0 | 1 | 2 => trainerById(type)?.pairs ?? 0;
+
 export const trainerById = (id: string): TrainerDef | undefined => TRAINERS.find((t) => t.id === id);
 
 /** Colours to build on: the face whose colour goes down (home colour scheme). */
@@ -291,9 +308,9 @@ export function doneLocally(def: TrainerDef, state: State, frame: Frame, variant
     const s = view(state, frame);
     return checks.crossSolved(s) && (def.id === "cross" || (variant.split("+") as F2LSlot[]).every((slot) => checks.pairSolved(s, slot)));
   }
-  if (def.id === "cross-pair") {
+  if (def.pairs) {
     const s = view(state, frame);
-    return checks.crossSolved(s) && checks.solvedPairs(s).length > 0;
+    return checks.crossSolved(s) && checks.solvedPairs(s).length >= def.pairs;
   }
   if (def.id === "f2l") {
     const s = view(state, frame);

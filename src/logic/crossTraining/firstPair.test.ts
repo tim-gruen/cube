@@ -4,7 +4,7 @@ import type { FirstPair, TrainerAttempt } from "../../types/trainer";
 import type { CoachedSolution, CrossComparison } from "../../services/crossCoach";
 import { BOTTOM_COLOURS, doneLocally, frameForBottom, trainerById } from "../trainerCatalog";
 import { coachSays } from "./coachSays";
-import { crossPart, firstWait, pairLine, pairText, readFirstPair, tighterWait, whereWasThePair } from "./firstPair";
+import { crossPart, firstWait, keepsMark, pairLine, pairText, readFirstPair, readPairs, tighterWait, whereWasThePair } from "./firstPair";
 import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from "./passMark";
 
 const D = frameForBottom("D");
@@ -89,7 +89,7 @@ describe("the mark and the words", () => {
   test("in time: passed, and the pair is named by its colours", () => {
     const a = make("F' D R2 D' R:700 U R'");
     expect(passes(a, DEFAULT_PASS_MARK)).toBe(true);
-    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: `${pairText(a).replace("the", "The")} started 0.7 s after the cross. The cross: no pause, the shortest way.`, passed: true });
+    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: `${pairText(a).replace("the", "The")} started 0.7 s after the cross.`, passed: true });
     expect(pairText(a)).toMatch(/^the (green|red)-(green|red) pair$/);
   });
   test("too long a wait does not pass, and says where the pair was", () => {
@@ -139,6 +139,56 @@ describe("the mark and the words", () => {
     expect(line.filter((x) => x.label).map((x) => x.label)).toEqual(["1.4 s"]);
     for (let i = 1; i < line.length; i++) expect(line[i].from).toBe(line[i - 1].to);
     expect(line.at(-1)).toMatchObject({ pair: true, turning: true });
+  });
+});
+
+describe("cross + two pairs", () => {
+  const FIRST = "R U R'";
+  const SECOND = "L' U' L";
+  /** Cross, front right, front left: the other two slots stay open. */
+  const TWO = applyMoves(solvedState(), "B' U' B U B U2 B'");
+  const start = applyMoves(applyMoves(applyMoves(TWO, inverse(SECOND)), inverse(FIRST)), inverse(CROSS));
+  const def = trainerById("cross-pairs")!;
+  const two = (text: string, over: Partial<TrainerAttempt> = {}): TrainerAttempt => {
+    const moves = turns(text);
+    const p = readPairs(moves, start, D, 2);
+    if (p.firstPair) p.firstPair.maxWaitMs = 800;
+    if (p.secondPair) p.secondPair.maxWaitMs = 600;
+    return { ...make("F' D R2 D' R:700 U R'"), type: "cross-pairs", moves, moveCount: 10, caseState: encodeState(start)!, firstPair: undefined, overhead: 0, ...p, ...over };
+  };
+  test("done with the second pair, not with the first", () => {
+    const afterFirst = applyMoves(applyMoves(start, CROSS), FIRST);
+    expect(checks.solvedPairs(view(afterFirst, D)).length).toBe(1);
+    expect(doneLocally(def, afterFirst, D)).toBe(false);
+    expect(doneLocally(def, applyMoves(afterFirst, SECOND), D)).toBe(true);
+  });
+  test("each wait runs from the end of what came before, by the same rules", () => {
+    const a = two("F' D R2 D' R:700 U R' U:300 U':300 L':500 U' L");
+    expect(a.firstPair).toMatchObject({ crossTurns: 5, startTurn: 5, waitMs: 700, slots: ["FR"] });
+    expect(a.secondPair).toMatchObject({ firstTurns: 8, startTurn: 10, waitMs: 1100, slots: ["FL"] });
+    expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["second"]);
+    expect(verdict(a, DEFAULT_PASS_MARK).why).toMatch(/^The \w+-\w+ pair started 1\.1 s after the first\.$/);
+    expect(advice(a, DEFAULT_PASS_MARK)).toContain("one corner of the next");
+    expect(whereWasThePair(a, "second")).toMatch(/^When the first pair was done, its corner was on top/);
+    const line = pairLine(a, a.firstPair!, 500);
+    expect(line.filter((x) => x.label).map((x) => x.label)).toEqual(["0.7 s", "1.1 s"]);
+    for (let i = 1; i < line.length; i++) expect(line[i].from).toBe(line[i - 1].to);
+  });
+  test("passed, in one sentence, and as a block counts it", () => {
+    const a = two("F' D R2 D' R:700 U R' L':500 U' L");
+    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "The first pair started 0.7 s after the cross, and the second 0.5 s after that.", passed: true });
+    expect(keepsMark(a, { maxPauseMs: 500, maxWaitMs: 700, maxSecondWaitMs: 500 })).toBe(true);
+    expect(keepsMark(a, { maxPauseMs: 500, maxWaitMs: 700, maxSecondWaitMs: 400 })).toBe(false);
+    expect(keepsMark(a, { maxPauseMs: 500, maxWaitMs: 600, maxSecondWaitMs: 500 })).toBe(false);
+    expect(crossPart(a)).toMatchObject({ type: "cross", moveCount: 4, secondPair: undefined });
+  });
+  test("given up on the second pair: the first one's wait counts, the second was not found", () => {
+    const gaveUp = { ...two("F' D R2 D' R:600 U R' U:900"), isDNF: true, passed: false, firstPair: undefined, secondPair: undefined, endedAt: 10 };
+    const good = Array.from({ length: 7 }, () => ({ ...two("F' D R2 D' R:600 U R' L':500 U' L"), endedAt: 10 }));
+    const list = [gaveUp, gaveUp, gaveUp, ...good];
+    expect(tighterWait(list, { ms: 1000, since: 0 })).toBe(600);
+    expect(tighterWait(list, { ms: 1000, since: 0 }, "second")).toBeNull();
+    expect(tighterWait([...list.slice(1), good[0]], { ms: 1000, since: 0 }, "second")).toBe(500);
   });
 });
 

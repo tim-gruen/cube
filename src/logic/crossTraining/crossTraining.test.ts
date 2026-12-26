@@ -14,7 +14,7 @@ import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from
 import { planClock } from "./planning";
 import { stepChange, stepIndex, stepResults, stepText, stepsFor } from "./progression";
 import { createRetryGesture } from "./retryGesture";
-import { DEFAULT_SETTINGS, autoState, currentLevel, difficultyOf, drawLevel, pairWait, planLimit, readSettings, trainModeOf } from "./settings";
+import { DEFAULT_SETTINGS, autoState, currentLevel, difficultyOf, drawLevel, pairWait, secondWait, planLimit, readSettings, trainModeOf } from "./settings";
 import { suggest } from "./suggestion";
 import { trend } from "./trends";
 
@@ -110,7 +110,7 @@ describe("pass mark", () => {
     expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3.");
     expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Before you start, know what comes after move 2.");
     expect(verdict(attempt({ passed: false, overhead: 4 }), DEFAULT_PASS_MARK).why).toBe("It was 4 moves longer than needed.");
-    expect(verdict(attempt({ passed: false, overhead: 4, planMs: 17000, planSeconds: 15, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3, it was 4 moves longer than needed and you started 2.0 s after the limit.");
+    expect(verdict(attempt({ passed: false, overhead: 4, planMs: 17000, planSeconds: 15, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3.");
   });
   test("a verdict given stands when the mark changes later", () => {
     expect(verdict(attempt({ passed: true, overhead: 2 }), { maxOver: 0, maxPauseMs: 300 }).passed).toBe(true);
@@ -285,6 +285,10 @@ describe("a coach block", () => {
     expect([trainModeOf(cross, s), difficultyOf(cross, s), currentLevel(cross, s), planLimit(cross, s), s.virtual, s.bottom.cross]).toEqual(["plan", "fixed", 6, 0, false, "D"]);
     expect(s.passMark).toEqual({ maxOver: 2, maxPauseMs: 400 }); // 8 moves at most
     expect(own.difficulty.cross).toBe("mixed");
+  });
+  test("cross + two pairs: a wait of its own for the second", () => {
+    const s = forBlock({ ...request, type: "cross-pairs", level: 2, block: { id: "b", cross: { maxPauseMs: 500, maxWaitMs: 900, maxSecondWaitMs: 700 } } }, DEFAULT_SETTINGS);
+    expect([s.type, pairWait(s), secondWait(s), trainModeOf(trainerById("cross-pairs")!, s), s.levels["cross-pairs"]]).toEqual(["cross-pairs", 900, 700, "plan", 2]);
   });
   test("a block without a mark of its own leaves the user's", () => {
     const pair = forBlock({ ...request, type: "cross-pair", level: 3, block: { id: "b", cross: { maxPauseMs: 500, maxWaitMs: 1100 } } }, { ...DEFAULT_SETTINGS, autoWait: { ms: 700, since: 0 } });

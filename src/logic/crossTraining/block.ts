@@ -39,6 +39,7 @@ export function forBlock(r: TrainerRequest, s: TrainerSettings): TrainerSettings
           // a block that says nothing about the number of moves does not judge it
           passMark: { maxOver: Math.max(0, (cross.maxMoves ?? Infinity) - level), maxPauseMs: cross.maxPauseMs },
           ...(cross.maxWaitMs !== undefined ? { pairWaitMs: cross.maxWaitMs } : {}),
+          ...(cross.maxSecondWaitMs !== undefined ? { secondWaitMs: cross.maxSecondWaitMs } : {}),
         }
       : {}),
   };

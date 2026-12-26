@@ -34,7 +34,7 @@ solution from where you are now) and the optimal solutions afterwards.
 
 | Family | Steps | Optimal lengths |
 |---|---|---|
-| **Cross+** | Cross · Cross + first pair · XCross · XXCross · Pair | 1–8 · 1–8 (the cross) · 2–10 · 3–10 · 1–9 |
+| **Cross+** | Cross · Cross + first pair · Cross + two pairs · XCross · XXCross · Pair | 1–8 · 1–8 (the cross) · 1–8 (the cross) · 2–10 · 3–10 · 1–9 |
 | **F2L** | Slots (random F2L, the other slots solved or free) | — |
 | **LL** | OLL · PLL (by case group, random AUF) | — |
 | **Roux** | FS · FB · FB+DR · SS · SB last slot · CMLL · EOLR · LSE | 2–6 · 3–8 · 2–7 · 3–10 · 2–9 · — · 3–10 · 3–12 |
@@ -63,6 +63,10 @@ into the pair is. The limit begins at your usual wait in your last solves
 in *Options*. An xcross passes. The full rule is in
 `src/logic/crossTraining/firstPair.ts`.
 
+**Cross + two pairs** goes one pair further: plan the cross and the first
+pair, and know where the second one is. The second pair has a wait of its
+own, counted from the end of the first, with its own limit from your solves.
+
 **Difficulty**: *Adapts to you* starts at 5 moves and goes on after 8 passes
 in 10, back after 6 misses; after 7 moves come mixed lengths, then 15, 10
 and 8 seconds to plan. *Mixed, like real solves* draws the lengths as often
@@ -70,9 +74,24 @@ as they come up in real scrambles (`scripts/cross-length-distribution.ts`).
 Or always one length.
 
 The next scramble is generated **from wherever your cube is** — there is
-no re-solving between attempts. If the cube disconnects, the case is kept
+no re-solving between attempts. For the cross, alone or with pairs, it takes
+9 to 11 turns instead of 20. The cross is still drawn at random from all of
+its length, and taking the scramble back is never a shortest way. Only a cube
+that is not mixed (a solved one) needs a full scramble first. The numbers:
+`scripts/short-scrambles.ts`. If the cube disconnects, the case is kept
 for when it is back. *Mark as solved* recovers from any
 tracking drift.
+
+**Without the mouse:** turn the bottom face four times the same way. While you
+plan it shows the first move, and four more turns a solution. Once you have
+started, you give up. After an attempt it brings the same case back.
+
+**What stands out:** one attempt says little, so after it you only see passed
+or not, and why; a better way is one press away. After every tenth, and
+whenever you ask below, the page looks at your last 60: which crosses cost
+extra moves or a stop, where the stops come, whether planning longer pays. It
+says at most two things, each with how to practise it, and nothing when nothing
+is clear (`src/logic/crossTraining/habits.ts`).
 
 **Review an attempt:** press *Step through it* or *Look at this attempt*
 (under *Details*) in its summary, or the play button in the list of

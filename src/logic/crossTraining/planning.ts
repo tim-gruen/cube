@@ -15,7 +15,7 @@ export const PLAN_SECONDS = [0, 15, 10, 8, 5] as const;
 export const DEFAULT_PLAN_SECONDS = 0;
 
 /** Plan mode is for steps planned in inspection. */
-export const PLANNED: readonly TrainerType[] = ["cross", "cross-pair", "xcross", "xxcross"];
+export const PLANNED: readonly TrainerType[] = ["cross", "cross-pair", "cross-pairs", "xcross", "xxcross"];
 export const canPlan = (type: TrainerType): boolean => PLANNED.includes(type);
 
 export interface PlanClock {

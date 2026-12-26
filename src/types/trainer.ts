@@ -22,6 +22,8 @@ export type TrainerType =
   | "cross-case"
   /** The cross and any one pair (logic/crossTraining/firstPair). */
   | "cross-pair"
+  /** The cross and any two pairs. */
+  | "cross-pairs"
   | "xcross"
   | "xxcross"
   | "pair"
@@ -117,7 +119,7 @@ export interface TrainerAttempt {
   planMs?: number;
   /** First turn → done. */
   execMs?: number;
-  /** Longest time between two finished turns (cross-pair: of the cross). */
+  /** Longest time between two finished turns (with pairs: of the cross). */
   longestPauseMs?: number;
   /** plan: planned first, then turned in one go; free: no clock, no pass mark. */
   trainMode?: "free" | "plan";
@@ -136,6 +138,8 @@ export interface TrainerAttempt {
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;
+  /** Cross + two pairs: the same for the second pair, counted from the end of the first. */
+  secondPair?: SecondPair;
 
   /** Plan mode: given up after the first turn (`passed` false; `timeMs` is until the last turn, no result). */
   isDNF: boolean;
@@ -149,6 +153,18 @@ export interface FirstPair {
   /** The pair(s) solved at the end, as the cube is held in the attempt's frame. */
   slots: string[];
   /** Index of the pair's first turn, and the wait before it (what counts: firstPair.ts). Null: an xcross. */
+  startTurn: number | null;
+  waitMs: number | null;
+  /** Plan mode: the wait allowed at the time. */
+  maxWaitMs?: number;
+}
+
+export interface SecondPair {
+  /** Raw turns until the cross and the first pair were solved. */
+  firstTurns: number;
+  /** The pair(s) that came after the first. */
+  slots: string[];
+  /** Index of its first turn, and the wait before it. Null: both pairs were done with the same turn. */
   startTurn: number | null;
   waitMs: number | null;
   /** Plan mode: the wait allowed at the time. */
