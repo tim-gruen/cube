@@ -666,6 +666,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // The verdict stays while the next scramble is turned, until that case is there to look at.
   useEffect(() => {
     if (state.phase === "active") {
+      // One turn, or all of them at once: it is over already, and this verdict is its own.
+      if (finished.current === currentRef.current) return;
       setSummary(null);
       setInfo(null);
     } else if (state.phase === "ready" && !currentRef.current?.virtual) {
