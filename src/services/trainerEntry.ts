@@ -14,16 +14,20 @@ export const CROSS_TYPES: readonly TrainerType[] = ["cross", "cross-pair", "cros
 
 export const entryOf = (type: TrainerType): TrainerEntry => (CROSS_TYPES.includes(type) ? "cross" : "steps");
 
-/** The other step practised last, while Cross is open. */
-let lastStep: TrainerType | null = null;
+/** The other step practised last, while Cross is open: also after the page was loaded again. */
+const STEP_KEY = "nact_trainers_step";
+const lastStep = (): TrainerType | null => {
+  const step = localStorage.getItem(STEP_KEY) as TrainerType | null;
+  return step && entryOf(step) === "steps" ? step : null;
+};
 
 export function setTrainerEntry(entry: TrainerEntry): void {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as { type?: TrainerType; lastByFamily?: Record<string, TrainerType> } | null;
     const type = kept?.type ?? "cross";
     if (entryOf(type) === entry) return;
-    if (entry === "cross") lastStep = type;
-    const next = entry === "cross" ? (kept?.lastByFamily?.cross ?? "cross") : (lastStep ?? kept?.lastByFamily?.f2l ?? "f2l");
+    if (entry === "cross") localStorage.setItem(STEP_KEY, type);
+    const next = entry === "cross" ? (kept?.lastByFamily?.cross ?? "cross") : (lastStep() ?? kept?.lastByFamily?.f2l ?? "f2l");
     localStorage.setItem(KEY, JSON.stringify({ ...kept, type: next }));
   } catch {
     // The page then opens where it was left.

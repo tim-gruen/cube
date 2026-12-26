@@ -61,7 +61,7 @@ const KEY_PREFIXES = [
 /** Its name starts others too. */
 const BLD = "nact_bld";
 /** Kept as a bare word, not as JSON. */
-const WORD_KEYS = ["nact_turn_arrows_shape", "nact_bld_mode", "nact_versus_mode"];
+const WORD_KEYS = ["nact_trainers_step", "nact_turn_arrows_shape", "nact_bld_mode", "nact_versus_mode"];
 const isBackupKey = (key: string) => key === BLD || KEY_PREFIXES.some((p) => key.startsWith(p));
 
 type Backup = Record<string, unknown>;

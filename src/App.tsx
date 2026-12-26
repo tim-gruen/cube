@@ -94,6 +94,7 @@ export default function App() {
   useEffect(
     () =>
       onOpenTrainer((r) => {
+        setTrainerEntry(entryOf(r.type));
         setTrainerRequest(r);
         setTab(entryOf(r.type));
       }),

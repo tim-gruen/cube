@@ -26,7 +26,13 @@ describe("trainerEntry", () => {
     expect(kept().type).toBe("oll");
     setTrainerEntry("cross");
     expect(kept()).toEqual({ type: "xcross", grip: "x", lastByFamily: { cross: "xcross", ll: "oll" } });
+    // the module knows nothing of its own: this is what is there after a reload, too
+    expect(localStorage.getItem("nact_trainers_step")).toBe("oll");
     setTrainerEntry("steps");
     expect(kept().type).toBe("oll");
+    localStorage.setItem("nact_trainers", JSON.stringify({ type: "cross" }));
+    localStorage.setItem("nact_trainers_step", "cmll");
+    setTrainerEntry("steps");
+    expect(kept().type).toBe("cmll");
   });
 });
