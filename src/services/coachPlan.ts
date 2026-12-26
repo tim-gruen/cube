@@ -129,8 +129,8 @@ const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, da
   const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level) : [], history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
-/** A plan made before there were enough solves. At the goal it is solves alone as well, but against the clock. */
-const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves" && p.blocks[0].spec.type === "solves" && p.blocks[0].spec.mark === "any";
+/** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
+const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves" && p.blocks[0].why === "" && p.blocks[0].spec.type === "solves" && p.blocks[0].spec.mark === "any";
 
 /**
  * Today's plan; made when there is none. Call it only once the solves have
@@ -253,6 +253,11 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     if (!r) throw new Error("No cross of this length");
     return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
   }
+  if (spec.type === "cross-pair") {
+    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
+    if (!r) throw new Error("No cross of this length");
+    return openTrainer({ type: "cross-pair", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxWaitMs: spec.maxWaitMs } } });
+  }
   const slots = spec.slots;
   const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
   openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
@@ -287,7 +292,7 @@ export async function startBlock(id: string): Promise<void> {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? spec.type : spec.type === "recog" ? spec.kind : undefined;
+  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 
@@ -304,6 +309,12 @@ export function justFinished(b: StoredBlock): boolean {
   if (!plan || !isDone(b)) return false;
   const last = solvesByBlock(plan).get(b.id)?.at(-1);
   return last !== undefined && last.id === coachSolves()[0]?.id;
+}
+
+/** Today's started drill of this case (the algorithm pages know it by group and name), also when it is done. */
+export function drillBlockOf(group: string, caseName: string): string | null {
+  const mine = todaysPlan()?.blocks.filter(({ spec, startedAt }) => startedAt !== null && spec.type === "drill" && spec.name === caseName && caseLocation(spec.kind).group === group) ?? [];
+  return mine.at(-1)?.id ?? null;
 }
 
 /** One of today's blocks, also when it is done. */

@@ -101,15 +101,22 @@ export type SkillId =
   | "recog:oll"
   | "recog:pll"
   | "clean"
-  | "solves";
+  /** Normal solves, or ("solves:first_pair") timed ones that try what was drilled just before. */
+  | "solves"
+  | `solves:${string}`;
 
-/** What each solve of a timer block must show to pass (progress.ts `solveTry`). The plan uses "any", "first_pair" and "clean" so far. */
+/** The timed or normal solves after a drill: not a skill of their own. */
+export const isSolves = (skill: SkillId) => skill === "solves" || skill.startsWith("solves:");
+
+/** What each solve of a timer block must show to pass (progress.ts `solveTry`). */
 export type SolveMark = "any" | "first_pair" | "f2l_flow" | "cross_flow" | "last_layer" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =
   /** `level`: the shortest cross has this many moves. */
   | { type: "cross"; level: number; bottom: string; maxPauseMs: number; maxMoves: number }
+  /** Cross + first pair: the cross without a stop, and the pair begun within `maxWaitMs` of it. */
+  | { type: "cross-pair"; level: number; bottom: string; maxPauseMs: number; maxWaitMs: number }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
   /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */

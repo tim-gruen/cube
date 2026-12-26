@@ -333,7 +333,7 @@ function Lookahead() {
               {isDone(plan) ? `That was the set, ${plan.passed} of ${plan.target} passed.` : `${plan.done} of ${plan.target} done${plan.done ? `, ${plan.passed} passed` : ""}`}
               {isDone(plan) && (
                 <button className={`${QUIET} max-sm:-ml-3`} onClick={() => openTab("coach")}>
-                  Back to today's plan
+                  Back to the plan
                 </button>
               )}
             </div>

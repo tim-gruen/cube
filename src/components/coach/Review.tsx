@@ -1,7 +1,8 @@
 /**
- * Looking back: the week in a sentence or two, what was practised with its
- * before and after, and the average over all solves. A difference the noise
- * explains is called that.
+ * Looking back. `Week`, always there: the week in a sentence or two, and
+ * whether the latest practice shows in the solves, once that can be said. On
+ * request (`LookBack`): each thing practised with its before and after, and
+ * the average over all solves. A difference the noise explains is called that.
  *
  * One statement about progress: the week against the four before it. The pace
  * over sixty days is another question with another number (seconds a week),
@@ -10,7 +11,7 @@
  */
 
 import type { Progress } from "../../logic/coach/goal";
-import { MIN_SIDE, type Practised, type Week } from "../../logic/coach/review";
+import { MIN_SIDE, type Practised, type Week as WeekData } from "../../logic/coach/review";
 import { PART_PHRASE } from "../../logic/coach/types";
 import { AverageChart } from "./AverageChart";
 import { More, Section } from "./parts";
@@ -19,7 +20,7 @@ const s1 = (ms: number) => `${Math.abs(ms / 1000).toFixed(1)} s`;
 const s2 = (ms: number) => `${Math.abs(ms / 1000).toFixed(2)} s`;
 const list = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-function weekText(w: Week): string {
+function weekText(w: WeekData): string {
   if (!w.total) {
     if (w.solves >= 20) return `${w.solves} solves. In a week there is something to compare them with.`;
     return `${w.solves} ${w.solves === 1 ? "solve" : "solves"}. From 20 a week on, this says what got better.`;
@@ -52,23 +53,33 @@ function paceText(progress: Progress): string {
   return "Over the last weeks there is no clear direction.";
 }
 
-export function Review({ week, practised, progress, times, level, overMs }: { week: Week; practised: readonly Practised[]; progress: Progress; times: readonly { at: number; ms: number }[]; level: number; overMs: number }) {
+export function Week({ week, practised }: { week: WeekData; practised: readonly Practised[] }) {
+  const told = practised.find((p) => p.verdict !== "wait");
+  return (
+    <Section title="Last seven days">
+      <div className="flex max-w-prose flex-col gap-1 text-[15px] text-gray-300">
+        <p>{weekText(week)}</p>
+        {told && (
+          <p className="tabular-nums">
+            What you practised: {told.name[0].toLowerCase() + told.name.slice(1)}. {practisedText(told)}
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+export function LookBack({ week, practised, progress, times, level, overMs }: { week: WeekData | null; practised: readonly Practised[]; progress: Progress; times: readonly { at: number; ms: number }[]; level: number; overMs: number }) {
   const best = [
     ["Average of 5", progress.ao5],
     ["Average of 12", progress.ao12],
     ["Average of 100", progress.ao100],
   ] as const;
-  const pace = week.total ? "" : paceText(progress);
+  const pace = week?.total ? "" : paceText(progress);
   return (
     <>
-      <Section title="Last seven days">
-        <div className="flex max-w-prose flex-col gap-2 text-[15px] text-gray-300">
-          <p>{weekText(week)}</p>
-          {week.next && week.solves >= 20 && <p>The one thing for next week: {PART_PHRASE[week.next.part]}.</p>}
-        </div>
-      </Section>
       {practised.length > 0 && (
-        <Section title="Did practice help?">
+        <More label="Did practice help?">
           <ul className="flex max-w-prose flex-col gap-4">
             {practised.slice(0, 4).map((p) => (
               <li key={p.skill} className="flex flex-col gap-0.5">
@@ -82,40 +93,38 @@ export function Review({ week, practised, progress, times, level, overMs }: { we
               </li>
             ))}
           </ul>
-        </Section>
+        </More>
       )}
       {times.length >= 25 && (
-        <Section title="Your average over time">
+        <More label="Your average over time">
           <AverageChart times={times} goalMs={level * 1000} overMs={overMs} />
           {pace && <p className="text-[15px] text-gray-300">{pace}</p>}
-          <More label="Best averages">
-            <table className="self-start text-[13px] tabular-nums text-gray-300">
-              <thead>
-                <tr className="text-right text-gray-400">
-                  <th className="py-1 pr-6 text-left font-normal">Seconds</th>
-                  <th className="px-3 py-1 font-normal">Best</th>
-                  <th className="px-3 py-1 font-normal">Now</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="py-1 pr-6">Single</td>
-                  <td className="px-3 py-1 text-right">{progress.single === null ? "" : (progress.single / 1000).toFixed(2)}</td>
-                  <td />
-                </tr>
-                {best
-                  .filter(([, a]) => a.best !== null)
-                  .map(([label, a]) => (
-                    <tr key={label}>
-                      <td className="py-1 pr-6">{label}</td>
-                      <td className="px-3 py-1 text-right">{(a.best! / 1000).toFixed(2)}</td>
-                      <td className="px-3 py-1 text-right">{(a.now! / 1000).toFixed(2)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </More>
-        </Section>
+          <table className="self-start text-[13px] tabular-nums text-gray-300">
+            <thead>
+              <tr className="text-right text-gray-400">
+                <th className="py-1 pr-6 text-left font-normal">Seconds</th>
+                <th className="px-3 py-1 font-normal">Best</th>
+                <th className="px-3 py-1 font-normal">Now</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="py-1 pr-6">Single</td>
+                <td className="px-3 py-1 text-right">{progress.single === null ? "" : (progress.single / 1000).toFixed(2)}</td>
+                <td />
+              </tr>
+              {best
+                .filter(([, a]) => a.best !== null)
+                .map(([label, a]) => (
+                  <tr key={label}>
+                    <td className="py-1 pr-6">{label}</td>
+                    <td className="px-3 py-1 text-right">{(a.best! / 1000).toFixed(2)}</td>
+                    <td className="px-3 py-1 text-right">{(a.now! / 1000).toFixed(2)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </More>
       )}
     </>
   );

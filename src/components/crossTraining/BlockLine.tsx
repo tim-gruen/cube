@@ -7,7 +7,7 @@ import { openTab } from "../../services/tabNav";
 import { QUIET } from "./ui";
 
 /** `running`: the block this page was opened for; without one, a started block of this trainer can be gone on with. */
-export function BlockLine({ running, trainer }: { running: string | null; trainer: TrainerType }) {
+export function BlockLine({ running, trainer }: { running: string | null; trainer?: TrainerType }) {
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
   const block = running ? todaysBlock(running) : currentBlock();
   if (!block || (!running && block.trainer !== trainer)) return null;

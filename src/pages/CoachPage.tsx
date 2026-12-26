@@ -3,19 +3,20 @@
  *
  * One question first: what do I do now? So the first screen is your average
  * as a line against the goal, one sentence saying where the time goes, a
- * short plan and one button. The engine (logic/coach) knows much more; it
- * waits below, or opens on request.
+ * short plan and one button, all of it on a laptop screen without scrolling.
+ * Below: whether it is working, in two sentences. The engine (logic/coach)
+ * knows much more; it opens on request.
  *
  * Thin: hooks/useCoach works it out, services/coachPlan keeps the plan.
  */
 
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
-import { Review } from "../components/coach/Review";
+import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
-import { HABIT_WINDOW } from "../logic/coach/findings";
+import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
 
@@ -23,8 +24,11 @@ const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const STAGE = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
 
 /** Where the time goes, in one sentence. The seconds stand under the line; more of them here would ask to be added up. */
-function whereText(gap: Gap): string {
+function whereText(gap: Gap, plan: StoredPlan | null): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
+  // two stages with the same weakness: neither has to be the longest, together they are what the plan is about
+  const seeing = gap.parts.filter((p) => p.id === "oll_recog" || p.id === "pll_recog");
+  if (plan?.blocks[0]?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
   const share = worst.overMs > gap.overMs / 2 ? "Most of that is" : "The largest share of that is";
   if (worst.id === "f2l") {
@@ -61,7 +65,7 @@ export default function CoachPage() {
         : `Solve ${missing} more and the coach can start`;
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-12 px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <h1 className="max-w-xl text-[28px] font-semibold leading-tight text-white">{title}</h1>
@@ -86,7 +90,7 @@ export default function CoachPage() {
         {c.gap ? (
           <>
             <GoalLine gap={c.gap} />
-            <p className="max-w-prose text-lg text-gray-200">{whereText(c.gap)}</p>
+            <p className="max-w-prose text-lg text-gray-200">{whereText(c.gap, c.plan)}</p>
           </>
         ) : (
           !c.reading && (
@@ -110,9 +114,13 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
-          <Findings findings={c.findings} plan={c.plan} whys={c.whys} solves={Math.min(HABIT_WINDOW, n)} />
-          {c.week && <Review week={c.week} practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} />}
-          <EveryPart gap={c.gap} />
+          {c.week && <Week week={c.week} practised={c.practised} />}
+          {/* none of it is needed to decide what to do next */}
+          <div className="flex flex-col">
+            <Findings findings={c.findings} plan={c.plan} whys={c.whys} />
+            <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
+            <EveryPart gap={c.gap} />
+          </div>
         </>
       )}
     </main>

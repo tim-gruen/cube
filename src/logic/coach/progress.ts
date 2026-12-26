@@ -12,7 +12,7 @@ import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -53,7 +53,7 @@ const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> 
   cross_flow: (r) => (r.cross.moves > 0 ? r.cross.pause : null),
   last_layer: (r) => longest([r.oll, r.pll].filter((x) => x.exec > 0).map((x) => x.look)),
 };
-type SolveSpec = Extract<StoredBlock["spec"], { type: "solves" }>;
+export type SolveSpec = Extract<StoredBlock["spec"], { type: "solves" }>;
 /**
  * One solve against a timer block's mark. The Solve page's focus set shows
  * exactly this (services/focusSet), so its dots and the plan's count agree.
@@ -83,6 +83,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     if (spec.type === "lookahead") return a.type === "lookahead";
     if (a.face !== spec.bottom) return false;
     if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
+    if (spec.type === "cross-pair") return a.type === "cross-pair" && a.targetLength === spec.level;
     if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
     return isF2lTry(a, spec.slots);
   };
@@ -92,6 +93,11 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     if (spec.type === "lookahead") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
+    if (spec.type === "cross-pair") {
+      // as the trainer judges it (crossTraining/passMark): an xcross is more than was asked for
+      if (!a.firstPair) return false;
+      return a.firstPair.waitMs === null || (longestPause(a) <= spec.maxPauseMs && a.firstPair.waitMs <= spec.maxWaitMs);
+    }
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };

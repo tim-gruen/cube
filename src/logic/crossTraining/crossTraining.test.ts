@@ -14,7 +14,7 @@ import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from
 import { planClock } from "./planning";
 import { stepChange, stepIndex, stepResults, stepText, stepsFor } from "./progression";
 import { createRetryGesture } from "./retryGesture";
-import { DEFAULT_SETTINGS, autoState, currentLevel, difficultyOf, drawLevel, planLimit, readSettings, trainModeOf } from "./settings";
+import { DEFAULT_SETTINGS, autoState, currentLevel, difficultyOf, drawLevel, pairWait, planLimit, readSettings, trainModeOf } from "./settings";
 import { suggest } from "./suggestion";
 import { trend } from "./trends";
 
@@ -287,6 +287,10 @@ describe("a coach block", () => {
     expect(own.difficulty.cross).toBe("mixed");
   });
   test("a block without a mark of its own leaves the user's", () => {
+    const pair = forBlock({ ...request, type: "cross-pair", level: 3, block: { id: "b", cross: { maxPauseMs: 500, maxWaitMs: 1100 } } }, { ...DEFAULT_SETTINGS, autoWait: { ms: 700, since: 0 } });
+    expect([pairWait(pair), pair.passMark.maxPauseMs, pair.levels["cross-pair"], pair.trainMode]).toEqual([1100, 500, 3, "plan"]);
+    // no mark for the number of moves: none is judged
+    expect(pair.passMark.maxOver).toBe(Infinity);
     const s = forBlock({ ...request, type: "f2l", level: undefined, slots: ["BL"], block: { id: "b" } }, DEFAULT_SETTINGS);
     expect([s.type, s.slots, s.passMark]).toEqual(["f2l", ["BL"], DEFAULT_PASS_MARK]);
   });
