@@ -28,7 +28,7 @@ describe("focusSet service", () => {
 
   it("ends by itself, keeps the next mark, and gives way to the next solve", () => {
     start({ goal: "f2l_flow", solves: 1, mark: 900, level: 12 });
-    recordFocusSolve(solve("a", 500));
+    recordFocusSolve(solve("a", 780));
     expect(current()!.endedAt).not.toBeNull();
     expect(keptMark("f2l_flow")).toBe(800);
     recordFocusSolve(solve("b", 500));
