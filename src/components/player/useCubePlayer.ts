@@ -1,7 +1,11 @@
 /**
  * A bare <cube-player> in a box: made once, with the app's look, the page's
- * theme and the drag kept clean. What it plays, and when, is the caller's —
+ * text colour and the drag kept clean. What it plays, and when, is the caller's:
  * nothing here ever starts it.
+ *
+ * The cube itself keeps the dark page's greys on a light page too: with those of
+ * the light one, white stickers — a cross being solved — hardly differ from the
+ * pieces that don't matter.
  *
  * Call it first in a component: the player is there for the effects after it.
  */
@@ -12,7 +16,7 @@ import type { CubePlayer } from "@wodzik/cubecore/element";
 import { useCubeLook } from "../../hooks/useCubeLook";
 import { guardDragSurface } from "../dragGuard";
 
-const pageTheme = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+const isLight = () => document.documentElement.getAttribute("data-theme") === "light";
 
 /** `controls`: the element's own buttons and bar (a recorded replay); else the caller brings its own. */
 export function useCubePlayer({ controls = false }: { controls?: boolean } = {}): { host: RefObject<HTMLDivElement | null>; player: RefObject<CubePlayer | null> } {
@@ -26,11 +30,9 @@ export function useCubePlayer({ controls = false }: { controls?: boolean } = {})
     else p.setAttribute("controls", "none");
     p.setAttribute("back-view", "top-right");
     p.style.cssText = "width:100%;height:100%;min-width:0;min-height:0";
-    const theme = () => {
-      p.setAttribute("theme", pageTheme());
-      // its controls are drawn in currentColor
-      p.style.color = pageTheme() === "light" ? "#1f2937" : "#e5e7eb";
-    };
+    p.setAttribute("theme", "dark");
+    // its controls are drawn in currentColor
+    const theme = () => (p.style.color = isLight() ? "#1f2937" : "#e5e7eb");
     theme();
     host.current?.append(p);
     player.current = p;

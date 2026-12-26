@@ -18,7 +18,8 @@
  *   6. ONE transport for both: restart, step back, play / pause, step, and
  *      the pace of yours — the same even tempo as the alternative (it is the
  *      move paths that are compared) or your recorded timing. Space and ← / →
- *      drive it too. The replay's own bar and buttons hide meanwhile
+ *      drive it too, Home restarts; standing still, each cube has the arrow of
+ *      its next move. The replay's own bar and buttons hide meanwhile
  *      (SolveReplay's compare*: held to the step's moves).
  * While the optimal solutions are worked out (the solver worker) the second
  * cube shows the step's start and its label / moves say so — nothing is laid
@@ -29,8 +30,9 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import "@wodzik/cubecore/element";
 import type { CubePlayer } from "@wodzik/cubecore/element";
-import type { Mask } from "@wodzik/cubecore/core";
+import { type Mask, turnArrow } from "@wodzik/cubecore/core";
 import { useCubeLook } from "../../hooks/useCubeLook";
+import { useTurnArrows } from "../../hooks/useTurnArrows";
 import type { SolveReplayRef } from "../SolveReplay";
 import { guardDragSurface, holdDrag } from "../dragGuard";
 import type { Quat } from "../../logic/stepFocus";
@@ -228,6 +230,14 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
     replay.current?.compareRestart();
   }, [job, physical, mask, view, replay]);
 
+  // Standing still: the arrow of the move due (the replay draws its own).
+  const { shape } = useTurnArrows();
+  useEffect(() => {
+    const p = player.current;
+    const move = playing ? undefined : p?.moves[applied];
+    p?.showTurnArrows(move ? [turnArrow(move)] : null, { shape }, host);
+  }, [applied, playing, physical, job, shape]);
+
   useEffect(() => setPick(0), [jobKey]);
 
   const pauseBoth = () => {
@@ -270,8 +280,8 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
   };
 
   // Space and ← / → drive both cubes — captured before either player's own keys see them.
-  const keys = useRef({ play, step });
-  keys.current = { play, step };
+  const keys = useRef({ play, step, restart });
+  keys.current = { play, step, restart };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -282,6 +292,7 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
         keys.current.play();
       } else if (e.key === "ArrowRight") keys.current.step(1);
       else if (e.key === "ArrowLeft") keys.current.step(-1);
+      else if (e.key === "Home") keys.current.restart();
       else return;
       e.preventDefault();
       e.stopPropagation();

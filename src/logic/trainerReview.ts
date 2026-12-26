@@ -1,9 +1,10 @@
 import { applyMoves, decodeState, FRAMES, parseAlg, view, type State } from "@wodzik/cubecore/core";
 import { heldMove, IDENTITY_GRIP, rotateGrip } from "@wodzik/cubecore/bluetooth";
 import type { Recording } from "@wodzik/cubecore/timeline";
-import type { TrainerAttempt } from "../types/trainer";
+import type { TrainerAttempt, TrainerMoveAnalysis } from "../types/trainer";
 import { heldAlg } from "./frameView";
 import { collapseRun } from "./moveReduction";
+import type { SolutionStep } from "./stepPlayer";
 import { frameForBottom, trainerById, type TrainerDef } from "./trainerCatalog";
 
 /** Analysis counts identical runs together, but replay must keep every quarter turn. */
@@ -84,8 +85,69 @@ export function attemptPlayback(attempt: TrainerAttempt, evenPace = false, fromR
   return { setup, recording, turns, leadInMs };
 }
 
-/** Suggested moves are already written for the training grip. Both branches share this setup. */
-export function solutionPlayback(setup: State, solution: string) {
-  const moves = parseAlg(solution).map((move, i) => ({ move, t: (i + 1) * 500 }));
-  return { setup, recording: { scramble: [], moves, totalMs: moves.at(-1)?.t ?? 0 } satisfies Recording };
+/** The coach engine's solution (services/crossCoach, docs/coach/00-roadmap.md) — the same shape, so no dependency on it. */
+export interface CoachedSolution {
+  tokens: string[];
+  alg: string;
+  moves: number;
+  over: number;
+  effort: number;
+  reasons: string[];
+  steps: SolutionStep[];
+}
+
+/** One solution the review can show, from the case on, as held. */
+export interface ReviewSolution {
+  tokens: string[];
+  steps?: SolutionStep[];
+  /** Why this one ("no B or L moves"). */
+  reasons?: string[];
+  /** Opened with this many of the moves made: the user asked "and from here?". */
+  startAt?: number;
+}
+
+/** Your first move that brought the target no closer: until there you were on a shortest way, from there you weren't. Null: never left it. */
+export function divergence(analysis: readonly TrainerMoveAnalysis[]): number | null {
+  const i = analysis.findIndex((a) => a.wasted);
+  return i < 0 ? null : i;
+}
+
+/** Your own moves up to `at`, then the best way on from there. */
+export function continued(own: readonly string[], at: number, continuation: string): ReviewSolution {
+  const rest = continuation.split(/\s+/).filter(Boolean);
+  const steps: SolutionStep[] = [];
+  if (at > 0) steps.push({ from: 0, to: at, label: "Your good start" });
+  if (rest.length) steps.push({ from: at, to: at + rest.length, label: at > 0 ? "Better from here" : "Better from the start" });
+  return { tokens: [...own.slice(0, at), ...rest], steps };
+}
+
+const plainSolution = (alg: string): ReviewSolution => ({ tokens: alg.split(/\s+/).filter(Boolean) });
+
+/** All solutions to offer, best answer to "what should I have done?" first, each once. */
+export function reviewSolutions({ coached = [], repaired = null, optimal }: { coached?: readonly CoachedSolution[]; repaired?: ReviewSolution | null; optimal: readonly string[] }): ReviewSolution[] {
+  const all: ReviewSolution[] = [
+    ...coached.map((c) => ({ tokens: c.tokens, steps: c.steps, reasons: c.reasons })),
+    ...(repaired ? [repaired] : []),
+    ...optimal.map(plainSolution),
+  ];
+  const seen = new Set<string>();
+  return all.filter((s) => {
+    const key = s.tokens.join(" ");
+    return key !== "" && !seen.has(key) && !!seen.add(key);
+  });
+}
+
+const count = (n: number, what = "move") => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** The answer in words: how it compares, and where it went another way. */
+export function reviewVerdict({ made, fewest, analysis, preview = false }: { made: number; fewest: number; analysis: readonly TrainerMoveAnalysis[]; preview?: boolean }): { title: string; detail: string | null } {
+  if (preview) return { title: fewest > 0 ? `${count(fewest)} from here` : "From here", detail: null };
+  if (fewest <= 0) return { title: `You took ${count(made)}`, detail: null };
+  if (made <= fewest) return { title: `${count(made)}, the fewest there are`, detail: null };
+  const at = divergence(analysis);
+  const title = `You took ${count(made)}, ${fewest} would do`;
+  if (at === null) return { title, detail: null };
+  const move = analysis[at].move;
+  if (at === 0) return { title, detail: `Your first move, ${move}, brought it no closer.` };
+  return { title, detail: `${at === 1 ? "Your first move was" : `Your first ${at} moves were`} right. Then ${move} brought it no closer.` };
 }

@@ -30,6 +30,9 @@ export function usePlayerKeys(keys: PlayerKeys, within: RefObject<HTMLElement | 
       if (open.at(-1) !== me || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.composedPath()[0] as HTMLElement | null;
       if (t?.closest?.("input, textarea, select, [contenteditable]")) return;
+      // another player (one opened over this) has the focus: its own keys
+      const other = t?.closest?.("cube-player") ?? e.composedPath().find((n) => n instanceof HTMLElement && n.localName === "cube-player");
+      if (other instanceof Node && !within.current?.contains(other)) return;
       const run = { ArrowRight: ref.current.next, ArrowLeft: ref.current.back, " ": ref.current.toggle, Home: ref.current.start }[e.key];
       if (!run) return;
       if (e.key === " " && t?.closest?.("button, summary, a") && !within.current?.contains(t)) return;

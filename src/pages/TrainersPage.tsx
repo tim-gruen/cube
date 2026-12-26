@@ -661,6 +661,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resyncs]);
+  // The review took the cube and turned it (useSmartCube captureMoves): a waiting scramble is planned again above
+  // (resyncs), but an attempt under way no longer matches the cube — the same case again. Recognize isn't on the cube.
+  const dropMovedAttempt = () => {
+    const a = currentRef.current;
+    if (phaseRef.current !== "active" || !a || a.virtual) return;
+    void startNextAttempt({ caseState: a.caseState, attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id } as TrainerAttempt });
+  };
   const retryAttempt = (a: TrainerAttempt) => {
     const caseState = a.caseState ? decodeState(a.caseState) : null;
     if (!caseState) return;
@@ -743,7 +750,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   return (
     <>
-    {review && <TrainerReview key={review.attempt.id} request={review} onClose={() => setReview(null)} onRetry={retryAttempt} />}
+    {review && <TrainerReview key={review.attempt.id} request={review} onClose={() => setReview(null)} onRetry={retryAttempt} onCubeTurned={dropMovedAttempt} />}
     <TrainerPanel
       title="Steps"
       header={

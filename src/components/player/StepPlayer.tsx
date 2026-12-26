@@ -2,28 +2,28 @@
  * StepPlayer — a solution to be read, one move at a time.
  *
  * It opens at the start and stands still. The cube shows the position BEFORE
- * the next move; that move is a big letter over the cube, an arrow on it and
- * the solid block among the moves. Next turns it. Nobody has to press pause,
- * jump back and step through again, which is what a film of the solution made
- * people do.
+ * the next move; that move is a letter readable at arm's length, an arrow on
+ * the cube and the solid block among the moves. Next turns it. Nobody has to
+ * press pause, jump back and step through again, which is what a film of the
+ * solution made people do.
  *
  * Playing is the same thing with the presses done for you: a turn, a stop, a
  * turn (logic/stepPlayer), at a pace that's remembered in this browser. A half
  * turn is one longer sweep, one step.
  *
- * With `steps` the solution comes in labelled chunks; each can be played or
- * looped alone.
+ * Three controls: Back, Next, Play. What is wanted now and then (the pace; with
+ * `steps`, playing or repeating only the part one is at) sits in Options.
  *
  * Keys (usePlayerKeys): ← / → one move, Space play / pause, Home to the start.
  *
  * One token is one move. `tokens` are named for the grip of `setup`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, Repeat, RotateCcw } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Minus, Plus } from "lucide-react";
 import { type Mask, type Move, type State, formatMove, parseAlg, turnArrow } from "@wodzik/cubecore/core";
 import { useTurnArrows } from "../../hooks/useTurnArrows";
-import { type PlayRange, type SolutionStep, PACES, chunkAt, chunksOf, nextBeat, playStart, readPace, turnMs } from "../../logic/stepPlayer";
+import { type Chunk, type PlayRange, type SolutionStep, PACES, chunkAt, chunksOf, nextBeat, playStart, readPace, turnMs } from "../../logic/stepPlayer";
 import { TokenChunks } from "./TokenChunks";
 import { useCubePlayer } from "./useCubePlayer";
 import { usePlayerKeys } from "./usePlayerKeys";
@@ -39,7 +39,17 @@ export interface StepPlayerProps {
   autoPlay?: boolean;
   /** Open with this many moves already made (still paused). Default 0: the start. */
   startAt?: number;
+  /** More for the Options, so a page around the player needs no second place for them. */
+  options?: ReactNode;
 }
+
+/** What Play plays. */
+type Extent = "all" | "part" | "repeat";
+const EXTENTS: readonly [Extent, string][] = [
+  ["all", "All of it"],
+  ["part", "One part"],
+  ["repeat", "One part, repeated"],
+];
 
 const PACE_KEY = "nact_step_pace";
 /** As the cube is held: a little from above, both hands' faces in view; the inset has the rest. */
@@ -67,7 +77,7 @@ function readTokens(tokens: string[], steps?: SolutionStep[]): { moves: Move[]; 
   }
 }
 
-export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CAMERA, autoPlay = false, startAt = 0 }: StepPlayerProps) {
+export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CAMERA, autoPlay = false, startAt = 0, options }: StepPlayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const { host, player } = useCubePlayer();
   const { shape } = useTurnArrows();
@@ -83,6 +93,8 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
   const [playing, setPlaying] = useState<PlayRange | null>(null);
   const [pace, setPaceState] = useState(storedPace);
   const paceRef = useRef(pace);
+  const [extent, setExtent] = useState<Extent>("all");
+  const labelled = chunks.length > 1;
   const range = useRef<PlayRange | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -143,7 +155,12 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
     stop();
     player.current?.seekToMove(move);
   };
-  const toggle = () => (range.current ? stop() : play({ from: 0, to: shown.length, loop: false }));
+  const toggle = () => {
+    if (range.current) return stop();
+    const at = player.current?.applied ?? 0;
+    const part: Chunk | undefined = labelled && extent !== "all" ? chunks[at >= shown.length ? 0 : chunkAt(chunks, at)] : undefined;
+    play(part ? { from: part.from, to: part.to, loop: extent === "repeat" } : { from: 0, to: shown.length, loop: false });
+  };
 
   useEffect(() => {
     const p = player.current;
@@ -197,90 +214,67 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
 
   const total = shown.length;
   const atEnd = done >= total;
-  const current = chunkAt(chunks, done);
-  const whole = !!playing && playing.from === 0 && playing.to === total;
-  const isPlaying = (from: number, to: number, loop: boolean) => !whole && playing?.from === from && playing.to === to && playing.loop === loop;
-  const labelled = chunks.length > 1;
-  const control = "inline-flex items-center justify-center gap-1.5 rounded-xl h-12 font-semibold transition-colors disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--step-due)]";
-  const quiet = `${control} bg-white/[0.06] hover:bg-white/[0.12] text-gray-200`;
-  const small = "p-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/[0.08] aria-pressed:text-white aria-pressed:bg-white/[0.12] transition-colors disabled:opacity-30";
+  const button = "h-14 rounded-xl px-4 text-[18px] font-semibold text-gray-100 bg-white/[0.08] hover:bg-white/[0.14] transition-colors disabled:opacity-35 disabled:pointer-events-none";
+  const small = "grid size-10 place-items-center rounded-lg text-gray-300 hover:bg-white/[0.08] disabled:opacity-35";
 
   return (
     <div ref={root} role="group" aria-label="Step through the solution" className="@container text-gray-200">
-      <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @3xl:gap-6">
+      <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-3">
           <div className="relative">
-            <div ref={host} className="drag-surface h-[clamp(14rem,44vh,26rem)] w-full" />
-            <div className="pointer-events-none absolute left-1 top-0" aria-live={playing ? "off" : "polite"}>
-              <p className="text-xs text-gray-400 tabular-nums">{total === 0 ? "No moves" : atEnd ? "Done" : `Next: move ${done + 1} of ${total}`}</p>
-              {!atEnd && (
-                <p data-next-move className="font-mono text-6xl font-bold leading-tight @md:text-7xl" style={{ color: "var(--move-current)" }}>
-                  {shown[done]}
-                </p>
-              )}
-            </div>
+            <div ref={host} className="drag-surface h-[clamp(14rem,35vh,25rem)] @3xl:h-[clamp(14rem,44vh,27rem)] w-full" />
+            <p data-next-move className="pointer-events-none absolute left-0 top-0 text-[88px] font-bold leading-none tracking-tight @2xl:text-[120px]" style={{ color: "var(--move-current)" }} aria-live={playing ? "off" : "polite"}>
+              {atEnd ? <span className="text-[40px] text-gray-100">{total ? "Done" : "Nothing to turn"}</span> : shown[done]}
+            </p>
           </div>
-          <div className="flex gap-2">
-            <button type="button" className={`${quiet} w-12`} onClick={() => goTo(0)} disabled={done === 0} title="Back to the start (Home)" aria-label="Back to the start">
-              <RotateCcw size={18} />
+          <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-2">
+            <button type="button" className={button} onClick={back} disabled={done === 0} title="Left arrow key">
+              Back
             </button>
-            <button type="button" className={`${quiet} flex-1`} onClick={back} disabled={done === 0} title="One move back (←)">
-              <ChevronLeft size={20} /> Back
+            <button type="button" className={button} onClick={() => (atEnd ? goTo(0) : next())} disabled={total === 0} title={atEnd ? "Home key" : "Right arrow key"}>
+              {atEnd ? "From the start" : "Next"}
             </button>
-            <button
-              type="button"
-              className={`${control} flex-[1.6] text-white hover:brightness-110`}
-              style={{ background: "var(--step-due)", color: "#fff" }}
-              onClick={() => (atEnd ? goTo(0) : next())}
-              disabled={total === 0}
-              title={atEnd ? "Back to the start" : "Turn this move (→)"}
-            >
-              {atEnd ? "From the start" : <>Next <ChevronRight size={20} /></>}
-            </button>
-            <button type="button" className={`${quiet} w-14 @md:w-24`} onClick={toggle} disabled={total === 0} title={playing ? "Stop (Space)" : "Play, one move at a time (Space)"} aria-label={playing ? "Stop playing" : "Play"}>
-              {playing ? <Pause size={18} /> : <Play size={18} />}
-              <span className="hidden @md:inline">{playing ? "Stop" : "Play"}</span>
+            <button type="button" className={button} onClick={toggle} disabled={total === 0} title="Space bar">
+              {playing ? "Stop" : "Play"}
             </button>
           </div>
         </div>
-        <div className="min-w-0 flex flex-col gap-4">
-          <TokenChunks
-            tokens={shown}
-            chunks={chunks}
-            current={atEnd ? -1 : current}
-            look={(i) => (i < done ? "done" : i === done ? "due" : "todo")}
-            onToken={goTo}
-            actions={
-              labelled
-                ? (c) => {
-                    const once = isPlaying(c.from, c.to, false), loop = isPlaying(c.from, c.to, true);
-                    const name = c.label ?? "these moves";
-                    return (
-                      <>
-                        <button type="button" className={small} aria-pressed={once} title={once ? "Stop" : "Play only this part"} aria-label={`${once ? "Stop" : "Play"} ${name}`} onClick={() => (once ? stop() : (goTo(c.from), play({ from: c.from, to: c.to, loop: false })))}>
-                          {once ? <Pause size={16} /> : <Play size={16} />}
-                        </button>
-                        <button type="button" className={small} aria-pressed={loop} title={loop ? "Stop repeating" : "Repeat this part"} aria-label={`${loop ? "Stop repeating" : "Repeat"} ${name}`} onClick={() => (loop ? stop() : (goTo(c.from), play({ from: c.from, to: c.to, loop: true })))}>
-                          <Repeat size={16} />
-                        </button>
-                      </>
-                    );
-                  }
-                : undefined
-            }
-          />
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-gray-400 @3xl:mt-auto">
-            <span className="hidden @md:inline">Keys: ← → step, Space plays, Home restarts</span>
-            <span className="flex items-center gap-0.5 tabular-nums">
-              <button type="button" className={small} onClick={() => setPace(-1)} disabled={pace === PACES[0]} aria-label="Play slower" title="Slower">
-                <Minus size={14} />
-              </button>
-              <span className="min-w-28 text-center">Play: {pace} s a move</span>
-              <button type="button" className={small} onClick={() => setPace(1)} disabled={pace === PACES[PACES.length - 1]} aria-label="Play faster" title="Faster">
-                <Plus size={14} />
-              </button>
-            </span>
-          </div>
+        <div className="flex min-w-0 flex-col justify-between gap-4">
+          <TokenChunks tokens={shown} chunks={chunks} current={atEnd ? -1 : chunkAt(chunks, done)} look={(i) => (i < done ? "done" : i === done ? "due" : "todo")} onToken={goTo} />
+          <details className="text-[15px]">
+            <summary className="inline-flex h-10 cursor-pointer items-center text-gray-400 hover:text-gray-100">Options</summary>
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center gap-1 tabular-nums">
+                <span className="mr-auto">Play a move every {pace} s</span>
+                <button type="button" className={small} onClick={() => setPace(-1)} disabled={pace === PACES[0]} aria-label="Slower" title="Slower">
+                  <Minus size={18} />
+                </button>
+                <button type="button" className={small} onClick={() => setPace(1)} disabled={pace === PACES[PACES.length - 1]} aria-label="Faster" title="Faster">
+                  <Plus size={18} />
+                </button>
+              </div>
+              {labelled && (
+                <label className="flex items-center justify-between gap-3">
+                  Play
+                  <select
+                    className="h-10 rounded-lg bg-gray-800 px-3 text-gray-100"
+                    value={extent}
+                    onChange={(e) => {
+                      stop();
+                      setExtent(e.target.value as Extent);
+                    }}
+                  >
+                    {EXTENTS.map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {options}
+            </div>
+          </details>
         </div>
       </div>
     </div>
