@@ -49,7 +49,8 @@ export default function CoachPage() {
   // the distance is taken from the average as shown
   const over = avg === null ? 0 : Math.round(avg / 100) * 100 - c.level * 1000;
   const n = c.progress.solves;
-  const missing = Math.max(0, MIN_GAP - n);
+  // of those it can read: a history without turns it can follow is no start
+  const missing = Math.max(1, MIN_GAP - c.usable);
   const title =
     c.gap && avg !== null
       ? over > 0
@@ -90,7 +91,8 @@ export default function CoachPage() {
         ) : (
           !c.reading && (
             <p className="max-w-prose text-lg text-gray-300">
-              {n === 0 ? "Time your solves with the cube connected. " : `${n} ${n === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
+              {c.usable === 0 ? "Time your solves with the cube connected. " : `${c.usable} ${c.usable === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
+              {c.unreadable > 0 && `${c.unreadable} more ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
               From {MIN_GAP} solves on you see here where your time goes and what to practise.
             </p>
           )

@@ -66,6 +66,39 @@ test("at the goal the plan is solves alone: done, it stays done", () => {
   expect(ensurePlan([], null).blocks[0]).toMatchObject({ done: 0, startedAt: null });
 });
 
+test("a block being practised at the end of the day goes on counting, until half an hour without a try", () => {
+  const night = new Date(2026, 5, 10, 3, 50).getTime();
+  const min = 60_000;
+  try {
+    setSystemTime(night);
+    store({ day: today(), minutes: 30, level: 12, blocks: [{ ...cross, target: 5, startedAt: night - 60 * min }, solves] });
+    reloadCoach();
+    const yesterday = today();
+    attempt();
+    coachProgressChanged();
+    setSystemTime(night + 20 * min);
+    expect(today()).not.toBe(yesterday);
+    attempt();
+    coachProgressChanged();
+    expect(currentBlock()).toMatchObject({ id: "x", done: 2 });
+    // the page does not make a new plan in the middle of it
+    expect(ensurePlan([], null).day).toBe(yesterday);
+    setSystemTime(night + 45 * min);
+    attempt();
+    coachProgressChanged();
+    expect(currentBlock()).toMatchObject({ done: 3 });
+    setSystemTime(night + 80 * min);
+    expect(currentBlock()).toBeNull();
+    attempt();
+    coachProgressChanged();
+    expect(ensurePlan([], null).day).toBe(today());
+    expect(JSON.parse(localStorage.getItem(COACH_KEY)!).plans[0].blocks[0].done).toBe(3);
+  } finally {
+    setSystemTime();
+    checkDay();
+  }
+});
+
 test("a page left open over night hears that the day is over, once", () => {
   let heard = 0;
   const off = onCoachPlanChange(() => heard++);

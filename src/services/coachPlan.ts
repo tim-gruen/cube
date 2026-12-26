@@ -96,7 +96,24 @@ export const goalChoice = (): GoalChoice | null => state().goal;
 export const planMinutes = (): PlanMinutes => state().minutes;
 export const storedPlans = (): readonly StoredPlan[] => state().plans;
 export const today = () => dayOf(Date.now());
-export const todaysPlan = (): StoredPlan | null => state().plans.find((p) => p.day === today()) ?? null;
+/** Practice still going on: the last start or counted try is no longer ago than this. */
+const GOING_ON_MS = 30 * 60_000;
+/**
+ * The day whose plan holds. The day ends at 4 in the morning, but not in the
+ * middle of a session: a plan being practised then stays until half an hour
+ * has passed without a try, so its blocks go on counting.
+ */
+export function planDay(now = Date.now()): string {
+  const day = dayOf(now);
+  const plans = state().plans;
+  if (plans.some((p) => p.day === day)) return day;
+  const going = plans.find((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null && Math.max(b.startedAt, b.lastAt ?? 0) > now - GOING_ON_MS));
+  return going?.day ?? day;
+}
+export const todaysPlan = (): StoredPlan | null => {
+  const day = planDay();
+  return state().plans.find((p) => p.day === day) ?? null;
+};
 
 /** Sub-12 unless you say otherwise; there already: sub-10; well above it: the next step down. */
 export function levelFor(choice: GoalChoice | null, averageMs: number | null): Level {
@@ -121,7 +138,7 @@ const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill 
  */
 export function ensurePlan(rows: readonly CoachRow[], averageMs: number | null): StoredPlan {
   const s = state();
-  const day = today();
+  const day = planDay();
   const level = levelFor(s.goal, averageMs);
   const have = s.plans.find((p) => p.day === day);
   const rename = have && s.goal !== null && have.level !== level;
@@ -168,6 +185,7 @@ function recount(): boolean {
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
     b.passed = c.passed;
+    b.lastAt = Date.now();
     changed = true;
   }
   return changed;
@@ -225,8 +243,9 @@ export async function openBlock(block: StoredBlock): Promise<void> {
 let dayShown = today();
 /** The practice day may have ended while the page was asleep: whoever shows the plan looks again. */
 export function checkDay(): void {
-  if (dayShown === today()) return;
-  dayShown = today();
+  const day = planDay();
+  if (dayShown === day) return;
+  dayShown = day;
   notify();
 }
 
@@ -244,7 +263,7 @@ export async function startBlock(id: string): Promise<void> {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? "f2l" : spec.type === "recog" ? spec.kind : undefined;
+  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? spec.type : spec.type === "recog" ? spec.kind : undefined;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 

@@ -135,6 +135,8 @@ export interface StoredBlock {
   startedAt: number | null;
   /** Drill blocks: attempts each algorithm of the case had at the start. */
   base?: Record<string, number>;
+  /** When the count last moved (epoch ms): a block being practised goes on past the end of the day. */
+  lastAt?: number;
   /** The last count (kept when the plan is over: the history reads it). */
   done: number;
   passed: number;

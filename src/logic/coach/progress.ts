@@ -12,7 +12,7 @@ import type { CoachRow, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -32,6 +32,16 @@ const gaps = (a: CoachAttempt) => (a.moves ?? []).slice(1).map((m, i) => m.relat
 /** The longest stop between two turns. */
 export const longestPause = (a: CoachAttempt) => a.longestPauseMs ?? Math.max(0, ...gaps(a));
 
+/** A try at all: not the same case once more (its way is known already), and not one given up, which says nothing about the time or the moves. */
+export const isTry = (a: CoachAttempt) => !a.retry && !a.isDNF;
+const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join();
+/**
+ * An F2L try as a block opens it: these slots, the others solved. With the
+ * others free there is more to look through and more room to turn, so its
+ * times say nothing about the mark. All four slots: there are no others.
+ */
+export const isF2lTry = (a: CoachAttempt, slots: readonly string[]) => a.type === "f2l" && set(a.slots) === set(slots) && (a.slot !== "free" || slots.length === 4);
+
 /** Every try of the block so far, oldest first: passed or not. */
 export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   if (block.startedAt === null) return [];
@@ -50,19 +60,16 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
         return !!row.pairs[0] && row.pairs[0].look <= spec.maxMs;
       });
   }
-  const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join();
   const mine = (a: CoachAttempt): boolean => {
-    // the same case once more is known already: practice, but no try
-    if (a.endedAt < since || a.retry) return false;
+    if (a.endedAt < since || !isTry(a)) return false;
     if (spec.type === "lookahead") return a.type === "lookahead";
     if (a.face !== spec.bottom) return false;
     if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
     if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
-    if (a.type !== "f2l") return false;
-    return set(a.slots) === set(spec.slots);
+    return isF2lTry(a, spec.slots);
   };
   const good = (a: CoachAttempt): boolean => {
-    if (a.isDNF || a.hintUsed) return false;
+    if (a.hintUsed) return false;
     // the drill has one judgement, its own
     if (spec.type === "lookahead") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for

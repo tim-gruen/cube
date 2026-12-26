@@ -6,6 +6,9 @@
  * first visit reads the newest READ_LIMIT in short slices between which the
  * page can draw and react (`done` / `total` say how far it is), only while a
  * Coach page is open (`openCoachData`), never while a solve is timed.
+ * With more solves than that in the review's five weeks, or practice further
+ * back, those are read after it: the page is complete without them, only the
+ * review gets more to compare with (`all`).
  *
  * Kept in an IndexedDB database of its own, not in localStorage: that is
  * nearly full of solves, and what does not fit there costs the user solves.
@@ -13,7 +16,8 @@
  * not in backups, safe to delete. Without IndexedDB it lives in memory.
  *
  * Which solves count: those that count for the insights' baselines (not the
- * Custom Scrambles session, not move-count-only ones), without DNFs.
+ * Custom Scrambles session, not move-count-only ones, not those the user took
+ * out), without DNFs.
  */
 
 import { computeFacts, populationOf } from "../logic/insights/facts";
@@ -22,6 +26,7 @@ import { STAGES_VERSION } from "../logic/stageDetection/lastLayerShared";
 import { warmMatchers } from "../logic/solveCases";
 import { mainRows, rowOf } from "../logic/coach/rows";
 import { type CoachRow, ROW_VERSION } from "../logic/coach/types";
+import { REVIEW_DAYS } from "../logic/coach/review";
 import type { SolveRecord } from "../types/solve";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { algsFingerprint, getFacts } from "./insightStore";
@@ -45,6 +50,9 @@ let rows = new Map<string, CoachRow | null>();
 let key = "";
 let loaded: Promise<void> | null = null;
 let queue: SolveRecord[] = [];
+/** Older solves, for the review only. */
+let later: SolveRecord[] = [];
+let startsOf: () => number[] = () => [];
 let warm: Generator<void> | null = null;
 let total = 0;
 let users = 0;
@@ -153,11 +161,27 @@ function read(record: SolveRecord): CoachRow | null {
   return row;
 }
 
+/** Solves read before the start of something practised, to compare with. */
+const BEFORE_START = 200;
+/**
+ * Of `solves` (newest first), what the review needs beyond the newest
+ * READ_LIMIT: its five weeks, and the solves just before each start.
+ */
+export function olderToRead<S extends { endedAt: number }>(solves: readonly S[], now: number, starts: readonly number[]): S[] {
+  const want = new Set<number>();
+  for (let i = READ_LIMIT; i < solves.length && solves[i].endedAt > now - REVIEW_DAYS * 86_400_000; i++) want.add(i);
+  for (const t of starts) {
+    const from = solves.findIndex((s) => s.endedAt < t);
+    if (from >= 0) for (let i = Math.max(from, READ_LIMIT); i < Math.min(from + BEFORE_START, solves.length); i++) want.add(i);
+  }
+  return [...want].sort((a, b) => a - b).map((i) => solves[i]);
+}
+
 /** The solves that count, newest first. */
 export function coachSolves(): SolveRecord[] {
   const out = new Set(getSessions().filter((s) => s.name === CUSTOM_SCRAMBLES_SESSION_NAME || s.moveCountOnly).map((s) => s.id));
   return getSolves()
-    .filter((s) => s.method === "CFOP" && !s.isDNF && s.moves.length > 0 && !out.has(s.sessionId) && solveEndedAt(s) !== null)
+    .filter((s) => s.method === "CFOP" && !s.isDNF && !s.excluded && s.moves.length > 0 && !out.has(s.sessionId) && solveEndedAt(s) !== null)
     .sort((a, b) => b.endedAt - a.endedAt);
 }
 /** A solve's row: kept, or read now. For the few solves of a block. */
@@ -173,22 +197,23 @@ let lastNotify = 0;
 function slice(): void {
   running = false;
   if (!users) return;
+  const first = queue.length > 0;
   const until = performance.now() + SLICE_MS;
   while (performance.now() < until) {
     if (warm) {
       if (warm.next().done) warm = null;
       continue;
     }
-    const next = queue.shift();
+    const next = queue.shift() ?? later.shift();
     if (!next) break;
     if (!rows.has(next.id)) read(next);
   }
-  if (!queue.length) {
+  if (!queue.length && (first || !later.length)) {
     save();
     notify();
-    return;
   }
-  if (Date.now() - lastNotify > NOTIFY_MS) {
+  // the older ones say so once, at the end: every message makes the page work everything out again
+  if (queue.length && Date.now() - lastNotify > NOTIFY_MS) {
     lastNotify = Date.now();
     save();
     notify();
@@ -196,7 +221,7 @@ function slice(): void {
   schedule();
 }
 function schedule(): void {
-  if (running || !users || !queue.length) return;
+  if (running || !users || !(queue.length || later.length)) return;
   running = true;
   // a timer, not requestIdleCallback: this page has nothing better to do, and 12 ms leave every frame its room
   setTimeout(slice, 4);
@@ -212,7 +237,8 @@ export function refreshCoachData(): void {
     const newest = solves.slice(0, READ_LIMIT);
     queue = newest.filter((s) => !rows.has(s.id));
     total = newest.length;
-    if (queue.length >= WARM_FROM) warm ??= warmMatchers();
+    later = olderToRead(solves, Date.now(), startsOf()).filter((s) => !rows.has(s.id));
+    if (queue.length + later.length >= WARM_FROM) warm ??= warmMatchers();
     ready = true;
     notify();
     schedule();
@@ -220,14 +246,16 @@ export function refreshCoachData(): void {
 }
 let ready = false;
 
-/** A Coach page is open: read what is missing. Returns the end of it. */
-export function openCoachData(): () => void {
+/** A Coach page is open: read what is missing. `starts`: when what is looked back on was begun. Returns the end of it. */
+export function openCoachData(starts: () => number[] = () => []): () => void {
   users++;
+  startsOf = starts;
   refreshCoachData();
   return () => {
     users--;
     if (users) return;
     queue = [];
+    later = [];
     ready = false;
     save();
   };
@@ -241,21 +269,28 @@ export interface CoachSnapshot {
   total: number;
   /** Newest first, one population (mainRows). */
   rows: CoachRow[];
+  /** The same and the older ones read for the review. */
+  all: CoachRow[];
+  /** Of the solves read: those whose turns could not be made out. */
+  unreadable: number;
   /** Every timed solve of that population, oldest first. */
   times: { at: number; ms: number }[];
 }
 let snapshot: CoachSnapshot | null = null;
 export function coachSnapshot(): CoachSnapshot {
   if (snapshot) return snapshot;
-  const have = solves.slice(0, READ_LIMIT).flatMap((s) => rows.get(s.id) ?? []);
+  const newest = solves.slice(0, READ_LIMIT);
+  const have = newest.flatMap((s) => rows.get(s.id) ?? []);
+  const unreadable = newest.filter((s) => rows.get(s.id) === null).length;
   const main = mainRows(have);
   const pop = main[0]?.pop;
+  const all = later.length || solves.length <= READ_LIMIT ? main : mainRows(solves.flatMap((s) => rows.get(s.id) ?? []));
   const times = pop
     ? solves
         .filter((s) => populationOf(s, currentBoundaries(s)) === pop)
         .map((s) => ({ at: s.endedAt, ms: s.timeMs }))
         .reverse()
     : [];
-  return (snapshot = { ready, done: total - queue.length, total, rows: main, times });
+  return (snapshot = { ready, done: total - queue.length, total, rows: main, all, unreadable, times });
 }
 export const coachDataVersion = () => version;

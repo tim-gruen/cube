@@ -231,6 +231,17 @@ describe("progress", () => {
     const plan = [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 }), attempt({ trainMode: "plan", passed: false, hintUsed: true })];
     expect(countBlock(block({}), { attempts: plan, solves: [] })).toEqual({ done: 3, passed: 1 });
   });
+  test("given up or once more is no try; F2L counts as the block opens it, the other slots solved", () => {
+    const attempts = [attempt({ isDNF: true }), attempt({ retry: true }), attempt({})];
+    expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 1, passed: 1 });
+    const f2l = (slots: ("FR" | "FL" | "BR" | "BL")[]) => {
+      const spec = { type: "f2l" as const, slots, bottom: "U", mark: "time" as const, max: 4500 };
+      return countBlock(block({ spec }), { attempts: ["solved", "free", undefined].map((slot) => attempt({ type: "f2l", slots, slot })), solves: [] }).done;
+    };
+    expect(f2l(["BR", "BL"])).toBe(2);
+    // no other slots: the same thing
+    expect(f2l(["FR", "FL", "BR", "BL"])).toBe(3);
+  });
   test("a solve counts for one block only: the one started last that still has room", () => {
     const solves = (id: string, startedAt: number | null, target: number) => block({ id, startedAt, target, spec: { type: "solves", mark: "any", maxMs: 0 } });
     const blocks = [solves("a", 1000, 3), solves("b", 2000, 2), solves("c", null, 5), block({ id: "cross" })];
@@ -275,6 +286,10 @@ describe("the review", () => {
       expect(w.better.map((p) => p.id)).toContain("f2l_wait");
       expect(w.worse).toEqual([]);
       expect(weekOf(rs.slice(0, 10), [], [], rs[0].at).total).toBeNull();
+      // only this week's solves read: the total still comes from all the times, the parts have to wait
+      const few = weekOf(rs.slice(0, w.solves), [], [], rs[0].at, rs);
+      expect([few.solves, few.earlier, few.total]).toEqual([w.solves, w.earlier, w.total]);
+      expect(few.better).toEqual([]);
     },
     SLOW
   );

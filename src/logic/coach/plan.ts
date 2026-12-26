@@ -31,7 +31,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
-import { isPassed } from "./progress";
+import { isF2lTry, isPassed, isTry } from "./progress";
 import { mean } from "./stats";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan } from "./types";
 
@@ -165,7 +165,7 @@ type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "
 export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "level" | "history" | "attempts">): Draft {
   const { level, history } = input;
   const rows = input.rows.slice(0, 50);
-  const attempts = [...(input.attempts ?? [])].sort((a, b) => b.endedAt - a.endedAt);
+  const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed).sort((a, b) => b.endedAt - a.endedAt);
   const last = lastMark(skill, history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
@@ -197,7 +197,7 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
       const max = prev === undefined ? Math.max(goal, now) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0));
       return { title: "8 F2Ls with fewer moves", goal: `At most ${max} moves, in 6 of 8. Take your time`, ...n(8), minutes: 10, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
-    const same = attempts.filter((a) => a.type === "f2l" && [...(a.slots ?? [])].sort().join() === [...slots].sort().join()).slice(0, 30).map((a) => a.timeMs);
+    const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const mine = pairs.filter((p) => p.slot && slots.includes(p.slot));
     const look = mean(mine.map((p) => p.look));
     const one = quantile(mine.map((p) => p.pause + p.turn), 0.45);
@@ -224,7 +224,7 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
     const maxMs = mark(last, prev, seen.length ? quantile(seen, 0.4) : goal * 1.3, tenth(goal * 0.8));
     return { title: `15 times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, in 11 of 15`, ...n(15), minutes: 5, spec: { type: "drill", kind, name, maxMs } };
   }
-  if (skill === "clean") return { title: "10 solves without a mistake", goal: "Nothing undone and no wrong pair, in 6 of 10. Slower is fine", target: 10, need: 6, minutes: 8, spec: { type: "solves", mark: "clean", maxMs: 0 } };
+  if (skill === "clean") return { title: "10 solves without a mistake", goal: "Nothing undone, no wrong pair, no wrong algorithm, no corrected U turn, in 6 of 10. Slower is fine", target: 10, need: 6, minutes: 8, spec: { type: "solves", mark: "clean", maxMs: 0 } };
   return { title: "10 normal solves", goal: "Solve as you always do", target: 10, need: 10, minutes: 8, spec: { type: "solves", mark: "any", maxMs: 0 } };
 }
 
