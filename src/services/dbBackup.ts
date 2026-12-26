@@ -93,7 +93,7 @@ async function takeTracks(data: Backup): Promise<void> {
   resetSolveTracks();
 }
 
-/** What the backup has replaces what is here, key by key. The history first, all or nothing: if it fails, nothing has changed. */
+/** What the backup has replaces what is here, key by key, all or nothing: if something does not fit, nothing has changed. */
 export async function importBackup(text: string): Promise<{ invalid: number }> {
   const data = parseBackup(text);
   const records: Partial<Record<RecordName, unknown[]>> = {};
@@ -107,8 +107,20 @@ export async function importBackup(text: string): Promise<{ invalid: number }> {
     invalid += list.length - good.length;
     records[kind.name] = good;
   }
-  await recordDb.importRecords(records, "replace");
-  for (const [key, value] of Object.entries(data)) if (isBackupKey(key)) write(key, value);
+  // The history last: it is one transaction, and these can be put back.
+  const before = new Map<string, string | null>();
+  try {
+    for (const [key, value] of Object.entries(data)) {
+      if (!isBackupKey(key)) continue;
+      before.set(key, localStorage.getItem(key));
+      write(key, value);
+    }
+    await recordDb.importRecords(records, "replace");
+  } catch (err) {
+    for (const key of before.keys()) localStorage.removeItem(key);
+    for (const [key, value] of before) if (value !== null) localStorage.setItem(key, value);
+    throw err;
+  }
   await takeTracks(data);
   // A backup from before built-in sets became read-only: move it to the current storage.
   resetAlgorithmStorageMigration();

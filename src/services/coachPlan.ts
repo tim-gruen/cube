@@ -21,7 +21,7 @@ import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, makePlan, replan } from "../logic/coach/plan";
-import { type CoachAttempt, type DrillTry, countBlock, isDone } from "../logic/coach/progress";
+import { type CoachAttempt, type DrillTry, countBlock, isDone, shareSolves } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { caseLocation } from "../logic/solveCases";
@@ -111,8 +111,8 @@ const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, da
   const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level) : [], history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
-/** A plan made before there were enough solves. */
-const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves";
+/** A plan made before there were enough solves. At the goal it is solves alone as well, but against the clock. */
+const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves" && p.blocks[0].spec.type === "solves" && p.blocks[0].spec.mark === "any";
 
 /**
  * Today's plan; made when there is none. Call it only once the solves have
@@ -154,16 +154,17 @@ function recount(): boolean {
   const plan = todaysPlan();
   const open = plan?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
   if (!plan || !open.length) return false;
-  const since = Math.min(...open.map((b) => b.startedAt!));
+  const since = Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? []));
   const solves = open.some((b) => b.spec.type === "solves")
     ? coachSolves()
         .filter((s) => s.endedAt >= since)
-        .map((s) => ({ at: s.endedAt, row: rowOfSolve(s) }))
+        .map((s) => ({ at: s.endedAt, record: s }))
     : [];
+  const shared = shareSolves(plan.blocks, solves);
   const attempts = getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[];
   let changed = false;
   for (const b of open) {
-    const c = countBlock(b, { attempts, solves, drill: drillTries });
+    const c = countBlock(b, { attempts, solves: (shared.get(b.id) ?? []).map((s) => ({ at: s.at, row: rowOfSolve(s.record) })), drill: drillTries });
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
     b.passed = c.passed;
@@ -209,22 +210,30 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   const frame = frameForBottom(bottom);
   if (spec.type === "recog") {
     const c = llCase(spec.kind, "all", frame);
-    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state });
+    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state, block: { id: block.id } });
   }
   if (spec.type === "cross") {
     const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
     if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state });
+    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
   }
   const slots = spec.slots;
   const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
-  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state });
+  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
+}
+
+let dayShown = today();
+/** The practice day may have ended while the page was asleep: whoever shows the plan looks again. */
+export function checkDay(): void {
+  if (dayShown === today()) return;
+  dayShown = today();
+  notify();
 }
 
 /** Starts the block (or goes on with it) and opens its place. */
 export async function startBlock(id: string): Promise<void> {
   const block = todaysPlan()?.blocks.find((b) => b.id === id);
-  if (!block) return;
+  if (!block) return checkDay();
   if (block.startedAt === null) {
     block.startedAt = Date.now();
     if (block.spec.type === "drill") block.base = Object.fromEntries(algsOf(block).map((v) => [v.id, v.times.length]));
@@ -233,12 +242,22 @@ export async function startBlock(id: string): Promise<void> {
   await openBlock(block);
 }
 
-const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
+/** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
+const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
+  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? "f2l" : spec.type === "recog" ? spec.kind : undefined;
+
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {
   const open = todaysPlan()?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
   const b = open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
+  return b ? asPractice(b) : null;
+}
+
+/** One of today's blocks, also when it is done. */
+export function todaysBlock(id: string): PracticeBlock | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
   return b ? asPractice(b) : null;
 }
 

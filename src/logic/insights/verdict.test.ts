@@ -54,10 +54,8 @@ describe("buildVerdict — fixtures", () => {
     expect(items(v.bad)).toEqual([
       ["f2l_between", 2396],
       ["mistake:undo", 820],
-      ["stage:pll", 591],
+      // no row for the PLL: 3.21 s is long against all PLLs, but this V perm has no history of its own
     ]);
-    // a slow stage the other items do not explain has its own row (UX M1)
-    expect(v.bad[2].title).toBe("PLL V 3.21 s");
   });
 
   it("solve 4 as recorded: no baseline yet, the undo only", () => {
@@ -120,7 +118,7 @@ describe("buildVerdict — fixtures", () => {
       "bad",
       "mixed",
       "mixed",
-      "mixed",
+      "good",
     ]);
     expect(vs[8].bad.find((x) => x.id === "f2l_inside")).toMatchObject({ streak: 2, show: "repeat" });
     expect(vs[9].headline).toBe("1.9 s under your usual — but 0.5 s lost to an undone move in pair 2.");

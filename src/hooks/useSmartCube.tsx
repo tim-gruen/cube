@@ -17,6 +17,14 @@
  * (dispatch to a reducer, feed a tracker, etc.) is not this module's
  * concern — see sessionReducer.
  *
+ * Who gets a move: every registered listener (the page, its session) — unless
+ * something on top of the page has taken the cube over (`captureMoves`: a
+ * guide the user turns the cube along with). Then only that gets them, the
+ * page's session never sees them, and when the cube is given back somewhere
+ * else than where it was taken, that is a resync like any other: pages that
+ * planned from the cube's state plan again (they do already, for "Mark as
+ * solved"). See `captureMoves` for the one thing left to the page.
+ *
  * Every move from real hardware is a single physical face quarter-turn.
  * The connection is a cubecore SmartCubeSession (over smartcube-web-bluetooth):
  * moves come with the cube's own clock mapped onto the page's, the tracked
@@ -34,7 +42,7 @@ import {
   type ReactNode,
 } from "react";
 import { SimulatedCube, SmartCubeSession, getCachedMacForDevice } from "@wodzik/cubecore/bluetooth";
-import { type State, decodeState, encodeState, formatMove } from "@wodzik/cubecore/core";
+import { type State, decodeState, encodeState, formatMove, statesEqual } from "@wodzik/cubecore/core";
 import { SKINS } from "@wodzik/cubecore/skin";
 import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
@@ -54,8 +62,9 @@ interface SmartCubeContextValue extends DeviceConnection {
   /** The connected cube's id in the list of known cubes (services/cubeRegistry), or null. */
   cubeId: string | null;
   /**
-   * Bumped whenever the cube's state changes other than by a move — "Mark
-   * as solved", or the state the cube itself reports after connecting.
+   * Bumped whenever the cube's state changes other than by a move the page
+   * saw — "Mark as solved", the state the cube itself reports after
+   * connecting, or turns made while it was taken over (captureMoves).
    * Pages planning from the state (scrambles, targets) plan again.
    */
   resyncs: number;
@@ -63,6 +72,19 @@ interface SmartCubeContextValue extends DeviceConnection {
   markSolved: () => void;
   /** Register a move listener; returns an unsubscribe function. */
   addMoveListener: (fn: MoveListener) => () => void;
+  /**
+   * Take the cube over: until released, moves go to `fn` alone (the latest
+   * taker's, when nested) and no listener — so no session or attempt — sees
+   * them. Release returns whether the cube is now somewhere else than when it
+   * was taken. If it was turned at all, `resyncs` is bumped once nobody holds
+   * it any more, and pages waiting on a scramble or target plan again.
+   *
+   * What the page has to do: an attempt already RUNNING can't be planned again
+   * — its moves so far no longer lead to where the cube is. A page that lets
+   * the cube be taken over mid-attempt must drop the attempt when release says
+   * the cube has moved (TrainersPage: `onCubeTurned`).
+   */
+  captureMoves: (fn: MoveListener) => () => boolean;
   /**
    * The cube's state just before the move reported at `timestampMs` (one of
    * the recent ones), or null — lets a page that replays buffered moves find
@@ -129,6 +151,9 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const [resyncs, setResyncs] = useState(0);
   const markSolved = useCallback(() => connectionRef.current?.markSolved(), []);
   const listenersRef = useRef(new Set<MoveListener>());
+  const capturesRef = useRef<{ fn: MoveListener; from: State | null }[]>([]);
+  /** A turn was made since the cube was taken over. */
+  const capturedTurnRef = useRef(false);
   const historyRef = useRef<{ time: number; before: State }[]>([]);
   const simulatedRef = useRef<SimulatedCube | null>(null);
 
@@ -139,6 +164,35 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     return () => {
       listenersRef.current.delete(fn);
     };
+  }, []);
+
+  const captureMoves = useCallback((fn: MoveListener) => {
+    const state = () => connectionRef.current?.state ?? null;
+    const capture = { fn, from: state() };
+    if (!capturesRef.current.length) capturedTurnRef.current = false;
+    capturesRef.current.push(capture);
+    const moved = (from: State | null) => {
+      const now = state();
+      return !!from && !!now && !statesEqual(from, now);
+    };
+    let released = false;
+    return () => {
+      if (released) return false;
+      released = true;
+      capturesRef.current = capturesRef.current.filter((c) => c !== capture);
+      // Also when it was turned back: a target set meanwhile starts from somewhere in between.
+      if (!capturesRef.current.length && capturedTurnRef.current) setResyncs((n) => n + 1);
+      return moved(capture.from);
+    };
+  }, []);
+
+  /** A move from the cube: to whoever has taken it over, else to everyone. */
+  const deliver = useCallback((move: string, time: number) => {
+    const taken = capturesRef.current.at(-1);
+    if (taken) {
+      capturedTurnRef.current = true;
+      taken.fn(move, time);
+    } else for (const listener of listenersRef.current) listener(move, time);
   }, []);
 
   const disconnect = useCallback(async () => {
@@ -183,8 +237,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
         historyRef.current.push({ time: e.time, before });
         if (historyRef.current.length > HISTORY) historyRef.current.shift();
         before = e.state;
-        const move = formatMove(e.move);
-        for (const listener of listenersRef.current) listener(move, e.time);
+        deliver(formatMove(e.move), e.time);
       }),
       // "Mark solved" / a resync from the cube: the next move starts from here.
       conn.on("state", (e) => {
@@ -206,7 +259,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     ];
     offs.push(keepBase);
     subscriptionRef.current = { unsubscribe: () => offs.forEach((off) => off()) };
-  }, []);
+  }, [deliver]);
 
   const connect = useCallback(async () => {
     setError(null);
@@ -243,7 +296,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     w.__nactSimulateMove = (move: string) => {
       // With a simulated cube connected, turn it (the session tracks the state like a real one).
       if (simulatedRef.current) simulatedRef.current.turn(move);
-      else for (const listener of listenersRef.current) listener(move, performance.now());
+      else deliver(move, performance.now());
       return listenersRef.current.size;
     };
     // A simulated smart cube: a real SmartCubeSession (state, events) without Bluetooth.
@@ -260,7 +313,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
       delete ws.__nactSimulateConnect;
       delete ws.__nactCubeState;
     };
-  }, [use]);
+  }, [use, deliver]);
 
   // Dev-only escape hatch: flip `connected` without a real BT device — lets
   // console/test driving of disconnect-triggered behavior (e.g.
@@ -277,8 +330,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SmartCubeContextValue>(
-    () => ({ ...state, error, connect, disconnect, addMoveListener, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
-    [state, error, connect, disconnect, addMoveListener, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
+    () => ({ ...state, error, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
+    [state, error, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
   );
 
   return <SmartCubeContext.Provider value={value}>{children}</SmartCubeContext.Provider>;
@@ -310,7 +363,7 @@ export function useSmartCube(options: UseSmartCubeOptions = {}): UseSmartCubeRet
   const ctx = useContext(SmartCubeContext);
   if (!ctx) throw new Error("useSmartCube must be used within a SmartCubeProvider (mount it in App.tsx)");
 
-  const { addMoveListener, stateBefore: _stateBefore, ...connection } = ctx;
+  const { addMoveListener, captureMoves: _captureMoves, stateBefore: _stateBefore, ...connection } = ctx;
 
   const onMoveRef = useRef(options.onMove);
   onMoveRef.current = options.onMove;

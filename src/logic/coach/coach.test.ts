@@ -6,7 +6,7 @@ import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHi
 import { MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
 import { type PlanInput, makePlan, replan, subjectsOf } from "./plan";
-import { type CoachAttempt, countBlock } from "./progress";
+import { type CoachAttempt, countBlock, shareSolves } from "./progress";
 import { practised, weekOf } from "./review";
 import { mainRows, rowOf } from "./rows";
 import { change, holm, pAbove, t975, tTail } from "./stats";
@@ -136,7 +136,8 @@ const input = (rs: CoachRow[], over: Partial<PlanInput> = {}): PlanInput => ({
 const played = (p: StoredPlan, day: string, passed: number): StoredPlan => ({ ...p, day, blocks: p.blocks.map((b) => ({ ...b, startedAt: Date.parse(day), done: b.target, passed: Math.min(b.target, passed) })) });
 
 describe("the plan", () => {
-  const plants = { firstPairMs: 900 };
+  // clearly above what a neutral history has to win in F2L turning, or the first block is a coin toss
+  const plants = { firstPairMs: 1200 };
   test(
     "15, 30 and 45 minutes; normal solves close it; one subject of a stage",
     () => {
@@ -226,8 +227,18 @@ describe("progress", () => {
     ];
     expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
     expect(countBlock(block({ startedAt: null }), { attempts, solves: [] })).toEqual({ done: 0, passed: 0 });
-    // the plan trainer's own verdict wins
-    expect(countBlock(block({}), { attempts: [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 })], solves: [] })).toEqual({ done: 2, passed: 1 });
+    // what the block asks for, not the trainer's own pass mark (another one, once the block is left); a solution looked at is no pass
+    const plan = [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 }), attempt({ trainMode: "plan", passed: false, hintUsed: true })];
+    expect(countBlock(block({}), { attempts: plan, solves: [] })).toEqual({ done: 3, passed: 1 });
+  });
+  test("a solve counts for one block only: the one started last that still has room", () => {
+    const solves = (id: string, startedAt: number | null, target: number) => block({ id, startedAt, target, spec: { type: "solves", mark: "any", maxMs: 0 } });
+    const blocks = [solves("a", 1000, 3), solves("b", 2000, 2), solves("c", null, 5), block({ id: "cross" })];
+    const shared = shareSolves(blocks, [500, 2500, 1500, 2600, 2700, 2800, 2900].map((at) => ({ at })));
+    expect([...shared].map(([id, s]) => [id, s.map((x) => x.at)])).toEqual([
+      ["b", [2500, 2600]],
+      ["a", [1500, 2700, 2800]],
+    ]);
   });
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });

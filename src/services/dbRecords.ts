@@ -39,10 +39,10 @@
  * ── Without IndexedDB ("local" mode; also before `ready()`, and in tests) ──
  * The old key is read and written as before, but nothing is dropped when it is
  * full: what does not fit stays in memory, is tried again with the next change,
- * and the user is told. If the history was already moved (MOVED_FLAG) and the
- * database just can't be opened today, new records go to the old key and are
- * merged by the next start that can open it; deletions and edits are kept in
- * the journal for it.
+ * and the user is told. If the history was already moved, or a copy of it begun
+ * (MOVED_FLAG), and the database just can't be used today, new records go to the
+ * old key and are merged by the next start that can open it; deletions and edits
+ * are kept in the journal for it, else the copy would undo them.
  *
  * No React, no app types: services/solveStore and services/trainerStore say
  * what a record looks like, services/db.ts starts it.
@@ -53,10 +53,12 @@ const DB_VERSION = 1;
 const DELETED = "deleted";
 const META = "meta";
 const JOURNAL_PREFIX = "nact_journal_";
-/** localStorage: the history was moved to IndexedDB in this browser. */
+/** localStorage: "1", the history was moved to IndexedDB in this browser; "0", a copy was begun, so the database may hold records. */
 export const MOVED_FLAG = "nact_records_moved";
 const START_TIMEOUT_MS = 10_000;
 const RETRY_MS = 30_000;
+/** A write that takes longer is reported (it may still succeed: then the notice goes). */
+const SLOW_WRITE_MS = 10_000;
 /** Edits of more records than this at once (the stage heal, recomputable) are not journaled, and are written in steps. */
 const BULK = 50;
 /** Between two records of the same time; a double still resolves it at today's dates. */
@@ -109,6 +111,8 @@ type Change = { store: RecordName } & (
   | { op: "add"; id: string; seq: number; json: string }
   | { op: "patch"; items: Patch[] }
   | { op: "del"; ids: string[] }
+  /** Lifts the tombstones: imported while the database could not be used. Only ever in the journal. */
+  | { op: "undel"; ids: string[] }
 );
 type Op = Change & {
   t: number;
@@ -127,8 +131,8 @@ interface Meta {
 }
 
 export interface StorageProblem {
-  /** write: something is not saved. unavailable: the moved history can't be opened. damaged: old records could not be read. */
-  kind: "write" | "unavailable" | "damaged";
+  /** write: something is not saved. unavailable: the moved history can't be opened. damaged: old records could not be read. lost: the browser removed the database. */
+  kind: "write" | "unavailable" | "damaged" | "lost";
   text: string;
 }
 
@@ -205,7 +209,7 @@ function applyToArray(list: unknown[], ops: readonly Op[], kind: RecordKind<{ id
         const p = kind.valid(r) ? by.get(idOf(r)) : undefined;
         return p ? kind.portable(applyPatch(kind.encode(r as Raw), p)) : r;
       });
-    } else {
+    } else if (op.op === "del") {
       const gone = new Set<unknown>(op.ids);
       list = list.filter((r) => !gone.has(idOf(r)));
     }
@@ -365,7 +369,7 @@ export class RecordStore<T extends { id: string }> {
         e.full = undefined;
       }
       this.list = null;
-    } else {
+    } else if (op.op === "del") {
       for (const id of op.ids) this.entries.delete(id);
       this.list = null;
     }
@@ -381,6 +385,7 @@ export interface RecordDbOptions {
   /** New records are safely stored. */
   onAdded?: () => void;
   startTimeoutMs?: number;
+  slowWriteMs?: number;
 }
 
 type AnyStore = RecordStore<{ id: string }>;
@@ -391,6 +396,8 @@ export class RecordDb {
   private stores = new Map<RecordName, AnyStore>();
   private opening: Promise<IDBDatabase> | null = null;
   private starting: Promise<void> | null = null;
+  /** The database was not there and has been made. */
+  private created = false;
   /** Changes not in the database yet, in order. */
   private queue: Op[] = [];
   /** Counts this tab's changes: one made while reading makes what was read old. */
@@ -440,7 +447,7 @@ export class RecordDb {
 
   /** False: this visit shows only part of the history (the database can't be opened). Nothing may be tidied up by it. */
   complete(): boolean {
-    return this.mode === "db" || this.readLocal(MOVED_FLAG) === null;
+    return this.mode === "db" || this.readLocal(MOVED_FLAG) !== "1";
   }
 
   // ─── localStorage, which may be missing or full ───
@@ -517,7 +524,7 @@ export class RecordDb {
         const base = { store: store.kind.name, t: j.t, key, replay: true as const };
         if (j.op === "add" && store.kind.valid(j.rec)) ops.push({ ...base, op: "add", id: String(j.id), seq: Number(j.seq), json: JSON.stringify(j.rec) });
         else if (j.op === "patch" && Array.isArray(j.items)) ops.push({ ...base, op: "patch", items: j.items as Patch[] });
-        else if (j.op === "del" && Array.isArray(j.ids)) ops.push({ ...base, op: "del", ids: j.ids as string[] });
+        else if ((j.op === "del" || j.op === "undel") && Array.isArray(j.ids)) ops.push({ ...base, op: j.op, ids: j.ids as string[] });
       } catch {
         // damaged: left there
       }
@@ -537,6 +544,7 @@ export class RecordDb {
       if (!idb) throw new Error("IndexedDB is not available");
       const req = idb.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
+        this.created = true;
         for (const n of NAMES) req.result.createObjectStore(n, { keyPath: "id" });
         req.result.createObjectStore(DELETED);
         req.result.createObjectStore(META);
@@ -560,19 +568,28 @@ export class RecordDb {
 
   /** Run `work` in one transaction; resolves once it has committed. */
   private async transact<R>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<R>): Promise<R> {
-    const db = await this.connect();
     let tx: IDBTransaction;
-    try {
-      tx = db.transaction(stores, mode, { durability: "strict" });
-    } catch (err) {
-      this.opening = null; // a dead connection: a new one next time
-      throw err;
+    for (let again = false; ; again = true) {
+      const db = await this.connect();
+      try {
+        tx = db.transaction(stores, mode, { durability: "strict" });
+        break;
+      } catch (err) {
+        this.opening = null; // a dead connection (closed while the tab was in the background): a new one, once
+        if (again) throw err;
+      }
     }
     const done = committed(tx);
     done.catch(() => undefined); // may be reported through `work` first
     let result: R;
     try {
       result = await work(tx);
+      // Nothing more to come: what was asked for is written even if the tab closes now.
+      try {
+        tx.commit();
+      } catch {
+        // an older browser without it: it commits by itself
+      }
     } catch (err) {
       try {
         tx.abort();
@@ -602,11 +619,17 @@ export class RecordDb {
       const { rows, damaged, left } = await Promise.race([this.load(), late]);
       for (const [name, store] of this.stores) store.load(rows.get(name) ?? []);
       this.mode = "db";
+      const lost = this.created && this.readLocal(MOVED_FLAG) === "1";
       this.writeLocal(MOVED_FLAG, "1");
       if (damaged > 0)
         this.report({
           kind: "damaged",
           text: `${damaged} old ${damaged === 1 ? "record is" : "records are"} damaged and can't be shown. The rest of your history is here, and the damaged data is kept aside.`,
+        });
+      if (lost)
+        this.report({
+          kind: "lost",
+          text: "The browser has removed your stored history. What an older copy still had is shown; newer solves are missing. If you have a backup, merge it in Settings.",
         });
       // What could not be applied just now: shown, and tried again.
       for (const op of left) this.stores.get(op.store)!.mirror(op);
@@ -647,7 +670,12 @@ export class RecordDb {
       const read = await this.transact([name], "readonly", (tx) => request(tx.objectStore(name).getAll() as IDBRequest<Row[]>));
       if (meta) {
         const by = new Map(read.map((r) => [r.id, r.json]));
-        for (const r of added) if (by.get(r.id) !== r.json) throw new Error(`${name}: the copy of record ${r.id} does not match`);
+        const wrong = added.filter((r) => by.get(r.id) !== r.json);
+        if (wrong.length) {
+          // Not left there: the next start would take them for good ones.
+          await this.transact([name], "readwrite", async (tx) => wrong.forEach((r) => void tx.objectStore(name).delete(r.id)));
+          throw new Error(`${name}: the copy of ${wrong.length} records does not match`);
+        }
         await this.transact([META], "readwrite", async (tx) => void tx.objectStore(META).put(meta, name));
         // A LATER RELEASE can drop the old copy here: when takeOver finds `print` already noted by an
         // earlier start (nothing new in the old key, so no older build is in use), remove store.kind.legacyKey.
@@ -666,10 +694,20 @@ export class RecordDb {
     const before = await this.transact([META], "readonly", (tx) => request(tx.objectStore(META).get(kind.name) as IDBRequest<Meta | undefined>));
     if (before?.print === print) return none;
 
+    // From here on the database may hold a copy: should this start fail, deletions and edits must reach it.
+    if (this.readLocal(MOVED_FLAG) === null) this.writeLocal(MOVED_FLAG, "0");
+
     const list = parseArray(raw);
     const good: Raw[] = [];
     const bad: unknown[] = list ? [] : [raw];
-    for (const r of list ?? []) (kind.valid(r) ? good : bad).push(r as Raw);
+    const first = new Map<unknown, unknown>();
+    for (const r of list ?? []) {
+      if (!kind.valid(r)) bad.push(r);
+      else if (!first.has(idOf(r))) {
+        first.set(idOf(r), r);
+        good.push(r as Raw);
+      } else if (JSON.stringify(first.get(idOf(r))) !== JSON.stringify(r)) bad.push(r); // another record under the same id
+    }
     const seqs = sequence(good);
     const at = Date.now();
     const kept = before?.damaged ?? [];
@@ -710,8 +748,8 @@ export class RecordDb {
       void this.pump();
       return;
     }
-    // The moved history must learn of deletions and edits; new records it finds in the old key.
-    if (journal && op.op !== "add" && !this.complete()) this.journal(op);
+    // A history moved or copied before must learn of deletions and edits; new records it finds in the old key.
+    if (journal && op.op !== "add" && this.readLocal(MOVED_FLAG) !== null) this.journal(op);
     store.unsaved.push(op);
     this.saveLocal(store);
   }
@@ -766,6 +804,7 @@ export class RecordDb {
       // One step of a bulk edit a transaction: a big one must not hold a solve back for long.
       const bulk = this.queue.findIndex((op) => op.op === "patch" && op.items.length === BULK);
       const ops = bulk < 0 ? this.queue.slice() : this.queue.slice(0, bulk + 1);
+      const slow = setTimeout(() => this.reportWrite(), this.options.slowWriteMs ?? SLOW_WRITE_MS);
       try {
         await this.commit(ops);
       } catch (err) {
@@ -773,6 +812,8 @@ export class RecordDb {
         this.reportWrite();
         this.retryTimer = setTimeout(() => void this.pump(), RETRY_MS);
         return false;
+      } finally {
+        clearTimeout(slow);
       }
       this.queue.splice(0, ops.length);
       for (const op of ops) this.removeLocal(op.key);
@@ -790,7 +831,10 @@ export class RecordDb {
         // Another tab has stored it meanwhile, and may have changed the record since.
         if (op.replay && op.key !== null && this.readLocal(op.key) === null) continue;
         const store = tx.objectStore(op.store);
-        if (op.op === "add") {
+        if (op.op === "add" && op.key === null && !op.replay) {
+          // No room for its journal (localStorage full): written without a question first, so a tab closed right after can't lose it. Its id is new.
+          store.put({ id: op.id, seq: op.seq, at: op.t, json: op.json } satisfies Row);
+        } else if (op.op === "add") {
           const [gone, here] = await Promise.all([request(deleted.getKey(tombstone(op.store, op.id))), request(store.getKey(op.id))]);
           if (gone === undefined && here === undefined) store.put({ id: op.id, seq: op.seq, at: op.t, json: op.json } satisfies Row);
         } else if (op.op === "patch") {
@@ -799,7 +843,8 @@ export class RecordDb {
             if (!row || (op.replay && row.at > op.t)) continue;
             store.put({ ...row, at: op.t, json: JSON.stringify(applyPatch(JSON.parse(row.json) as Raw, p)) } satisfies Row);
           }
-        } else
+        } else if (op.op === "undel") for (const id of op.ids) deleted.delete(tombstone(op.store, id));
+        else
           for (const id of op.ids) {
             store.delete(id);
             deleted.put(op.t, tombstone(op.store, id));
@@ -821,7 +866,8 @@ export class RecordDb {
     if (names.length === 0) return;
     if (this.mode === "local") return this.importLocal(data, names, how);
     if (!(await this.settled())) throw new DOMException("the storage is full or not answering", "QuotaExceededError");
-    await this.transact([...NAMES, DELETED], "readwrite", async (tx) => {
+    const now = await this.transact([...NAMES, DELETED], "readwrite", async (tx) => {
+      const out = new Map<RecordName, Row[]>();
       const at = Date.now();
       const deleted = tx.objectStore(DELETED);
       for (const name of names) {
@@ -848,17 +894,34 @@ export class RecordDb {
           store.put({ id, seq: seqs[i], at, json: JSON.stringify(kind.encode(r)) } satisfies Row);
           deleted.delete(tombstone(name, id));
         });
+        out.set(name, await request(store.getAll() as IDBRequest<Row[]>));
       }
+      return out;
     });
-    for (const name of names) {
-      this.markStale(name, "all");
+    // Shown from here on, whatever else is going on: callers tidy up by what they see. Changes made meanwhile come after.
+    this.changes++;
+    for (const [name, rows] of now) {
+      this.stores.get(name)!.load(rows);
       this.channel?.postMessage({ store: name, ids: "all" });
     }
-    await this.refresh();
+    for (const op of this.queue) if (now.has(op.store)) this.stores.get(op.store)!.mirror(op);
   }
 
   private importLocal(data: Partial<Record<RecordName, readonly unknown[]>>, names: readonly RecordName[], how: "replace" | "merge"): void {
     const undo: [string, string | null][] = [];
+    // The database may have deleted some of these before: the next start that opens it must take them.
+    if (this.readLocal(MOVED_FLAG) !== null)
+      for (const name of names) {
+        const { kind } = this.stores.get(name)!;
+        const ids = data[name]!.filter((r) => kind.valid(r)).map((r) => (r as Raw).id as string);
+        const op: Op = { store: name, op: "undel", ids, t: Date.now(), key: null };
+        if (ids.length) this.journal(op);
+        if (op.key !== null) undo.push([op.key, null]);
+        else if (ids.length) {
+          for (const [key] of undo) this.removeLocal(key);
+          throw new DOMException("not enough storage", "QuotaExceededError");
+        }
+      }
     for (const name of names) {
       const { kind, unsaved } = this.stores.get(name)!;
       const raws = (data[name]!.filter((r) => kind.valid(r)) as Raw[]).map((r) => kind.portable(kind.encode(r)));

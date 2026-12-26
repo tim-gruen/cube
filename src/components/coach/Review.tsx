@@ -34,7 +34,7 @@ function weekText(w: Week): string {
 
 function practisedText(p: Practised): string {
   if (p.verdict === "wait") {
-    if (p.nBefore < MIN_SIDE) return "It came up too rarely before to compare with.";
+    if (p.nBefore < MIN_SIDE) return "There are not enough solves with it from before to compare with.";
     const more = MIN_SIDE - p.nAfter;
     return `${more} more timed ${more === 1 ? "solve" : "solves"} with it, then you see here whether it helped.`;
   }

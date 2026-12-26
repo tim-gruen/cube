@@ -177,7 +177,10 @@ describe("migration from localStorage", () => {
     const a = await tab();
     expect(a.db.mode).toBe("local");
     expect(a.solves.all()).toEqual([solve("a")]);
-    expect(localStorage.getItem(MOVED_FLAG)).toBeNull();
+    expect(localStorage.getItem(MOVED_FLAG)).toBe("0");
+    // and does not stay: the next start copies it again
+    IDBObjectStore.prototype.put = real;
+    expect((await tab()).solves.all()).toEqual([solve("a")]);
   });
 
   it("run again: nothing changes, deleted solves stay deleted", async () => {
@@ -443,6 +446,130 @@ describe("import and merge", () => {
     await new Promise((r) => setTimeout(r, 30));
     undo();
     expect(a.ids()).toEqual(["a"]);
+    expect((await tab()).ids()).toEqual(["a"]);
+  });
+});
+
+describe("found in review", () => {
+  it("the copy was made but the start failed: what is deleted and edited meanwhile stays so", async () => {
+    oldSet([solve("a"), solve("b"), solve("c")]);
+    const undo = failPut((store) => store === "meta");
+    const a = await tab();
+    undo();
+    expect(a.db.mode).toBe("local");
+    a.solves.delete(["a"]);
+    a.solves.patch([{ id: "b", set: { isDNF: true } }]);
+    const b = await tab();
+    expect(b.ids()).toEqual(["b", "c"]);
+    expect(b.solves.get("b")!.isDNF).toBe(true);
+  });
+
+  it("IndexedDB answers only after the app gave up waiting: the same", async () => {
+    oldSet([solve("a"), solve("b")]);
+    const slow = { open: (...args: [string, number]) => {
+      const req = {} as { result?: IDBDatabase; onupgradeneeded?: () => void; onsuccess?: () => void };
+      setTimeout(() => {
+        const real = (idb as unknown as globalThis.IDBFactory).open(...args);
+        real.onupgradeneeded = () => ((req.result = real.result), req.onupgradeneeded?.());
+        real.onsuccess = () => ((req.result = real.result), req.onsuccess?.());
+      }, 40);
+      return req;
+    } };
+    const a = await tab({ indexedDB: () => slow as unknown as globalThis.IDBFactory, startTimeoutMs: 10 });
+    expect(a.db.mode).toBe("local");
+    await new Promise((r) => setTimeout(r, 150)); // the copy goes on behind it
+    a.solves.delete(["a"]);
+    expect((await tab()).ids()).toEqual(["b"]);
+  });
+
+  it("two different records with one id: the second is put aside and said, not dropped silently", async () => {
+    oldSet([solve("a"), solve("a"), solve("a", { timeMs: 7 })]);
+    const a = await tab();
+    expect(a.solves.all()).toEqual([solve("a")]);
+    expect(a.db.problem()?.text).toContain("1 old record is");
+    expect((await tab()).db.problem()).toBeNull();
+  });
+
+  it("a backup imported while the database can't be opened is there afterwards, also what was deleted before", async () => {
+    const a = await tab();
+    a.solves.add(solve("a"));
+    a.solves.add(solve("b"));
+    await a.solves.clear();
+    const b = await tab(noIdb);
+    await b.db.importRecords({ solves: [solve("a"), solve("b")] }, "replace");
+    expect(b.ids()).toEqual(["a", "b"]);
+    const c = await tab();
+    expect(c.ids()).toEqual(["a", "b"]);
+    c.solves.delete(["a"]);
+    await c.db.settled();
+    expect((await tab()).ids()).toEqual(["b"]);
+  });
+
+  it("a solve saved while an import runs: the import is visible once it resolves, and so is the solve", async () => {
+    const a = await tab();
+    a.solves.add(solve("old"));
+    await a.db.settled();
+    let added = false;
+    const undo = failPut((_, v) => {
+      if (v.id === "z" && !added) {
+        added = true;
+        a.solves.add(solve("new"));
+      }
+      return false;
+    });
+    await a.db.importRecords({ solves: [solve("z")] }, "replace");
+    undo();
+    expect(a.ids()).toEqual(["z", "new"]);
+    await a.db.settled();
+    expect((await tab()).ids()).toEqual(["z", "new"]);
+  });
+
+  it("the browser closed the connection unheard: the next solve is stored at once, without an alarm", async () => {
+    const a = await tab();
+    const dead = await (a.db as unknown as { opening: Promise<IDBDatabase> }).opening;
+    dead.close();
+    let alarms = 0;
+    a.db.onProblem(() => alarms++);
+    a.solves.add(solve("a"));
+    expect(await a.db.settled()).toBe(true);
+    expect(alarms).toBe(0);
+  });
+
+  it("a database that stops answering is said, not waited for in silence", async () => {
+    let hang = false;
+    const a = await tab({ slowWriteMs: 20, indexedDB: () => (hang ? { open: () => ({}) } : idb) as unknown as globalThis.IDBFactory });
+    (await (a.db as unknown as { opening: Promise<IDBDatabase> }).opening).close();
+    hang = true;
+    a.solves.add(solve("a"));
+    await until(() => a.db.problem()?.kind === "write");
+    expect(journal()).toHaveLength(1);
+  });
+
+  it("the browser threw the database away: said, and the old copy is back", async () => {
+    oldSet([solve("a")]);
+    const a = await tab();
+    a.solves.add(solve("b"));
+    await a.db.settled();
+    idb = new IDBFactory();
+    const b = await tab();
+    expect(b.ids()).toEqual(["a"]);
+    expect(b.db.problem()?.kind).toBe("lost");
+    expect((await tab()).db.problem()).toBeNull();
+  });
+
+  it("localStorage full: a new solve is on its way to the database at once, without waiting for an answer", async () => {
+    const a = await tab();
+    restore.push(failSetItem(() => true));
+    let asked = 0;
+    const real = IDBObjectStore.prototype.getKey;
+    IDBObjectStore.prototype.getKey = function (this: IDBObjectStore, key: never) {
+      asked++;
+      return real.call(this, key);
+    } as typeof real;
+    restore.push(() => (IDBObjectStore.prototype.getKey = real));
+    a.solves.add(solve("a"));
+    expect(await a.db.settled()).toBe(true);
+    expect(asked).toBe(0);
     expect((await tab()).ids()).toEqual(["a"]);
   });
 });

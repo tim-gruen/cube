@@ -10,6 +10,8 @@ import { slotContents } from "./pairMistakes";
 import { compareAlg, reduceGroups } from "./algCompare";
 import { crossDownFrame, heldLetter, heldName } from "./held";
 import { solves } from "./testFixtures";
+import { computeStageBoundaries } from "../stageDetection/methodTracker";
+import { cfopStageDetector } from "../stageDetection/cfopStages";
 
 /** 05-spec-addendum-mistakes.md 6.2: synthetic records A–F (cross on physical D: held = raw letters). */
 const synthetic = JSON.parse(readFileSync(join(import.meta.dir, "__fixtures__", "synthetic.json"), "utf8")) as Record<"A" | "B" | "C" | "D" | "E" | "F", SolveRecord>;
@@ -57,6 +59,15 @@ describe("F2L pair mistakes (addendum 2.1)", () => {
   });
   it("D — a trigger through a solved slot is nothing", () => {
     expect(factsOf(synthetic.D).mistakes).toEqual([]);
+  });
+  it("a pair in place only for a moment inside another pair's insert was never finished: a wait after it stays a wait", () => {
+    const scramble = "D' F L D' L' D L D L' L' F' L D L D' L' L D' D' L' D' L D' L' D' D' L D L' D' L D L' L' D' L D L' D' L R' D' R D R D R' D' B' L R' U B F";
+    const at = [0, 150, 374, 523, 655, 844, 1508, 1659, 1850, 2007, 3645, 3774, 3927, 4054, 4514, 4646, 4834, 4955, 5114, 5276, 5409, 6452, 6593, 6782, 6929, 7102, 7222, 7354, 7899, 8019, 8120, 8235, 8331, 8428, 8521, 8631, 8725, 8842, 9459, 9613, 9743, 9889, 9977, 10086, 10227, 10368, 10487, 10612, 10737, 10869, 10996, 11115, 11236, 11378];
+    const moves = "F' B' U' R L' B D R D' R' D' R' D R L' D L D' L' D L L D' L' D L D' L' D D L D L' D L D D L' L D L' D' L' F L L D' L' D' L D L' F' D".split(" ").map((move, i) => ({ move, relativeMs: at[i] }));
+    const cfop = computeStageBoundaries(cfopStageDetector, moves, applyMoves(solvedState(), scramble));
+    const f = factsOf({ id: "x", method: "CFOP", startMethod: "cube-move", endedAt: 0, timeMs: at.at(-1)!, moves, cfop, scramble } as unknown as SolveRecord);
+    expect(f.mistakes).toEqual([]);
+    expect(f.units.find((u) => u.id === "f2l-2")!.gapMs).toBe(1638);
   });
 });
 

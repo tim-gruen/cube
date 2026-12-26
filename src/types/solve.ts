@@ -51,6 +51,14 @@ export interface SolveRecord {
   stagesVersion?: number;
 
   isDNF: boolean;
+  /**
+   * Time to plan: from the scramble's last move to the solve's first (ms).
+   * Only when it was really that — the shown scramble was followed to its
+   * end, the page stayed visible, and it took under a minute. Unset: not known.
+   */
+  planMs?: number;
+  /** The user's "don't count": kept in the list, left out of averages, bests, what is usual, and focus sets. */
+  excluded?: true;
 
   // Cube rotations (gyroscope, when counting them is on — logic/solveRotations).
   /** How the cube was held at the start, as a rotation from white top / green front ("" = held so, "y'" = orange in front). Unset: not recorded. */

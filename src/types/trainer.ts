@@ -96,8 +96,7 @@ export interface TrainerAttempt {
   caseState?: string;
   /** cubecore FRAMES id the case was built for (which colour down). */
   frameId?: number;
-  /** Lookahead: whether the drill passed it, and its beat in turns a minute. */
-  passed?: boolean;
+  /** Lookahead: its beat in turns a minute. */
   pace?: number;
   /** Practised on the screen only (no scramble on the cube) — "Recognize". */
   virtual?: boolean;
@@ -105,6 +104,24 @@ export interface TrainerAttempt {
   recognitionMs?: number;
   /** The last-layer / CMLL case it was (e.g. "OLL 27", "T"), when known. */
   caseName?: string;
+
+  // ── Planning and execution (logic/crossTraining) — absent on older records ──
+  /** Case ready (scrambled, or shown) → first turn. */
+  planMs?: number;
+  /** First turn → done. */
+  execMs?: number;
+  /** Longest time between two finished turns. */
+  longestPauseMs?: number;
+  /** plan: planned first, then turned in one go; free: no clock, no pass mark. */
+  trainMode?: "free" | "plan";
+  /** Plan mode: the time limit in force, in seconds (absent: none). */
+  planSeconds?: number;
+  /** Plan mode: its pass mark, as it was set at the time. Lookahead: whether the drill passed it. */
+  passed?: boolean;
+  /** How the length was chosen — "mixed" attempts are compared with each other. */
+  difficulty?: "mixed" | "auto" | "fixed";
+  /** The same case again: left out of pass rates and levels. */
+  retry?: boolean;
 
   isDNF: boolean;
 }

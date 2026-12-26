@@ -1,7 +1,7 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, setSystemTime, test } from "bun:test";
 import "../testSetup";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, coachProgressChanged, currentBlock, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
+import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
 import { saveTrainerAttempt } from "./trainerStore";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 
@@ -54,4 +54,31 @@ test("one plan a day; other minutes or another goal keep what was started; broke
   expect([q.minutes, q.level]).toEqual([45, 10]);
   await Promise.resolve();
   expect(JSON.parse(localStorage.getItem(COACH_KEY)!).plans).toHaveLength(1);
+});
+
+test("at the goal the plan is solves alone: done, it stays done", () => {
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, startedAt: 1, done: 12, passed: 9 }] });
+  reloadCoach();
+  expect(ensurePlan([], null).blocks[0]).toMatchObject({ id: "y", done: 12 });
+  // before there is anything to go by, some more solves follow
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 12, passed: 12 }] });
+  reloadCoach();
+  expect(ensurePlan([], null).blocks[0]).toMatchObject({ done: 0, startedAt: null });
+});
+
+test("a page left open over night hears that the day is over, once", () => {
+  let heard = 0;
+  const off = onCoachPlanChange(() => heard++);
+  try {
+    checkDay();
+    expect(heard).toBe(0);
+    setSystemTime(Date.now() + 86_400_000);
+    checkDay();
+    checkDay();
+    expect(heard).toBe(1);
+  } finally {
+    off();
+    setSystemTime();
+    checkDay();
+  }
 });

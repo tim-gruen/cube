@@ -6,7 +6,7 @@
  * History: `primeInsights` (Solve page mount, a change to the sessions, a
  * deleted or moved solve, the stage-boundary heal finishing) works out which
  * solves count for baselines (not the Custom Scrambles session, not
- * move-count-only sessions), drops the cache if the algorithm sets changed,
+ * move-count-only sessions, not a solve the user marked "don't count"), drops the cache if the algorithm sets changed,
  * prunes it (services/insightStore) and queues the solves without facts for a
  * background backfill — newest first, only as many as the stored cache keeps
  * (BACKFILL_LIMIT: nothing computed just to be evicted), one per idle
@@ -153,7 +153,7 @@ export function primeInsights(solves: readonly SolveRecord[], sessions: readonly
   revalidateFacts();
   void loadSolveTracks();
   const out = ineligibleSessions(sessions);
-  const ok = solves.filter((s) => !out.has(s.sessionId));
+  const ok = solves.filter((s) => !out.has(s.sessionId) && !s.excluded);
   eligible = new Set(ok.map((s) => s.id));
   times = new Map();
   for (const s of ok) {
@@ -182,7 +182,7 @@ export function addSolveInsights(record: SolveRecord, sessions: readonly StoredS
   const f = factsOf(record, true);
   const ms = performance.now() - t0;
   if (import.meta.env.DEV && ms > SLOW_MS) console.debug(`[insights] facts of the new solve took ${ms.toFixed(0)} ms`);
-  if (!ineligibleSessions(sessions).has(record.sessionId)) {
+  if (!record.excluded && !ineligibleSessions(sessions).has(record.sessionId)) {
     (eligible ??= new Set()).add(record.id);
     if (f && !record.isDNF) {
       let list = times.get(f.population);

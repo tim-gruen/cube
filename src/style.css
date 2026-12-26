@@ -25,6 +25,10 @@
      the only signal (▼ − / ▲ +, pins, hollow, hatching go with them). */
   --insight-fast: #a3e635; /* lime-400 — not a stage colour (OLL is sky, AUF emerald) */
   --insight-slow: #fb923c; /* orange-400 */
+  /* The turns of a scramble or algorithm: done, half of a half turn, to take back. */
+  --seq-done: #34d399;
+  --seq-partial: #fcd34d;
+  --seq-undo: #f87171;
 
   /* Neutral (hue-less) gray scale in place of Tailwind's slightly blue
      gray-NNN — every panel/border/text color in this app is written as a
@@ -83,6 +87,9 @@
   --move-current-glow: rgba(79, 70, 229, 0.25);
   --insight-fast: #4d7c0f; /* lime-700 — not a stage colour */
   --insight-slow: #c2410c; /* orange-700 */
+  --seq-done: #047857;
+  --seq-partial: #a16207;
+  --seq-undo: #b91c1c;
 }
 
 /* One family everywhere: figures and moves are set in tabular figures instead of
@@ -305,17 +312,17 @@
 /* The cubecore sequence element (<cube-scramble> / <cube-alg-practice>) in act's palette. */
 .act-sequence {
   --cc-seq-size: var(--scramble-size, 1.875rem);
-  --cc-seq-font: ui-monospace, "SF Mono", Menlo, monospace;
+  --cc-seq-font: inherit;
   --cc-seq-gap: 0.45em;
-  --cc-seq-done: #34d399; /* emerald-400 */
+  --cc-seq-done: var(--seq-done);
   --cc-seq-current: var(--move-current);
   --cc-seq-current-bg: transparent;
-  --cc-seq-partial: #fcd34d; /* amber-300 */
-  --cc-seq-todo: #9ca3af; /* gray-400 */
-  --cc-seq-hidden: #6b7280;
-  --cc-seq-undo: #f87171; /* red-400 */
-  --cc-seq-wrong-way: #fb923c; /* orange-400 */
-  --cc-seq-decoration: #d1d5db;
+  --cc-seq-partial: var(--seq-partial);
+  --cc-seq-todo: var(--color-gray-400);
+  --cc-seq-hidden: var(--color-gray-600);
+  --cc-seq-undo: var(--seq-undo);
+  --cc-seq-wrong-way: var(--insight-slow);
+  --cc-seq-decoration: var(--color-gray-300);
   display: block;
 }
 .act-sequence::part(moves) {

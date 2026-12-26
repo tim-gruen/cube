@@ -272,11 +272,15 @@ export function frameForBottom(bottom: Face): Frame {
 }
 
 /**
- * Is the practised step done (state: the cube's physical state)? F2L and
- * CMLL checked right here; the solver stages say it with distance 0 (see
- * the page — asked of the worker).
+ * Is the practised step done (state: the cube's physical state)? The crosses,
+ * F2L and the last-layer steps are checked right here; the other solver stages
+ * say it with distance 0 (null here — the page asks the worker).
  */
 export function doneLocally(def: TrainerDef, state: State, frame: Frame, variant = "", slots: readonly F2LSlot[] = SLOTS): boolean | null {
+  if (def.id === "cross" || def.id === "xcross" || def.id === "xxcross") {
+    const s = view(state, frame);
+    return checks.crossSolved(s) && (def.id === "cross" || (variant.split("+") as F2LSlot[]).every((slot) => checks.pairSolved(s, slot)));
+  }
   if (def.id === "f2l") {
     const s = view(state, frame);
     // Free other slots: the cross and the chosen pairs; else the whole F2L.

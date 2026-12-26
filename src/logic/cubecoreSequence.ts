@@ -13,7 +13,7 @@
  * dozen moves).
  */
 
-import { FACES, FRAMES, type Frame, IDENTITY_FRAME, type SequenceProgress, SequenceTracker, type State, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { FACES, FRAMES, type Frame, IDENTITY_FRAME, type Move, type NextTurn, type SequenceProgress, SequenceTracker, type State, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import type { Orientation } from "../types/cube";
 
 export type { SequenceProgress };
@@ -46,6 +46,27 @@ export function sequenceProgress(notation: string, target: SequenceTarget, moves
   let hadErrors = false;
   for (const m of moves) for (const move of parseAlg(m)) hadErrors = tracker.push(move).undo.length > 0 || hadErrors;
   return { ...tracker.progress, hadErrors };
+}
+
+/** Progress plus what to turn next — for a guide that shows one turn at a time (logic/followCube). */
+export interface SequenceFollow {
+  progress: SequenceProgress;
+  /** null when complete. */
+  next: NextTurn | null;
+  written: readonly Move[];
+  /** The written move due (null when complete), and how the cube is held for it. */
+  dueToken: number | null;
+  dueFrame: Frame;
+}
+
+/** As `sequenceProgress`, with the turn due; null for an empty target. */
+export function followSequence(notation: string, target: SequenceTarget, moves: readonly string[]): SequenceFollow | null {
+  if (!notation.trim()) return null;
+  const tracker = new SequenceTracker(notation, target.start, { frame: target.frame });
+  for (const m of moves) for (const move of parseAlg(m)) tracker.push(move);
+  const progress = tracker.progress;
+  const dueToken = tracker.steps[progress.done]?.token ?? null;
+  return { progress, next: tracker.nextTurn, written: tracker.written, dueToken, dueFrame: tracker.frames[dueToken ?? tracker.frames.length - 1] ?? target.frame };
 }
 
 /** Indices of the written moves fully done. */

@@ -13,7 +13,7 @@ import { type Practised, type Week, practised, weekOf } from "../logic/coach/rev
 import type { StoredPlan } from "../logic/coach/types";
 import type { Level } from "../logic/insights/levels";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData, refreshCoachData } from "../services/coachData";
-import { coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
+import { checkDay, coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
 
 /** Rows until the picture is drawn while the rest is still being read. */
 const ENOUGH_TO_SHOW = 50;
@@ -43,7 +43,13 @@ export function useCoach(): CoachView {
     // another tab of the browser saved a solve
     const again = () => refreshCoachData();
     window.addEventListener("storage", again);
+    // left open over night: yesterday's plan can't be started any more
+    checkDay();
+    document.addEventListener("visibilitychange", checkDay);
+    window.addEventListener("focus", checkDay);
     return () => {
+      document.removeEventListener("visibilitychange", checkDay);
+      window.removeEventListener("focus", checkDay);
       window.removeEventListener("storage", again);
       close();
     };
