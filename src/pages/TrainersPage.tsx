@@ -922,6 +922,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (state.phase === "active") setHint(null);
   }, [state.phase, state.moveLog.length]);
 
+  /** The turns since `first` left the cube as it was: they were no start. The planning time goes on. */
+  const backToPlanning = (a: Attempt, first: number) => {
+    if (!a.virtual) {
+      planFrom.current ??= plannedSince(first);
+      setShownAt(planFrom.current);
+    }
+    // The turns are counted from the start again: what was looked at of the old ones says nothing.
+    checked.current = { attempt: null, turns: 0 };
+    setTargetRef.current("");
+    confirmRef.current();
+  };
+
   // Four turns of the bottom face, which leave the cube as it was: before anything else was turned, help; after that, giving up.
   useEffect(() => {
     const a = currentRef.current;
@@ -930,13 +942,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     // Turns that came in with the last of the four are in the log as well.
     const { turned, after } = aroundGesture(state.moveLog, stuck);
     if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
-    // Back to planning: the time goes on.
-    if (!a.virtual) {
-      planFrom.current ??= plannedSince(state.moveLog[0].timestamp);
-      setShownAt(planFrom.current);
-    }
-    setTargetRef.current("");
-    confirmRef.current();
+    backToPlanning(a, state.moveLog[0].timestamp);
     // Started already: no more to help with.
     if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
