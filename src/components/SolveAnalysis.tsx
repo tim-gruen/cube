@@ -554,7 +554,7 @@ export function SolveAnalysis({
     if (stage === "cross") {
       if (!cfop || !crossCase || !crossOptimal) return undefined;
       return {
-        title: `This exact cross in Steps → Cross (Recognize, optimal ${crossOptimal})`,
+        title: `This exact cross in Cross (Recognize, optimal ${crossOptimal})`,
         onClick: () => {
           onClose();
           openTrainer({ type: "cross", level: crossOptimal, bottom: crossCase.face, virtual: true, caseState: crossCase.start });
@@ -568,7 +568,7 @@ export function SolveAnalysis({
       const r = resolveDrill({ type: "trainer", trainer: "f2l", stage, slot: pairSlot as Slot }, record, ownBoundaries, solverFacts);
       if (!r) return undefined;
       return {
-        title: `Pair ${pairSlot} from where it started, in Steps → F2L`,
+        title: `Pair ${pairSlot} from where it started, in Other steps, F2L`,
         onClick: () => {
           onClose();
           r.run();
@@ -578,7 +578,7 @@ export function SolveAnalysis({
     if (!isRealCase(c) || !drillCase(c.kind, c.name)) return undefined;
     const { group, subgroup } = caseLocation(c.kind, c.kind === "af2l" ? c.subgroup : undefined);
     return {
-      title: `${caseTitle(c)} in Practice → Algorithms — its algorithms, to drill`,
+      title: `${caseTitle(c)} in Algorithms, to drill`,
       onClick: () => {
         onClose();
         openDrill({ group, subgroup, caseName: c.name });

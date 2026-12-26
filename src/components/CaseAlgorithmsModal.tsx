@@ -142,7 +142,7 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
 
           <section>
             <h3 className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-2">
-              Algorithms <span className="normal-case tracking-normal text-gray-500">· Practice → Algorithms, {CASE_KIND_LABEL[kind]}</span>
+              Algorithms <span className="normal-case tracking-normal text-gray-500">in Algorithms, {CASE_KIND_LABEL[kind]}</span>
             </h3>
             {!kase || !variants ? (
               <p className="text-xs text-gray-500">This case isn't in your Algorithms set.</p>

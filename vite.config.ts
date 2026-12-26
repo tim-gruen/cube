@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -7,6 +7,38 @@ import tailwindcss from "@tailwindcss/vite";
 // polls version.json (see hooks/useVersionCheck.ts) and prompts a reload
 // when the served id no longer matches its own baked-in one.
 const buildId = new Date().toISOString();
+
+/**
+ * Names every file the first page needs in index.html, so the browser fetches
+ * them all at once. Otherwise it finds out one import after another: the entry,
+ * its imports, then the Solve page, then its imports…, a round trip each.
+ * Only links in the HTML: `modulePreload` below stays off, see there.
+ */
+function preloadFirstPage(page: string): Plugin {
+  return {
+    name: "preload-first-page",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, { bundle }) {
+        const chunks = Object.values(bundle ?? {}).filter((c) => c.type === "chunk");
+        const byFile = new Map(chunks.map((c) => [c.fileName, c]));
+        const files = new Set<string>();
+        const add = (file: string) => {
+          if (files.has(file) || !byFile.has(file)) return;
+          files.add(file);
+          byFile.get(file)!.imports.forEach(add);
+        };
+        const entry = chunks.filter((c) => c.isEntry);
+        const first = chunks.filter((c) => c.facadeModuleId?.replaceAll("\\", "/").endsWith(page));
+        if (!first.length) this.warn(`${page} is not a chunk of its own: nothing is preloaded for it`);
+        [...entry, ...first].forEach((c) => add(c.fileName));
+        entry.forEach((c) => files.delete(c.fileName)); // has its script tag
+        return [...files].map((f) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `./${f}` }, injectTo: "head" as const }));
+      },
+    },
+  };
+}
 
 export default defineConfig({
   // Relative base — required for GitHub Pages, which serves project sites
@@ -19,6 +51,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    preloadFirstPage("src/pages/SolvePage.tsx"),
     {
       name: "emit-version-json",
       apply: "build",

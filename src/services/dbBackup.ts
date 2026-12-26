@@ -41,6 +41,13 @@ const KEY_PREFIXES = [
   // the coach's goal and practised plans (services/coachPlan); older builds skip it
   "nact_coach",
   "nact_lookahead",
+  // the trainers' settings and levels, the focus set and its marks, what was said about the solves, the other blindfold times
+  "nact_trainers",
+  "nact_focus_set",
+  "nact_focus_marks",
+  "nact_solve_feedback",
+  "nact_bld_letter_times",
+  "nact_bld_setup_times",
 ];
 const isBackupKey = (key: string) => KEY_PREFIXES.some((p) => key.startsWith(p));
 

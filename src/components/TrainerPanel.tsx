@@ -23,7 +23,7 @@ import { CubeVisualisation, type CubeVisualisationRef, type VisualizationMode } 
 import type { StickeringMaskOrbits } from "../types/cube";
 import { TimerDisplay } from "./TimerDisplay";
 import { InspectionCountdown } from "./InspectionCountdown";
-import { StatsChart } from "./StatsChart";
+import { StatsChart } from "./LazyStatsChart";
 import type { TrackedProgress } from "../logic/cubecoreSequence";
 import type { Frame, Mask } from "@wodzik/cubecore/core";
 import type { Skin } from "@wodzik/cubecore/render";

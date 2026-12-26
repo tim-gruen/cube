@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type
 import { sessionReducer } from "./sessionReducer";
 import { actions } from "./sessionActions";
 import { useSmartCube, useSmartCubeConnection } from "../hooks/useSmartCube";
+import { setAttemptRunning } from "../services/attemptState";
 import { type SequenceTarget, type TrackedProgress, sequenceProgress, sequenceTarget } from "../logic/cubecoreSequence";
 import { INITIAL_SESSION_STATE } from "../types/session";
 import type { SessionConfig, SessionState, StartMethod, StopMethod } from "../types/session";
@@ -62,6 +63,15 @@ export function SessionProvider({
     ...INITIAL_SESSION_STATE,
     config,
   });
+
+  // The app's own notices wait while a clock runs (services/attemptState).
+  const running = state.phase === "active" || state.phase === "inspecting";
+  useEffect(() => {
+    if (!running) return;
+    const me = {};
+    setAttemptRunning(me, true);
+    return () => setAttemptRunning(me, false);
+  }, [running]);
 
   // A disconnect mid-attempt means no more moves can ever arrive — an
   // "active"/"ready" phase would just sit there forever with a running

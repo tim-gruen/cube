@@ -5,75 +5,62 @@ import { onOpenTab } from "./services/tabNav";
 import { type TrainerRequest, onOpenTrainer } from "./services/trainerNav";
 import { SmartCubeProvider } from "./hooks/useSmartCube";
 import { CubeLookProvider } from "./hooks/useCubeLook";
-import { useVersionCheck } from "./hooks/useVersionCheck";
-import { useAlgorithmDataVersionCheck } from "./hooks/useAlgorithmDataVersionCheck";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { useSharedSolve } from "./hooks/useSharedSolve";
-import { UpdateNotice } from "./components/UpdateNotice";
-import { AlgorithmDataUpdateNotice } from "./components/AlgorithmDataUpdateNotice";
+import { type TrainerEntry, entryOf, setTrainerEntry } from "./services/trainerEntry";
 import { AppLogo } from "./components/AppLogo";
-import { ThemeToggle } from "./components/ThemeToggle";
-import { AcademyIcon, NavBar, type NavEntry, SettingsIcon } from "./components/NavBar";
+import { CubeBar } from "./components/CubeBar";
+import { CubeStatus } from "./components/CubeStatus";
+import { HeaderOffer } from "./components/HeaderOffer";
+import { PageBoundary, lazyPage, loadAhead } from "./components/LazyPage";
+import { NavBar, type NavItem } from "./components/NavBar";
+import { SettingsMenu } from "./components/SettingsMenu";
 
 // Lazy-loaded per tab: Training/Attack pull in the (large) OLL/PLL/F2L JSON
 // data via algorithmStore, which Solve never needs — code-splitting here
 // keeps the default "land on Solve" bundle small.
-const SolvePage = lazy(() => import("./pages/SolvePage"));
-const CoachPage = lazy(() => import("./pages/CoachPage"));
-const TrainingPage = lazy(() => import("./pages/TrainingPage"));
-const AttackPage = lazy(() => import("./pages/AttackPage"));
-const LookaheadPage = lazy(() => import("./pages/LookaheadPage"));
-const TrainersPage = lazy(() => import("./pages/TrainersPage"));
-const BldTrainerPage = lazy(() => import("./pages/BldTrainerPage"));
-const VersusPage = lazy(() => import("./pages/VersusPage"));
-const AnalyzePage = lazy(() => import("./pages/AnalyzePage"));
-const CaseStatsPage = lazy(() => import("./pages/CaseStatsPage"));
-const AcademyPage = lazy(() => import("./pages/AcademyPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const DebugPage = lazy(() => import("./pages/DebugPage"));
+const SolvePage = lazyPage(() => import("./pages/SolvePage"));
+const CoachPage = lazyPage(() => import("./pages/CoachPage"));
+const TrainingPage = lazyPage(() => import("./pages/TrainingPage"));
+const AttackPage = lazyPage(() => import("./pages/AttackPage"));
+const LookaheadPage = lazyPage(() => import("./pages/LookaheadPage"));
+const TrainersPage = lazyPage(() => import("./pages/TrainersPage"));
+const BldTrainerPage = lazyPage(() => import("./pages/BldTrainerPage"));
+const VersusPage = lazyPage(() => import("./pages/VersusPage"));
+const AnalyzePage = lazyPage(() => import("./pages/AnalyzePage"));
+const CaseStatsPage = lazyPage(() => import("./pages/CaseStatsPage"));
+const AcademyPage = lazyPage(() => import("./pages/AcademyPage"));
+const SettingsPage = lazyPage(() => import("./pages/SettingsPage"));
+const DebugPage = lazyPage(() => import("./pages/DebugPage"));
 // The read-only preview a share link opens (#s=…) — loaded only when there is one.
 const SharedSolveView = lazy(() => import("./components/SharedSolveView"));
 
-type Tab = "solve" | "coach" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
+type Page = "solve" | "coach" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
+/** The trainer page is entered as "cross" or as "steps" (services/trainerEntry). */
+type Tab = Exclude<Page, "trainer"> | TrainerEntry;
 
-const NAV: NavEntry<Tab>[] = [
-  { item: { id: "solve", label: "Solve" } },
-  { item: { id: "coach", label: "Coach" } },
-  {
-    menu: {
-      label: "Practice",
-      items: [
-        { id: "training", label: "Algorithms" },
-        { id: "trainer", label: "Steps" },
-        { id: "lookahead", label: "Lookahead" },
-        { id: "bld", label: "Blindfolded" },
-        { id: "attack", label: "Time Attack" },
-      ],
-    },
-  },
-  { item: { id: "versus", label: "Versus" } },
-  {
-    menu: {
-      label: "Analyze",
-      items: [
-        { id: "analyze", label: "Analyze a scramble" },
-        { id: "stats", label: "Stats" },
-      ],
-    },
-  },
-  { item: { id: "academy", label: "Academy", icon: <AcademyIcon /> } },
-  {
-    menu: {
-      label: <SettingsIcon />,
-      title: "Settings",
-      iconOnly: true,
-      items: [
-        { id: "settings", label: "Settings" },
-        { id: "debug", label: "Debug" },
-      ],
-    },
-  },
+/** Every day. */
+const MAIN: NavItem<Tab>[] = [
+  { id: "solve", label: "Solve" },
+  { id: "coach", label: "Coach" },
+  { id: "cross", label: "Cross" },
+  { id: "lookahead", label: "Lookahead" },
 ];
+/** Now and then: practice first. */
+const MORE: NavItem<Tab>[] = [
+  { id: "training", label: "Algorithms", hint: "Learn OLL, PLL and other sets" },
+  { id: "steps", label: "Other steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
+  { id: "attack", label: "Time attack", hint: "A whole set of algorithms against the clock" },
+  { id: "stats", label: "Case times", hint: "How fast you are on each case" },
+  { id: "analyze", label: "Analyze a scramble", hint: "Good solutions for any scramble" },
+  { id: "bld", label: "Blindfolded", hint: "Letters, memo and algorithms" },
+  { id: "versus", label: "Versus", hint: "Race someone, each with a cube" },
+  { id: "academy", label: "Academy", hint: "Guides from the first layer on" },
+];
+/** Pages with a "Connect cube" of their own. */
+const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead"];
+/** Pages that are for turning a cube, and leave connecting it to the header. */
+const NEED_CUBE: readonly Tab[] = ["solve", "training", "attack", "bld", "debug"];
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("solve");
@@ -97,20 +84,23 @@ export default function App() {
       }),
     []
   );
-  useEffect(() => onOpenTab((t) => setTab(t as Tab)), []);
+  const openPage = (t: Tab) => {
+    if (t === "cross" || t === "steps") setTrainerEntry(t);
+    setTab(t);
+  };
+  useEffect(() => onOpenTab((t) => openPage((t === "trainer" ? "cross" : t) as Tab)), []);
   // A trainer on one case (a solve's cross…).
   const [trainerRequest, setTrainerRequest] = useState<TrainerRequest | null>(null);
   useEffect(
     () =>
       onOpenTrainer((r) => {
         setTrainerRequest(r);
-        setTab("trainer");
+        setTab(entryOf(r.type));
       }),
     []
   );
-  const updateAvailable = useVersionCheck();
-  const dataUpdateAvailable = useAlgorithmDataVersionCheck();
-  const [dataNoticeDismissed, setDataNoticeDismissed] = useState(false);
+  // The pages of every day, so that they open at once and don't need the server any more.
+  useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, { load: () => import("./components/SolveAnalysis") }, { load: () => import("./components/StatsChart") }]), []);
   useWakeLock();
   const { state: sharedSolve, close: closeSharedSolve } = useSharedSolve();
 
@@ -118,30 +108,26 @@ export default function App() {
     <SmartCubeProvider>
       <CubeLookProvider>
       <div className="app-bg min-h-screen flex flex-col">
-        <header className="sticky top-0 z-50 h-16 flex items-center px-2 sm:px-6 bg-gray-950/85 backdrop-blur-xl">
-          {/* Phones: brand hidden, the tab pill scrolls horizontally (it is
-              wider than the viewport). ≥sm: the original centered grid. */}
-          <div className="w-full flex sm:grid sm:grid-cols-[1fr_auto_1fr] items-center min-w-0">
-            <div className="flex items-center gap-2 shrink-0">
-              <AppLogo className="hidden sm:block size-12 shrink-0" />
-              <span className="hidden lg:block text-sm font-bold tracking-wide text-gray-200 select-none whitespace-nowrap">
-                (ANOTHER) Cube trainer
-              </span>
-            </div>
-            <div className="min-w-0 flex-1 sm:flex-none overflow-x-auto nav-scroll">
-              <NavBar entries={NAV} tab={tab} onSelect={setTab} />
-            </div>
-            <div className="flex items-center justify-end shrink-0">
-              <ThemeToggle />
-            </div>
+        <header className="sticky top-0 z-50 flex h-16 items-center gap-1 bg-gray-950/95 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
+          <AppLogo className="hidden size-10 shrink-0 md:block" />
+          {/* On a phone the pages scroll sideways. */}
+          <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
+            <NavBar main={MAIN} more={MORE} tab={tab} onSelect={openPage} />
           </div>
+          <div className="hidden md:block">
+            <HeaderOffer />
+          </div>
+          <CubeStatus quiet={!NEED_CUBE.includes(tab)} />
+          <SettingsMenu tab={tab} onSelect={openPage} />
         </header>
+        <CubeBar ownError={OWN_CONNECT.includes(tab)} />
+        <PageBoundary page={tab}>
         <Suspense fallback={null}>
           {tab === "solve" && <SolvePage />}
           {tab === "coach" && <CoachPage />}
           {tab === "training" && <TrainingPage request={drillRequest} />}
           {tab === "attack" && <AttackPage />}
-          {tab === "trainer" && <TrainersPage request={trainerRequest} />}
+          {(tab === "cross" || tab === "steps") && <TrainersPage key={tab} request={trainerRequest} />}
           {tab === "lookahead" && <LookaheadPage />}
           {tab === "bld" && <BldTrainerPage />}
           {tab === "versus" && <VersusPage />}
@@ -151,6 +137,7 @@ export default function App() {
           {tab === "settings" && <SettingsPage />}
           {tab === "debug" && <DebugPage />}
         </Suspense>
+        </PageBoundary>
 
         {sharedSolve && (
           <Suspense fallback={null}>
@@ -158,10 +145,6 @@ export default function App() {
           </Suspense>
         )}
 
-        {updateAvailable && <UpdateNotice />}
-        {!updateAvailable && dataUpdateAvailable && !dataNoticeDismissed && (
-          <AlgorithmDataUpdateNotice onClose={() => setDataNoticeDismissed(true)} />
-        )}
       </div>
       </CubeLookProvider>
     </SmartCubeProvider>

@@ -68,6 +68,17 @@ describe("backup", () => {
     expect(localStorage.getItem("nact_coach")).toBeNull();
   });
 
+  it("the trainers' levels, the focus set and the blindfold times go along; the look of this screen does not", async () => {
+    const kept = { nact_trainers: { type: "xcross" }, nact_focus_set: { id: "f" }, nact_focus_marks: { flow: 1 }, nact_solve_feedback: { said: {} }, nact_bld_letter_times: [1], nact_bld_setup_times: [2] };
+    for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, JSON.stringify(v));
+    localStorage.setItem("nact_last_cube_device", "x");
+    const text = JSON.stringify(await buildBackup());
+    localStorage.clear();
+    await importBackup(text);
+    for (const [k, v] of Object.entries(kept)) expect(JSON.parse(localStorage.getItem(k)!)).toEqual(v);
+    expect(localStorage.getItem("nact_last_cube_device")).toBeNull();
+  });
+
   it("the previous build can import it", async () => {
     fill();
     previous.import(JSON.stringify(await buildBackup()));

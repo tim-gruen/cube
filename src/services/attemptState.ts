@@ -1,0 +1,48 @@
+/**
+ * Is someone in the middle of an attempt? The app's own notices (a new
+ * version, the reminder to back up) ask here and stay away until it is over,
+ * and a lost connection is handled differently while the clock runs
+ * (hooks/useSmartCube).
+ *
+ * Every session (state/sessionContext) reports its running clock; the cube's
+ * connection reports each turn. Pages that keep their own clock (Versus, the
+ * blindfold drills) are covered by the turns: nothing is shown until the cube
+ * has been still for REST_MS.
+ *
+ * A turn costs one number written here; whoever waits looks once a second.
+ */
+
+/** The cube has been still for this long: the hands are free. */
+export const REST_MS = 6000;
+const LOOK_MS = 1000;
+
+const running = new Set<object>();
+let lastTurn = -Infinity;
+
+/** `who` (a session) has its clock running, or not any more. */
+export function setAttemptRunning(who: object, on: boolean): void {
+  if (on) running.add(who);
+  else running.delete(who);
+}
+
+export const attemptRunning = (): boolean => running.size > 0;
+
+/** The cube was turned (performance.now()). */
+export function noteTurn(at: number): void {
+  lastTurn = at;
+}
+
+/** Nothing runs, and the cube has been put down or held still for a while. */
+export const betweenAttempts = (now: number): boolean => running.size === 0 && now - lastTurn >= REST_MS;
+
+/** Calls `fn` with betweenAttempts(), now and whenever it changes. */
+export function watchBetweenAttempts(fn: (between: boolean) => void): () => void {
+  let last: boolean | null = null;
+  const look = () => {
+    const now = betweenAttempts(performance.now());
+    if (now !== last) fn((last = now));
+  };
+  look();
+  const timer = setInterval(look, LOOK_MS);
+  return () => clearInterval(timer);
+}
