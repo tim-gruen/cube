@@ -55,7 +55,7 @@ export function PartTurns({ tokens, part, at }: { tokens: readonly string[]; par
   );
 }
 
-function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "weak" | "alg" | "withSolves" | "onPart">) {
+function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "alg" | "withSolves" | "onPart"> & { weak: WeakTurn }) {
   const solves = withSolves ? ", solves included" : "";
   if (weak.state === "few")
     return <p className="text-[15px] text-gray-400 max-w-[52ch]">{weak.need - weak.have === 1 ? "One more try" : `${weak.need - weak.have} more tries`}, and you see here at which turn it usually goes wrong.</p>;
@@ -91,7 +91,8 @@ interface Props {
   /** The drill's tries, oldest first. */
   times: readonly AlgorithmAttempt[];
   alg: string;
-  weak: WeakTurn;
+  /** Null: the solves are still being read, and would say more. */
+  weak: WeakTurn | null;
   /** Tries out of solves are among those the weak turn was found in. */
   withSolves: boolean;
   onPart: (part: Part) => void;
@@ -99,11 +100,12 @@ interface Props {
 
 export function DrillResults({ times, alg, weak, withSolves, onPart }: Props) {
   const [chart, setChart] = useState(false);
-  if (!times.length) return null;
+  // solves alone may know the turn already
+  if (!times.length && weak?.state !== "slip" && weak?.state !== "stall") return null;
   return (
     <div className="flex flex-col gap-6" data-testid="results">
       <Average times={times} />
-      <Weak weak={weak} alg={alg} withSolves={withSolves} onPart={onPart} />
+      {weak && <Weak weak={weak} alg={alg} withSolves={withSolves} onPart={onPart} />}
       {times.length > 1 && <details onToggle={(e) => setChart(e.currentTarget.open)}>
         <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
           <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />

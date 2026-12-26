@@ -631,7 +631,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={weak} withSolves={!!solveTraces?.length} onPart={(p) => startPart(p, "at" in weak ? weak.at : p.from)} />
+              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} withSolves={!!solveTraces?.length} onPart={(p) => startPart(p, "at" in weak ? weak.at : p.from)} />
             </div>
           )}
         </div>

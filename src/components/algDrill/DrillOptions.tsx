@@ -68,8 +68,10 @@ export function DrillOptions({ bottom, onBottom, viewPrefs, centres, onCube, cub
           </Row>
         )}
         <Row label="Cube on screen">
-          <CaseViewToggles {...viewPrefs} />
-          <CubeTools />
+          <div className="flex flex-wrap items-center gap-1 [&_button]:min-h-10 [&_button]:gap-2 [&_button]:rounded-lg [&_button]:px-3 [&_button]:text-[15px] [&_button]:font-medium [&_svg]:size-4">
+            <CaseViewToggles {...viewPrefs} flat={!onCube} />
+            <CubeTools />
+          </div>
         </Row>
         {cubeName !== null && (
           <Row label="Connected cube">

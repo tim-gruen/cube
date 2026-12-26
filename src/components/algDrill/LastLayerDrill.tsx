@@ -484,7 +484,7 @@ function ResultText({ kind, result, lastTurn }: { kind: "oll" | "pll"; result: R
 function LastTurnTrend({ attempts }: { attempts: ReturnType<typeof getTrainerAttempts> }) {
   const mine = attempts.filter((a) => a.type === "last-turn" && !a.retry && a.lastTurn);
   const last = mine.slice(-10);
-  if (!last.length) return null;
+  if (last.length < 3) return null; // the line above says how that one went
   const waits = trend(mine.map((a) => a.lastTurn!.waitMs ?? undefined));
   return (
     <div className="flex flex-col gap-2" data-testid="last-turn-trend">
