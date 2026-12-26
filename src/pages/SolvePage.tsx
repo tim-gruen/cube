@@ -648,7 +648,7 @@ function SolvePageInner({
       <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-7 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <SessionPicker sessions={sessions} activeSessionId={activeSessionId} onSwitch={onSwitchSession} onCreate={onCreateSession} onEdit={onEditSession} onDelete={onDeleteSession} />
-          <div className="-ml-2 flex flex-wrap items-center gap-2 sm:ml-0">
+          <div className="flex flex-wrap items-center gap-2">
             <SolveOptions
               level={level}
               view={
@@ -788,7 +788,8 @@ function SolvePageInner({
           )}
         </div>
 
-        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel />}
+        {/* a set is judged by the turns, so it is offered with a cube; one under way stays visible */}
+        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && (cube.session || focusSet) && <FocusSetPanel />}
         <SessionAverages values={averages} level={level} />
         <SolveHistory
           solves={solves}
