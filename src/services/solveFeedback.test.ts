@@ -38,6 +38,22 @@ describe("after each solve", () => {
     expect(sums).toEqual([12, 24, 36]);
     expect(words.filter((w) => w.includes("first pair in")).length).toBe(1);
   }, 20_000);
+  it("two habits: each is named once in a sitting, after a solve or in a summary", () => {
+    for (const seed of [101, 202, 303]) {
+      localStorage.clear();
+      resetSolveFeedback();
+      primeInsights([], []);
+      const h = history(seed, 60, { firstPairMs: 900, crossPauseMs: 900 });
+      const words: string[] = [];
+      for (const s of h.solves) {
+        const f = play(s, h.session);
+        const sum = sessionSummary();
+        words.push(f?.exception === null ? f.what : "", `${sum?.what ?? ""} ${sum?.next ?? ""}`);
+      }
+      expect(words.filter((w) => /inside the cross in \d/.test(w)).length).toBe(1);
+      expect(words.filter((w) => /the first pair in \d/.test(w)).length).toBe(1);
+    }
+  }, 30_000);
   it("a solve with turns missing is out of the ordinary; the pattern waits", () => {
     const h = history(32, 14);
     h.solves.slice(0, 13).forEach((s) => play(s, h.session));
