@@ -10,6 +10,8 @@ import { isDone, isPassed } from "../../logic/coach/progress";
 import { PLAN_MINUTES, type StoredBlock, type StoredPlan } from "../../logic/coach/types";
 import { setMinutes, startBlock } from "../../services/coachPlan";
 import { openTab } from "../../services/tabNav";
+import { howOf, practiceKey } from "../../logic/practice/howTo";
+import { HowTo } from "../practice/HowTo";
 import { PRIMARY, QUIET, Section } from "./parts";
 
 function Count({ b }: { b: StoredBlock }) {
@@ -67,7 +69,7 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
               <div className={`flex min-w-0 flex-col gap-0.5 ${on ? "flex-1" : ""}`}>
                 <span className={`text-lg leading-snug ${on ? "font-semibold text-white" : isDone(b) ? "text-gray-400" : "text-gray-200"}`}>{b.title}</span>
                 {!isDone(b) && <span className="text-[15px] text-gray-400">{b.goal}.</span>}
-                {on && b.why && <span className="text-[15px] text-gray-400">{whys.get(b.skill) ?? b.why}</span>}
+                {on && b.why && <span className="text-[15px] text-gray-400">{whys.get(practiceKey(b)) ?? b.why}</span>}
                 <span className="text-[15px]">
                   <Count b={b} />
                 </span>
@@ -75,6 +77,11 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
                   <button className={`${PRIMARY} mt-3 self-start max-sm:self-stretch`} onClick={() => start(b)} disabled={opening !== null}>
                     {opening === b.id ? "Opening" : b.startedAt === null ? `Start ${short(b)}` : `Go on with ${short(b)}`}
                   </button>
+                )}
+                {on && howOf(b) && (
+                  <div className="mt-1">
+                    <HowTo how={howOf(b)!} />
+                  </div>
                 )}
               </div>
               {!on && !isDone(b) && (

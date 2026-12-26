@@ -32,6 +32,8 @@ import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { type DrillKind, caseInfo, meanLength } from "./cases";
 import { change, holm, mean, pAbove, sd, tTail, trimmed, winsor } from "./stats";
 import { type CoachRow, PARTS, PART_PHRASE, type PartId, type SkillId } from "./types";
+import { PART_PRACTICE, type PracticeRef, skillOf } from "../practice/howTo";
+import { GROUP_WORDS, mistakeCause, mistakesBy } from "../practice/mistakes";
 
 /** Solves the questions about habits look at. */
 export const HABIT_WINDOW = 200;
@@ -60,6 +62,8 @@ export interface CaseItem {
   costMs: number;
   /** Slow to see, or slow to turn. */
   side: "see" | "turn";
+  /** A pair case: turns over the way the site shows. */
+  over: number;
 }
 
 export interface Finding {
@@ -67,8 +71,8 @@ export interface Finding {
   part: PartId | null;
   /** One plain sentence: what happens. */
   title: string;
-  /** One plain sentence: what to do. */
-  action: string;
+  /** How to practise it (practice/howTo); null: nothing to be done about it but the next finding. */
+  how: PracticeRef | null;
   /** Seconds a solve. */
   effectMs: number;
   /** Samples behind it, and of what: "181 solves". */
@@ -81,12 +85,12 @@ export interface Finding {
   evidence: string[];
   /** Compared with a rule of thumb, not with yourself. */
   thumb?: true;
-  /** What trains it; null: advice only. */
+  /** What trains it in the app (skillOf its `how`); null: there is no such drill. */
   skill: SkillId | null;
   cases?: CaseItem[];
 }
 
-interface Candidate extends Omit<Finding, "p" | "sure"> {
+interface Candidate extends Omit<Finding, "p" | "sure" | "skill"> {
   p: number;
   /** False: the newest solves no longer show it. */
   still: boolean;
@@ -127,14 +131,13 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
     id: "first-pair",
     part: "f2l_wait",
     title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(more)} more than before the others.`,
-    action: "Find the first pair during inspection, and keep your eyes on it while the cross finishes.",
+    how: { id: "first-pair" },
     effectMs: more,
     n: first.n,
     of: "solves",
     p: first.p,
     still: first.still,
     evidence: [`You waited longer before the first pair than before the others in ${good.filter((r) => r.pairs[0].look > mean(r.pairs.slice(1).map((p) => p.look))).length} of ${good.length} solves.`, `A sub-${level} solver usually has about ${s2(LEVEL_PARTS[level].f2lBetween / 4)} there.`],
-    skill: "first-pair",
   });
 
   for (let k = 0; k < 4; k++) {
@@ -145,14 +148,14 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       id: `pair-${k + 1}`,
       part: "f2l_turn",
       title: `Your ${POSITION[k]} pair takes ${s1(h.m)} longer than the other three.`,
-      action: k === 3 ? "The last pair has only one free slot: look for it while the third goes in." : "Slow down a little on the pair before it, and look for this one meanwhile.",
+      // the turns of the first pair: the wait before it has its own question
+      how: k === 0 ? { id: "pair-stop" } : { id: "late-pair", pair: k + 1 },
       effectMs: h.m,
       n: h.n,
       of: "solves",
       p: h.p,
       still: h.still,
       evidence: [`By pair: ${[0, 1, 2, 3].map((i) => s2(mean(winsor(good.map((r) => pairMs(r.pairs[i])))))).join(", ")}.`],
-      skill: "lookahead",
       unless: ["slots:back", "slots:one"],
     });
   }
@@ -174,28 +177,26 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       id: "slots:back",
       part: "f2l_turn",
       title: `Pairs into the back slots take ${s1(back.m)} longer each.`,
-      action: "Practise the two back slots alone until they need no turn of the cube and no second look.",
+      how: { id: "slot-slow", slots: ["BR", "BL"] },
       effectMs: back.m * 2,
       n: back.n,
       of: "solves",
       p: isBack ? back.p : 1,
       still: back.still,
       evidence: [slotEvidence],
-      skill: "slots:BR+BL",
     });
     for (const o of one)
       out.push({
         id: `slots:one:${o.x}`,
         part: "f2l_turn",
         title: `The ${SLOT_NAME[o.x]} slot takes ${s1(o.h.m)} longer than the others.`,
-        action: `Practise only the ${SLOT_NAME[o.x]} slot for a while.`,
+        how: { id: "slot-slow", slots: [o.x] },
         effectMs: o.h.m,
         n: o.h.n,
         of: "solves",
         p: isBack ? 1 : o.h.p,
         still: o.h.still,
         evidence: [slotEvidence],
-        skill: `slots:${o.x}`,
       });
   }
   return out;
@@ -209,7 +210,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const out: Candidate[] = [];
   const kept = currentRows(rows);
   const at = `typical at ${(avg / 1000).toFixed(1)} s`;
-  const add = (id: string, xs: number[], usual: number, slack: number, c: Pick<Candidate, "part" | "title" | "action" | "skill" | "evidence" | "effectMs"> & { unless?: string[]; of?: string }) => {
+  const add = (id: string, xs: number[], usual: number, slack: number, c: Pick<Candidate, "part" | "title" | "how" | "evidence" | "effectMs"> & { unless?: string[]; of?: string }) => {
     const h = habit(xs, usual + slack);
     out.push({ of: "solves", ...c, id, n: h.n, p: xs.length >= 30 ? h.p : 1, still: h.still, thumb: true });
   };
@@ -222,18 +223,16 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   add("f2l-moves", moves, t.f2lMoves, 3, {
     part: "f2l_turn",
     title: `Your F2L takes ${mMoves.toFixed(0)} moves, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
-    action: "Look up your longest pair cases: most need 8 moves or fewer.",
+    how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
     evidence: [`${mMoves.toFixed(1)} moves in F2L; about ${t.f2lMoves.toFixed(0)} is ${at}. Each move takes you ${s2(mPer)}.`],
-    skill: "lookahead",
   });
   add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
     part: "f2l_turn",
     title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} moves a second.`,
-    action: "Repeat your most common pair cases until they run without thinking.",
+    how: { id: "f2l-speed" },
     effectMs: (mPer - usualPer) * mMoves,
     evidence: [`${s2(mPer)} a move against about ${s2(usualPer)}, ${at}. Your number of moves (${mMoves.toFixed(0)}) is not the reason.`],
-    skill: "lookahead",
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
@@ -243,30 +242,34 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   add("cross-pause", cPause, usualStop, 150, {
     part: "cross",
     title: `You stop inside the cross for ${s1(mean(winsor(cPause)))}.`,
-    action: "Plan the cross to its last move before you start, then turn it in one go.",
+    how: { id: "cross-stops" },
     effectMs: mean(winsor(cPause)) - usualStop,
     evidence: [`About ${s2(usualStop)} is ${at}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
-    skill: "cross",
   });
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
   add("cross-moves", cMoves, t.crossMoves, 1, {
     part: "cross",
     title: `Your cross takes ${mean(cMoves).toFixed(1)} moves.`,
-    action: "Look for one shorter way before you start: 8 moves or fewer is always possible.",
+    how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} is ${at}; the shortest cross takes 5.8 on average.`],
-    skill: "cross",
   });
-  const slow = (id: PartId, title: string, action: string, skill: SkillId, unless: string[] = []) => {
+  const slow = (id: PartId, title: string, how: PracticeRef, unless: string[] = []) => {
     const ok = rows.filter((r) => (id.startsWith("oll") ? r.oll.ok : id.startsWith("pll") ? r.pll.ok : id === "auf" ? r.oll.ok && r.pll.ok : id === "f2l_wait" ? clean(r) : true));
     const xs = ok.map((r) => r.parts[id]);
     const m = mean(kept.map((r) => r.parts[id]));
-    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), action, skill, unless, effectMs: m - per[id], evidence: [`${s2(m)} against about ${s2(per[id])}, ${at}. It is ${s2(targetParts(LEVEL_PARTS[level])[id])} at sub-${level}.`] });
+    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), how, unless, effectMs: m - per[id], evidence: [`${s2(m)} against about ${s2(per[id])}, ${at}. It is ${s2(targetParts(LEVEL_PARTS[level])[id])} at sub-${level}.`] });
   };
-  slow("f2l_wait", "The pauses in your F2L add up to {t}.", "Turn slower and never stop: look for the next pair while this one goes in.", "lookahead", ["first-pair", "rotations"]);
-  slow("oll_recog", "It takes you {t} to see which OLL you have.", "Practise recognising OLLs on the screen, all cases mixed.", "recog:oll", ["cases:oll"]);
-  slow("pll_recog", "It takes you {t} to see which PLL you have.", "Practise recognising PLLs from two sides, all cases mixed.", "recog:pll", ["cases:pll"]);
-  slow("auf", "You hesitate {t} around the last layer's U turns.", "Decide the U turn while the algorithm before it is still running.", "recog:pll");
+  // waiting for the next pair, or stopping inside one: two things to practise
+  const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
+  const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
+  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, most of it too much inside the pairs.", { id: "pair-stop" }, ["first-pair", "rotations"]);
+  else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
+  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
+  slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
+  // where the top goes before an algorithm, or the last turn of the solve
+  const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));
+  slow("auf", atEnd ? "Turning the top into place takes you {t} a solve, most of it before the last turn." : "Turning the top into place before OLL and PLL takes you {t} a solve.", { id: atEnd ? "auf-last" : "auf-before" });
   return out;
 }
 
@@ -278,16 +281,20 @@ function cases(rows: readonly CoachRow[], kind: DrillKind, level: Level): Candid
     look: number;
     turn: number;
     len: number;
+    over: number;
   }
   const seen: Seen[] = [];
   for (const r of rows) {
     if (kind === "f2l") {
       for (const p of r.pairs)
         // (an F2L case has another algorithm for each slot: the turns done count, up to what the case needs)
-        if (p.ok && p.case?.startsWith("f2l:")) seen.push({ name: p.case.slice(4), look: 0, turn: p.pause + p.turn, len: Math.min(p.moves, caseInfo("f2l", p.case.slice(4))?.length ?? 0) });
+        if (p.ok && p.case?.startsWith("f2l:")) {
+          const shown = caseInfo("f2l", p.case.slice(4))?.length ?? 0;
+          seen.push({ name: p.case.slice(4), look: 0, turn: p.pause + p.turn, len: Math.min(p.moves, shown), over: p.moves - shown });
+        }
     } else {
       const u = r[kind];
-      if (u.ok && u.case) seen.push({ name: u.case, look: u.look, turn: u.exec, len: caseInfo(kind, u.case)?.length ?? 0 });
+      if (u.ok && u.case) seen.push({ name: u.case, look: u.look, turn: u.exec, len: caseInfo(kind, u.case)?.length ?? 0, over: 0 });
     }
   }
   const all = seen.filter((x) => x.len > 0);
@@ -346,15 +353,14 @@ function cases(rows: readonly CoachRow[], kind: DrillKind, level: Level): Candid
       set: `cases:${kind}`,
       part: kind === "f2l" ? "f2l_turn" : see > excess / 2 ? (`${kind}_recog` as PartId) : (`${kind}_exec` as PartId),
       title: `${NAME[kind]}${name}`,
-      action: "",
+      how: null,
       effectMs: cost,
       n: idx.length,
       of: "times",
       p,
       still: mean(recent) - exp >= excess / 2,
       evidence: [],
-      skill: `drill:${kind}:${name}`,
-      cases: [{ kind, name, n: idx.length, meanMs: m, expectedMs: exp, costMs: cost, side: kind !== "f2l" && see > excess / 2 ? "see" : "turn" }],
+      cases: [{ kind, name, n: idx.length, meanMs: m, expectedMs: exp, costMs: cost, side: kind !== "f2l" && see > excess / 2 ? "see" : "turn", over: mean(idx.map((i) => all[i].over)) }],
     });
   }
   return out;
@@ -386,33 +392,29 @@ function sittings(rows: readonly CoachRow[]): Candidate[] {
     id: "warm-up",
     part: null,
     title: `Your first three solves of a sitting are ${s1(mean(warm))} slower than the rest.`,
-    action: "Begin with three solves that do not count, before you drill or time anything.",
+    how: { id: "warm-up" },
     effectMs: (mean(warm) * 3) / Math.max(1, size),
     n: warm.length,
     of: "sittings",
     p: warm.length >= 6 ? pAbove(warm, 300) : 1,
     still: true,
     evidence: [`In ${warm.filter((x) => x > 0).length} of ${warm.length} sittings with eight solves or more.`],
-    skill: null,
   });
   const long = all.filter((x) => x.length >= 24).map((x) => ms(x.slice(-Math.floor(x.length / 4))) - ms(x.slice(Math.floor(x.length / 4), Math.floor(x.length / 2))));
   out.push({
     id: "tired",
     part: null,
     title: `At the end of long sittings you are ${s1(mean(long))} slower.`,
-    action: "Stop, or take a break, after about twenty timed solves.",
+    how: { id: "tired" },
     effectMs: mean(long) / 4,
     n: long.length,
     of: "long sittings",
     p: long.length >= 5 ? pAbove(long, 300) : 1,
     still: true,
     evidence: ["The last quarter against the second quarter of sittings with 24 solves or more."],
-    skill: null,
   });
   return out;
 }
-
-const MISTAKE_NAME = { undo: "turns you undid", pair: "pairs put in wrong", alg: "algorithms that went wrong", auf: "U turns corrected" };
 
 function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
   const out: Candidate[] = [];
@@ -420,21 +422,21 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
   const usual = typicalAt(avg).parts.mistakes;
   const h = habit(rows.map((r) => r.parts.mistakes), usual + 100);
   const now = mean(currentRows(rows).map((r) => r.parts.mistakes));
-  const kinds = (Object.keys(MISTAKE_NAME) as (keyof typeof MISTAKE_NAME)[]).map((k) => ({ k, ms: mean(rows.map((r) => r.wrong[k])) })).sort((a, b) => b.ms - a.ms);
+  const cause = mistakeCause(rows);
+  const kinds = mistakesBy(rows).filter((x) => x.ms / rows.length >= 20);
   const withOne = rows.filter((r) => r.parts.mistakes > 300).length;
   out.push({
     id: "mistakes",
     part: "mistakes",
-    title: `Mistakes cost you ${s1(now)} a solve, mostly ${MISTAKE_NAME[kinds[0].k]}.`,
-    action: "Do sets where the only goal is a solve without a mistake, a little slower than usual.",
+    title: `Mistakes cost you ${s1(now)} a solve, ${cause.words}.`,
+    how: cause.how,
     effectMs: now - LEVEL_PARTS[level].mistakes,
     n: h.n,
     of: "solves",
     p: h.p,
     still: h.still,
-    evidence: [`${withOne} of ${rows.length} solves had one. By kind: ${kinds.filter((x) => x.ms >= 20).map((x) => `${MISTAKE_NAME[x.k]} ${s2(x.ms)}`).join(", ")}.`, `About ${s2(usual)} is typical at ${(avg / 1000).toFixed(1)} s.`],
+    evidence: [`${withOne} of ${rows.length} solves had one. By kind: ${kinds.map((x) => `${GROUP_WORDS[x.id]} ${s2(x.ms / rows.length)}`).join(", ")}.`, `About ${s2(usual)} is typical at ${(avg / 1000).toFixed(1)} s.`],
     thumb: true,
-    skill: "clean",
   });
 
   const med = [...rows].sort((a, b) => a.ms - b.ms)[Math.floor(rows.length / 2)].ms;
@@ -446,7 +448,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     id: "disasters",
     part: lost[0]?.id === "mistakes" ? "mistakes" : null,
     title: `${Math.round(rate * 100)} % of your solves go badly wrong, over ${s1(med * 1.25)}.`,
-    action: lost[0]?.id === "mistakes" ? "After a mistake, stop for a moment and look, instead of turning on." : `Look at one of them: most of the time was lost in ${PART_PHRASE[lost[0]?.id ?? "f2l_wait"]}.`,
+    how: lost[0]?.id === "mistakes" ? { id: "bad-solves" } : PART_PRACTICE[lost[0]?.id ?? "f2l_wait"],
     effectMs: bad.reduce((a, r) => a + r.ms - med, 0) / rows.length,
     n: rows.length,
     of: "solves",
@@ -455,7 +457,6 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     still: rows.slice(0, RECENT).filter((r) => r.ms > med * 1.25).length / Math.min(RECENT, rows.length) >= rate / 2,
     evidence: [`${bad.length} of ${rows.length} solves. They lost most in: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
     thumb: true,
-    skill: lost[0]?.id === "mistakes" ? "clean" : null,
   });
 
   // What separates fast solves from slow ones: one part has to stand out in both halves of the history
@@ -478,14 +479,13 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       id: "fast-or-slow",
       part: top,
       title: `Your slow solves are slow because of ${PART_PHRASE[top]}: ${Math.round(both.by[top] * 100)} % of the difference to your fast ones.`,
-      action: "Speed elsewhere will not make you steadier; this will.",
+      how: top === "mistakes" ? cause.how : PART_PRACTICE[top],
       effectMs: (both.d * both.by[top]) / 4,
       n: rows.length,
       of: "solves",
       p: stands(a.by[top]) && stands(b.by[top]) ? 0 : 1,
       still: true,
       evidence: [`Your fastest and slowest quarters are ${s1(both.d)} apart, ${s1(both.d * both.by[top])} of it there.`],
-      skill: null,
       unless: ["mistakes", "disasters", "part:f2l_wait"],
     });
   }
@@ -502,14 +502,13 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       id: "planning",
       part: "cross",
       title: `When you plan for more than ${Math.round(cut / 1000)} s, you are ${s1(c?.diff ?? 0)} faster into the first pair.`,
-      action: "Use more of the inspection before you start.",
+      how: { id: "short-plan" },
       effectMs: ((c?.diff ?? 0) * 2) / 3,
       n: planned.length,
       of: "solves",
       p: c && c.diff > 0 ? c.p : 1,
       still: true,
       evidence: [`Cross and the wait after it: ${s2(mean(long))} after long planning, ${s2(mean(quick))} after short.`],
-      skill: "cross",
     });
   }
 
@@ -521,14 +520,13 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       id: "rotations",
       part: "f2l_wait",
       title: `You turn the whole cube ${count.toFixed(1)} times a solve, and wait ${s1(g.m)} for it.`,
-      action: "Solve back pairs from where they are. Turn the cube only while the last pair goes in.",
+      how: { id: "rotations" },
       effectMs: g.m,
       n: g.n,
       of: "solves with the gyroscope",
       p: g.p,
       still: g.still,
       evidence: ["Only the time a rotation took from the gaps between turns counts."],
-      skill: "slots:BR+BL",
     });
   }
   return out;
@@ -560,7 +558,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
   const out: Finding[] = [];
   const finish = (c: Candidate): Finding => {
     const { still: _s, set: _t, unless: _u, ...f } = c;
-    return { ...f, sure: c.p < 0.001 ? "clear" : "likely" };
+    return { ...f, sure: c.p < 0.001 ? "clear" : "likely", skill: f.how && skillOf(f.how) };
   };
   // cases of one set: one finding, the dearest first
   for (const set of ["cases:oll", "cases:pll", "cases:f2l"]) {
@@ -573,18 +571,20 @@ export function findingsOf(rows: readonly CoachRow[], level: Level): Finding[] {
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));
+    // seen late: all cases mixed; else the dearest one alone, and a pair that takes a detour needs the shorter way first
+    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see` } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
     out.push({
       id: set,
       part: cs[0].part,
       title: `${kind === "pll" ? `PLL ${names}` : names} ${items.length === 1 ? "is" : "are"} ${s1(over)} slower than your other ${kind === "f2l" ? "pairs" : `${kind.toUpperCase()}s`} of that length.`,
-      action: seeing ? `You turn ${items.length === 1 ? "it" : "them"} well enough but see ${items.length === 1 ? "it" : "them"} late. Practise recognising ${kind.toUpperCase()}s, all mixed.` : `Drill ${items.length === 1 ? "it" : "them"} until ${items.length === 1 ? "it runs" : "they run"} without a stop, or find a better algorithm.`,
+      how,
       effectMs: effect,
       n: items.reduce((a, i) => a + i.n, 0),
       of: "times seen",
       p: Math.min(...cs.map((c) => c.p)),
       sure: cs[0].p < 0.001 ? "clear" : "likely",
       evidence: items.map((i) => `${kind === "pll" ? "PLL " : ""}${i.name}: ${s2(i.meanMs)}, expected ${s2(i.expectedMs)}, slow to ${i.side}. Seen ${i.n} times. Costs ${s2(i.costMs)} a solve.`),
-      skill: kind !== "f2l" && seeing ? `recog:${kind}` : cs[0].skill,
+      skill: skillOf(how),
       cases: items,
     });
   }

@@ -11,6 +11,7 @@ import { type Gap, type GoalChoice, type Progress, gapOf, progressOf } from "../
 import { subjectsOf } from "../logic/coach/plan";
 import { type Practised, type Week, practised, weekOf } from "../logic/coach/review";
 import type { StoredPlan } from "../logic/coach/types";
+import { practiceKey } from "../logic/practice/howTo";
 import type { Level } from "../logic/insights/levels";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData, refreshCoachData } from "../services/coachData";
 import { checkDay, coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
@@ -32,7 +33,7 @@ export interface CoachView {
   unreadable: number;
   gap: Gap | null;
   findings: Finding[];
-  /** The reason of each block with today's numbers (the plan keeps those it was made with), by skill. */
+  /** The reason of each block with today's numbers (the plan keeps those it was made with), by practiceKey. */
   whys: ReadonlyMap<string, string>;
   plan: StoredPlan | null;
   week: Week | null;
@@ -77,7 +78,7 @@ export function useCoach(): CoachView {
     const plans = storedPlans();
     // which parts moved waits until all are read: from half of them the answer would change a second later
     const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
-    const whys = new Map(subjectsOf({ ...read, rows: data.rows, level }).map((s) => [s.skill as string, s.why]));
+    const whys = new Map(subjectsOf({ ...read, rows: data.rows, level }).map((s) => [practiceKey(s), s.why]));
     return { week, practised: practised(plans, data.all), whys };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);

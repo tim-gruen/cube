@@ -26,7 +26,7 @@
  */
 
 import type { DrillKind } from "../coach/cases";
-import type { SkillId } from "../coach/types";
+import type { PartId, SkillId } from "../coach/types";
 import type { Slot } from "../insights/types";
 
 /** What can be weak. Stored with the plan: keep the ids. */
@@ -113,9 +113,9 @@ const slotsText = (slots: readonly Slot[]) => (slots.length > 1 && slots.every((
 
 type Entry = (r: PracticeRef) => HowTo;
 
-const caseOf = (r: PracticeRef) => (r.name ? caseText(r.kind, r.name) : "the algorithm");
+const caseOf = (r: PracticeRef) => (r.name ? caseText(r.kind, r.name) : r.id === "case-slow" ? `your slowest ${r.kind === "pll" ? "PLL" : "OLL"}` : "the algorithm that went wrong");
 const drillOf = (r: PracticeRef, what: "drill" | "fix"): Exercise =>
-  r.name && r.kind ? { skill: `${what}:${r.kind}:${r.name}` } : { offApp: "20 times the algorithm that went wrong, from a solved cube. Done when ten in a row are right." };
+  r.name && r.kind ? { skill: `${what}:${r.kind}:${r.name}` } : { offApp: `20 times ${caseOf(r)}, from a solved cube. Done when ten in a row are right.` };
 
 const ENTRIES: Record<PracticeId, Entry> = {
   "cross-stops": () => ({
@@ -284,11 +284,13 @@ const ENTRIES: Record<PracticeId, Entry> = {
   }),
   "pair-stop": (r) => ({
     kind: "drill",
-    how: [
-      "Find both pieces before the first turn of the pair.",
-      `Turn ${r.name ? caseOf(r) : "the case you stopped in"} ten times at half speed without a stop.`,
-      "Then ten times at full speed. It stops again? Go back to half speed.",
-    ],
+    how: r.name
+      ? ["Find both pieces before the first turn of the pair.", `Turn ${caseOf(r)} ten times at half speed without a stop.`, "Then ten times at full speed. It stops again? Go back to half speed."]
+      : [
+          "Find both pieces, then decide the whole way for the pair, before its first turn.",
+          "Turn it as slowly as you need to get through without a stop.",
+          "Stopped anyway? Look that case up under Algorithms, F2L, and do it five times.",
+        ],
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
     check: "The stops inside your pairs get shorter.",
@@ -489,6 +491,41 @@ const ENTRIES: Record<PracticeId, Entry> = {
     };
   },
 };
+
+/** The entry for a part of the solve when no more is known than that it costs time; null: nothing to practise. */
+export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
+  cross: { id: "cross-stops" },
+  f2l_wait: { id: "f2l-pauses" },
+  f2l_turn: { id: "f2l-speed" },
+  oll_recog: { id: "oll-see" },
+  oll_exec: { id: "case-slow", kind: "oll" },
+  pll_recog: { id: "pll-see" },
+  pll_exec: { id: "case-slow", kind: "pll" },
+  auf: { id: "auf-before" },
+  mistakes: { id: "mistakes-mixed" },
+  stop: null,
+};
+
+/** The entry a skill of the coach stands for; null: solving is all there is to it. */
+export function refOf(skill: SkillId): PracticeRef | null {
+  if (skill === "cross") return { id: "cross-stops" };
+  if (skill === "first-pair") return { id: "first-pair" };
+  if (skill === "lookahead") return { id: "f2l-pauses" };
+  if (skill === "slots:moves") return { id: "f2l-moves" };
+  if (skill === "slots:all") return { id: "f2l-speed" };
+  if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
+  if (skill === "recog:oll") return { id: "oll-see" };
+  if (skill === "recog:pll") return { id: "pll-see" };
+  if (skill === "clean") return { id: "mistakes-mixed" };
+  const [what, kind, ...rest] = skill.split(":");
+  if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
+  return null;
+}
+
+/** A block's entry, also of one stored before blocks had it. */
+export const howOf = (b: { skill: SkillId; how?: PracticeRef | null }): PracticeRef | null => b.how ?? refOf(b.skill);
+/** One weakness on one page: the skill alone does not tell, several are trained by the same drill. */
+export const practiceKey = (b: { skill: SkillId; how?: PracticeRef | null }) => `${b.skill}|${howOf(b)?.id ?? ""}`;
 
 export const howTo = (r: PracticeRef): HowTo => ENTRIES[r.id](r);
 /** What it trains in the app; null: there is no such drill. */

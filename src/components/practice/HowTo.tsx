@@ -1,0 +1,104 @@
+/**
+ * How to practise a weakness, wherever the site names one: the button that
+ * starts the exercise, the steps in place on request, and the steps on the
+ * way into a block. The words are logic/practice/howTo, the numbers those of
+ * the coach's block (services/coachPlan). Used by any page that has a
+ * PracticeRef:
+ *
+ *   <PracticeButton how={ref} why={sentence} />   the one button
+ *   <HowTo how={ref} />                           "How to practise this", closed
+ *   <BlockSteps block={id} />                     before the first try of a block
+ *
+ * Never to be shown while the cube is being turned.
+ */
+
+import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
+import { draftBlock } from "../../logic/coach/plan";
+import type { PartId } from "../../logic/coach/types";
+import { blockHow, practiceDraft, startPractice } from "../../services/coachPlan";
+
+export const PRACTICE_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-white/10 px-4 text-[15px] font-semibold text-gray-100 hover:bg-white/20 disabled:opacity-60";
+
+/** "Start 20 times T perm". Nothing where the app has no exercise for it: the steps say one without the app. */
+export function PracticeButton({ how, why, part, className = PRACTICE_BUTTON }: { how: PracticeRef; why?: string; part?: PartId | null; className?: string }) {
+  const [state, setState] = useState<"" | "opening" | "failed">("");
+  const skill = skillOf(how);
+  if (!skill) return null;
+  // the number and the name are the same whatever the marks are
+  const { title } = draftBlock(skill, { rows: [], level: 12, history: [] });
+  const start = () => {
+    setState("opening");
+    startPractice(how, why, part).then(
+      () => setState(""),
+      () => setState("failed")
+    );
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-3">
+      <button className={className} onClick={start} disabled={state === "opening"}>
+        {state === "opening" ? "Opening" : `Start ${title.split(",")[0]}`}
+      </button>
+      {state === "failed" && <span className="text-[15px] text-gray-300">That could not be opened. Try once more.</span>}
+    </span>
+  );
+}
+
+function Steps({ how }: { how: readonly string[] }) {
+  if (how.length === 1) return <p>{how[0]}</p>;
+  return (
+    <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-gray-500">
+      {how.map((s) => (
+        <li key={s}>{s}</li>
+      ))}
+    </ol>
+  );
+}
+
+/** What the exercise is and what counts, then how to see that it works. */
+function Exercise({ how }: { how: PracticeRef }) {
+  const h = howTo(how);
+  const draft = practiceDraft(how);
+  return (
+    <>
+      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>{draft.title}. What counts: {draft.goal[0].toLowerCase() + draft.goal.slice(1)}.</p>}
+      <p>
+        It works when: {h.check[0].toLowerCase() + h.check.slice(1)}
+        {h.basis === "thumb" && " These steps are a rule of thumb."}
+      </p>
+    </>
+  );
+}
+
+/** Closed at first. Where knowing it is enough and there is nothing to repeat, the one sentence stands there instead. */
+export function HowTo({ how, open = false }: { how: PracticeRef; open?: boolean }) {
+  const [shown, setShown] = useState(open);
+  const h = howTo(how);
+  if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300">{h.how[0]}</p>;
+  return (
+    <details open={open} onToggle={(e) => setShown(e.currentTarget.open)} className="group">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={16} className="group-open:rotate-90" aria-hidden />
+        How to practise this
+      </summary>
+      {shown && (
+        <div className="flex max-w-prose flex-col gap-2 pb-2 pl-5 text-[15px] text-gray-300">
+          <Steps how={h.how} />
+          <Exercise how={how} />
+        </div>
+      )}
+    </details>
+  );
+}
+
+/** A block's steps on the way in. The caller shows it only before the first try, and never while turning. */
+export function BlockSteps({ block }: { block: string }) {
+  const how = blockHow(block);
+  if (!how) return null;
+  return (
+    <div className="max-w-prose text-[15px] text-gray-200" data-testid="block-steps">
+      <Steps how={howTo(how).how} />
+    </div>
+  );
+}

@@ -42,6 +42,8 @@ export interface Plants {
   /** Share of solves with an undone sequence, and its length. */
   mistakeShare?: number;
   mistakeMs?: number;
+  /** Where it happens: at turn `at` of the cross, a pair, the OLL or the PLL (only of `case`). Default: right after a pair's first turn. */
+  mistakeIn?: { step: "cross" | "pair" | "oll" | "pll"; at: number; case?: string };
   /** Regrips per solve (gyroscope), and what each costs. */
   rotations?: { perSolve: number; ms: number };
   /** Cross faster by this for each second of planning (planMs recorded). */
@@ -138,6 +140,7 @@ interface Step {
   stop?: { at: number; ms: number };
   /** Undone moves put in before move k. */
   slip?: { at: number; ms: number };
+  case?: string;
 }
 
 export function syntheticHistory(options: HistoryOptions = {}): History {
@@ -207,7 +210,7 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
       const body = turns(alg);
       const moves = joined([...(auf ? [auf] : []), ...body]);
       const total = (exec - 300) * (0.25 + (0.75 * body.length) / meanLen) * form + nicety(`${kind}:${name}`) + (plant && !plant.see ? r.spread(plant.ms, 0.3) : 0);
-      steps.push({ moves, waitMs: wait(see, 0.5) + (plant?.see ? r.spread(plant.ms, 0.3) : 0), perMove: Math.max(60, total / Math.max(1, moves.length - 1)), stop: auf ? { at: 1, ms: wait(t.parts.auf / 1.5) } : undefined });
+      steps.push({ case: name, moves, waitMs: wait(see, 0.5) + (plant?.see ? r.spread(plant.ms, 0.3) : 0), perMove: Math.max(60, total / Math.max(1, moves.length - 1)), stop: auf ? { at: 1, ms: wait(t.parts.auf / 1.5) } : undefined });
     };
     layer("oll", t.parts.ollRecog, t.parts.ollExec - 120, 10.5);
     layer("pll", t.parts.pllRecog, t.parts.pllExec - 420, 13.5);
@@ -215,7 +218,14 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
     if (last) steps.push({ moves: [last], waitMs: 0, perMove: 230 });
 
     const share = plants.mistakeShare ?? 0.35;
-    if (r.next() < share) steps[1 + Math.floor(r.next() * 4)].slip = { at: 1, ms: r.spread(plants.mistakeMs ?? t.parts.mistakes / 0.35, 0.6) };
+    if (r.next() < share) {
+      const slip = { at: 1, ms: 0 };
+      const pair = 1 + Math.floor(r.next() * 4);
+      slip.ms = r.spread(plants.mistakeMs ?? t.parts.mistakes / 0.35, 0.6);
+      const m = plants.mistakeIn;
+      const step = steps[!m || m.step === "pair" ? pair : { cross: 0, oll: 5, pll: 6 }[m.step]];
+      if (!m?.case || step.case === m.case) step.slip = { ...slip, at: m ? Math.min(m.at, step.moves.length - 1) : 1 };
+    }
     const warm = plants.warmupMs && inDay < 3 ? r.spread(plants.warmupMs, 0.3) : 0;
     const whole = steps.reduce((a, s) => a + s.moves.length, 0);
 

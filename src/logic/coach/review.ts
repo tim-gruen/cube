@@ -41,7 +41,13 @@ export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
     const k = kind as "oll" | "pll";
     return (r) => (r[k].ok && r[k].case === name ? r[k].look + r[k].exec : null);
   }
-  if (skill === "clean" || skill.startsWith("fix:")) return (r) => r.parts.mistakes;
+  if (skill.startsWith("fix:")) {
+    // what went wrong whenever the case came up
+    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const name = rest.join(":");
+    return (r) => (r[k]?.case === name ? r.wrongIn[k] : null);
+  }
+  if (skill === "clean") return (r) => r.parts.mistakes;
   return (r) => r.ms;
 }
 
