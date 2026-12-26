@@ -3,7 +3,7 @@
 :root {
   /* native controls (selects, scrollbars) and system colours follow the theme */
   color-scheme: dark;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Archivo", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
@@ -31,16 +31,16 @@
      gray-NNN class or a white/N% overlay, so remapping the variables here
      flips the whole app to a plain black/gray look without touching
      individual components. */
-  --color-gray-950: oklch(14.5% 0 0);
-  --color-gray-900: oklch(20.5% 0 0);
-  --color-gray-800: oklch(26.9% 0 0);
-  --color-gray-700: oklch(37.1% 0 0);
-  --color-gray-600: oklch(43.9% 0 0);
-  --color-gray-500: oklch(55.6% 0 0);
-  --color-gray-400: oklch(70.8% 0 0);
-  --color-gray-300: oklch(87% 0 0);
-  --color-gray-200: oklch(92.2% 0 0);
-  --color-gray-100: oklch(97% 0 0);
+  --color-gray-950: #1a1c1f; /* the ground: graphite, so the black cube stands out */
+  --color-gray-900: #212428;
+  --color-gray-800: #2e3237;
+  --color-gray-700: #4a5057;
+  --color-gray-600: #7d848c;
+  --color-gray-500: #949ba3;
+  --color-gray-400: #aeb4bb;
+  --color-gray-300: #d5d9dd;
+  --color-gray-200: #e5e8ea;
+  --color-gray-100: #f3f4f5;
 }
 
 /* ─── Light theme ───
@@ -65,13 +65,13 @@
    both themes. */
 [data-theme="light"] {
   color-scheme: light;
-  --color-gray-950: oklch(98.5% 0 0);
-  --color-gray-900: oklch(97% 0 0);
-  --color-gray-800: oklch(92.2% 0 0);
-  --color-gray-700: oklch(59.8% 0 0);
-  --color-gray-600: oklch(54.3% 0 0);
-  --color-gray-500: oklch(49.1% 0 0);
-  --color-gray-400: oklch(43.9% 0 0);
+  --color-gray-950: #e9ebed;
+  --color-gray-900: #f4f5f6;
+  --color-gray-800: #d6dade;
+  --color-gray-700: #7c838b;
+  --color-gray-600: #646b73;
+  --color-gray-500: #575d65;
+  --color-gray-400: #494f56;
   --color-gray-300: oklch(37.1% 0 0);
   --color-gray-200: oklch(26.9% 0 0);
   --color-gray-100: oklch(20.5% 0 0);
@@ -85,9 +85,36 @@
   --insight-slow: #c2410c; /* orange-700 */
 }
 
+/* One family everywhere: figures and moves are set in tabular figures instead of
+   a monospaced face. The class stays because the whole app marks figures with it. */
 .font-mono,
 .mono {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The running / final time, and nothing else. */
+.time-hero {
+  font-stretch: 112%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--move-current);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 * {
@@ -178,25 +205,25 @@
 
 /* ─── Timer states ─── */
 .timer-glow-running {
-  text-shadow: 0 0 60px rgba(255, 255, 255, 0.1);
+  text-shadow: none;
 }
 
 .timer-glow-solved {
-  text-shadow: 0 0 60px rgba(52, 211, 153, 0.25);
+  text-shadow: none;
 }
 
 .timer-glow-inspecting {
-  text-shadow: 0 0 60px rgba(250, 204, 21, 0.2);
+  text-shadow: none;
 }
 
 /* Spacebar/BT-timer hold-to-start feedback — red while held but not yet past
    the minimum hold duration, green once armed (release now to start). */
 .timer-glow-holding {
-  text-shadow: 0 0 60px rgba(248, 113, 113, 0.25);
+  text-shadow: none;
 }
 
 .timer-glow-armed {
-  text-shadow: 0 0 60px rgba(52, 211, 153, 0.35);
+  text-shadow: none;
 }
 
 /* ─── MoveSequenceDisplay ─── */
