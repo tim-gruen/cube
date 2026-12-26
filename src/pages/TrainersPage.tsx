@@ -67,11 +67,11 @@ import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoa
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
-import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
+import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
 import { heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
-import { unchecked } from "../logic/crossTraining/doneWatch";
+import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
 import { crossPart, firstWait, readFirstPair, tighterWait } from "../logic/crossTraining/firstPair";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
@@ -126,6 +126,8 @@ const OPTIMAL_SOLUTIONS_SHOWN = 8;
 const STILL_MS = 350;
 /** Analysing an attempt may take this long; then it is saved without. */
 const ANALYSIS_MS = 8000;
+/** A turn the cube has to send again may come this long after the state report that already holds it. */
+const LOST_TURN_MS = 1500;
 
 const TRAINER_CONFIG: SessionConfig = {
   mode: "solve",
@@ -196,6 +198,8 @@ interface WantedCase {
   caseState: State;
   attempt: TrainerAttempt;
   retry: boolean;
+  /** Its solution has been looked at already. */
+  hinted?: boolean;
 }
 
 interface Summary {
@@ -263,6 +267,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const attemptsRef = useRef(attempts);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [review, setReview] = useState<(TrainerReviewRequest & { coached?: CoachedSolution[] }) | null>(null);
+  /** After cross + first pair only the cross is looked at. One object: the review starts over with a new one. */
+  const reviewed = useMemo(() => review && { ...review, attempt: crossPart(review.attempt) }, [review]);
   const [following, setFollowing] = useState<FollowRequest | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [hint, setHint] = useState<WayIn | null>(null);
@@ -270,7 +276,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [helping, setHelping] = useState(false);
   /** Why this case and not a new one. */
   const [info, setInfo] = useState<string | null>(null);
-  /** On the screen only, plan mode: the next case waits, hidden, for a turn — else its clock would run while the last one is read. */
+  /** On the screen only: the next case waits, hidden, for a turn — else its clock would run while the last one is read. */
   const [covered, setCovered] = useState(false);
   const coveredRef = useRef(false);
   /** performance.now() when the case was set up or shown. */
@@ -371,6 +377,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const confirmRef = useRef(confirmManualSetup);
   confirmRef.current = confirmManualSetup;
   const generationSeq = useRef(0);
+  /** A case is on its way. It compares with the cube itself before it is shown. */
+  const generating = useRef(false);
   /** The practice choice the current case was started for. */
   const startedKey = useRef<string | null>(null);
   /** The last attempt that ended: its case is over. */
@@ -411,11 +419,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   };
 
   const startNextAttempt = useCallback(
-    async (wanted?: WantedCase) => {
+    async (wanted?: WantedCase, afterAttempt = false) => {
       const seq = ++generationSeq.current;
       const stale = () => generationSeq.current !== seq;
       comingCase.current = wanted ?? null;
       if (!connectedRef.current) setLost(null); // asked for something else meanwhile
+      generating.current = true;
       setIsGenerating(true);
       setGenError(null);
       // A scramble starts from where the cube is. Without one there is none; when it is back this goes on.
@@ -423,6 +432,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         if (settingsRef.current.virtual || connectedRef.current) return false;
         currentRef.current = null;
         setCurrent(null);
+        generating.current = false;
         setIsGenerating(false);
         return true;
       };
@@ -442,6 +452,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             continue;
           }
           setGenError({ wanted });
+          generating.current = false;
           setIsGenerating(false);
           return;
         }
@@ -455,11 +466,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setCurrent(next);
         setHint(null);
         setRevealed(null);
-        hintUsedRef.current = false;
+        hintUsedRef.current = !!wanted?.hinted;
+        generating.current = false;
         setIsGenerating(false);
         shownAtRef.current = performance.now();
         // A case someone asked for is wanted now.
-        const hide = !wanted && next.virtual && connectedRef.current && trainModeOf(next.def, settingsRef.current) === "plan";
+        const hide = !wanted && next.virtual && connectedRef.current && (afterAttempt || trainModeOf(next.def, settingsRef.current) === "plan");
         cover(hide);
         if (hide) setTargetRef.current("");
         // Already there (the same case asked for twice): nothing to scramble.
@@ -507,6 +519,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const choiceKey = [def.id, variant, difficulty, difficulty === "fixed" ? level : "", settings.slots.join(), bottom, settings.virtual, settings.virtual ? trainMode : ""].join("|");
   useEffect(() => {
     const pending = pendingCase.current;
+    if (pending || startedKey.current !== choiceKey) {
+      // Turned away from it: that is giving up too, and the retry gesture has nothing to bring back.
+      const a = currentRef.current;
+      if (phaseRef.current === "active" && a && startedPlan.current) recordGivenUp(a);
+      gesture.disarm();
+      lastAttempt.current = null;
+    }
     if (pending) {
       pendingCase.current = null;
       startedKey.current = choiceKeyOf(settingsRef.current);
@@ -531,6 +550,15 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // The cube is there (again), "Mark as solved", a state it reports: the same case, from where the cube is now.
   const { resyncs, connected } = cube;
   const cubeSeen = useRef({ resyncs, connected });
+  /** The state the cube last reported itself. Kept as it comes: a turn right behind it changes `session.state` at once. */
+  const reportedRef = useRef<State | null>(null);
+  const session = cube.session;
+  useEffect(() => {
+    const off = session?.on("state", (e) => {
+      if (e.reason !== "move") reportedRef.current = e.state;
+    });
+    return () => void off?.();
+  }, [session]);
   useEffect(() => {
     const before = cubeSeen.current;
     cubeSeen.current = { resyncs, connected };
@@ -540,20 +568,33 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (before.connected && !connected) {
       // The attempt can't go on: turns from here on are not seen. The case was, so next time it is a repeat.
       const seen = !coveredRef.current && (phase === "ready" || phase === "active");
-      if (open && seen) comingCase.current = { ...sameCase(open), retry: true };
+      if (open && seen) comingCase.current = { ...caseAgain(open), retry: true };
       setLost(open && seen ? "attempt" : open && !open.virtual ? "scramble" : "between");
       return;
     }
     if (connected && !before.connected) {
       setLost(null);
       // A case on the screen has been there to look at all along.
-      const same = open && !coveredRef.current ? { ...sameCase(open), retry: open.retry || open.virtual } : undefined;
+      const same = open && !coveredRef.current ? { ...caseAgain(open), retry: open.retry || open.virtual } : undefined;
       void startNextAttempt(comingCase.current ?? same);
       return;
     }
-    if (resyncs === before.resyncs || !connected || a?.virtual || phase === "active" || phase === "done") return;
-    void startNextAttempt(comingCase.current ?? (open ? sameCase(open) : undefined));
+    // A case on the screen has nothing to do with the cube's state.
+    if (resyncs === before.resyncs || !connected || generating.current || a?.virtual || phase === "done") return;
+    if (phase !== "active" || !open) return void startNextAttempt(comingCase.current ?? (open ? caseAgain(open) : undefined));
+    // A turn got lost on the way: by the turns seen the step is never done, and the clock would run on for ever.
+    const reported = reportedRef.current;
+    if (!reported) return;
+    window.setTimeout(() => {
+      if (currentRef.current !== open || phaseRef.current !== "active" || generating.current || passesThrough(open.caseState, moveLogRef.current, reported)) return;
+      setInfo("The cube lost a turn, so the same case again");
+      void startNextAttempt({ ...caseAgain(open), retry: true });
+    }, LOST_TURN_MS);
   }, [resyncs, connected, startNextAttempt]);
+  const moveLogRef = useRef(state.moveLog);
+  moveLogRef.current = state.moveLog;
+  /** The case in play once more; a solution looked at stays looked at. */
+  const caseAgain = (a: Attempt): WantedCase => ({ ...sameCase(a), hinted: hintUsedRef.current });
 
   const retryAttempt = useCallback(
     (a: TrainerAttempt) => {
@@ -571,7 +612,22 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // but an attempt under way no longer matches the cube: the same case again. A case on the screen isn't on the cube.
   const dropMovedAttempt = () => {
     const a = currentRef.current;
-    if (phaseRef.current === "active" && a && !a.virtual) void startNextAttempt(sameCase(a));
+    if (phaseRef.current === "active" && a && !a.virtual && !generating.current) void startNextAttempt({ ...caseAgain(a), retry: true });
+  };
+  /** Back from a dialog over the case: the time spent in it was no planning. */
+  const lookAgain = () => {
+    if (phaseRef.current !== "ready") return;
+    shownAtRef.current = performance.now();
+    setShownAt(shownAtRef.current);
+  };
+
+  /** Whether the attempt under way is one to pass (Plan first). */
+  const startedPlan = useRef(false);
+  /** Stop in the middle. In plan mode the plan did not work, and that counts; in free mode nothing does. */
+  const giveUp = () => {
+    const a = currentRef.current;
+    if (!a || !planning || !moveLogRef.current.length) return newCase();
+    recordGivenUp(a);
   };
 
   const newCase = () => {
@@ -588,12 +644,27 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (finished.current === a) return;
     finished.current = a;
     signalStop("stage-solved", moves.at(-1)!.timestamp);
+    const s = settingsRef.current;
+    const base = attemptOf(a, moves, trainModeOf(a.def, s), false);
+    if (s.sounds && base.trainMode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
+    settle(a, base);
+  };
+
+  /** Given up after the first turn: not passed. */
+  const recordGivenUp = (a: Attempt) => {
+    const moves = moveLogRef.current;
+    if (finished.current === a || !moves.length) return;
+    finished.current = a;
+    signalStop("stage-solved", moves.at(-1)!.timestamp);
+    settle(a, attemptOf(a, moves, "plan", true));
+  };
+
+  const attemptOf = (a: Attempt, moves: MoveRecord[], mode: TrainMode, gaveUp: boolean): TrainerAttempt => {
 
     const first = moves[0].timestamp;
     const s = settingsRef.current;
-    const mode = trainModeOf(a.def, s);
     const written = moves.map((m) => m.move);
-    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(written)).length;
+    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const scrambledAt = turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity;
     const times = timing(moves, a.virtual ? shownAtRef.current : Math.max(shownAtRef.current, scrambledAt));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
@@ -607,7 +678,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       console.error("Trainer: rotations", err);
     }
     const optimalLength = a.level ?? 0;
-    const firstPair = a.def.id === "cross-pair" ? readFirstPair(moves, a.caseState, a.frame) : null;
+    const firstPair = a.def.id === "cross-pair" && !gaveUp ? readFirstPair(moves, a.caseState, a.frame) : null;
     // The cross is what is measured against the shortest way, and what must not stop.
     const measured = firstPair?.crossMoves ?? moveCount;
     if (firstPair) {
@@ -628,7 +699,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       ...(rotationLog ?? {}),
       moveCount,
       optimalLength,
-      overhead: optimalLength ? measured - optimalLength : 0,
+      overhead: optimalLength && !gaveUp ? measured - optimalLength : 0,
       ...(firstPair ? { firstPair } : {}),
       hintUsed: hintUsedRef.current || undefined,
       caseState: encodeState(a.caseState) ?? undefined,
@@ -641,21 +712,25 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       planSeconds: limit || undefined,
       difficulty: a.difficulty ?? undefined,
       retry: a.retry || undefined,
-      isDNF: false,
+      isDNF: gaveUp,
       cube: activeCubeId(),
     };
     if (mode === "plan") base.passed = passes(base, s.passMark);
+    return base;
+  };
+
+  /** An attempt is over: its verdict, the next case, and what the solver has to say. */
+  const settle = (a: Attempt, base: TrainerAttempt) => {
+    const s = settingsRef.current;
     lastAttempt.current = base;
     gesture.arm(a.frame.face.D);
-    if (s.sounds && mode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
-
     const list = [...attemptsRef.current, base];
     attemptsRef.current = list;
     setAttempts(list);
     setInfo(null);
     setSummary({ attempt: base, analysis: [], optimalSolutions: [], note: adapt(a.def, s, list) });
     // The next case first: nothing below may keep it from coming.
-    void startNextAttempt();
+    void startNextAttempt(undefined, true);
     void analyse(a, base);
   };
 
@@ -687,16 +762,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (def.id === "cross-pair" && !ownRef.current.autoWait) setSettings({ autoWait: { ms: firstWait(recentWaits()), since: 0 } });
   }, [def.id, setSettings]);
 
-  /** The solver's part, and saving (which never throws). Without an answer it is saved without. */
+  /** Saving (which never throws), then the solver's part: the page may be closed before that is there. */
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
+    saveTrainerAttempt(base);
+    coachProgressChanged();
     let attempt = base;
     try {
       attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
     } catch (err) {
       console.error("Trainer: analysis", err);
+      return;
     }
+    // Deleted meanwhile: it stays deleted.
+    if (!attemptsRef.current.some((x) => x.id === attempt.id)) return;
     saveTrainerAttempt(attempt);
-    coachProgressChanged();
     attemptsRef.current = attemptsRef.current.map((x) => (x.id === attempt.id ? attempt : x));
     setAttempts(attemptsRef.current);
     if (lastAttempt.current?.id === attempt.id) lastAttempt.current = attempt;
@@ -738,6 +817,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // The verdict stays while the next scramble is turned, until that case is there to look at.
   useEffect(() => {
     if (state.phase === "active") {
+      startedPlan.current = !!currentRef.current && trainModeOf(currentRef.current.def, settingsRef.current) === "plan";
+      // One turn, or all of them at once: it is over already, and this verdict is its own.
+      if (finished.current === currentRef.current) return;
       setSummary(null);
       setInfo(null);
     } else if (state.phase === "ready" && !currentRef.current?.virtual) {
@@ -854,12 +936,15 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
-      {review && (
+      {review && reviewed && (
         <TrainerReview
           key={review.attempt.id}
-          request={{ ...review, attempt: crossPart(review.attempt) }}
+          request={reviewed}
           coached={review.coached}
-          onClose={() => setReview(null)}
+          onClose={() => {
+            setReview(null);
+            lookAgain();
+          }}
           onCubeTurned={dropMovedAttempt}
           onRetry={(a) => {
             setReview(null);
@@ -991,7 +1076,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
                 {!planning && <p className="w-full text-[22px] mb-2">{goal}</p>}
                 {!planning && helpButtons}
-                <button className={`${QUIET} ${planning ? "-ml-3" : ""}`} onClick={newCase}>
+                <button className={`${QUIET} ${planning ? "-ml-3" : ""}`} onClick={giveUp}>
                   Give up
                 </button>
               </div>
@@ -1030,7 +1115,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   </button>
                 </div>
               )}
-              {ready && <p className="mb-10 text-[22px] font-semibold">The next case is up. Your first turn starts it.</p>}
               {summary ? (
                 <TrainerSummary
                   key={summary.attempt.id}
@@ -1223,7 +1307,7 @@ async function withAnalysis(a: Attempt, base: TrainerAttempt): Promise<TrainerAt
   const moveAnalysis: CrossMoveAnalysis[] = [];
   const stage = a.def.stage(a.variant, a.slots);
   // Cross + first pair: the cross is what there is a shortest way for.
-  const written = collapseIdenticalMoves(crossPart(base).moves.map((m) => m.move));
+  const written = collapseIdenticalMoves(oneFaceAtATime(crossPart(base).moves.map((m) => m.move)));
   if (stage && written.length <= 40) {
     const distance = (s: State) => cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
     let s = a.caseState;
@@ -1239,7 +1323,7 @@ async function withAnalysis(a: Attempt, base: TrainerAttempt): Promise<TrainerAt
     ...base,
     optimalSolutions,
     optimalLength,
-    overhead: optimalLength ? (base.firstPair?.crossMoves ?? base.moveCount) - optimalLength : 0,
+    overhead: optimalLength && !base.isDNF ? (base.firstPair?.crossMoves ?? base.moveCount) - optimalLength : 0,
     moveAnalysis,
     wastedMoveCount: moveAnalysis.length ? moveAnalysis.filter((x) => x.wasted).length : undefined,
   };

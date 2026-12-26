@@ -25,7 +25,7 @@
 
 import { type Frame, FRAMES, type State, applyMoves, checks, decodeState, reframe, statesEqual, toCubies, view } from "@wodzik/cubecore/core";
 import type { FirstPair, TrainerAttempt } from "../../types/trainer";
-import { collapseIdenticalMoves } from "../moveReduction";
+import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
 import { BOTTOM_COLOURS } from "../trainerCatalog";
 import { type LinePart, TURN_MS, lineParts } from "./execution";
 
@@ -42,7 +42,7 @@ export function readFirstPair(moves: readonly Turn[], caseState: State, frame: F
   const at = (i: number) => moves[i].timestamp;
   const found: FirstPair = {
     crossTurns,
-    crossMoves: collapseIdenticalMoves(moves.slice(0, crossTurns).map((m) => m.move)).length,
+    crossMoves: collapseIdenticalMoves(oneFaceAtATime(moves.slice(0, crossTurns).map((m) => m.move))).length,
     crossMs: at(crossTurns - 1) - at(0),
     slots: checks.solvedPairs(view(states.at(-1)!, frame)),
     startTurn: null,
@@ -68,8 +68,9 @@ export const isXCross = (a: Pick<TrainerAttempt, "firstPair">): boolean => !!a.f
 
 /** The cross alone, as an attempt of its own: what the solver, the coach and the review can judge. */
 export function crossPart(a: TrainerAttempt): TrainerAttempt {
-  const p = a.firstPair;
-  if (!p) return a;
+  // Given up: a cross that was done by then is one of its own, else it is one given up.
+  const p = a.firstPair ?? (a.type === "cross-pair" && a.isDNF ? doneCross(a) : null);
+  if (!p) return a.type === "cross-pair" ? { ...a, type: "cross" } : a;
   return {
     ...a,
     type: "cross",
@@ -78,8 +79,15 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
     moveCount: p.crossMoves,
     timeMs: p.crossMs,
     execMs: p.crossMs,
+    isDNF: false,
     firstPair: undefined,
   };
+}
+
+function doneCross(a: TrainerAttempt): FirstPair | null {
+  const start = a.caseState ? decodeState(a.caseState) : null;
+  const frame = frameOf(a);
+  return start && frame ? readFirstPair(a.moves, start, frame) : null;
 }
 
 /** The attempt as time: the cross, the wait (the turns made to look around are part of it), the pair. */
@@ -167,7 +175,8 @@ export function tighterWait(attempts: readonly TrainerAttempt[], now: AutoWait):
   if (now.ms <= GOAL_WAIT_MS) return null;
   const waits = attempts
     .filter((a) => a.trainMode === "plan" && !a.retry && !a.hintUsed && a.endedAt > now.since)
-    .flatMap((a) => a.firstPair?.waitMs ?? [])
+    // Given up once the cross was done: the pair was not found at all.
+    .flatMap((a) => (a.isDNF ? (crossPart(a).isDNF ? [] : Infinity) : (a.firstPair?.waitMs ?? [])))
     .slice(-WINDOW);
   if (waits.length < WINDOW || waits.filter((w) => w <= now.ms).length < WITHIN) return null;
   return Math.max(GOAL_WAIT_MS, Math.min(now.ms - 100, tenth(quantile(waits, 0.5))));

@@ -81,6 +81,42 @@ export function collapseIdenticalMoves(moves: string[]): string[] {
 }
 
 /**
+ * Both hands turning opposite sides at once arrive mixed up: R2 with L2 as
+ * R L R L. The same turns one side after the other, so that counting them
+ * (collapseIdenticalMoves) finds the two half turns and not four moves.
+ */
+export function oneFaceAtATime(moves: readonly string[]): string[] {
+  return faceByFace(moves).map((i) => moves[i]);
+}
+
+/** The written moves, each with the first and last raw turn of it (those of two opposite sides may overlap). */
+export function writtenMoves(moves: readonly string[]): { move: string; first: number; last: number }[] {
+  const order = faceByFace(moves);
+  const out: { move: string; first: number; last: number }[] = [];
+  for (let i = 0; i < order.length; ) {
+    let end = i + 1;
+    while (end < order.length && moves[order[end]] === moves[order[i]]) end++;
+    const move = collapseRun(moves[order[i]], end - i);
+    if (move) out.push({ move, first: order[i], last: order[end - 1] });
+    i = end;
+  }
+  return out;
+}
+
+function faceByFace(moves: readonly string[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < moves.length; ) {
+    const face = getMoveBase(moves[i]);
+    let end = i + 1;
+    while (end < moves.length && (getMoveBase(moves[end]) === face || areOppositeFaces(face, getMoveBase(moves[end])))) end++;
+    const run = Array.from({ length: end - i }, (_, k) => i + k);
+    out.push(...run.filter((k) => getMoveBase(moves[k]) === face), ...run.filter((k) => getMoveBase(moves[k]) !== face));
+    i = end;
+  }
+  return out;
+}
+
+/**
  * STM ("slice turn metric") view of a physical move log — for Roux trainer
  * verdicts, where the solver's optimum counts M/E/S slices as ONE move but
  * a smart cube reports a physical slice as TWO opposite face turns (the

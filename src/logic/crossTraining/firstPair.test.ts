@@ -65,6 +65,11 @@ describe("the first turn of the pair", () => {
     const p = readFirstPair(turns("R D"), applyMoves(DONE, "D' R'"), D)!;
     expect(p).toMatchObject({ crossTurns: 2, startTurn: null, waitMs: null, slots: ["FR"] });
   });
+  test("half turns of opposite sides made at once are two moves of the cross", () => {
+    const cross = "F' R2 L2 D'";
+    const moves = turns("F' R L R L D' R:700 U R'");
+    expect(readFirstPair(moves, caseFor(PAIR, cross), D)).toMatchObject({ crossTurns: 6, crossMoves: 4, startTurn: 6, waitMs: 700 });
+  });
   test("no cross, no answer", () => {
     expect(readFirstPair(turns("U"), caseFor(), D)).toBeNull();
   });
@@ -134,6 +139,26 @@ describe("the mark and the words", () => {
     expect(line.filter((x) => x.label).map((x) => x.label)).toEqual(["1.4 s"]);
     for (let i = 1; i < line.length; i++) expect(line[i].from).toBe(line[i - 1].to);
     expect(line.at(-1)).toMatchObject({ pair: true, turning: true });
+  });
+});
+
+describe("given up", () => {
+  const gaveUp = (text: string): TrainerAttempt => ({ ...make("R F' D L R:700 U R'".replace("R F' D L", CROSS)), moves: turns(text), moveCount: text.split(" ").length, overhead: 0, isDNF: true, passed: false, firstPair: undefined });
+  test("before the cross was done: a miss, and a cross that was given up", () => {
+    const a = gaveUp("F' D");
+    expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["gaveUp"]);
+    expect(countsAsPass(a, DEFAULT_PASS_MARK)).toBe(false);
+    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Not passed", why: "You gave up after 2 moves.", passed: false });
+    expect(crossPart(a)).toMatchObject({ type: "cross", isDNF: true });
+    expect(crossPart(a).moves.length).toBe(2);
+  });
+  test("after it: the cross is a whole one, and the pair was not found in time", () => {
+    const a = gaveUp("F' D R2 D' U U'");
+    expect(crossPart(a)).toMatchObject({ type: "cross", isDNF: false, moveCount: 4 });
+    const quick = Array.from({ length: 7 }, () => ({ ...make("F' D R2 D' R:600 U R'"), endedAt: 10 }));
+    const three = Array.from({ length: 3 }, () => ({ ...a, endedAt: 10 }));
+    expect(tighterWait([...three, ...quick], { ms: 1000, since: 0 })).toBeNull();
+    expect(tighterWait([...three.slice(1), ...quick, quick[0]], { ms: 1000, since: 0 })).toBe(600);
   });
 });
 

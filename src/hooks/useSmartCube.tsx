@@ -76,8 +76,8 @@ interface SmartCubeContextValue extends DeviceConnection {
    * Take the cube over: until released, moves go to `fn` alone (the latest
    * taker's, when nested) and no listener — so no session or attempt — sees
    * them. Release returns whether the cube is now somewhere else than when it
-   * was taken; if so (once nobody holds it any more) `resyncs` is bumped and
-   * pages waiting on a scramble or target plan again.
+   * was taken. If it was turned at all, `resyncs` is bumped once nobody holds
+   * it any more, and pages waiting on a scramble or target plan again.
    *
    * What the page has to do: an attempt already RUNNING can't be planned again
    * — its moves so far no longer lead to where the cube is. A page that lets
@@ -152,6 +152,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const markSolved = useCallback(() => connectionRef.current?.markSolved(), []);
   const listenersRef = useRef(new Set<MoveListener>());
   const capturesRef = useRef<{ fn: MoveListener; from: State | null }[]>([]);
+  /** A turn was made since the cube was taken over. */
+  const capturedTurnRef = useRef(false);
   const historyRef = useRef<{ time: number; before: State }[]>([]);
   const simulatedRef = useRef<SimulatedCube | null>(null);
 
@@ -167,7 +169,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const captureMoves = useCallback((fn: MoveListener) => {
     const state = () => connectionRef.current?.state ?? null;
     const capture = { fn, from: state() };
-    const first = capturesRef.current[0]?.from ?? capture.from;
+    if (!capturesRef.current.length) capturedTurnRef.current = false;
     capturesRef.current.push(capture);
     const moved = (from: State | null) => {
       const now = state();
@@ -178,7 +180,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
       if (released) return false;
       released = true;
       capturesRef.current = capturesRef.current.filter((c) => c !== capture);
-      if (!capturesRef.current.length && moved(first)) setResyncs((n) => n + 1);
+      // Also when it was turned back: a target set meanwhile starts from somewhere in between.
+      if (!capturesRef.current.length && capturedTurnRef.current) setResyncs((n) => n + 1);
       return moved(capture.from);
     };
   }, []);
@@ -186,8 +189,10 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   /** A move from the cube: to whoever has taken it over, else to everyone. */
   const deliver = useCallback((move: string, time: number) => {
     const taken = capturesRef.current.at(-1);
-    if (taken) taken.fn(move, time);
-    else for (const listener of listenersRef.current) listener(move, time);
+    if (taken) {
+      capturedTurnRef.current = true;
+      taken.fn(move, time);
+    } else for (const listener of listenersRef.current) listener(move, time);
   }, []);
 
   const disconnect = useCallback(async () => {

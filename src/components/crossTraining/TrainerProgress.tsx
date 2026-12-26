@@ -133,7 +133,9 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
   const fresh = attempts.filter((a) => !a.retry);
   const recent = fresh.slice(-RECENT).map((a) => countsAsPass(a, mark));
   const passed = recent.filter(Boolean).length;
-  const missing = RECENT + MIN_COMPARE - fresh.length;
+  // Given up: a miss, but no time to compare.
+  const finished = fresh.filter((a) => !a.isDNF);
+  const missing = RECENT + MIN_COMPARE - finished.length;
   const passText = plan ? "passed" : mark.maxOver ? `with ${mark.maxOver} extra ${mark.maxOver === 1 ? "move" : "moves"} or fewer` : "the shortest way";
   const results = auto ? auto.results : hasPass ? recent : [];
   return (
@@ -153,14 +155,14 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
           </p>
         )}
       </div>
-      {fresh.length > 0 && (
+      {finished.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-12 gap-y-8">
-          {metricsOf(fresh, plan).map((m) => (
+          {metricsOf(finished, plan).map((m) => (
             <TrendLine key={m.name} metric={m} />
           ))}
         </div>
       )}
-      {fresh.length > 0 && missing > 0 && (
+      {finished.length > 0 && missing > 0 && (
         <p className="text-[15px] text-gray-400">
           Do {missing} more to see whether it is getting better.
         </p>
@@ -181,10 +183,10 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
                     <span className="w-14 shrink-0 text-white font-medium">{formatTimeMs(a.timeMs)}</span>
                     <span className="flex-1 min-w-0 truncate">
                       {[
-                        a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
+                        a.isDNF ? `given up after ${a.moveCount} ${a.moveCount === 1 ? "move" : "moves"}` : a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
                         a.firstPair && (a.firstPair.waitMs === null ? "xcross" : `pair after ${(a.firstPair.waitMs / 1000).toFixed(1)} s`),
                         a.caseName,
-                        a.passed === undefined ? null : a.passed ? "passed" : "not passed",
+                        a.passed === undefined || a.isDNF ? null : a.passed ? "passed" : "not passed",
                         a.retry && "again",
                         a.hintUsed && "with help",
                       ]

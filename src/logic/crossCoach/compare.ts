@@ -9,7 +9,7 @@
 
 import { type Frame, type State, parseAlg, reframe, transformMoves } from "@wodzik/cubecore/core";
 import { heldMoves } from "../frameView";
-import { collapseIdenticalMoves } from "../moveReduction";
+import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
 import { type CrossState, TOKENS, crossKey, faceOf, isCrossDone, moveIndex, readCross, turn } from "./crossModel";
 import { NOTICEABLE, effortOf } from "./effort";
 import { type EdgeStep, edgeNames, edgeSteps, listed } from "./steps";
@@ -80,7 +80,7 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
   const ownPath = path(start, ownMoves);
   const ownSteps = edgeSteps(start, ownMoves);
   const solved = isCrossDone(ownMoves.reduce(turn, start));
-  const count = collapseIdenticalMoves([...moves]).length;
+  const count = collapseIdenticalMoves(oneFaceAtATime(moves)).length;
 
   // The longest way together; then the most edges brought in the same order; then the easier one.
   const rated = solutions.map((s, i) => {

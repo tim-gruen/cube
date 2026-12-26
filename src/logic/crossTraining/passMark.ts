@@ -31,7 +31,7 @@ export const PAUSE_CHOICES = [300, 400, 500, 700] as const;
 /** Starting this much after the limit still counts as in time: a turn is reported when it is finished. */
 export const LATE_GRACE_MS = 500;
 
-export type Miss = "hint" | "late" | "moves" | "pause" | "wait";
+export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait";
 
 type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair">;
 
@@ -44,7 +44,8 @@ export function lateMs(a: Pick<TrainerAttempt, "planMs" | "planSeconds">): numbe
 /** What was missed, the part to work on first in front ([] = passed). */
 export function misses(a: Judged, mark: PassMark): Miss[] {
   const out: Miss[] = [];
-  if (a.hintUsed || a.isDNF) out.push("hint");
+  if (a.isDNF) return ["gaveUp"];
+  if (a.hintUsed) out.push("hint");
   if (isXCross(a)) return out;
   // A stop means the plan ran out; that comes before the number of moves.
   if ((a.longestPauseMs ?? 0) > mark.maxPauseMs) out.push("pause");
@@ -114,6 +115,7 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   const over = `${count(a.overhead)} longer than needed`;
   const pause = pauseText(a);
   const reasons: Record<Miss, string> = {
+    gaveUp: `you gave up after ${count(a.moveCount)}`,
     hint: "you looked at the solution",
     pause: `you paused ${pause?.replace("You paused ", "") ?? ""}`,
     wait: started,

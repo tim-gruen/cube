@@ -6,7 +6,7 @@ import type { TrainerAttempt } from "../../types/trainer";
 import { heldAlg } from "../frameView";
 import { BOTTOM_COLOURS, frameForBottom, trainerById } from "../trainerCatalog";
 import { forBlock } from "./block";
-import { unchecked } from "./doneWatch";
+import { passesThrough, unchecked } from "./doneWatch";
 import { lineParts, longestPause, moveSpans, timing } from "./execution";
 import { gripMatters, holdFrame, holdText, regrip } from "./grip";
 import { LENGTHS, pickMixedLevel } from "./mixed";
@@ -24,6 +24,14 @@ const attempt = (over: Partial<TrainerAttempt> = {}): TrainerAttempt => ({
   id: "a", endedAt: 1000, type: "cross", face: "U", targetLength: 5, scramble: "", timeMs: 1000,
   moves: at("R U F", [0, 200, 400]), moveCount: 5, optimalLength: 5, overhead: 0, isDNF: false,
   trainMode: "plan", longestPauseMs: 200, ...over,
+});
+
+test("a state the cube reports is on the way of the turns seen, or a turn was lost", () => {
+  const log = at("R U F", [0, 100, 200]);
+  const from = applyMoves(solvedState(), "L D");
+  for (const seen of ["", "R", "R U", "R U F"]) expect(passesThrough(from, log, applyMoves(from, seen))).toBe(true);
+  expect(passesThrough(from, log, applyMoves(from, "R F"))).toBe(false);
+  expect(passesThrough(from, log, applyMoves(from, "R U F U"))).toBe(false);
 });
 
 describe("grip: letters, picture and words from one hold", () => {
@@ -61,6 +69,12 @@ describe("execution", () => {
   test("a wait between the two halves of a half turn", () => {
     expect(longestPause(at("U R R", [0, 200, 900]))).toMatchObject({ beforeMove: 2, inside: true });
   });
+  test("half turns of opposite sides at once are two written moves, and the wait after them comes before the third", () => {
+    const moves = at("R L R L U", [0, 20, 200, 220, 1000]);
+    expect(moveSpans(moves)).toEqual([{ first: 0, last: 2 }, { first: 1, last: 3 }]
+      .concat({ first: 4, last: 4 }));
+    expect(longestPause(moves)).toMatchObject({ beforeMove: 3, inside: false });
+  });
   test("full turns are not written moves; one turn has no wait", () => {
     expect(moveSpans(at("U U U U R", [0, 1, 2, 3, 4]))).toEqual([{ first: 4, last: 4 }]);
     expect(longestPause(at("U", [0]))).toBeNull();
@@ -76,6 +90,12 @@ describe("execution", () => {
 });
 
 describe("pass mark", () => {
+  test("given up is a miss for the steps, however few moves it had", () => {
+    const list = Array.from({ length: 6 }, (_, i) => attempt({ isDNF: true, passed: false, overhead: 0, difficulty: "auto", endedAt: 10 + i }));
+    const results = stepResults(list, { type: "cross", variant: "", virtual: false, trainMode: "plan" }, { length: 5, limit: 0, since: 0 }, DEFAULT_PASS_MARK);
+    expect(results).toEqual(Array(6).fill(false));
+    expect(stepChange(results)).toBe(-1);
+  });
   test("one move over without a pause passes; two, a pause, a look or a late start does not", () => {
     expect(passes(attempt({ overhead: 1 }), DEFAULT_PASS_MARK)).toBe(true);
     expect(passes(attempt({ longestPauseMs: 500 }), DEFAULT_PASS_MARK)).toBe(true);

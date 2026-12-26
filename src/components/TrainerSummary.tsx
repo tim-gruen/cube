@@ -70,7 +70,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const coach = canCoach(cross.type);
   const missed = plan ? misses(a, mark) : [];
   // The cross was not what went wrong (or it was looked up): no other way to do it.
-  const quiet = isXCross(a) || missed[0] === "wait" || missed[0] === "hint";
+  const quiet = isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "wait" || missed[0] === "hint";
   const coached = useCoached(cross, coach && !quiet);
   // Too many moves and nothing else: the coach's sentence says what to change, so no general one.
   const tip = coach && missed[0] === "moves" ? null : advice(a, mark);
@@ -85,12 +85,12 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
     return lineParts(a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
   }, [a, plan, mark.maxPauseMs]);
   // Only when there was a better way.
-  const better = useMemo(() => (!quiet && a.overhead > 0 && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
+  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
   const facts = [
     plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
     a.firstPair && `The cross took ${(a.firstPair.crossMs / 1000).toFixed(1)} s and ${a.firstPair.crossMoves} moves, and the shortest way is ${a.optimalLength}. With the pair it was ${a.moveCount} moves.`,
-    plan && !a.firstPair && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
+    plan && !a.firstPair && !a.isDNF && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
     a.caseName && `This was ${a.caseName}.`,
     plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
@@ -188,7 +188,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
             {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
             {analysis.length > 0 && (
               <div>
-                <p className="text-[15px] text-gray-400">{a.firstPair ? "Your cross" : "Your moves"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
+                <p className="text-[15px] text-gray-400">{a.type === "cross-pair" ? "Your cross" : "Your moves"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
                 <div className="flex flex-wrap items-center -ml-2">
                   {analysis.map((m, i) => (
                     <button

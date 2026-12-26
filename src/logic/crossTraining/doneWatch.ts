@@ -7,7 +7,7 @@
  * newest position only, such an attempt was never finished, and lost.
  */
 
-import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
+import { type Frame, type State, applyMoves, statesEqual } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import { type TrainerDef, doneLocally } from "../trainerCatalog";
 
@@ -17,6 +17,12 @@ export interface Watched {
   variant: string;
   slots: readonly F2LSlot[];
   caseState: State;
+}
+
+/** Whether the cube has been in `state` at some point of these turns: a state it reports that it never was in means a turn was lost. */
+export function passesThrough(from: State, moves: readonly { move: string }[], state: State): boolean {
+  let at = from;
+  return statesEqual(at, state) || moves.some((m) => statesEqual((at = applyMoves(at, m.move)), state));
 }
 
 /**

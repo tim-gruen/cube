@@ -124,6 +124,7 @@ export interface TrainerAttempt {
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;
 
+  /** Plan mode: given up after the first turn (`passed` false; `timeMs` is until the last turn, no result). */
   isDNF: boolean;
 }
 
