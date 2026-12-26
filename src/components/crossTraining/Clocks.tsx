@@ -16,9 +16,9 @@ export function SolveClock({ startTime, endTime, running }: { startTime: number 
   return <StillClock ms={seconds * 1000} />;
 }
 
-export function StillClock({ ms, quiet = false }: { ms: number; quiet?: boolean }) {
+export function StillClock({ ms }: { ms: number }) {
   return (
-    <p className={`${HERO} ${quiet ? "text-gray-600" : "text-white"}`} data-testid="time">
+    <p className={`${HERO} text-white`} data-testid="time">
       {formatTimeMs(ms)}
     </p>
   );
