@@ -6,19 +6,16 @@
  * background comparison of old solves can still move it: `pending`).
  */
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import type { Level } from "../logic/insights/levels";
-import { MIN_SAMPLES } from "../logic/insights/types";
 import { heldName } from "../logic/insights/held";
 import { type CostId, type Takeaway, takeawayOf } from "../logic/insights/takeaway";
 import { heldTokens } from "../logic/solveRotations";
-import { goalLevel, type LevelChoice, onLevelChoice, readLevelChoice } from "../services/goalLevel";
+import { goalLevelFor } from "../services/goalLevel";
 import type { SolveRecord } from "../types/solve";
+import { useGoalLevel } from "./useGoalLevel";
 import { useMoveReading } from "./useMoveReading";
 import { currentBoundaries, eligibleFacts, type SolveInsights, useInsightsVersion, useSolveInsights } from "./useSolveInsights";
-
-/** Re-renders when the user picks another goal. */
-export const useLevelChoice = (): LevelChoice => useSyncExternalStore(onLevelChoice, readLevelChoice, readLevelChoice);
 
 export interface SolveTakeaway extends SolveInsights {
   takeaway: Takeaway | null;
@@ -30,14 +27,9 @@ export function useTakeaway(record: SolveRecord | null, options: { about?: reado
   const insights = useSolveInsights(record, { readOnly });
   const { facts, baselines } = insights;
   const reading = useMoveReading();
-  const choice = useLevelChoice();
   const v = useInsightsVersion();
-  const level = useMemo(
-    () => goalLevel(readOnly && facts ? facts.timeMs : baselines && baselines.n >= MIN_SAMPLES ? baselines.total.median : (facts?.timeMs ?? null)),
-    // `choice` is read inside goalLevel
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baselines, facts, readOnly, choice]
-  );
+  const goal = useGoalLevel();
+  const level = readOnly && facts ? goalLevelFor(facts.timeMs) : goal;
   const takeaway = useMemo(() => {
     if (!record || !facts) return null;
     const boundaries = currentBoundaries(record);

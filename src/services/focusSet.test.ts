@@ -48,7 +48,7 @@ describe("focusSet service", () => {
   });
 
   it("an unknown goal and a broken store are no set", () => {
-    expect(start({ goal: "nope" })).toBeNull();
+    expect(start({ goal: "nope", level: 12 })).toBeNull();
     localStorage.setItem(KEY, "{broken");
     reload();
     expect(current()).toBeNull();

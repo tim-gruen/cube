@@ -37,6 +37,7 @@ import {
   MIN_ALG_MS,
   MIN_AUF_MS,
   MIN_CASE_SAMPLES,
+  caseUsual,
   MIN_PAIR_MS,
   MIN_LOSS_MS,
   MIN_ROTATION_MS,
@@ -242,7 +243,7 @@ export function candidates(
       confidence: "medium",
       unit: m.unit,
       title: m.top ? `Top layer turned and turned back in ${where}` : `Undo in ${where} (${a} … ${z})`,
-      evidence: `${a} — ${sec(t[m.toMove] - t[m.fromMove])} s — ${z} back.${more}`,
+      evidence: `${a}, then ${z} back ${sec(t[m.toMove] - t[m.fromMove])} s later.${more}`,
       phrase: `${sec(undoMs, 1)} s lost to an undone move in ${where}`,
       replay: { fromMs: m.fromMs, toMs: m.toMs, fromMove: m.fromMove, toMove: m.toMove },
       drill: !u ? undefined : inLL ? drillForUnit(u, false) : u.group === "cross" ? { type: "trainer", trainer: "cross", stage: "cross" } : { type: "trainer", trainer: "f2l", stage: "f2l-1", redo: true },
@@ -290,7 +291,7 @@ export function candidates(
         title: "Pauses before F2L pairs",
         evidence: f.rotation
           ? `${sec(f.budget.idle.f2l_between)} s of waiting before pairs, rotations not counted; your usual is ${sec(x.s.median)} s.`
-          : `${pairs.map((p) => sec(p.lookMs)).join(" · ")} s = ${sec(f.budget.idle.f2l_between)} s, your usual is ${sec(x.s.median)} s.`,
+          : `${pairs.map((p) => sec(p.lookMs)).join(" + ")} s = ${sec(f.budget.idle.f2l_between)} s, your usual is ${sec(x.s.median)} s.`,
         phrase: `${sec(x.lost, 1)} s extra waiting before F2L pairs`,
         replay: span ? replayOfSpan(span) : undefined,
         drill: { type: "trainer", trainer: "f2l", stage: "f2l-1" },
@@ -392,11 +393,11 @@ export function candidates(
       id: `${id}_recog`,
       kind: "bad",
       ms: lost,
-      confidence: "high",
+      confidence: useOwn && !caseUsual(s.n) ? "low" : "high",
       unit: id,
       title: `${caseOrGroup(u)}: slow to recognise`,
       evidence: useOwn
-        ? `${sec(u.gapMs)} s before the first move (${sec(u.lookMs)} s of it waiting); your usual for this case is ${sec(s.median)} s (n=${s.n}).`
+        ? `${sec(u.gapMs)} s before the first move (${sec(u.lookMs)} s of it waiting); ${caseUsual(s.n) ? `your usual for this case is ${sec(s.median)} s` : `the last ${s.n} times you had this case it was about ${sec(s.median)} s`}.`
         : `${sec(u.gapMs)} s before the first move (${sec(u.lookMs)} s of it waiting); your usual for ${groupWord(id)} is ${sec(s.median)} s. ${key ? (seen === 0 ? "First time you had this case." : `Seen ${seen === 1 ? "once" : `${seen} times`} before.`) : ""}`.trim(),
       phrase: `${sec(lost, 1)} s extra to recognise ${caseOrGroup(u)}`,
       replay: span ? replayOfSpan(span) : undefined,
@@ -497,10 +498,10 @@ export function candidates(
         id: `stage:${g}`,
         kind: "good",
         ms: gained,
-        confidence: "high",
+        confidence: useOwn && !caseUsual(ref.n) ? "low" : "high",
         unit: first.id,
         title: `${label} ${sec(now.totalMs)} s`,
-        evidence: `${sec(gained)} s faster than your usual ${sec(ref.median)} s${useOwn ? ` for this case (n=${ref.n})` : ""}.${best ? ` Your best ${groupWord(g)} in the last ${base.totalMs.n} solves.` : ""}`,
+        evidence: `${sec(gained)} s faster than ${useOwn && !caseUsual(ref.n) ? `the last ${ref.n} times you had this case (about ${sec(ref.median)} s)` : `your usual ${sec(ref.median)} s${useOwn ? " for this case" : ""}`}.${best ? ` Your best ${groupWord(g)} in the last ${base.totalMs.n} solves.` : ""}`,
         phrase: `fast ${groupWord(g)}`,
         ...(best ? { best: true as const } : {}),
       });
@@ -559,18 +560,20 @@ export function candidates(
       tone.deltaMs = over;
     }
     const usual = ownCase?.median ?? b.groups[g].totalMs.median;
+    const thin = !!ownCase && !caseUsual(ownCase.n);
+    const reference = thin ? `the last ${ownCase!.n} times you had this case it took about ${sec(usual)} s` : `your usual is ${sec(usual)} s`;
     const waits = now.lookMs + now.aufMs + now.pauseMs;
     const mistakeMs = now.units.reduce((a, u) => a + u.mistakeMs, 0);
     const recogStat = single && recog ? (b.cases[`${single.case?.kind}:${single.case?.name}`]?.look.n ?? 0) >= MIN_CASE_SAMPLES ? b.cases[`${single.case!.kind}:${single.case!.name}`].look : b.idle[`${g}_recog`] : null;
     const evidence = recog && single
-      ? `${sec(single.gapMs)} s of it before the first move (${sec(single.lookMs)} s waiting, your usual ${sec(recogStat?.median ?? 0)} s); ${now.moves} moves in ${sec(now.turnMs)} s of turning. Your usual is ${sec(usual)} s.`
-      : `${now.moves} moves in ${sec(now.turnMs)} s of turning, ${sec(waits)} s of pauses${mistakeMs > 0 ? `, ${sec(mistakeMs)} s of mistakes` : ""}; your usual is ${sec(usual)} s.`;
+      ? `${sec(single.gapMs)} s of it before the first move (${sec(single.lookMs)} s waiting, ${thin ? "before" : "your usual"} ${sec(recogStat?.median ?? 0)} s); ${now.moves} moves in ${sec(now.turnMs)} s of turning. ${reference[0].toUpperCase()}${reference.slice(1)}.`
+      : `${now.moves} moves in ${sec(now.turnMs)} s of turning, ${sec(waits)} s of pauses${mistakeMs > 0 ? `, ${sec(mistakeMs)} s of mistakes` : ""}; ${reference}.`;
     const where = g === "cross" ? "the cross" : label;
     bad.push({
       id: `stage:${g}`,
       kind: "bad",
       ms: tone.deltaMs,
-      confidence: "medium",
+      confidence: thin ? "low" : "medium",
       unit: first.id,
       title: `${label} ${sec(tone.totalMs)} s`,
       evidence,

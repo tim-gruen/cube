@@ -5,7 +5,8 @@
  * turn, the cube, the session below. From the finished scramble to the
  * solved cube: SolveStage, the time and nothing else. Then the result
  * (SolveResult) in the cube's place, with the next scramble already above
- * it; its first turn brings the cube back.
+ * it; its first turn brings the cube back. The averages stand beside either
+ * on a wide window; only the history may fall below the edge.
  *
  * A controller over the shared session reducer: it wires the cube, the
  * spacebar and solved detection to the session, builds the SolveRecord when
@@ -24,6 +25,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectMoveCount, selectSolveTimeMs, selectTPS, selectTracking } from "../state/sessionSelectors";
+import { lostTurn } from "../logic/lostTurn";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
 import { parseMove } from "../logic/moveParser";
 import { sessionMethodsForInput } from "../logic/inputMethod";
@@ -52,10 +54,9 @@ import { OptionButton, SolveOptions } from "../components/solve/SolveOptions";
 import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
-import { useLevelChoice } from "../hooks/useTakeaway";
-import { goalLevel } from "../services/goalLevel";
-import { forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
-import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill, useInsightsVersion } from "../hooks/useSolveInsights";
+import { useGoalLevel } from "../hooks/useGoalLevel";
+import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
+import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
 import { SessionPicker, SessionEditModal } from "../components/SessionManager";
@@ -153,6 +154,7 @@ export default function SolvePage({ onSolved }: SolvePageProps) {
 
   function handleDeleteSession(session: StoredSession) {
     deleteSessionAndSolves(session.id);
+    focusSolvesChanged();
     const next = getSessions();
     setSessions(next);
     if (activeSessionId === session.id) {
@@ -258,6 +260,7 @@ function SolvePageInner({
 
   function handleMoveSolve(record: SolveRecord, targetSessionId: string) {
     patchSolve(record.id, { sessionId: targetSessionId });
+    focusSolvesChanged();
     primeInsights(getSolves(), sessions);
     // Re-read rather than splice locally — covers both directions (a record
     // leaving this session's list, or a Custom-Scrambles-routed one opened
@@ -271,6 +274,7 @@ function SolvePageInner({
     const excluded = record.excluded ? undefined : (true as const);
     patchSolve(record.id, { excluded });
     if (excluded) forgetFocusSolve(record.id);
+    else focusSolvesChanged();
     primeInsights(getSolves(), sessions);
     setSolves(getSolvesForSession(session.id));
     const patched = { ...record, excluded };
@@ -497,7 +501,12 @@ function SolvePageInner({
     // is loaded once at mount, long before any solve can finish, so the
     // empty-array fallback is defensive only — it should never actually be
     // hit.
-    const timedMoves = state.moveLog.map((m) => ({ move: m.move, relativeMs: m.relativeMs }));
+    // A turn that never arrived is put back, else nothing said about the solve is true.
+    const missing = startState && stopMethod === "cube-solved" ? lostTurn(startState, state.moveLog, solveTimeMs) : null;
+    const moveLog = missing
+      ? [...state.moveLog.slice(0, missing.index), { move: missing.move, relativeMs: missing.relativeMs, timestamp: state.startTime + missing.relativeMs, phase: "active" as const }, ...state.moveLog.slice(missing.index)]
+      : state.moveLog;
+    const timedMoves = moveLog.map((m) => ({ move: m.move, relativeMs: m.relativeMs }));
     const freshCfop = startState ? computeStageBoundaries(cfopStageDetector, timedMoves, startState) : [];
     const freshRoux = startState ? computeStageBoundaries(rouxStageDetector, timedMoves, startState) : [];
     const freshLbl = startState ? computeStageBoundaries(lblStageDetector, timedMoves, startState) : [];
@@ -523,10 +532,10 @@ function SolvePageInner({
       timeMs: solveTimeMs,
       scramble,
       scrambleMoves: scramble.trim().split(/\s+/).filter(Boolean),
-      moves: state.moveLog,
-      reducedMoves: collapseIdenticalMoves(state.moveLog.map((m) => m.move)),
-      moveCount,
-      tps: tps ?? 0,
+      moves: moveLog,
+      reducedMoves: collapseIdenticalMoves(moveLog.map((m) => m.move)),
+      moveCount: missing ? collapseIdenticalMoves(moveLog.map((m) => m.move)).length : moveCount,
+      tps: missing ? collapseIdenticalMoves(moveLog.map((m) => m.move)).length / (solveTimeMs / 1000) : (tps ?? 0),
       cfop: freshCfop,
       roux: freshRoux,
       rouxDetailVersion: ROUX_DETAIL_VERSION,
@@ -543,6 +552,7 @@ function SolvePageInner({
       const first = rec.moveNumberAt(state.moveLog[0].timestamp);
       const r = first !== null ? rec.forMoves(first, state.moveLog.length, state.startTime) : null;
       if (r) Object.assign(record, r);
+      if (missing && record.rotations) record.rotations = record.rotations.map((x) => (x.after > missing.index || (x.after === missing.index && x.t > missing.relativeMs) ? { ...x, after: x.after + 1 } : x));
     }
     const track = countRotations ? takeOrientationTrack(state.startTime, state.endTime - state.startTime) : null;
     if (track) {
@@ -602,15 +612,8 @@ function SolvePageInner({
   }, [summaryRecord, analysisRecord, state.phase, state.moveLog.length]);
 
   const focusSet = useFocusSet();
-  const insightsVersion = useInsightsVersion();
-  const levelChoice = useLevelChoice();
-  // The goal: the user's choice, else the next one below what is usual.
-  const level = useMemo(
-    () => (session.moveCountOnly ? null : goalLevel()),
-    // read from the stores behind these two
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.moveCountOnly, insightsVersion, levelChoice]
-  );
+  const goal = useGoalLevel();
+  const level = session.moveCountOnly ? null : goal;
   const openAnalysis = useCallback(
     (focus?: FocusTarget) => {
       setAnalysisFocus(focus);
@@ -620,6 +623,8 @@ function SolvePageInner({
   );
 
   const scratch = session.startingStage === "scratch";
+  // two cubes and the flat one take the whole width
+  const averagesBeside = averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
   const staged = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active";
   const useOwnScramble = () => {
     manualSetupRef.current = true;
@@ -645,7 +650,7 @@ function SolvePageInner({
           onCancel={startNextAttempt}
         />
       )}
-      <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-7 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
+      <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-5 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <SessionPicker sessions={sessions} activeSessionId={activeSessionId} onSwitch={onSwitchSession} onCreate={onCreateSession} onEdit={onEditSession} onDelete={onDeleteSession} />
           <div className="flex flex-wrap items-center gap-2">
@@ -761,8 +766,8 @@ function SolvePageInner({
         </section>
 
         {/* The cube and the last result share one place. The cube stays mounted (it follows every turn), only hidden. */}
-        <div className="grid min-h-[24rem] items-start">
-          <div className={`col-start-1 row-start-1 flex flex-col items-start gap-6 sm:flex-row ${holdingLastResult ? "invisible" : ""}`} aria-hidden={holdingLastResult}>
+        <div className={`relative grid items-start ${holdingLastResult ? "" : "min-h-[24rem]"}`}>
+          <div className={`col-start-1 row-start-1 flex flex-col items-start gap-6 sm:flex-row ${holdingLastResult ? "invisible absolute" : ""}`} aria-hidden={holdingLastResult}>
             <div className={viewPrefs.backView === "side-by-side" ? "aspect-[2/1] w-[min(100%,44rem)]" : "aspect-square w-72 sm:w-96"}>
               <CubeVisualisation
                 ref={cubeRef}
@@ -786,11 +791,17 @@ function SolvePageInner({
               <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} onOpen={openAnalysis} />
             </div>
           )}
+          {averagesBeside && (
+            <div className="absolute top-4 right-0 hidden w-68 xl:block">
+              <SessionAverages values={averages} level={level} />
+            </div>
+          )}
         </div>
 
-        {/* a set is judged by the turns, so it is offered with a cube; one under way stays visible */}
-        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && (cube.session || focusSet) && <FocusSetPanel />}
-        <SessionAverages values={averages} level={level} />
+        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} />}
+        <div className={averagesBeside ? "xl:hidden" : ""}>
+          <SessionAverages values={averages} level={level} />
+        </div>
         <SolveHistory
           solves={solves}
           sessions={sessions}

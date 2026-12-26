@@ -84,7 +84,9 @@ describe("takeawayOf", () => {
   it("says what cost the most on real solves", () => {
     expect(of("s2").what).toBe("You waited 1.5 s between the cross and the first pair.");
     expect(of("s2").next).toContain("choose the first pair too");
-    expect(of("s13").what).toBe("You waited 3.6 s before three pairs, longest before the second pair.");
+    // faster than usual: that first, the cost after it
+    expect(of("s13").what).toBe("0.7 s faster than usual.");
+    expect(of("s13").next).toContain("You waited 3.6 s before three pairs, longest before the second pair.");
     expect(of("s7").what).toBe("A pair went into the wrong slot. That cost 0.9 s.");
   });
 
@@ -119,12 +121,29 @@ describe("takeawayOf", () => {
     expect(t.next).toContain("You waited 1.5 s");
   });
 
-  it("counts how many solves in a row had the same largest cost", () => {
+  describe("against a far goal", () => {
     const rec = solves.s2;
     const f = factsOf(rec);
-    const earlier = [1, 2, 3].map((k) => ({ ...f, id: `e${k}`, endedAt: f.endedAt - k * 1000 }));
-    expect(takeawayOf({ rec, facts: f, baselines: null, level: 12, earlier })!.streak).toBe(4);
-    expect(takeawayOf({ rec, facts: f, baselines: null, level: 12, earlier: [{ ...smooth(), population: f.population, endedAt: f.endedAt - 10 }, ...earlier] })!.streak).toBe(1);
+    const pop = { population: f.population };
+    const b = (usual: number) => ({ ...base(f), n: 12, total: { median: usual, mad: 500, n: 12 }, bestTimeMs: 1 }) as Baselines;
+    const wait = (over: Partial<Record<string, Partial<UnitFacts>>>) => Array.from({ length: 8 }, (_, i) => ({ ...smooth(over), ...pop, endedAt: f.endedAt - 1000 - i }));
+
+    it("a solve clearly faster than usual says so before what is left to gain", () => {
+      const t = takeawayOf({ rec, facts: f, baselines: b(f.timeMs + 900), level: 12 })!;
+      expect(t.what).toBe("0.9 s faster than usual.");
+      expect(t.next).toContain("You waited 1.5 s");
+      expect(takeawayOf({ rec, facts: f, baselines: b(f.timeMs + 300), level: 12 })!.what).toContain("You waited");
+    });
+    it("a wait shorter than usual says by how much", () => {
+      const earlier = wait({ "f2l-1": { gapMs: 2100, lookMs: 1800 } });
+      expect(takeawayOf({ rec, facts: f, baselines: null, level: 12, earlier, about: ["first_pair"] })!.next).toMatch(/^That is 0\.\d s less than usual\. /);
+    });
+    it("an unusual loss comes before a slightly larger one that is there every time", () => {
+      const now = { ...smooth({ "f2l-1": { gapMs: 1900, lookMs: 1600 }, oll: { gapMs: 1700, lookMs: 1400 } }), ...pop, endedAt: f.endedAt };
+      const habit = wait({ "f2l-1": { gapMs: 1900, lookMs: 1600 } });
+      expect(takeawayOf({ rec, facts: now, baselines: null, level: 12 })!.id).toBe("first_pair");
+      expect(takeawayOf({ rec, facts: now, baselines: null, level: 12, earlier: habit })!.id).toBe("oll_look");
+    });
   });
 
   it("a short plan is only blamed when it was measured", () => {

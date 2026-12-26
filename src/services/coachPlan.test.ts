@@ -2,6 +2,13 @@ import { beforeEach, expect, setSystemTime, test } from "bun:test";
 import "../testSetup";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
+import { readFileSync } from "fs";
+import { join } from "path";
+import type { SolveRecord } from "../types/solve";
+import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, startBlockSet } from "./focusSet";
+import type { SolveFacts } from "../logic/insights/types";
+import { judged } from "../logic/focusSet/focusSet";
+import { deleteSolve, saveSolve } from "./solveStore";
 import { saveTrainerAttempt } from "./trainerStore";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 
@@ -64,6 +71,56 @@ test("at the goal the plan is solves alone: done, it stays done", () => {
   store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 12, passed: 12 }] });
   reloadCoach();
   expect(ensurePlan([], null).blocks[0]).toMatchObject({ done: 0, startedAt: null });
+});
+
+test("a timer block's set and the plan's count agree: solve, delete, reload, end, another day", () => {
+  const fixtures = Object.values(JSON.parse(readFileSync(join(import.meta.dir, "../logic/insights/__fixtures__/solves.json"), "utf8")) as Record<string, SolveRecord>).filter((s) => s.method === "CFOP" && !s.isDNF);
+  const block: StoredBlock = { ...solves, id: "flow", target: 3, need: 2, spec: { type: "solves", mark: "f2l_flow", maxMs: 700 }, startedAt: Date.now() - 1000 };
+  // started earlier, still open: its solves must not go to it as well
+  const normal: StoredBlock = { ...solves, startedAt: Date.now() - 5000 };
+  store({ day: today(), minutes: 30, level: 12, blocks: [block, normal] });
+  reloadCoach();
+  rereadFocusSet();
+  const ids: string[] = [];
+  const solveOne = (i: number) => {
+    const id = `block-${i}`;
+    ids.push(id);
+    saveSolve({ ...fixtures[i % fixtures.length], id, endedAt: Date.now() + i, excluded: undefined });
+    recordFocusSolve({ id } as SolveFacts);
+    coachProgressChanged();
+  };
+  const agree = (done: number) => {
+    const b = todaysPlan()!.blocks[0];
+    expect(b.done).toBe(done);
+    expect([judged(focusSet()!).length, judged(focusSet()!).filter((r) => r.pass).length]).toEqual([b.done, b.passed]);
+    expect(todaysPlan()!.blocks[1].done).toBe(0);
+  };
+  try {
+    startBlockSet(todaysPlan()!.blocks[0], 12);
+    agree(0);
+    solveOne(0);
+    solveOne(1);
+    agree(2);
+    deleteSolve(ids[1]);
+    forgetFocusSolve(ids[1]);
+    coachProgressChanged();
+    agree(1);
+    reloadCoach();
+    rereadFocusSet();
+    agree(1);
+    solveOne(2);
+    solveOne(3);
+    agree(3);
+    expect(focusSet()!.endedAt).not.toBeNull();
+    // tomorrow's page has no such block
+    setSystemTime(Date.now() + 2 * 86_400_000);
+    checkDay();
+    expect(focusSet()).toBeNull();
+  } finally {
+    setSystemTime();
+    checkDay();
+    ids.forEach(deleteSolve);
+  }
 });
 
 test("a block being practised at the end of the day goes on counting, until half an hour without a try", () => {

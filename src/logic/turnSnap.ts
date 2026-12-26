@@ -1,7 +1,6 @@
 /**
- * Snapping to turns: a scrub of the replay's bar or of the analysis timeline
- * lands on a moment right after a move is done — never inside a turn's
- * animation or in the middle of a pause.
+ * The moments a way through a replay may land on (analysis/AnalysisLine):
+ * right after a move is done, never inside a turn's animation.
  *
  * The stops come from the replay's own items (solveRotations.playbackItems),
  * so each is a position the player can show: a run the replay merged (U U →
@@ -38,28 +37,6 @@ export function turnStops(items: readonly DisplayItem[], rawMs: (rawIndex: numbe
     out.push({ ms: Math.max(playerMs, rawMs(it.last) ?? playerMs), playerMs, first: it.first, last: it.last, label: it.move });
   }
   return out;
-}
-
-/** Index of the time nearest `ms` (a tie: the earlier one); −1 when there are none. */
-export function nearestTurn(ms: number, times: readonly number[]): number {
-  let best = -1;
-  let bestD = Infinity;
-  times.forEach((t, i) => {
-    const d = Math.abs(t - ms);
-    if (d < bestD) {
-      best = i;
-      bestD = d;
-    }
-  });
-  return best;
-}
-
-/** The next (dir 1) or previous (−1) stop from `ms` (ascending times): its index, or −1 past either end. */
-export function stepTurn(ms: number, times: readonly number[], dir: 1 | -1): number {
-  const EPS = 0.5;
-  if (dir > 0) return times.findIndex((t) => t > ms + EPS);
-  for (let i = times.length - 1; i >= 0; i--) if (times[i] < ms - EPS) return i;
-  return -1;
 }
 
 /** The stop showing raw move `raw` done (the last one starting at or before it); the start for −1. */

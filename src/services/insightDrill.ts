@@ -30,14 +30,14 @@ export function resolveDrill(target: DrillTarget, record: SolveRecord, boundarie
       const kind = target.kind as CaseKind;
       if (!drillCase(kind, target.name)) return null;
       const { group, subgroup } = caseLocation(kind, kind === "af2l" ? target.subgroup : undefined);
-      return { label: `Train · ${caseTitle({ kind, name: target.name })}`, run: () => openDrill({ group, subgroup, caseName: target.name }) };
+      return { label: `Practise ${caseTitle({ kind, name: target.name })}`, run: () => openDrill({ group, subgroup, caseName: target.name }) };
     }
     if (target.trainer === "cross") {
       const c = crossCaseOf(record, boundaries);
       if (!c) return null;
       const optimal = solverFacts?.cross?.optimal;
       return {
-        label: "Train · this cross",
+        label: "Practise this cross",
         disabled: optimal === undefined,
         run: () => {
           if (optimal === undefined) return;
@@ -52,7 +52,7 @@ export function resolveDrill(target: DrillTarget, record: SolveRecord, boundarie
         if (!s) return null;
         const slots = [...target.slots];
         return {
-          label: slots.length === 4 ? "Train · F2L from this cross" : "Train · F2L from here",
+          label: slots.length === 4 ? "Practise F2L from this cross" : "Practise F2L from here",
           run: () => openTrainer({ type: "f2l", variant: "free", slots, bottom: s.face, virtual: false, caseState: s.start }),
         };
       }
@@ -62,14 +62,14 @@ export function resolveDrill(target: DrillTarget, record: SolveRecord, boundarie
         if (!s) return null;
         const slot = target.slot;
         return {
-          label: `Train · pair ${slot} from here`,
+          label: `Practise pair ${slot} from here`,
           run: () => openTrainer({ type: "f2l", variant: "free", slots: [slot], bottom: s.face, virtual: false, caseState: s.start }),
         };
       }
       const s = stageStartOf(record, "f2l-1", boundaries);
       if (!s) return null;
       return {
-        label: target.redo ? "Train · redo this F2L" : "Train · F2L from this cross",
+        label: target.redo ? "Do this F2L again" : "Practise F2L from this cross",
         run: () => openTrainer({ type: "f2l", variant: "free", slots: ["FR", "FL", "BR", "BL"], bottom: s.face, virtual: false, caseState: s.start }),
       };
     }
@@ -78,7 +78,7 @@ export function resolveDrill(target: DrillTarget, record: SolveRecord, boundarie
     const trainer = target.trainer;
     const caseName = target.caseName;
     return {
-      label: `Train · recognise ${caseTitle({ kind: trainer, name: caseName })}`,
+      label: `Practise recognising ${caseTitle({ kind: trainer, name: caseName })}`,
       run: () => openTrainer({ type: trainer, caseName, bottom: s.face, virtual: true, caseState: s.start }),
     };
   } catch {

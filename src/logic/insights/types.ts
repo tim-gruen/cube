@@ -29,6 +29,8 @@ export const MIN_SAMPLES = 5;
 export const PROVISIONAL_BELOW = 12;
 /** A case's own numbers are its reference from this many occurrences on. */
 export const MIN_CASE_SAMPLES = 3;
+/** Whether that reference may be called the user's usual; with fewer the texts say "the last 3 times". */
+export const caseUsual = (n: number) => n >= 8;
 /** Nothing under this is a verdict. */
 export const MIN_LOSS_MS = 500;
 /** A ✗ needs this many MADs over the median, a ✓ this many under. */
@@ -289,9 +291,8 @@ export interface Verdict {
   focus: { id: string; title: string; streak: number; ms: number; drill?: DrillTarget } | null;
 }
 
-/** "Open the analysis here": a verdict item, or a unit's scorecard row. */
+/** "Open the analysis here": the replay at this unit. */
 export interface FocusTarget {
-  itemId?: string;
   unit?: string;
 }
 
@@ -302,29 +303,4 @@ export interface SolverFacts {
   cross?: { optimal: number };
   xcross?: { length: number; slot: string };
   pairs?: { unit: string; chosen: number; cheapest: number; cheapestSlot: string; reference: number | null; backwards: number }[];
-}
-
-/** The timeline of one solve, laid out on a 0 … 1 axis. */
-export interface TimelineModel {
-  /** The right edge of the axis. */
-  maxMs: number;
-  fold: { unit: string; realMs: number; shownMs: number } | null;
-  usualMs: number | null;
-  /** sub "auf": a wait of an AUF (drawn dashed). itemId: the shown ✗ item the block belongs to. */
-  blocks: { unit: string; group: string; kind: "turn" | "wait" | "mistake"; fromMs: number; toMs: number; x0: number; x1: number; itemId?: string; sub?: "auf" }[];
-  /** showDelta: the delta is drawn (fast / slow, the groups a "normal" verdict names, a PB's muted slow ones); itemId: the shown stage:<group> ✗ item. skip: the group was a skip. */
-  groups: {
-    id: string;
-    label: string;
-    x0: number;
-    x1: number;
-    totalMs: number;
-    deltaMs: number | null;
-    tone: "neutral" | "fast" | "slow" | "broken";
-    showDelta: boolean;
-    itemId?: string;
-    skip?: true;
-  }[];
-  ghost: { group: string; ms: number; x: number }[];
-  pins: { n: number; itemId: string; x: number }[];
 }

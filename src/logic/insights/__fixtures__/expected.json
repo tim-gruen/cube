@@ -2270,7 +2270,7 @@
       "confidence": "medium",
       "unit": "pll",
       "title": "Undo in PLL Aa (B' … B)",
-      "evidence": "B' — 0.44 s — B back.",
+      "evidence": "B', then B back 0.44 s later.",
       "phrase": "0.7 s lost to an undone move in PLL Aa",
       "replay": {
        "fromMs": 15521,
@@ -3128,7 +3128,7 @@
       "confidence": "medium",
       "unit": "f2l-1",
       "title": "Pauses before F2L pairs",
-      "evidence": "1.19 · 0.37 · 0.33 · 0.00 s = 1.89 s, your usual is 1.06 s.",
+      "evidence": "1.19 + 0.37 + 0.33 + 0.00 s = 1.89 s, your usual is 1.06 s.",
       "phrase": "0.8 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 1357,
@@ -3151,7 +3151,7 @@
       "confidence": "medium",
       "unit": "pll",
       "title": "Undo in PLL Aa (B' … B)",
-      "evidence": "B' — 0.44 s — B back.",
+      "evidence": "B', then B back 0.44 s later.",
       "phrase": "0.7 s lost to an undone move in PLL Aa",
       "replay": {
        "fromMs": 15521,
@@ -4039,7 +4039,7 @@
       "confidence": "medium",
       "unit": "pll",
       "title": "Undo in PLL Ga (D' … D)",
-      "evidence": "D' — 0.57 s — D back.",
+      "evidence": "D', then D back 0.57 s later.",
       "phrase": "0.8 s lost to an undone move in PLL Ga",
       "replay": {
        "fromMs": 10936,
@@ -4875,7 +4875,7 @@
       "confidence": "medium",
       "unit": "pll",
       "title": "Undo in PLL Ga (D' … D)",
-      "evidence": "D' — 0.57 s — D back.",
+      "evidence": "D', then D back 0.57 s later.",
       "phrase": "0.8 s lost to an undone move in PLL Ga",
       "replay": {
        "fromMs": 10936,
@@ -5929,7 +5929,7 @@
       "confidence": "medium",
       "unit": "f2l-4",
       "title": "Pauses before F2L pairs",
-      "evidence": "0.58 · 0.09 · 0.21 · 0.75 s = 1.63 s, your usual is 1.09 s.",
+      "evidence": "0.58 + 0.09 + 0.21 + 0.75 s = 1.63 s, your usual is 1.09 s.",
       "phrase": "0.5 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 10933,
@@ -9883,7 +9883,7 @@
       "confidence": "medium",
       "unit": "f2l-2",
       "title": "Pauses before F2L pairs",
-      "evidence": "0.72 · 1.12 · 0.78 · 0.83 s = 3.45 s, your usual is 1.16 s.",
+      "evidence": "0.72 + 1.12 + 0.78 + 0.83 s = 3.45 s, your usual is 1.16 s.",
       "phrase": "2.3 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 2822,
@@ -9906,7 +9906,7 @@
       "confidence": "medium",
       "unit": "f2l-2",
       "title": "Undo in pair 2 (F' … F)",
-      "evidence": "F' — 0.52 s — F back.",
+      "evidence": "F', then F back 0.52 s later.",
       "phrase": "0.8 s lost to an undone move in pair 2",
       "replay": {
        "fromMs": 3938,
@@ -10783,7 +10783,7 @@
       "confidence": "medium",
       "unit": "f2l-2",
       "title": "Pauses before F2L pairs",
-      "evidence": "0.72 · 1.12 · 0.78 · 0.83 s = 3.45 s, your usual is 1.06 s.",
+      "evidence": "0.72 + 1.12 + 0.78 + 0.83 s = 3.45 s, your usual is 1.06 s.",
       "phrase": "2.4 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 2822,
@@ -10806,7 +10806,7 @@
       "confidence": "medium",
       "unit": "f2l-2",
       "title": "Undo in pair 2 (F' … F)",
-      "evidence": "F' — 0.52 s — F back.",
+      "evidence": "F', then F back 0.52 s later.",
       "phrase": "0.8 s lost to an undone move in pair 2",
       "replay": {
        "fromMs": 3938,

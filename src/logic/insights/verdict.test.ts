@@ -32,12 +32,12 @@ describe("buildVerdict — fixtures", () => {
     ]);
     const between = v.bad[0];
     expect(between.title).toBe("Pauses before F2L pairs");
-    expect(between.evidence).toBe("0.72 · 1.12 · 0.78 · 0.83 s = 3.45 s, your usual is 1.16 s.");
+    expect(between.evidence).toBe("0.72 + 1.12 + 0.78 + 0.83 s = 3.45 s, your usual is 1.16 s.");
     expect(between.replay).toEqual({ fromMs: 2822, toMs: 4238, fromMove: 14, toMove: 15 });
     expect(between.drill).toEqual({ type: "trainer", trainer: "f2l", stage: "f2l-1" });
     const undo = v.bad[1];
     expect(undo.title).toBe("Undo in pair 2 (F' … F)");
-    expect(undo.evidence).toBe("F' — 0.52 s — F back.");
+    expect(undo.evidence).toBe("F', then F back 0.52 s later.");
     // an undo in F2L trains F2L from this cross (addendum 2.2.4), not the case's algorithm
     expect(undo.drill).toEqual({ type: "trainer", trainer: "f2l", stage: "f2l-1", redo: true });
   });

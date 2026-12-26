@@ -5,9 +5,10 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { useLevelChoice } from "../../hooks/useTakeaway";
+import { useGoalChoice } from "../../hooks/useGoalLevel";
+import type { GoalChoice } from "../../logic/coach/goal";
 import { type Level, LEVELS } from "../../logic/insights/levels";
-import { saveLevelChoice } from "../../services/goalLevel";
+import { setGoal } from "../../services/coachPlan";
 
 export function OptionButton({ onClick, children, hint }: { onClick: () => void; children: ReactNode; hint?: string }) {
   return (
@@ -30,7 +31,7 @@ interface SolveOptionsProps {
 export function SolveOptions({ level, children, view }: SolveOptionsProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const choice = useLevelChoice();
+  const choice = useGoalChoice();
   useEffect(() => {
     if (!open) return;
     const out = (e: MouseEvent) => {
@@ -58,16 +59,16 @@ export function SolveOptions({ level, children, view }: SolveOptionsProps) {
             <label className="flex min-h-11 items-center justify-between gap-3 px-3 text-[15px] text-gray-100">
               Goal
               <select
-                value={String(choice)}
-                onChange={(e) => saveLevelChoice(e.target.value === "auto" ? "auto" : (Number(e.target.value) as Level))}
+                value={choice ?? level}
+                onChange={(e) => setGoal(e.target.value === "auto" ? "auto" : (Number(e.target.value) as GoalChoice))}
                 className="min-h-10 rounded-lg border border-white/15 bg-gray-900 px-2 text-[15px] text-gray-100"
               >
-                <option value="auto">Next one down{choice === "auto" ? ` (sub-${level})` : ""}</option>
                 {LEVELS.map((l) => (
                   <option key={l} value={l}>
                     Sub-{l}
                   </option>
                 ))}
+                <option value="auto">Always the next step{choice === "auto" ? ` (sub-${level})` : ""}</option>
               </select>
             </label>
           )}
