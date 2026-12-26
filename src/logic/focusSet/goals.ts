@@ -151,7 +151,7 @@ export const GOALS: readonly FocusGoal[] = [
 const CLEAN: FocusGoal = {
   id: "clean",
   button: "without a mistake",
-  title: "No mistake. Slower is fine",
+  title: "Nothing undone, no wrong pair or algorithm, no corrected U turn",
   next: "no mistake",
   cue: "When something goes wrong, stop, look, then go on.",
   measure: "mistakes",

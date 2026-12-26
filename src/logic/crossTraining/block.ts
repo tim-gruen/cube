@@ -33,7 +33,13 @@ export function forBlock(r: TrainerRequest, s: TrainerSettings): TrainerSettings
     ...requested(r, s),
     ...(level !== null ? { difficulty: { ...s.difficulty, [r.type]: "fixed" as const }, levels: { ...s.levels, [r.type]: level } } : {}),
     ...(cross && level !== null
-      ? { trainMode: "plan" as const, planSeconds: 0, passMark: { maxOver: Math.max(0, cross.maxMoves - level), maxPauseMs: cross.maxPauseMs } }
+      ? {
+          trainMode: "plan" as const,
+          planSeconds: 0,
+          // a block that says nothing about the number of moves does not judge it
+          passMark: { maxOver: Math.max(0, (cross.maxMoves ?? Infinity) - level), maxPauseMs: cross.maxPauseMs },
+          ...(cross.maxWaitMs !== undefined ? { pairWaitMs: cross.maxWaitMs } : {}),
+        }
       : {}),
   };
 }

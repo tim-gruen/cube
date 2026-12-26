@@ -29,6 +29,8 @@ export interface Plants {
   cases?: Record<string, { ms: number; see?: boolean }>;
   /** Waiting more after the cross, before the first pair. */
   firstPairMs?: number;
+  /** Waiting more before every pair. */
+  pairWaitMs?: number;
   /** Pairs into these slots take this much longer. */
   slots?: Partial<Record<Slot, number>>;
   /** Extra stop inside the cross. */
@@ -190,7 +192,7 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
       const slow = plants.slots?.[slot] ?? 0;
       steps.push({
         moves,
-        waitMs: wait(t.parts.f2lBetween / 4) + (k === 0 && plants.firstPairMs ? r.spread(plants.firstPairMs, 0.4) : 0) + (slow ? r.spread(slow / 2, 0.4) : 0),
+        waitMs: wait(t.parts.f2lBetween / 4) + (k === 0 && plants.firstPairMs ? r.spread(plants.firstPairMs, 0.4) : 0) + (slow ? r.spread(slow / 2, 0.4) : 0) + (plants.pairWaitMs ? r.spread(plants.pairWaitMs, 0.4) : 0),
         perMove: perF2l * form * (1 + nicety(`f2l:${c.id}`) / 2400) + (slow / 2 + plant) / Math.max(1, moves.length - 1),
         stop: { at: 1, ms: r.next() < 0.4 ? wait(t.parts.f2lInside / 4 / 0.4, 0.5) : 0 },
       });

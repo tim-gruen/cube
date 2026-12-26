@@ -1,8 +1,8 @@
 /**
  * Did it help? For what was practised: the timed solves before the first
  * block against those after it, on exactly the seconds the block was meant to
- * shorten. And once a week: which parts moved, which did not, and the one
- * thing for next week.
+ * shorten. And once a week: which parts moved. What to do next is the plan's
+ * to say, not said a second time here.
  *
  * A difference the noise explains is called that (95 % interval of Welch's
  * comparison around zero). It never says a block CAUSED a change: solves get
@@ -12,8 +12,7 @@
  */
 
 import { type Change, change, holm, mean, winsor } from "./stats";
-import { type CoachRow, PARTS, type PartId, type SkillId, type StoredPlan } from "./types";
-import type { Subject } from "./plan";
+import { type CoachRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
 
 /** Solves needed on each side. */
 export const MIN_SIDE = 15;
@@ -92,7 +91,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
   const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number }>();
   for (const p of plans)
     for (const b of p.blocks) {
-      if (b.startedAt === null || b.done === 0 || b.skill === "solves") continue;
+      if (b.startedAt === null || b.done === 0 || isSolves(b.skill)) continue;
       const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0 };
       x.since = Math.min(x.since, b.startedAt);
       x.last = Math.max(x.last, b.startedAt);
@@ -143,8 +142,6 @@ export interface Week {
   worse: WeekPart[];
   /** Days with a started block. */
   days: number;
-  /** What the plan would work on next. */
-  next: Subject | null;
 }
 const WEEK_SIDE = 20;
 
@@ -155,7 +152,7 @@ export const REVIEW_DAYS = 35;
  * from `rows`: reading a solve takes time, so of a long history the rows may
  * not reach back far enough (yet). The parts need the rows.
  */
-export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], subjects: readonly Subject[], now: number, times: readonly { at: number; ms: number }[] = rows): Week {
+export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], now: number, times: readonly { at: number; ms: number }[] = rows): Week {
   const split = <T extends { at: number }>(xs: readonly T[]) => {
     const week = xs.filter((r) => r.at > now - 7 * DAY);
     const before = xs.filter((r) => r.at <= now - 7 * DAY && r.at > now - REVIEW_DAYS * DAY);
@@ -174,6 +171,5 @@ export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], 
     better: real.filter((x) => x.diffMs < 0).sort((a, b) => a.diffMs - b.diffMs),
     worse: real.filter((x) => x.diffMs > 0).sort((a, b) => b.diffMs - a.diffMs),
     days: plans.filter((q) => q.blocks.some((b) => b.startedAt !== null && b.startedAt > now - 7 * DAY)).length,
-    next: subjects[0] ?? null,
   };
 }

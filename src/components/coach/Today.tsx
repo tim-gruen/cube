@@ -19,13 +19,13 @@ function Count({ b }: { b: StoredBlock }) {
   if (!isDone(b))
     return (
       <span className="tabular-nums text-gray-100">
-        {b.done} of {b.target} done{plain || !b.done ? "" : `, ${b.passed} good`}
+        {b.done} of {b.target} done{plain || !b.done ? "" : `, ${b.passed} passed`}
       </span>
     );
   return (
     <span className="inline-flex items-center gap-1.5 tabular-nums text-gray-100">
       {isPassed(b) && <Check size={18} aria-hidden />}
-      {plain ? "Done" : isPassed(b) ? `Passed, ${b.passed} good` : `Done, ${b.passed} good of the ${b.need} asked`}
+      {plain ? "Done" : `${b.passed} of ${b.done} passed${isPassed(b) ? "" : `, ${b.need} asked`}`}
     </span>
   );
 }

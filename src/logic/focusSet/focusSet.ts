@@ -76,7 +76,14 @@ type SolveSpec = Extract<BlockSpec, { type: "solves" }>;
 
 /** The coach measures a wait over the turn allowance; here it is the whole gap between two turns. */
 const GAP_MARKS: readonly SolveMark[] = ["first_pair", "f2l_flow", "last_layer"];
-const shownMs = (spec: SolveSpec, ms: number) => ms + (GAP_MARKS.includes(spec.mark) ? TURN_ALLOWANCE_MS : 0);
+const shownMs = (spec: Pick<SolveSpec, "mark">, ms: number) => ms + (GAP_MARKS.includes(spec.mark) ? TURN_ALLOWANCE_MS : 0);
+/** Where a mark stops tightening, as the plan stores it (over the allowance). */
+export const markTarget = (goal: FocusGoal, level: Level): number => goal.target(level) - shownMs({ mark: goal.id as SolveMark }, 0);
+/** What a timer block asks of each solve, in the words its set has on the Solve page; null: nothing. */
+export function blockTitle(spec: SolveSpec): string | null {
+  const goal = goalById(spec.mark);
+  return goal && goal.title.replace("{mark}", markText(shownMs(spec, spec.maxMs)));
+}
 
 /** The set of a timer block, empty; null: a block of normal solves, or one with a mark no goal is about. */
 export function blockSet(b: Pick<StoredBlock, "id" | "spec" | "target" | "need" | "startedAt">, x: { id: string; level: Level; usualMs: number | null }): FocusSet | null {

@@ -1,9 +1,12 @@
 import { beforeEach, expect, setSystemTime, test } from "bun:test";
 import "../testSetup";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
+import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, drillBlockOf, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, today, todaysPlan } from "./coachPlan";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { getDefaultVariant } from "../logic/algGroupConfig";
+import { drillCase } from "../logic/caseStats";
+import { recordAttempt } from "./algorithmStore";
 import type { SolveRecord } from "../types/solve";
 import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, startBlockSet } from "./focusSet";
 import type { SolveFacts } from "../logic/insights/types";
@@ -46,6 +49,24 @@ test("the started block counts saved attempts, tells its listeners, and ends whe
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 2, passed: 2 });
 });
 
+test("a drill counts what is saved after its start, and its case leads back to it", () => {
+  const drill: StoredBlock = { ...cross, id: "t", skill: "drill:pll:T", spec: { type: "drill", kind: "pll", name: "T", maxMs: 2000 } };
+  const variant = getDefaultVariant(drillCase("pll", "T")!)!.id;
+  const turned = (time: number, hadErrors = false) => recordAttempt("pll", "T", variant, { time, hadErrors, source: "training" });
+  turned(1);
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...drill, target: 3, base: { [variant]: 1 } }] });
+  reloadCoach();
+  expect([drillBlockOf("pll", "T"), drillBlockOf("pll", "Ga"), drillBlockOf("oll", "T")]).toEqual(["t", null, null]);
+  turned(1.5);
+  turned(1.5, true);
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 2, passed: 1 });
+  turned(2.5);
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 3, passed: 1 });
+  expect(drillBlockOf("pll", "T")).toBe("t");
+});
+
 test("one plan a day; other minutes or another goal keep what was started; broken storage is an empty start", async () => {
   localStorage.setItem(COACH_KEY, "{broken");
   reloadCoach();
@@ -65,6 +86,9 @@ test("one plan a day; other minutes or another goal keep what was started; broke
 
 test("at the goal the plan is solves alone: done, it stays done", () => {
   store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, startedAt: 1, done: 12, passed: 9 }] });
+  reloadCoach();
+  expect(ensurePlan([], null).blocks[0]).toMatchObject({ id: "y", done: 12 });
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, why: "You are at your goal. Keep solving.", spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 12, passed: 12 }] });
   reloadCoach();
   expect(ensurePlan([], null).blocks[0]).toMatchObject({ id: "y", done: 12 });
   // before there is anything to go by, some more solves follow

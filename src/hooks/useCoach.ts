@@ -75,11 +75,10 @@ export function useCoach(): CoachView {
   const review = useMemo(() => {
     if (!whole) return { week: null, practised: [], whys: new Map<string, string>() };
     const plans = storedPlans();
-    // next week goes on with what today's plan is about
-    const focus = todaysPlan()?.blocks[0]?.skill;
-    const subjects = subjectsOf({ ...read, rows: data.rows, level }).sort((a, b) => Number(b.skill === focus) - Number(a.skill === focus));
-    return { // which parts moved waits until all are read: from half of them the answer would change a second later
-      week: weekOf(data.allRead ? data.all : [], plans, subjects, Date.now(), data.times), practised: practised(plans, data.all), whys: new Map(subjects.map((s) => [s.skill as string, s.why])) };
+    // which parts moved waits until all are read: from half of them the answer would change a second later
+    const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
+    const whys = new Map(subjectsOf({ ...read, rows: data.rows, level }).map((s) => [s.skill as string, s.why]));
+    return { week, practised: practised(plans, data.all), whys };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);
 

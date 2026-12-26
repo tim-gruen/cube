@@ -144,7 +144,7 @@ describe("a block of the coach's plan", () => {
 
   it("has the block's mark, count and no guards; the mark is the gap a cuber counts", () => {
     expect(make(block("first_pair"))).toMatchObject({ goal: "first_pair", size: 3, startedAt: 100, source: "coach", title: "First pair within 0.7 s of the cross", rules: [{ measure: "first_pair_gap", max: 700 }] });
-    expect(make(block("clean", 0))!.title).toBe("No mistake. Slower is fine");
+    expect(make(block("clean", 0))!.title).toBe("Nothing undone, no wrong pair or algorithm, no corrected U turn");
   });
   it("normal solves have no set", () => expect([make(block("any")), make(block("time")), make({ ...block("first_pair"), startedAt: null })]).toEqual([null, null, null]));
   it("counts the same solves the same way as the plan, whatever the mark", () => {
