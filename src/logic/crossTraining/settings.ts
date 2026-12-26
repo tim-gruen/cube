@@ -19,6 +19,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import type { TrainerType } from "../../types/trainer";
 import { DEFAULT_BOTTOM, type Family, TRAINERS, type TrainerDef, trainerById } from "../trainerCatalog";
+import { type AutoWait, firstWait } from "./firstPair";
 import type { GripChoice } from "./grip";
 import { canMix, pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK, type PassMark } from "./passMark";
@@ -42,6 +43,9 @@ export interface TrainerSettings {
   difficulty: Partial<Record<TrainerType, Difficulty>>;
   autoSteps: Partial<Record<TrainerType, AutoStep>>;
   passMark: PassMark;
+  /** Cross + first pair: the wait allowed before the pair; null: it follows you (autoWait). */
+  pairWaitMs: number | null;
+  autoWait: AutoWait | null;
   /** Seconds to plan, 0: no limit. "Adapts to you" sets its own. */
   planSeconds: number;
   /** Grey stickers on screen from the first turn. */
@@ -63,6 +67,8 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   difficulty: {},
   autoSteps: {},
   passMark: DEFAULT_PASS_MARK,
+  pairWaitMs: null,
+  autoWait: null,
   planSeconds: DEFAULT_PLAN_SECONDS,
   hideStickers: false,
   sounds: true,
@@ -145,6 +151,9 @@ export function currentLevel(def: TrainerDef, s: TrainerSettings): number | null
 export function drawLevel(def: TrainerDef, s: TrainerSettings, random?: () => number): number | null {
   return def.levels ? (currentLevel(def, s) ?? pickMixedLevel(def.id, random)) : null;
 }
+
+/** Cross + first pair: the wait allowed before the pair starts. */
+export const pairWait = (s: TrainerSettings): number => s.pairWaitMs ?? s.autoWait?.ms ?? firstWait([]);
 
 /** Seconds to plan in force (0: no limit). */
 export function planLimit(def: TrainerDef, s: TrainerSettings): number {

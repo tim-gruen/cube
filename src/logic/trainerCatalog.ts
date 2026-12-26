@@ -127,6 +127,16 @@ const inSlot = (slots: readonly F2LSlot[]) => {
 export const TRAINERS: readonly TrainerDef[] = [
   { id: "cross", family: "cross", label: "Cross", goal: "Solve the cross!", levels: { min: 1, max: 8, default: 5 }, stage: () => CFOP_TRAINERS.cross(), mask: () => CFOP_MASKS.cross },
   {
+    id: "cross-pair",
+    family: "cross",
+    label: "Cross + first pair",
+    goal: "Solve the cross and any one pair!",
+    // The length is the cross's; 2 to 3 moves to start with (docs/coach/01-research.md, 2.2 B).
+    levels: { min: 1, max: 8, default: 3 },
+    stage: () => CFOP_TRAINERS.cross(),
+    mask: () => CFOP_MASKS.f2l,
+  },
+  {
     id: "xcross",
     family: "cross",
     label: "XCross",
@@ -280,6 +290,10 @@ export function doneLocally(def: TrainerDef, state: State, frame: Frame, variant
   if (def.id === "cross" || def.id === "xcross" || def.id === "xxcross") {
     const s = view(state, frame);
     return checks.crossSolved(s) && (def.id === "cross" || (variant.split("+") as F2LSlot[]).every((slot) => checks.pairSolved(s, slot)));
+  }
+  if (def.id === "cross-pair") {
+    const s = view(state, frame);
+    return checks.crossSolved(s) && checks.solvedPairs(s).length > 0;
   }
   if (def.id === "f2l") {
     const s = view(state, frame);
