@@ -93,7 +93,7 @@ import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { type CrossMoveAnalysis, TrainerSummary } from "../components/TrainerSummary";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
-import { PlanClock, SolveClock, StillClock } from "../components/crossTraining/Clocks";
+import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
 import { QUIET, SECONDARY, SELECT, choice } from "../components/crossTraining/ui";
@@ -323,9 +323,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const confirmRef = useRef(confirmManualSetup);
   confirmRef.current = confirmManualSetup;
   const generationSeq = useRef(0);
+  /** The practice choice the current case was started for. */
+  const startedKey = useRef<string | null>(null);
   useEffect(
     () => () => {
       generationSeq.current++; // left the page: nothing more to set up
+      startedKey.current = null;
     },
     []
   );
@@ -405,8 +408,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // colour and mode, then that exact case as the first one. The user's own
   // choice of length stays as it is.
   const pendingCase = useRef<WantedCase | null>(null);
-  /** The practice choice the current case was started for. */
-  const startedKey = useRef<string | null>(null);
   const [requestSeq, setRequestSeq] = useState(0);
   useEffect(() => {
     if (!request) return;
@@ -885,10 +886,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </>
           ) : ready && !summary ? (
             <>
-              {planning ? <PlanClock startedAt={readyAt} limit={planLimit(shownDef, settings)} beeps={settings.sounds} /> : <StillClock ms={0} quiet />}
-              <p className="text-[22px] mt-5 max-w-[36ch] text-gray-200">
+              {planning ? (
+                <PlanClock startedAt={readyAt} limit={planLimit(shownDef, settings)} beeps={settings.sounds} />
+              ) : (
+                <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
+              )}
+              <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
                 {info && `${info}. `}
-                {planning ? "Plan all of it. Your first turn starts the time." : `${goal} Your first turn starts the time.`}
+                {planning && "Plan all of it. "}Your first turn starts the time.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-1">{helpButtons}</div>
             </>
@@ -914,13 +919,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                 />
               ) : (
                 !covered && (
-                  <>
-                    <StillClock ms={0} quiet />
-                    <p className="text-[22px] mt-5 max-w-[36ch] text-gray-200">
-                      {info ? `${info}. ` : ""}
-                      {planning ? "Do the scramble. Then plan all of it before you turn." : "Do the scramble."}
-                    </p>
-                  </>
+                  <p className="text-[22px] max-w-[36ch] text-gray-200">
+                    {info ? `${info}. ` : ""}
+                    {planning ? "Do the scramble. Then plan all of it before you turn." : "Do the scramble."}
+                  </p>
                 )
               )}
             </>
