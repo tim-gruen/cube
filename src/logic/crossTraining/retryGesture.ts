@@ -1,13 +1,14 @@
 /**
- * "The same case again" without letting go of the cube: turn the face the
- * cross is on (the bottom one) four times the same way.
+ * Asking for something without letting go of the cube: turn the face the cross
+ * is on (the bottom one) four times the same way. It always means "this case,
+ * but help me": while planning it shows the first move and then a solution,
+ * while turning it gives up, afterwards it brings the same case back.
  *
  * Why this one is safe:
  * - Four quarters the same way leave the cube as it was, so nothing is lost.
  * - A scramble never asks for it: it never has the same face twice in a row,
  *   and a half turn is two quarters. Turning too far is put right the other way.
- * - Solving never sees it: it only listens between the end of an attempt and
- *   the end of the next scramble.
+ * - No solution has it, for the same reason: it would be four turns for nothing.
  * - The habit of spinning the top layer does not set it off: it is the other face.
  * - A pause of more than 0.9 s starts the count again.
  */
@@ -16,7 +17,7 @@ export const GESTURE_TURNS = 4;
 export const GESTURE_GAP_MS = 900;
 
 export interface RetryGesture {
-  /** An attempt ended: listen for the `face` (as the cube names it). */
+  /** A case is there, or an attempt ended: listen for the `face` (as the cube names it), from the start. */
   arm: (face: string) => void;
   disarm: () => void;
   /** A quarter turn from the cube; true when it completes the gesture. */

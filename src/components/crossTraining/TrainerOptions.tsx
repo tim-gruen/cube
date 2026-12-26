@@ -11,7 +11,7 @@ import { gripMatters, holdFrame, holdText } from "../../logic/crossTraining/grip
 import { OVER_CHOICES, PAUSE_CHOICES } from "../../logic/crossTraining/passMark";
 import { PLAN_SECONDS } from "../../logic/crossTraining/planning";
 import { WAIT_CHOICES } from "../../logic/crossTraining/firstPair";
-import { type TrainerSettings, difficultyOf, pairWait, trainModeOf, variantOf } from "../../logic/crossTraining/settings";
+import { type TrainerSettings, difficultyOf, pairWait, secondWait, trainModeOf, variantOf } from "../../logic/crossTraining/settings";
 import { QUIET, choice } from "./ui";
 import { HoldPicture } from "./HoldLabel";
 
@@ -103,12 +103,21 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
             <Choices value={s.passMark.maxPauseMs} options={PAUSE_CHOICES.map((n) => [n, `${n / 1000} s`] as const)} onPick={(maxPauseMs) => onChange({ passMark: { ...s.passMark, maxPauseMs } })} />
           </Row>
         )}
-        {plan && def.id === "cross-pair" && (
-          <Row label="and the pair started">
+        {plan && def.pairs && (
+          <Row label={def.pairs === 2 ? "and the first pair started" : "and the pair started"}>
             <Choices<number | null>
               value={s.pairWaitMs}
               options={[[null, `Adapts to you (${pairWait({ ...s, pairWaitMs: null }) / 1000} s)`], ...WAIT_CHOICES.map((n) => [n, `Within ${n / 1000} s`] as const)]}
               onPick={(pairWaitMs) => onChange({ pairWaitMs })}
+            />
+          </Row>
+        )}
+        {plan && def.pairs === 2 && (
+          <Row label="and the second started">
+            <Choices<number | null>
+              value={s.secondWaitMs}
+              options={[[null, `Adapts to you (${secondWait({ ...s, secondWaitMs: null }) / 1000} s)`], ...WAIT_CHOICES.map((n) => [n, `Within ${n / 1000} s`] as const)]}
+              onPick={(secondWaitMs) => onChange({ secondWaitMs })}
             />
           </Row>
         )}
@@ -122,6 +131,11 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
             <Choices value={s.sounds} options={[[true, "On"], [false, "Off"]]} onPick={(sounds) => onChange({ sounds })} />
           </Row>
         )}
+        <Row label="Without the mouse">
+          <p className="text-[15px] text-gray-300 sm:pt-2 max-w-[60ch]">
+            Turn the {BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase()} face four times the same way. {plan ? "While you plan: the first move, and four more turns a solution. Once you have started: you give up." : "Before you start: the first move, and four more turns a solution. Later: another case."} Afterwards: the same case again.
+          </p>
+        </Row>
         <Row label="Cases">
           <Choices value={s.virtual} options={[[false, "Scrambled on my cube"], [true, "On the screen only"]]} onPick={(virtual) => onChange({ virtual })} />
         </Row>

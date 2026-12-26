@@ -3,14 +3,16 @@
  * numbers that should go down, the last ten attempts against the ten before.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Play, Repeat2, Trash2, X } from "lucide-react";
 import type { TrainerAttempt } from "../../types/trainer";
 import { formatTimeMs } from "../../logic/statistics";
 import { MIN_COMPARE, RECENT, type Trend, trend } from "../../logic/crossTraining/trends";
 import { type PassMark, countsAsPass } from "../../logic/crossTraining/passMark";
 import { MISSES_DOWN, PASSES_UP } from "../../logic/crossTraining/progression";
-import { QUIET } from "./ui";
+import { ENOUGH_TRIES, LOOK_BACK, habits, telling } from "../../logic/crossTraining/habits";
+import { Habits } from "./Habits";
+import { QUIET, SECONDARY } from "./ui";
 
 interface Metric {
   name: string;
@@ -28,8 +30,12 @@ function metricsOf(list: readonly TrainerAttempt[], plan: boolean): Metric[] {
   const measured = list.filter((a) => a.optimalLength > 0);
   return [
     { name: plan ? "Planning" : "Looking", trend: trend(list.map((a) => a.planMs ?? a.recognitionMs).filter((ms) => (ms ?? 0) <= AWAY_MS)), format: seconds },
-    { name: "Turning", trend: trend(list.map((a) => a.execMs ?? a.timeMs)), format: seconds },
-    list.some((a) => a.firstPair)
+    list.some((a) => a.secondPair)
+      ? { name: "Wait before the first pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
+      : { name: "Turning", trend: trend(list.map((a) => a.execMs ?? a.timeMs)), format: seconds },
+    list.some((a) => a.secondPair)
+      ? { name: "Wait before the second pair", trend: trend(list.map((a) => a.secondPair?.waitMs ?? undefined)), format: seconds }
+      : list.some((a) => a.firstPair)
       ? { name: "Wait before the pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
       : measured.length
         ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
@@ -121,14 +127,20 @@ interface Props {
   auto: { now: string; next: string | null; back: string | null; results: readonly boolean[] } | null;
   /** The step has a shortest solution to compare with. */
   hasPass: boolean;
+  /** So many pairs belong to it. */
+  pairs: 0 | 1 | 2;
   onReview: (a: TrainerAttempt) => void;
   onRetry: (a: TrainerAttempt) => void;
   onDelete: (id: string) => void;
 }
 
-export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onReview, onRetry, onDelete }: Props) {
+export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pairs, onReview, onRetry, onDelete }: Props) {
   const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
+  // Whatever their length: what costs something is compared with others of the same length.
+  const looked = useMemo(() => (plan ? telling(all) : []), [all, plan]);
+  const found = useMemo(() => (asked ? habits(looked, mark) : []), [asked, looked, mark]);
   if (!all.length && !auto) return null;
   const fresh = attempts.filter((a) => !a.retry);
   const recent = fresh.slice(-RECENT).map((a) => countsAsPass(a, mark));
@@ -155,6 +167,23 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
           </p>
         )}
       </div>
+      {plan && looked.length > 0 && (
+        <div className="flex flex-col items-start gap-3">
+          {!asked && (
+            <button className={SECONDARY} onClick={() => setAsked(true)}>
+              What stands out?
+            </button>
+          )}
+          {asked &&
+            (found.length ? (
+              <Habits habits={found} tries={Math.min(LOOK_BACK, looked.length)} />
+            ) : (
+              <p role="status" className="text-[18px] text-gray-200 max-w-[46ch]">
+                {looked.length < ENOUGH_TRIES ? `Too early to say. Do ${ENOUGH_TRIES - looked.length} more.` : `Nothing clear in your last ${Math.min(LOOK_BACK, looked.length)} tries: no kind of cross costs you more than the others.`}
+              </p>
+            ))}
+        </div>
+      )}
       {finished.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-12 gap-y-8">
           {metricsOf(finished, plan).map((m) => (
@@ -185,6 +214,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onRe
                       {[
                         a.isDNF ? `given up after ${a.moveCount} ${a.moveCount === 1 ? "move" : "moves"}` : a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
                         a.firstPair && (a.firstPair.waitMs === null ? "xcross" : `pair after ${(a.firstPair.waitMs / 1000).toFixed(1)} s`),
+                        pairs === 2 && a.secondPair?.waitMs != null && `second after ${(a.secondPair.waitMs / 1000).toFixed(1)} s`,
                         a.caseName,
                         a.passed === undefined || a.isDNF ? null : a.passed ? "passed" : "not passed",
                         a.retry && "again",
