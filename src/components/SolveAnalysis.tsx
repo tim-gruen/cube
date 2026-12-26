@@ -830,9 +830,9 @@ export function SolveAnalysis({
         )}
 
         <div className="flex flex-1 overflow-y-auto flex-col sm:flex-row min-h-0">
-          {/* Phones: the replay stays on top (sticky) while the content scrolls under it. */}
+          {/* The replay stays in view (sticky) while the content scrolls: under it on phones, beside it otherwise. */}
           <div
-            className={`sticky top-0 z-10 bg-gray-900 sm:bg-transparent sm:static flex flex-col items-center gap-3 p-3 sm:p-6 border-b sm:border-b-0 sm:border-r border-white/[0.06] ${comparing ? "sm:w-[44rem]" : "sm:w-[26rem]"} sm:transition-[width] sm:duration-300 sm:ease-out shrink-0`}
+            className={`sticky top-0 z-10 bg-gray-900 sm:bg-transparent sm:self-start flex flex-col items-center gap-3 p-3 sm:p-6 border-b sm:border-b-0 sm:border-r border-white/[0.06] ${comparing ? "sm:w-[44rem]" : "sm:w-[26rem]"} sm:transition-[width] sm:duration-300 sm:ease-out shrink-0`}
           >
             {/* Compare (desktop): the replay and the step's alternative side by side, on one grid (analysis/StepCompare). */}
             <div className={`w-full ${comparing ? COMPARE_GRID : "grid grid-cols-1"}`}>
