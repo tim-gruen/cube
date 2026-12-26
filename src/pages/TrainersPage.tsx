@@ -89,7 +89,7 @@ import { passes } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
-import { afterSlip, untilStill } from "../logic/crossTraining/scrambling";
+import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
@@ -1180,7 +1180,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               tracking={selectTracking(state)}
               arrowTarget={() => cubeRef.current?.arrowTarget()}
               onTooFarOff={() => void startNextAttempt(current?.wanted ? caseAgain(current) : undefined, false, !!current)}
-              shorterAnew
+              // An exact cube takes the solver's full scramble, a cross alone or a case not seen yet one like this.
+              shorterAnew={current?.wanted && current.def.id !== "cross" ? FULL_LENGTH : tokens.length}
               completeText=""
               loading={isGenerating}
               loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}

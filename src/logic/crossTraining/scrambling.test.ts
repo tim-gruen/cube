@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
 import { sequenceProgress } from "../cubecoreSequence";
-import { SLIP_MS, STILL_MS, TAKE_BACK_MS, afterSlip, anewIsShorter, quartersBack, untilStill } from "./scrambling";
+import { FULL_LENGTH, SLIP_MS, STILL_MS, TAKE_BACK_MS, afterSlip, anewIsShorter, quartersBack, untilStill } from "./scrambling";
 
 describe("wrong turns in a scramble", () => {
   const SHORT = "R U F L D B R U F L";
   const LONG = `${SHORT} D B R U F L D B R U`;
-  const anew = (scramble: string, turned: string) => anewIsShorter(sequenceProgress(scramble, { start: solvedState(), frame: IDENTITY_FRAME }, turned.split(" "))!);
+  const anew = (scramble: string, turned: string, length?: number) => anewIsShorter(sequenceProgress(scramble, { start: solvedState(), frame: IDENTITY_FRAME }, turned.split(" "))!, length);
 
   test("a slip is taken back", () => {
     expect(anew(SHORT, "B")).toBe(false);
@@ -16,6 +16,10 @@ describe("wrong turns in a scramble", () => {
     expect(anew(SHORT, "B L U R F")).toBe(true);
     expect(anew(SHORT, "R U F L B U R F U")).toBe(true);
     expect(anew(LONG, "R U B L U R F")).toBe(true);
+  });
+  test("a short way to one exact cube is worth more: a new one has 20 turns", () => {
+    expect(anew(SHORT, "B L U R F", FULL_LENGTH)).toBe(false);
+    expect(anew(SHORT, "B L U R F D B L U R F", FULL_LENGTH)).toBe(true);
   });
   test("near the end the way back is the shorter one", () => {
     expect(anew(SHORT, "R U F L D B R U B D L F R")).toBe(false);
@@ -46,7 +50,7 @@ describe("hands still", () => {
   test("still already: at once", async () => {
     const start = performance.now();
     await untilStill(() => -Infinity, () => false);
-    expect(performance.now() - start).toBeLessThan(40);
+    expect(performance.now() - start).toBeLessThan(STILL_MS);
   });
 });
 

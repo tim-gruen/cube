@@ -71,8 +71,8 @@ interface MoveSequenceDisplayProps {
   onReset?: () => void;
   /** Too far off to undo, and the cube has come to rest: set a new way there. With it nobody has to solve the cube first. */
   onTooFarOff?: () => void;
-  /** With onTooFarOff: also call it, the cube at rest, once a new way there is shorter than the way back. The way back stays on show till then. */
-  shorterAnew?: boolean;
+  /** With onTooFarOff: also call it, the cube at rest, once a new way there is shorter than the way back; the number: how many turns it has. The way back stays on show till then. */
+  shorterAnew?: number;
   showErrorCount?: boolean;
   /**
    * Force the loading overlay even when `moves` is non-empty — without this,
@@ -115,7 +115,7 @@ export function MoveSequenceDisplay({
   totalErrorCount = 0,
   onReset,
   onTooFarOff,
-  shorterAnew = false,
+  shorterAnew,
   showErrorCount = false,
   loading = false,
   loadingText,
@@ -140,7 +140,7 @@ export function MoveSequenceDisplay({
   const following = !!useSmartCubeConnection()?.session && !!tracking;
   const canArrow = !!arrowTarget && !!useSmartCubeConnection()?.session;
   const tooManyErrors = !!progress && (progress.needsReset || (maxErrors > 0 && progress.undo.length >= maxErrors));
-  const anew = shorterAnew && !!progress && anewIsShorter(progress);
+  const anew = shorterAnew !== undefined && !!progress && anewIsShorter(progress, shorterAnew);
   const back = progress ? quartersBack(progress.undo) : 0;
   const backWas = useRef(0);
   const takingBack = useRef(false);

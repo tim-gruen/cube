@@ -8,17 +8,20 @@ export async function untilStill(lastTurn: () => number, dropped: () => boolean)
   while (!dropped() && performance.now() - lastTurn() < STILL_MS) await new Promise((done) => setTimeout(done, 50));
 }
 
+/** Turns of the solver's scramble to one exact cube. */
+export const FULL_LENGTH = 20;
+
 /** Up to this many turns are always taken back: read and done in a moment, and a slip is mostly one or two. */
 export const TAKEN_BACK = 4;
 
 /**
  * Whether a new scramble from here is less to turn than the way back: that is
- * the wrong turns and then the rest of this scramble. A new one is about as long
- * as this one was, so it is shorter once more turns are wrong than were right.
+ * the wrong turns and then the rest of this scramble. `anew`: how long a new one
+ * is, mostly about as long as this one.
  */
-export function anewIsShorter(p: { undo: readonly unknown[]; tokens: readonly string[] }): boolean {
-  const done = p.tokens.filter((t) => t === "done").length;
-  return p.undo.length > TAKEN_BACK && p.undo.length > done;
+export function anewIsShorter(p: { undo: readonly unknown[]; tokens: readonly string[] }, anew = p.tokens.length): boolean {
+  const left = p.tokens.filter((t) => t !== "done").length;
+  return p.undo.length > TAKEN_BACK && p.undo.length + left > anew;
 }
 
 /** Quarter turns on the way back: fewer after a turn means it is being put right. */
