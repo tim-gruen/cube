@@ -169,6 +169,12 @@ export function detectPairMistakes(
   for (let b = from; b <= to; b++)
     for (const p of SP[b] as Set<Slot>) {
       if (SP[b + 1].has(p)) continue;
+      // In place only for a moment, inside another pair's insert: it was never finished, so nothing was broken.
+      let since = b;
+      while (since > from && SP[since - 1].has(p)) since--;
+      let rested = since === from || pairEnds.includes(since - 1);
+      for (let i = since; i <= b && !rested; i++) if (gap(i) >= SETTLE_MS) rested = true;
+      if (!rested && b - since < BREAK_GRACE_MOVES) continue;
       let rm = -1;
       for (let i = b + 1; i <= to; i++)
         if (SP[i + 1].has(p)) {

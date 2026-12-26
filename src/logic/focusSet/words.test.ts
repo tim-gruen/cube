@@ -1,0 +1,25 @@
+import { describe, expect, it } from "bun:test";
+import type { FocusResult, FocusSet } from "./focusSet";
+import { nextWords, progressWords, solveWords, summaryWords } from "./words";
+
+const r = (pass: boolean | null, value: number | null = 700, timeMs = 14000): FocusResult => ({ solveId: `${Math.random()}`, timeMs, pass, value });
+const set = (results: FocusResult[], x: Partial<FocusSet> = {}): FocusSet => ({ v: 1, id: "a", goal: "f2l_flow", title: "", cue: "Find the next pair.", rules: [{ measure: "f2l_gap", max: 900 }], size: 8, target: 500, startedAt: 0, endedAt: null, results, usualMs: 14400, source: "solve", ...x });
+
+describe("focus set words", () => {
+  it("after a solve", () => {
+    const s = set([]);
+    expect(solveWords(s, r(true), null)).toEqual({ what: "Passed. Longest wait before a pair 0.7 s.", next: null });
+    expect(solveWords(s, r(false, 1400), "Look into the slots.")).toEqual({ what: "Missed. Longest wait before a pair 1.4 s, the mark is 0.9 s.", next: "Look into the slots." });
+    expect(solveWords(s, r(false, 940), null)).toEqual({ what: "Missed. Longest wait before a pair 0.94 s, the mark is 0.9 s.", next: "Find the next pair." });
+    expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 9100, max: 8300 } }, null).what).toBe("Missed: the goal was met, but F2L took 9.1 s. The limit is 8.3 s.");
+    expect(solveWords(s, r(null, null), null).what).toBe("This one does not count for the set.");
+  });
+  it("on the way and at the end", () => {
+    expect(progressWords(set([]))).toBe("8 solves to go");
+    expect(progressWords(set([r(true), r(false), r(null)]))).toBe("1 of 2 passed, 6 to go");
+    const done = set([...Array(6).fill(0).map(() => r(true)), r(false), r(false)], { endedAt: 1 });
+    expect(summaryWords(done)).toBe("6 of 8 passed. Average 14.00, 0.4 s faster than usual.");
+    expect(nextWords(done)).toBe("Next time 0.8 s.");
+    expect(nextWords({ ...done, target: 900 })).toContain("at the target");
+  });
+});

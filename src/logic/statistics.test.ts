@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { attemptsForSource, computeVariantStatsForSource } from "./statistics";
+import { ao5, ao50, ao100, attemptsForSource, computeVariantStatsForSource, trimOf, wcaAverage } from "./statistics";
 import type { AlgorithmAttempt } from "../types/algorithm";
 
 describe("attemptsForSource / computeVariantStatsForSource", () => {
@@ -35,5 +35,28 @@ describe("attemptsForSource / computeVariantStatsForSource", () => {
     expect(attack.bestTime).toBeNull();
     expect(attack.mean).toBeNull();
     expect(attack.ao5).toBeNull();
+  });
+});
+
+describe("averages", () => {
+  it("leaves out 5 % at each end, rounded up", () => {
+    expect([5, 12, 50, 100].map(trimOf)).toEqual([1, 1, 3, 5]);
+  });
+
+  it("ao5 drops the best and the worst of the last five", () => {
+    expect(ao5([99, 10, 11, 12, 13, 50])).toBe(12);
+    expect(ao5([10, 11, 12, 13])).toBeNull();
+  });
+
+  it("ao50 and ao100 are not pulled by three and five outliers", () => {
+    expect(ao50([...Array(47).fill(10), 90, 90, 90])).toBe(10);
+    expect(ao50([...Array(46).fill(10), 90, 90, 90, 90])!).toBeGreaterThan(10);
+    expect(ao100([...Array(95).fill(10), ...Array(5).fill(90)])).toBe(10);
+  });
+
+  it("one DNF is the worst time; two in five make the average a DNF", () => {
+    expect(ao5([10, 11, Infinity, 12, 13])).toBe(12);
+    expect(ao5([10, Infinity, Infinity, 12, 13])).toBe(Infinity);
+    expect(wcaAverage([1, 2, Infinity], 3)).toBe(2);
   });
 });

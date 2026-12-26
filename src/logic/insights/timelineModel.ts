@@ -61,6 +61,17 @@ export const timelineGroupLabel = (g: string) => GROUP_LABEL[g] ?? stageGroupLab
 
 type Block = TimelineModel["blocks"][number];
 
+/** The timeline with no judgement: stage colours and times only. */
+export function plainTimeline(m: TimelineModel): TimelineModel {
+  return {
+    ...m,
+    pins: [],
+    ghost: [],
+    blocks: m.blocks.map(({ itemId: _, ...b }) => b),
+    groups: m.groups.map(({ itemId: _, ...g }) => ({ ...g, tone: g.tone === "broken" ? g.tone : "neutral", showDelta: false })),
+  };
+}
+
 /**
  * The timeline. `scale`: "usual" (Solve page — the axis is AXIS_FACTOR × the
  * usual solve time, so a bar's length means the same from one solve to the

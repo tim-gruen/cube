@@ -13,7 +13,7 @@
 import type { PairEfficiency } from "./pairEfficiency";
 
 /** Bump on any change to how facts are computed (facts.ts): the stored cache is dropped. */
-export const INSIGHTS_VERSION = 4;
+export const INSIGHTS_VERSION = 5;
 /** Version of the solver facts (cross optimal…), kept in memory only in v1. */
 export const SOLVER_FACTS_VERSION = 1;
 
@@ -174,6 +174,8 @@ export interface SolveFacts {
   /** Which solves are comparable: "{method}|{stages done before the first move}|{cube|manual}". */
   population: string;
   isDNF: boolean;
+  /** SolveRecord.planMs: the scramble's last move → the first turn. Absent: not known. */
+  planMs?: number;
   units: UnitFacts[];
   /** Sums to timeMs. */
   budget: { turningMs: number; mistakesMs: number; idle: IdleBudget };

@@ -59,7 +59,7 @@ import {
 } from "./types";
 
 /** The record fields the facts read (a full SolveRecord fits; so do the test fixtures). */
-export type InsightRecord = Pick<SolveRecord, "id" | "method" | "startMethod" | "endedAt" | "timeMs" | "moves" | "cfop" | "roux" | "lbl" | "isDNF" | "scramble">;
+export type InsightRecord = Pick<SolveRecord, "id" | "method" | "startMethod" | "endedAt" | "timeMs" | "moves" | "cfop" | "roux" | "lbl" | "isDNF" | "scramble" | "planMs">;
 
 const face = (m: string) => m[0];
 const quarter = (m: string) => (m.endsWith("2") ? 2 : m.endsWith("'") ? -1 : 1);
@@ -522,6 +522,7 @@ export function computeFacts(rec: InsightRecord, boundaries: readonly StageBound
     timeMs: rec.timeMs,
     population: populationOf(rec, bs),
     isDNF: !!rec.isDNF,
+    ...(rec.planMs !== undefined ? { planMs: rec.planMs } : {}),
     units,
     budget: { turningMs, mistakesMs, idle },
     mistakes,
