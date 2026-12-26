@@ -26,7 +26,7 @@ class TurnProbe {
 
   constructor() {
     try {
-      this.long = new PerformanceObserver((l) => l.getEntries().forEach((e) => this.data.busy.push(e.duration)));
+      this.long = new PerformanceObserver((l) => l.getEntries().forEach((e) => this.data.busy.push({ at: e.startTime, ms: e.duration })));
       this.long.observe({ type: "longtask" });
     } catch {
       // Not in this browser.

@@ -8,7 +8,8 @@
  * the page. Before that there is only the cube's own clock, whose zero is
  * unknown: the fastest message seen counts as 0, so "later than the fastest" is
  * all that can be said. A cube that needs a moment to notice a turn stamps it
- * after that moment, and neither clock shows it.
+ * after that moment, and neither clock shows it. Connected again, the clock may
+ * have started anew: each stretch of it has a fastest message of its own.
  */
 
 /** One turn, times in ms. */
@@ -34,8 +35,8 @@ export interface Measurement {
   /** Turns taken from the cube's report because they never came. */
   filledIn: number;
   disconnects: number;
-  /** ms the page was busy at a stretch, each over 50. */
-  busy: number[];
+  /** The page was busy at a stretch, each over 50 ms: from when, and for how long. */
+  busy: { at: number; ms: number }[];
   /** ms from one frame to the next, the usual. */
   frame: number | null;
   forMs: number;
@@ -46,6 +47,8 @@ export const PAUSE_MS = 2000;
 /** Two messages this close together were kept back and came in one go, if the turns were not. */
 const TOGETHER_MS = 3;
 const TURNS_APART_MS = 30;
+/** What piled up while the page was busy is taken in this soon after. */
+const AFTER_BUSY_MS = 30;
 
 export interface Spread {
   n: number;
@@ -61,13 +64,47 @@ export function spread(values: readonly number[]): Spread | null {
   return { n: s.length, median: s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2, most: s[Math.ceil(s.length * 0.9) - 1] };
 }
 
+/** The cube's clock jumped by more than this: another connection, not a late message. */
+const CLOCK_JUMP_MS = 5000;
+/** Fewer turns on one clock don't tell what its fastest message is. */
+const ENOUGH_ON_CLOCK = 10;
+
+/** The turns with a time of the cube's, a list for each time its clock ran through. */
+function clocks(turns: readonly TurnSample[]): TurnSample[][] {
+  const out: TurnSample[][] = [];
+  let before: TurnSample | null = null;
+  for (const t of turns) {
+    if (t.cube === null) continue;
+    const page = before ? t.arrived - before.arrived : 0;
+    // No cube's clock is off by more than a hundredth.
+    if (!before || Math.abs(t.cube - before.cube! - page) > CLOCK_JUMP_MS + page / 100) out.push([]);
+    out[out.length - 1].push(t);
+    before = t;
+  }
+  return out;
+}
+
+/** How much later each turn came than the fastest on the same clock. */
+function onTheWay(turns: readonly TurnSample[], drift: number | null): Map<TurnSample, number> {
+  const out = new Map<TurnSample, number>();
+  for (const list of clocks(turns)) {
+    if (list.length < ENOUGH_ON_CLOCK) continue;
+    const way = list.map((t) => t.arrived - t.cube! + (drift ?? 0) * t.arrived);
+    const fastest = way.reduce((a, b) => Math.min(a, b));
+    list.forEach((t, i) => out.set(t, way[i] - fastest));
+  }
+  return out;
+}
+
+const lasted = (list: readonly TurnSample[]) => (list.length ? list[list.length - 1].arrived - list[0].arrived : 0);
+
 /** ms the cube's clock gains per ms of the page's (0.001: 0.1 % fast); null: too short to say. */
-export function clockDrift(turns: readonly TurnSample[]): number | null {
+export function clockDrift(all: readonly TurnSample[]): number | null {
+  const turns = clocks(all).reduce((a, b) => (lasted(b) > lasted(a) ? b : a), [] as TurnSample[]);
   // The quickest message of every 10 seconds, and a line through those.
   const best = new Map<number, { x: number; y: number }>();
   for (const t of turns) {
-    if (t.cube === null) continue;
-    const y = t.cube - t.arrived;
+    const y = t.cube! - t.arrived;
     const k = Math.floor(t.arrived / 10_000);
     const b = best.get(k);
     if (!b || y > b.y) best.set(k, { x: t.arrived, y });
@@ -92,19 +129,20 @@ export interface TurnReport {
 
 export function turnReport(m: Measurement): TurnReport {
   const drift = clockDrift(m.turns);
-  const way = (t: TurnSample) => (t.cube === null ? null : t.arrived - t.cube + (drift ?? 0) * t.arrived);
-  const fastest = Math.min(...m.turns.map(way).filter((x) => x !== null));
+  const late = onTheWay(m.turns, drift);
+  // A message that came while the page was busy waited for the page, not in the air.
+  const waited = (t: TurnSample) => m.busy.some((b) => t.arrived >= b.at && t.arrived <= b.at + b.ms + AFTER_BUSY_MS);
   const groups = { first: [] as TurnSample[], later: [] as TurnSample[] };
   let together = 0;
   m.turns.forEach((t, i) => {
     const before = m.turns[i - 1];
     if (t.again) return;
     groups[!before || t.arrived - before.arrived >= PAUSE_MS ? "first" : "later"].push(t);
-    if (before && before.cube !== null && t.cube !== null && t.arrived - before.arrived < TOGETHER_MS && t.cube - before.cube > TURNS_APART_MS) together++;
+    if (before && before.cube !== null && t.cube !== null && !waited(t) && t.arrived - before.arrived < TOGETHER_MS && t.cube - before.cube > TURNS_APART_MS) together++;
   });
   const of = (list: TurnSample[]) => ({
     shown: spread(list.filter((t) => t.painted !== null).map((t) => t.painted! - t.arrived)),
-    air: spread(list.map(way).filter((x) => x !== null).map((x) => x - fastest)),
+    air: spread(list.filter((t) => late.has(t) && !waited(t)).map((t) => late.get(t)!)),
   });
   return {
     turns: m.turns.length,
@@ -117,6 +155,8 @@ export function turnReport(m: Measurement): TurnReport {
   };
 }
 
+/** One or two messages lost in a few scrambles happen with any cube. */
+const MANY_LOST = 3;
 /** Fewer say nothing: some first turns after a pause, and some others. */
 export const ENOUGH = { first: 4, later: 20 };
 const enough = (r: TurnReport) => (r.first.shown?.n ?? 0) >= ENOUGH.first && (r.later.shown?.n ?? 0) >= ENOUGH.later;
@@ -125,12 +165,15 @@ const enough = (r: TurnReport) => (r.first.shown?.n ?? 0) >= ENOUGH.first && (r.
 export function verdict(m: Measurement, r = turnReport(m)): string {
   if (!enough(r)) return `Not enough turns yet. ${ENOUGH.first} pauses of a few seconds are needed, with ${ENOUGH.later} turns between them.`;
   const app = r.first.shown!.median;
-  const air = r.first.air && r.later.air ? r.first.air.median - r.later.air.median : 0;
+  // One long wait in between is not how this cube wakes: here too some pauses are needed.
+  const air = r.first.air && r.later.air && r.first.air.n >= ENOUGH.first ? r.first.air.median - r.later.air.median : 0;
   if (app > 60) return `The app is slow here: ${Math.round(app)} ms from the cube's message to the picture.`;
   if (air > 60) return `The cube is slow to wake: after a pause its first message comes ${Math.round(air)} ms later than the others. The app then shows it within ${Math.round(app)} ms.`;
-  if (r.again + r.together + m.corrected + m.filledIn > m.turns.length / 50) return "Some of the cube's messages get lost or come late. That is the radio: bring the cube closer, or plug the Bluetooth adapter in elsewhere.";
+  // A turn taken from the cube's report is often sent again as well: that is one lost, not two.
+  const lost = Math.max(r.again, m.filledIn) + r.together + m.corrected;
+  if (lost >= MANY_LOST && lost > m.turns.length / 50) return "Some of the cube's messages get lost or come late. That is the radio: bring the cube closer, or plug the Bluetooth adapter in elsewhere.";
   if (m.busy.length >= 5 && r.first.shown!.most > 100)
-    return `The app is quick, but the computer was busy ${m.busy.length} times, for up to ${Math.round(Math.max(...m.busy))} ms. Turns made then show up late. Close what else is running.`;
+    return `The app is quick, but the computer was busy ${m.busy.length} times, for up to ${Math.round(Math.max(...m.busy.map((b) => b.ms)))} ms. Turns made then show up late. Close what else is running.`;
   return `Nothing is slow: the first turn after a pause is on the screen ${Math.round(app)} ms after the cube's message, like the others.`;
 }
 
@@ -159,7 +202,7 @@ export function reportText(m: Measurement, about: { cube: string; battery: numbe
     `Corrected by the cube's report: ${m.corrected}, connection lost: ${m.disconnects}`,
     `Gyro messages: ${(m.gyro / Math.max(1, m.forMs / 1000)).toFixed(0)} per second`,
     `One frame: ${m.frame === null ? "not known" : `${m.frame.toFixed(1)} ms`}`,
-    `Page busy for over 50 ms: ${m.busy.length} times${m.busy.length ? `, longest ${Math.round(Math.max(...m.busy))} ms` : ""}`,
+    `Page busy for over 50 ms: ${m.busy.length} times${m.busy.length ? `, longest ${Math.round(Math.max(...m.busy.map((b) => b.ms)))} ms` : ""}`,
     "",
     "The first turns after a pause, ms",
     "  pause | turn to message | message to picture",
@@ -168,14 +211,13 @@ export function reportText(m: Measurement, about: { cube: string; battery: numbe
 }
 
 function firstTurns(m: Measurement, drift: number | null): string[] {
-  const way = (t: TurnSample) => (t.cube === null ? null : t.arrived - t.cube + (drift ?? 0) * t.arrived);
-  const fastest = Math.min(...m.turns.map(way).filter((x) => x !== null));
+  const late = onTheWay(m.turns, drift);
   return m.turns
     .flatMap((t, i) => {
       const pause = i ? t.arrived - m.turns[i - 1].arrived : 0;
       if (pause < PAUSE_MS || t.again) return [];
-      const w = way(t);
-      return [`  ${Math.round(pause)} | ${w === null ? "?" : Math.round(w - fastest)} | ${t.painted === null ? "?" : Math.round(t.painted - t.arrived)}`];
+      const w = late.get(t);
+      return [`  ${Math.round(pause)} | ${w === undefined ? "?" : Math.round(w)} | ${t.painted === null ? "?" : Math.round(t.painted - t.arrived)}`];
     })
     .slice(-20);
 }

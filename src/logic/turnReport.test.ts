@@ -48,7 +48,7 @@ describe("turnReport", () => {
     const m = measured();
     m.turns[0].painted = m.turns[0].arrived + 300;
     expect(verdict(m)).toStartWith("Nothing is slow");
-    expect(verdict({ ...m, busy: [60, 60, 60, 60, 350] })).toStartWith("The app is quick, but the computer was busy 5 times, for up to 350 ms.");
+    expect(verdict({ ...m, busy: [60, 60, 60, 60, 350].map((ms) => ({ at: 0, ms })) })).toStartWith("The app is quick, but the computer was busy 5 times, for up to 350 ms.");
   });
 
   it("messages lost or kept back", () => {
@@ -60,6 +60,41 @@ describe("turnReport", () => {
     const r = turnReport(m);
     expect([r.again, r.together]).toEqual([1, 1]);
     expect(verdict(m)).toStartWith("Some of the cube's messages");
+  });
+
+  it("one or two lost turns are not the radio, and one filled in and sent again is one", () => {
+    const m = measured({ scrambles: 4 });
+    m.turns[15].again = m.turns[16].again = true;
+    m.turns[15].cube = m.turns[16].cube = null;
+    m.filledIn = 2;
+    expect(verdict(m)).toStartWith("Nothing is slow");
+    expect(verdict({ ...m, filledIn: 3 })).toStartWith("Some of the cube's messages");
+  });
+
+  it("connected again in between, the cube's clock starts anew", () => {
+    for (const wake of [0, 120]) {
+      const m = measured({ wake });
+      for (const t of m.turns.slice(40)) t.cube! -= 987_000;
+      const r = turnReport(m);
+      expect(r.later.air!.most).toBeLessThan(10);
+      expect(r.first.air!.median).toBeCloseTo(wake, -1);
+      expect(verdict(m)).toStartWith(wake ? "The cube is slow to wake" : "Nothing is slow");
+      expect(Math.abs(r.drift!)).toBeLessThan(0.001);
+    }
+  });
+
+  it("turns that piled up while the page was busy are not the radio's", () => {
+    const m = measured();
+    const busy = [];
+    for (let s = 0; s < 8; s++) {
+      const [a, b] = [m.turns[s * 10], m.turns[s * 10 + 1]];
+      busy.push({ at: a.arrived - 10, ms: 300 });
+      a.arrived = a.handled = a.painted = b.arrived = b.handled = b.painted = a.arrived + 290;
+    }
+    expect(turnReport(m).together).toBe(8);
+    expect(verdict(m)).toStartWith("The cube is slow to wake");
+    expect(turnReport({ ...m, busy }).together).toBe(0);
+    expect(verdict({ ...m, busy })).not.toMatch(/slow to wake|radio/);
   });
 
   it("a cube without a clock, and too few turns", () => {

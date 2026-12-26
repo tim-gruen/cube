@@ -175,7 +175,8 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
   session.on("state", (e) => {
     if (e.reason === "facelets") {
       const probe = turnProbe();
-      if (probe) probe.data.corrected++;
+      // The first report of a connection says where the cube is: nothing was lost.
+      if (probe && reported.has(session)) probe.data.corrected++;
     }
     if (e.reason !== "reset") return;
     drop();
