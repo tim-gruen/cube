@@ -108,7 +108,7 @@ export default function CoachPage() {
       ) : (
         c.reading && (
           <p role="status" className="text-lg tabular-nums text-gray-300">
-            {c.reading.done} of {c.reading.total} solves read. Today's plan comes next.
+            {c.reading.f2l ? "Comparing your F2Ls." : `${c.reading.done} of ${c.reading.total} solves read.`} Today's plan comes next.
           </p>
         )
       )}

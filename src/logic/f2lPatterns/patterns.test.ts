@@ -5,27 +5,28 @@ import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { frameForBottom } from "../trainerCatalog";
 import { rng } from "../../testing/syntheticHistory";
 import { type Focus, f2lFor, fits } from "./focus";
-import { type WeaknessKey, howTo } from "./howTo";
 import { type Report, type Statement, patterns, setResult } from "./patterns";
 import { type F2lRow, exampleOf, rawOfAttempt, rowOf } from "./rows";
-import { setText, silence, statementText } from "./words";
+import { type PracticeId, howTo, skillOf } from "../practice/howTo";
+import { drillSetup, setText, silence, statementText } from "./words";
 import { solves } from "./good";
 
 // hundreds of F2Ls are made up and read
 setDefaultTimeout(30_000);
 
 const rows = (o: F2lOptions): F2lRow[] => syntheticF2ls(o).flatMap((m) => rowOf(rawOfAttempt(m.attempt)!) ?? []);
-const names = (r: Report) => r.statements.map((s) => statementText(s).key);
+const names = (r: Report) => r.statements.map((s) => statementText(s).how.id as string);
 
 // Found in 20 histories each at 30 / 60 / 120 tries: slot 13 / 20 / 20, last pair 15 / 19 / 20, hidden pieces 9 / 17 / 19,
 // after a long pair 8 / 12 / 20, beat 18 / 20 / 20, cases 8 / 18 / 20, filler 20 / 20 / 20. Nothing planted: 6 false in 480 looks.
 describe("planted weaknesses", () => {
   test.each([
-    ["a slot", { plants: { slots: { BL: 0.4 } } }, "f2l-slot"],
-    ["the last pair", { plants: { order: { 4: 0.4 } } }, "f2l-order"],
-    ["a beat", { pace: (n: number) => 100 + 10 * (n % 5), plants: { abovePace: { pace: 120, more: 0.4 } } }, "f2l-pace"],
-    ["turns for nothing", { miss: 0.5, lostWay: { "to-and-fro": 1, undone: 1 } }, "f2l-filler"],
-  ] as [string, F2lOptions, WeaknessKey][])("%s", (_n, o, key) => {
+    ["a slot", { plants: { slots: { BL: 0.4 } } }, "slot-unseen"],
+    ["the back", { plants: { slots: { BL: 0.5, BR: 0.5 } } }, "slot-unseen"],
+    ["the last pair", { plants: { order: { 4: 0.4 } } }, "late-pair"],
+    ["a beat", { pace: (n: number) => 100 + 10 * (n % 5), plants: { abovePace: { pace: 120, more: 0.4 } } }, "pace-limit"],
+    ["turns for nothing", { miss: 0.5, lostWay: { "to-and-fro": 1, undone: 1 } }, "undo-start"],
+  ] as [string, F2lOptions, PracticeId][])("%s", (_n, o, key) => {
     expect(names(patterns(rows({ tries: 80, seed: 15, ...o })))).toContain(key);
   });
   test("a case done the long way is listed, with an own try that a shorter way solves as well", () => {
@@ -40,8 +41,8 @@ describe("planted weaknesses", () => {
   test("trained away: no longer said", () => {
     const old = rows({ tries: 60, seed: 3, endAt: Date.UTC(2026, 10, 1), plants: { slots: { BL: 0.4 } } });
     const now = rows({ tries: 60, seed: 4, miss: 0.2 }).map((r) => ({ ...r, id: `n${r.id}` }));
-    expect(names(patterns(old))).toContain("f2l-slot");
-    expect(names(patterns([...old, ...now]))).not.toContain("f2l-slot");
+    expect(names(patterns(old))).toContain("slot-unseen");
+    expect(names(patterns([...old, ...now]))).not.toContain("slot-unseen");
   });
 });
 
@@ -61,16 +62,15 @@ describe("nothing planted", () => {
   });
 });
 
-describe("a set against its goal", () => {
+describe("a set against what it was for", () => {
   const set = rows({ tries: 10, seed: 2, miss: 0 });
   test("counts the pairs it was for", () => {
-    const goal = { key: "f2l-slot", habit: { kind: "slot", slot: "BL" } } as const;
-    const r = setResult(goal, set, 10);
+    const goal = { habit: { kind: "slot", slot: "BL" } } as const;
+    const r = setResult(goal, set);
     expect(r.n).toBeGreaterThan(3);
-    expect(r.done).toBe(true);
-    expect(setText(goal, r)).toBe(`Back left pair: ${r.n} of ${r.n} in time. That is the goal.`);
-    expect(setText({ key: "f2l-pace" }, setResult({ key: "f2l-pace" }, set, 5))).toBe("5 of 10 passed. The goal is 7 of 10.");
-    expect(setResult({ key: "f2l-filler" }, set, 10)).toEqual({ good: 10, n: 10, done: true });
+    expect(setText(goal, r)).toBe(`Back left pair: ${r.n} of ${r.n} in time.`);
+    expect(setResult({ waste: "filler" }, set)).toEqual({ good: 10, n: 10 });
+    expect(setText({ waste: "filler" }, { good: 7, n: 10 })).toBe("3 of 10 had turns for nothing.");
   });
 });
 
@@ -87,21 +87,31 @@ describe("F2Ls for a pattern", () => {
   });
 });
 
-describe("how to do it", () => {
-  test("every key: one to three steps, what to practise, when it is done", () => {
-    const keys: WeaknessKey[] = ["f2l-slot", "f2l-back", "f2l-hidden", "f2l-stuck", "f2l-order", "f2l-after-long", "f2l-after-back", "f2l-after-rotation", "f2l-pace", "f2l-filler", "f2l-wrong", "f2l-case", "f2l-stuck-turns"];
-    for (const k of keys)
-      for (const c of [{ slot: "BL", order: 1, holds: 110, breaks: 120 }, { slot: "FR", order: 4, holds: 110, breaks: 120 }] as const) {
-        const h = howTo(k, c);
-        expect(h.steps.length).toBeGreaterThan(0);
-        expect(h.steps.length).toBeLessThanOrEqual(3);
-        expect(h.practice).toContain("10");
-        expect(h.done).toStartWith("Done when");
-        expect(JSON.stringify(h)).not.toContain("undefined");
-      }
+describe("how to train it", () => {
+  const habit = (kind: string, x = {}): Statement => ({ type: "habit", habit: { kind, n: 20, broke: 10, restN: 60, restBroke: 9, p: 0, cost: 1, ...x } }) as Statement;
+  const ALL: Statement[] = [
+    habit("slot", { slot: "BL" }),
+    ...["back", "hidden", "stuck", "long", "after-back", "turned"].map((k) => habit(k)),
+    ...[1, 2, 3, 4].map((order) => habit("order", { order })),
+    { type: "pace", pace: { holds: 110, breaks: 120, below: { n: 30, broke: 3 }, above: { n: 30, broke: 20 }, p: 0, cost: 1 } },
+    { type: "waste", waste: { key: "filler", inside: false, n: 9, f2ls: 12, turns: 3, p: 0, cost: 1 } },
+    { type: "waste", waste: { key: "wrong", inside: false, n: 9, f2ls: 12, turns: 3, p: 0, cost: 1 } },
+  ];
+  test("every statement has an entry of the catalogue with an exercise in the app, and none says it twice", () => {
+    const said = ALL.map(statementText);
+    for (const s of said) {
+      expect(howTo(s.how).how.length).toBeGreaterThan(0);
+      expect(skillOf(s.how)).toBeTruthy();
+      expect(JSON.stringify([s, howTo(s.how)])).not.toContain("undefined");
+    }
+    expect(new Set(said.map((s) => s.title)).size).toBe(ALL.length);
+    expect(new Set(said.map((s) => JSON.stringify(s.how))).size).toBe(ALL.length);
   });
-  test("a statement starts exactly the practice it names", () => {
-    const s: Statement = { type: "pace", pace: { holds: 110, breaks: 120, below: { n: 30, broke: 3 }, above: { n: 30, broke: 20 }, p: 0, cost: 1 } };
-    expect(statementText(s).practice).toEqual({ type: "drill", focus: null, pace: 110, goal: { key: "f2l-pace", holds: 110 } });
+  test("the drill is set up for exactly that", () => {
+    const of = (s: Statement) => drillSetup(statementText(s).how);
+    expect(of(ALL[0])).toEqual({ focus: { kind: "slot", slot: "BL" }, pace: null, slower: false, goal: { habit: { kind: "slot", slot: "BL" } } });
+    expect(of(ALL[1]).focus).toEqual({ kind: "back" });
+    expect(of(ALL[11])).toEqual({ focus: null, pace: 110, slower: false, goal: null });
+    expect(of(ALL[12])).toMatchObject({ slower: true, goal: { waste: "filler" } });
   });
 });

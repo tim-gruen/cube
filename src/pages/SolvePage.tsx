@@ -55,6 +55,7 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { useGoalLevel } from "../hooks/useGoalLevel";
+import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
@@ -601,9 +602,17 @@ function SolvePageInner({
     return () => window.removeEventListener(STAGES_HEALED_EVENT, reprime);
   }, [sessions]);
   useEffect(() => {
-    setBackfillPaused(state.phase === "active" || state.phase === "inspecting");
+    const busy = state.phase === "active" || state.phase === "inspecting";
+    setBackfillPaused(busy);
+    pauseF2lPatterns(busy);
   }, [state.phase]);
-  useEffect(() => () => stopBackfill(), []);
+  useEffect(
+    () => () => {
+      stopBackfill();
+      pauseF2lPatterns(false);
+    },
+    []
+  );
 
   // Dismiss the inline summary (and any open analysis modal, and the held
   // timer display above) the moment the user moves on to the next attempt —

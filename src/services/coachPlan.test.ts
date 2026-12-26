@@ -89,7 +89,7 @@ test("practice started from a piece of advice counts as a block of today, and th
   (globalThis as { window?: unknown }).window = Object.assign(new EventTarget(), { location: { hash: "" }, scrollTo: () => {} });
   onTestFinished(() => void delete (globalThis as { window?: unknown }).window);
   await startPractice({ id: "alg-wrong", kind: "pll", name: "T" }, "It goes wrong");
-  expect(todaysPlan()!.blocks).toMatchObject([{ skill: "fix:pll:T", how: { id: "alg-wrong", name: "T" }, why: "It goes wrong", target: 20, need: 17 }]);
+  expect(todaysPlan()!.blocks).toMatchObject([{ skill: "fix:pll:T", how: { id: "alg-wrong", name: "T" }, why: "It goes wrong", target: 30, need: 26 }]);
   expect(drillBlockOf("pll", "T")).toBe(todaysPlan()!.blocks[0].id);
   // any speed counts, a mistake does not
   const variant = getDefaultVariant(drillCase("pll", "T")!)!.id;

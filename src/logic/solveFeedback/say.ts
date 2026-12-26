@@ -14,7 +14,8 @@
  * deleting solves or a reload does not upset it. Pure.
  */
 
-import { adviceFor, type Weakness } from "./advice";
+import type { PracticeRef } from "../practice/howTo";
+import { adviceFor, cueOf } from "./advice";
 import { atLeast, type Count, type TopicId, topicById, WINDOW } from "./patterns";
 
 /** Said is said for this many solves, whatever the topic: two pieces of advice in a row are none. */
@@ -36,7 +37,8 @@ export type SaidMemory = Partial<Record<TopicId, Said>>;
 
 export interface Say {
   topic: TopicId;
-  weakness: Weakness;
+  how: PracticeRef;
+  detail?: string;
   kind: SayKind;
   count: number;
   /** Of WINDOW, in the solves before. */
@@ -51,7 +53,7 @@ export function whatToSay(counts: readonly Count[], memory: SaidMemory, times: r
   const says = counts.flatMap((c): Say[] => {
     const said = memory[c.topic];
     const before = c.usual === null ? null : Math.round(c.usual);
-    const say = (kind: SayKind): Say[] => [{ topic: c.topic, weakness: c.weakness, kind, count: c.count, before, mark: c.mark }];
+    const say = (kind: SayKind): Say[] => [{ topic: c.topic, how: c.how, detail: c.detail, kind, count: c.count, before, mark: c.mark }];
     if (said && since(said.at) < WINDOW) return [];
     if (!said || said.gone) return c.isPattern && c.inNewest ? say("new") : [];
     if (c.usual === null) return [];
@@ -69,17 +71,17 @@ export const remember = (memory: SaidMemory, topic: TopicId, at: number, gone = 
 
 /** After a focus set about it, a topic may be said again. */
 export function forgetGoal(memory: SaidMemory, goal: string): SaidMemory {
-  return Object.fromEntries(Object.entries(memory).filter(([id]) => id === "mistake" || adviceFor(id as Exclude<TopicId, "mistake">).set !== goal));
+  return Object.fromEntries(Object.entries(memory).filter(([id]) => adviceFor(id as TopicId).set !== goal));
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 /** "You waited over 1.1 s before the OLL in 8 of your last 12 solves" */
-export const patternWords = (topic: TopicId, count: number, mark: number): string => `${topicById(topic)!.did.replace("{mark}", s1(mark))} in ${count} of your last ${WINDOW} solves`;
+export const patternWords = (topic: TopicId, count: number, mark: number, detail?: string): string => `${topicById(topic)!.did.replace("{mark}", s1(mark))} in ${count} of your last ${WINDOW} solves${detail ? `, ${detail}` : ""}`;
 
 export function sayWords(s: Say): { what: string; next: string | null } {
   const t = topicById(s.topic)!;
-  const next = adviceFor(s.weakness).cue;
-  if (s.kind === "new") return { what: `${patternWords(s.topic, s.count, s.mark)}.`, next };
+  const next = cueOf(s.how);
+  if (s.kind === "new") return { what: `${patternWords(s.topic, s.count, s.mark, s.detail)}.`, next };
   if (s.kind === "more") return { what: `${t.name} comes more often: in ${s.count} of your last ${WINDOW} solves, up from about ${s.before}.`, next };
   if (s.kind === "less") return { what: `${t.name} comes less often: in ${s.count} of your last ${WINDOW} solves, down from about ${s.before}.`, next: null };
   return { what: `${t.name} is gone: in ${s.count || "none"} of your last ${WINDOW} solves, down from about ${s.before}.`, next: null };

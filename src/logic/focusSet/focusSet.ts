@@ -17,6 +17,7 @@
  */
 
 import type { Level } from "../insights/levels";
+import { howTo } from "../practice/howTo";
 import { quantile } from "../insights/trends";
 import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
 import { solveTry } from "../coach/progress";
@@ -86,11 +87,13 @@ export function blockTitle(spec: SolveSpec): string | null {
 }
 
 /** The set of a timer block, empty; null: a block of normal solves, or one with a mark no goal is about. */
-export function blockSet(b: Pick<StoredBlock, "id" | "spec" | "target" | "need" | "startedAt">, x: { id: string; level: Level; usualMs: number | null }): FocusSet | null {
+export function blockSet(b: Pick<StoredBlock, "id" | "spec" | "target" | "need" | "startedAt"> & Partial<Pick<StoredBlock, "how" | "why" | "skill">>, x: { id: string; level: Level; usualMs: number | null }): FocusSet | null {
   const goal = b.spec.type === "solves" ? goalById(b.spec.mark) : null;
   if (b.spec.type !== "solves" || !goal || b.startedAt === null) return null;
   const s = createSet({ ...x, goal: { ...goal, guards: [] }, recent: [], startedAt: b.startedAt, size: b.target, mark: shownMs(b.spec, b.spec.maxMs), source: "coach" });
-  return { ...s, block: { id: b.id, spec: b.spec, need: b.need } };
+  // the entry the block trains; the solves after a drill have its cue as their reason (coach/plan)
+  const cue = b.how ? howTo(b.how).cue : b.skill?.startsWith("solves") && b.why ? b.why : s.cue;
+  return { ...s, cue, block: { id: b.id, spec: b.spec, need: b.need } };
 }
 
 /** A block's set over these solves, oldest first: always the whole list again, so it cannot drift from the plan's count. */

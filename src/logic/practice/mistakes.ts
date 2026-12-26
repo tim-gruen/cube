@@ -26,7 +26,7 @@ const MIN_CASE_RATE = 0.25;
 
 export interface MistakeCause {
   how: PracticeRef;
-  /** "mostly turns you take back at the start of a pair"; for the middle of a sentence. */
+  /** "mostly turns for nothing at the start of a pair"; for the middle of a sentence. */
   words: string;
   /** How often, and its share of the time mistakes took. */
   n: number;
@@ -37,8 +37,8 @@ type Group = Extract<PracticeId, "cross-undo" | "undo-start" | "undo-inside" | "
 
 export const GROUP_WORDS: Record<Group, string> = {
   "cross-undo": "turns you take back in the cross",
-  "undo-start": "turns you take back at the start of a pair",
-  "undo-inside": "turns you take back in the middle of a pair",
+  "undo-start": "turns for nothing at the start of a pair",
+  "undo-inside": "turns for nothing in the middle of a pair",
   "wrong-slot": "pairs put into the wrong slot",
   "wrong-way-round": "pairs put in the wrong way round",
   "pair-broken": "finished pairs you take out again",
@@ -54,14 +54,17 @@ export function groupOf(s: Slip): Group {
   return s.kind === "auf" ? "auf-before" : "alg-wrong";
 }
 
-export function mistakesBy(rows: readonly CoachRow[]): { id: Group; n: number; ms: number; slips: Slip[] }[] {
+/** What is asked of a solve here. */
+export type WithSlips = Pick<CoachRow, "slips"> & Record<"oll" | "pll", { case: string | null }>;
+
+export function mistakesBy(rows: readonly Pick<WithSlips, "slips">[]): { id: Group; n: number; ms: number; slips: Slip[] }[] {
   const by = new Map<Group, Slip[]>();
   for (const s of rows.flatMap((r) => r.slips)) by.set(groupOf(s), [...(by.get(groupOf(s)) ?? []), s]);
   return [...by].map(([id, slips]) => ({ id, slips, n: slips.length, ms: slips.reduce((a, s) => a + s.ms, 0) })).sort((a, b) => b.ms - a.ms);
 }
 
 /** The algorithm that goes wrong most, or is done for another case; null: none in particular. */
-function worstCase(slips: readonly Slip[], rows: readonly CoachRow[]): { how: PracticeRef; words: string; n: number } | null {
+function worstCase(slips: readonly Slip[], rows: readonly WithSlips[]): { how: PracticeRef; words: string; n: number } | null {
   const by = new Map<string, Slip[]>();
   for (const s of slips) if (s.case && (s.stage === "oll" || s.stage === "pll")) by.set(`${s.stage}:${s.case}`, [...(by.get(`${s.stage}:${s.case}`) ?? []), s]);
   const worst = [...by.values()].sort((a, b) => b.length - a.length || sumMs(b) - sumMs(a))[0];
@@ -79,7 +82,7 @@ function worstCase(slips: readonly Slip[], rows: readonly CoachRow[]): { how: Pr
 const sumMs = (xs: readonly Slip[]) => xs.reduce((a, s) => a + s.ms, 0);
 
 /** What to practise against the mistakes in these solves. */
-export function mistakeCause(rows: readonly CoachRow[]): MistakeCause {
+export function mistakeCause(rows: readonly WithSlips[]): MistakeCause {
   const groups = mistakesBy(rows);
   const total = groups.reduce((a, g) => a + g.ms, 0);
   const top = groups[0];

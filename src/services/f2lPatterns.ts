@@ -10,18 +10,16 @@
  *   onF2lPatterns(fn)      told when the snapshot is another one
  *   f2lPatternsSnapshot()  { ready, done, total, report }:
  *     report.statements    at most three, by cost in turns an F2L. In words,
- *                          with how to do it better and its button:
- *                          logic/f2lPatterns/words `statementText(s)`. The
- *                          how-to texts lie under stable keys (WeaknessKey) in
- *                          logic/f2lPatterns/howTo, all in one place
+ *                          with the entry that trains it:
+ *                          logic/f2lPatterns/words `statementText(s)`
  *     report.weak          the cases without a good solution
  *     report.slots         per source and slot: pairs, stops, lost, broke
  *     report.efficiency    turns an F2L against good solutions, and the trend
  *     report.enough/more   fewer than 10 F2Ls: how many are missing. Never
  *                          read a habit out of the counts yourself: a statement
  *                          is there only when it is more than chance.
- *   startPractice(p)       starts what a statement's button promises
- *                          (`statementText(s).practice`)
+ *   pauseF2lPatterns(on)   nothing is read while a solve is running
+ *   topF2lFinding()        what stands out most, for the Solve page's summary
  *   exampleFor(e)          a weak case's own usual way against a better one,
  *                          as held, for a StepPlayer
  *   knownWays()            every F2L algorithm of the app's sets as text
@@ -42,19 +40,16 @@ import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, examp
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { solves } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, patterns, setResult } from "../logic/f2lPatterns/patterns";
-import type { Practice } from "../logic/f2lPatterns/words";
+import { statementText } from "../logic/f2lPatterns/words";
 import { pairText } from "../logic/insights/f2lAlgs";
 import type { PairSlot } from "../logic/lookahead/turns";
-import { STEP } from "../logic/lookahead/pace";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
+import type { Finding } from "../logic/solveFeedback/session";
 import type { SolveRecord } from "../types/solve";
 import type { TrainerAttempt } from "../types/trainer";
 import { getSubgroupCases } from "./algGroupRegistry";
 import { coachSolves } from "./coachData";
-import { openDrill } from "./drillNav";
 import { algsFingerprint } from "./insightStore";
-import { lookaheadSettings, openLookahead } from "./lookahead";
-import { openTab } from "./tabNav";
 import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
 
@@ -84,6 +79,7 @@ let queue: Item[] = [];
 let unsaved: [string, F2lRow | null][] = [];
 let users = 0;
 let running = false;
+let paused = false;
 let ready = false;
 let snapshot: F2lPatternsSnapshot | null = null;
 const listeners = new Set<() => void>();
@@ -210,7 +206,7 @@ function read(item: Item): void {
 let lastNotify = 0;
 function slice(): void {
   running = false;
-  if (!users) return;
+  if (!users || paused) return;
   const until = performance.now() + SLICE_MS;
   while (queue.length && performance.now() < until) {
     const next = queue.shift()!;
@@ -224,9 +220,13 @@ function slice(): void {
   schedule();
 }
 function schedule(): void {
-  if (running || !users || !queue.length) return;
+  if (running || paused || !users || !queue.length) return;
   running = true;
   setTimeout(slice, 4);
+}
+export function pauseF2lPatterns(on: boolean): void {
+  paused = on;
+  schedule();
 }
 
 /** The newest of each source. */
@@ -242,7 +242,8 @@ function wanted(): Item[] {
 /** A try or a solve more, an import, a deletion: look again. */
 export function refreshF2lPatterns(): void {
   if (!users) return;
-  void Promise.all([load(), loadSolveTracks()]).then(() => {
+  // (without the tracks or the cache it is read all the same: the coach's plan waits for this)
+  void Promise.allSettled([load(), loadSolveTracks()]).then(() => {
     if (!users) return;
     items = wanted();
     queue = items.filter((i) => !rows.has(i.record.id));
@@ -261,6 +262,8 @@ export function openF2lPatterns(): () => void {
     if (!open) return;
     open = false;
     if (--users) return;
+    // half read is not read
+    if (queue.length) ready = false;
     queue = [];
     save();
   };
@@ -270,7 +273,30 @@ export function f2lPatternsSnapshot(): F2lPatternsSnapshot {
   return (snapshot ??= { ready, done: items.length - queue.length, total: items.length, report: patterns(items.flatMap((i) => rows.get(i.record.id) ?? [])) });
 }
 
+/** All is read. What is said must not change a moment later, so whoever says something waits for it. */
+export const f2lPatternsRead = (): boolean => ready && !queue.length;
+export const f2lReport = (): Report | null => (f2lPatternsRead() ? f2lPatternsSnapshot().report : null);
+
 // ─── what they lead to ───
+
+/**
+ * What stands out most in F2L. The beat is the drill's own matter. A pattern
+ * the Solve page has a topic for goes by that topic's name (TopicId), so the
+ * same thing is not said a second time after the next solve.
+ */
+export function topF2lFinding(): Finding | null {
+  const s = f2lReport()?.statements.find((x) => x.type !== "pace");
+  if (!s) return null;
+  const { line, how } = statementText(s);
+  const id = how.id === "first-pair" ? "first_pair" : s.type === "waste" ? "mistake" : `f2l:${how.id}`;
+  return { id, what: line, how, goal: id === "first_pair" ? "first_pair" : null };
+}
+
+/** The algorithm to practise a weak case with: the better way the patterns show for it. */
+export function betterWayOf(caseId: string): string | undefined {
+  const w = f2lReport()?.weak.find((x) => x.caseId === caseId);
+  return w && exampleFor(w.example, caseId)?.variantId;
+}
 
 /** The newest tries of the drill against what they were for. */
 export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): SetResult {
@@ -278,7 +304,7 @@ export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): Se
     const raw = rawOfAttempt(a);
     return (raw && rowOf(raw, knownWays())) ?? [];
   });
-  return setResult(goal, read, attempts.filter((a) => a.passed).length);
+  return setResult(goal, read);
 }
 
 export interface CaseExample extends Example {
@@ -322,15 +348,4 @@ export function exampleFor(e: { id: string; src: Source; slot: PairSlot }, caseI
   } catch {
     return null;
   }
-}
-
-/** Starts exactly that. A drill opens running: the click was the start. */
-export function startPractice(p: Practice): void {
-  if (p.type === "case") {
-    openDrill({ group: "f2l", subgroup: SLOT_SUBGROUP[p.slot], caseName: p.caseId, variantId: p.variantId });
-    return;
-  }
-  if (p.type === "solves") return openTab("solve");
-  const now = lookaheadSettings().pace;
-  openLookahead({ focus: p.focus, goal: p.goal, pace: p.pace ?? (p.slower && now !== null ? now - STEP : null) });
 }

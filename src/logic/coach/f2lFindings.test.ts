@@ -1,0 +1,77 @@
+/** The coach and the F2L patterns read the same solves: one weakness, one name, one number. */
+import "../../testSetup";
+import { describe, expect, test } from "bun:test";
+import type { Report, Statement } from "../f2lPatterns/patterns";
+import { patterns } from "../f2lPatterns/patterns";
+import { efficiencyText, statementText } from "../f2lPatterns/words";
+import { MIN_CASES_MS, type Finding, findingsOf } from "./findings";
+import { withF2l } from "./f2lFindings";
+import { gapOf } from "./goal";
+import { makePlan, subjectsOf } from "./plan";
+import { countBlock, shareAttempts } from "./progress";
+import type { CoachAttempt } from "./progress";
+import { mainRows, rowOf } from "./rows";
+import { computeFacts } from "../insights/facts";
+import { syntheticHistory } from "../../testing/syntheticHistory";
+import type { StoredBlock } from "./types";
+
+const rows = mainRows(syntheticHistory({ solves: 120, seed: 5, fromMs: 14900, toMs: 14900 }).solves.flatMap((s) => rowOf(computeFacts(s)!, s) ?? []).reverse());
+const f = (id: string, effectMs: number, x: Partial<Finding> = {}): Finding => ({ id, part: "f2l_wait", title: id, how: null, effectMs, n: 100, of: "solves", p: 0, sure: "clear", evidence: [], skill: null, ...x });
+const habit = (kind: string, cost: number, x = {}): Statement => ({ type: "habit", habit: { kind, n: 40, broke: 20, restN: 100, restBroke: 10, p: 0, cost, ...x } }) as Statement;
+const waste: Statement = { type: "waste", waste: { key: "filler", inside: false, n: 30, f2ls: 60, turns: 4, p: 0, cost: 2 } };
+const weak = (caseId: string, cost: number) => ({ caseId, slot: "BL", n: 9, used: 11, good: 8, broke: 1, ways: 1, why: "long", p: 0, cost, usual: true, example: { id: "x", src: "solve", slot: "BL" } }) as Report["weak"][number];
+const report = (statements: Statement[], x: Partial<Report> = {}): Report => ({ ...patterns([]), enough: true, statements, ...x });
+const ids = (fs: readonly Finding[]) => fs.map((x) => x.id);
+
+describe("a pattern takes the place of what the coach says about the same", () => {
+  test("nothing read yet: as before", () => expect(ids(withF2l([f("pair-4", 300)], null, rows))).toEqual(["pair-4"]));
+  test("pairs at the back: not a slow slot and a late one", () => {
+    const out = withF2l([f("part:f2l_wait", 900), f("slots:back", 400), f("oll", 100, { part: "oll_recog" })], report([habit("back", 1.5)]), rows);
+    expect(ids(out)).toEqual(["late:back:", "oll"]);
+    expect(out[0]).toMatchObject({ title: "Pairs at the back often come late, 20 times in 40.", skill: "lookahead", effectMs: 400 });
+  });
+  test("the wait after the cross, turning the cube and mistakes stay the coach's, in seconds", () => {
+    const own = [f("first-pair", 700), f("rotations", 500), f("mistakes", 400, { part: "mistakes" })];
+    const out = withF2l(own, report([habit("order", 3, { order: 1 }), habit("turned", 3), waste]), rows);
+    expect(ids(out)).toEqual(ids(own));
+    for (const x of out) expect(x.evidence.length).toBe(1);
+  });
+  test("the beat it breaks down at says where the pauses begin, and costs what they cost", () => {
+    const pace: Statement = { type: "pace", pace: { holds: 110, breaks: 120, below: { n: 30, broke: 3 }, above: { n: 30, broke: 20 }, p: 0, cost: 9 } };
+    expect(withF2l([f("part:f2l_wait", 900)], report([pace]), rows)[0]).toMatchObject({ id: "late:pace", effectMs: 900 });
+    expect(withF2l([], report([pace]), rows)).toEqual([]);
+  });
+  test("one number of turns; a case stands for it only where it is a good part of it", () => {
+    const e = { solve: { f2ls: 200, used: 36, good: 30, trend: null }, drill: null };
+    const moves = f("f2l-moves", 500, { part: "f2l_turn" });
+    const cases = f("cases:f2l", 60, { part: "f2l_turn", cases: [{ name: "F2L 25" } as never] });
+    const small = withF2l([moves, cases], report([{ type: "case", weak: weak("F2L 25", 0.3) }], { weak: [weak("F2L 25", 0.3)], efficiency: e }), rows);
+    expect(small.map((x) => x.title)).toEqual([efficiencyText(e.solve)]);
+    expect(small[0].evidence.join(" ")).toContain("F2L 25 takes you 11 turns, 8 are enough.");
+    const big = withF2l([moves], report([{ type: "case", weak: weak("F2L 25", 4) }], { weak: [weak("F2L 25", 4)], efficiency: e }), rows);
+    expect(ids(big)).toEqual(["turns:case"]);
+    expect(big[0].effectMs).toBeGreaterThan(MIN_CASES_MS);
+  });
+  test("no two findings are trained by the same entry", () => {
+    const out = withF2l(findingsOf(rows, 12), report([habit("slot", 2, { slot: "BL" }), habit("order", 2, { order: 4 }), waste]), rows);
+    const hows = out.filter((x) => x.how).map((x) => JSON.stringify(x.how));
+    expect(new Set(hows).size).toBe(hows.length);
+  });
+});
+
+test("the main lever: the plan's drill is the pattern's, with its F2Ls and its sentence", () => {
+  const r = report([habit("slot", 14, { slot: "BL" })]);
+  const input = { rows, level: 12 as const, gap: gapOf(rows, 12), findings: findingsOf(rows, 12, r), f2l: r };
+  const s = subjectsOf(input).find((x) => x.stage === "f2l")!;
+  expect(s).toMatchObject({ skill: "lookahead", why: statementText(r.statements[0]).line, how: { id: "slot-unseen", slots: ["BL"] } });
+  const plan = makePlan({ ...input, day: "2026-12-26", minutes: 30, history: [], solves: rows.length, minSolves: 30 });
+  expect(plan.blocks[0]).toMatchObject({ title: "12 F2Ls with a harder back left pair", why: s.why });
+});
+
+test("one try counts for one block: two weaknesses may be trained by the same drill", () => {
+  const b = (id: string, startedAt: number, target: number) => ({ id, skill: "lookahead", spec: { type: "lookahead" }, startedAt, target, need: 1, done: 0, passed: 0 }) as unknown as StoredBlock;
+  const a = (endedAt: number) => ({ type: "lookahead", endedAt, passed: true }) as CoachAttempt;
+  const blocks = [b("first", 0, 8), b("second", 10, 2)];
+  const shared = shareAttempts(blocks, [a(1), a(11), a(12), a(13)]);
+  expect(blocks.map((x) => countBlock(x, { attempts: shared.get(x.id)!, solves: [] }).done)).toEqual([2, 2]);
+});

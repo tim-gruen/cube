@@ -66,6 +66,17 @@ export function solveTry(spec: SolveSpec, row: CoachRow | null): { value: number
   return { value, pass: value === null ? null : value <= (spec.mark === "clean" ? 0 : spec.maxMs) };
 }
 
+/** An attempt that is a try of what this block practises. */
+function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
+  if (spec.type === "drill" || spec.type === "solves" || !isTry(a)) return false;
+  if (spec.type === "lookahead") return a.type === "lookahead";
+  if (a.face !== spec.bottom) return false;
+  if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
+  if (spec.type === "cross-pair") return a.type === "cross-pair" && a.targetLength === spec.level;
+  if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
+  return isF2lTry(a, spec.slots);
+}
+
 /** Every try of the block so far, oldest first: passed or not. */
 export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   if (block.startedAt === null) return [];
@@ -78,15 +89,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
       .sort((a, b) => a.at - b.at)
       .flatMap(({ row }) => solveTry(spec, row).pass ?? []);
   }
-  const mine = (a: CoachAttempt): boolean => {
-    if (a.endedAt < since || !isTry(a)) return false;
-    if (spec.type === "lookahead") return a.type === "lookahead";
-    if (a.face !== spec.bottom) return false;
-    if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
-    if (spec.type === "cross-pair") return a.type === "cross-pair" && a.targetLength === spec.level;
-    if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
-    return isF2lTry(a, spec.slots);
-  };
+  const mine = (a: CoachAttempt) => a.endedAt >= since && isAttemptOf(spec, a);
   const good = (a: CoachAttempt): boolean => {
     if (a.hintUsed || a.isDNF) return false;
     // the drill has one judgement, its own
@@ -114,11 +117,18 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
  * the block but takes no place in it: one more to do.
  */
 export function shareSolves<S extends { at: number }>(blocks: readonly StoredBlock[], solves: readonly S[], counts: (b: StoredBlock, s: S) => boolean = () => true): Map<string, S[]> {
-  const mine = blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null).sort((a, b) => b.startedAt! - a.startedAt!);
+  return share(blocks.filter((b) => b.spec.type === "solves"), solves, () => true, counts);
+}
+/** The same for a trainer's attempts: two weaknesses may be trained by one drill, and a try is one try. */
+export const shareAttempts = (blocks: readonly StoredBlock[], attempts: readonly CoachAttempt[]): Map<string, CoachAttempt[]> =>
+  new Map([...share(blocks, attempts.map((a) => ({ at: a.endedAt, a })), (b, { a }) => isAttemptOf(b.spec, a))].map(([id, xs]) => [id, xs.map((x) => x.a)]));
+
+function share<S extends { at: number }>(blocks: readonly StoredBlock[], solves: readonly S[], isOf: (b: StoredBlock, s: S) => boolean, counts: (b: StoredBlock, s: S) => boolean = () => true): Map<string, S[]> {
+  const mine = blocks.filter((b) => b.startedAt !== null).sort((a, b) => b.startedAt! - a.startedAt!);
   const out = new Map(mine.map((b) => [b.id, [] as S[]]));
   const room = new Map(mine.map((b) => [b.id, b.target]));
   for (const s of [...solves].sort((a, b) => a.at - b.at)) {
-    const b = mine.find((x) => x.startedAt! <= s.at && room.get(x.id)! > 0);
+    const b = mine.find((x) => x.startedAt! <= s.at && room.get(x.id)! > 0 && isOf(x, s));
     if (!b) continue;
     out.get(b.id)!.push(s);
     if (counts(b, s)) room.set(b.id, room.get(b.id)! - 1);

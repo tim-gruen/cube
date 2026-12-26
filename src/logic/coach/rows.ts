@@ -54,7 +54,7 @@ function withoutFalseAlarms(f: SolveFacts, moves: RowRecord["moves"]): SolveFact
 const START_TURNS = 2;
 const SLIP: Record<Mistake["kind"], Slip["kind"]> = { undo: "undo", auf: "auf", broken: "alg", alg: "alg", misslot: "slot", twisted: "twist", pairBroken: "out" };
 
-function slipsOf(f: SolveFacts): Slip[] {
+export function slipsOf(f: SolveFacts): Slip[] {
   return f.mistakes.flatMap((m): Slip[] => {
     const u = f.units.find((x) => x.id === m.unit);
     const stage = u?.group;

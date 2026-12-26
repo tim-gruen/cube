@@ -43,8 +43,10 @@ export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
   }
   if (skill.startsWith("fix:")) {
     // what went wrong whenever the case came up
-    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll" | "f2l", ...string[]];
     const name = rest.join(":");
+    // (which F2L pair a mistake was in is not kept: what the case took, all in all)
+    if (k === "f2l") return measureOf(`drill:f2l:${name}`);
     return (r) => (r[k]?.case === name ? r.wrongIn[k] : null);
   }
   if (skill === "clean") return (r) => r.parts.mistakes;

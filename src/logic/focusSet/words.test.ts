@@ -9,7 +9,7 @@ describe("focus set words", () => {
   it("after a solve", () => {
     const s = set([]);
     expect(solveWords(s, r(true), null)).toEqual({ what: "Passed. Longest wait before a pair 0.7 s.", next: null });
-    expect(solveWords(s, r(false, 1400), "Look into the slots.")).toEqual({ what: "Missed. Longest wait before a pair 1.4 s, the mark is 0.9 s.", next: "Look into the slots." });
+    expect(solveWords(s, r(false, 1400))).toEqual({ what: "Missed. Longest wait before a pair 1.4 s, the mark is 0.9 s.", next: "Find the next pair." });
     expect(solveWords(s, r(false, 940), null)).toEqual({ what: "Missed. Longest wait before a pair 0.94 s, the mark is 0.9 s.", next: "Find the next pair." });
     expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 9100, max: 8300 } }, null).what).toBe("Missed: the goal was met, but F2L took 9.1 s. The limit is 8.3 s.");
     expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 8004, max: 8000 } }, null).what).toContain("F2L took 8.01 s. The limit is 8.0 s.");

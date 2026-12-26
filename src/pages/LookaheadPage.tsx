@@ -11,8 +11,12 @@
  *
  * After a try there is one fact; what keeps happening is shown over many
  * (components/lookahead/Patterns), offered after every SET tries and there
- * whenever no try is going on. A pattern may bring F2Ls of its own kind
- * (`focus`) until it is dropped or the page is left.
+ * whenever no try is going on.
+ *
+ * A block of the coach (from the plan, a pattern, a finding) says how many
+ * tries there are, what its F2Ls hold more of (`focus`) and what to do, from
+ * the one catalogue. There is one count, the block's, and one pass, the
+ * drill's; a set without a block is SET tries.
  *
  * The hands stay on the cube: the scramble starts from wherever the cube is,
  * the beat sets in when it is done, the first turn starts the try, the last
@@ -23,7 +27,7 @@
  * clock's (services/beat). React only learns afterwards how it went.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Frame, type Move, type State, applyMoves, checks, encodeState, formatAlg, statesEqual, view } from "@wodzik/cubecore/core";
 import type { Face } from "@wodzik/cubecore/core";
 import { BeatLight } from "../components/lookahead/BeatLight";
@@ -31,6 +35,8 @@ import { Controls } from "../components/lookahead/Controls";
 import { Patterns } from "../components/lookahead/Patterns";
 import { Result } from "../components/lookahead/Result";
 import { PRIMARY, QUIET } from "../components/coach/parts";
+import { BlockSteps } from "../components/practice/HowTo";
+import { howTo } from "../logic/practice/howTo";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { useRotationCounting } from "../hooks/useRotationCounting";
@@ -38,24 +44,22 @@ import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
-import type { Focus } from "../logic/f2lPatterns/focus";
-import { SET, howTo } from "../logic/f2lPatterns/howTo";
-import type { Goal } from "../logic/f2lPatterns/patterns";
-import { type Practice, focusText, setText } from "../logic/f2lPatterns/words";
+import { SET } from "../logic/f2lPatterns/patterns";
+import { drillSetup, setText } from "../logic/f2lPatterns/words";
 import { type Verdict, judge } from "../logic/lookahead/judge";
-import { DEFAULT_PACE, DEFAULT_TURNS, type PaceState, STEP, clampPace, nextPace } from "../logic/lookahead/pace";
+import { DEFAULT_PACE, DEFAULT_TURNS, type PaceState, clampPace, nextPace } from "../logic/lookahead/pace";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
 import { tiltsAndRotations } from "../logic/orientationTrack";
 import { BOTTOM_COLOURS, SLOTS, f2lKeep, frameForBottom } from "../logic/trainerCatalog";
 import { Beat } from "../services/beat";
-import { coachProgressChanged, todaysPlan } from "../services/coachPlan";
+import { blockHow, coachProgressChanged, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { gripRecorder, isCalibrated } from "../services/gyroOrientation";
-import { knownWays, setResultOf, startPractice } from "../services/f2lPatterns";
-import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, whatWasAsked } from "../services/lookahead";
+import { knownWays, setResultOf } from "../services/f2lPatterns";
+import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
-import { saveTrainerAttempt } from "../services/trainerStore";
+import { getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { SessionConfig } from "../types/session";
@@ -78,8 +82,9 @@ interface Try {
 }
 
 export default function LookaheadPage() {
+  const opened = useSyncExternalStore(onLookaheadAsked, timesAsked);
   return (
-    <SessionProvider config={CONFIG}>
+    <SessionProvider key={opened} config={CONFIG}>
       <Lookahead />
     </SessionProvider>
   );
@@ -94,16 +99,18 @@ function Lookahead() {
     const kept = lookaheadSettings();
     return asked?.pace ? { ...kept, pace: clampPace(asked.pace), streak: 0 } : kept;
   });
-  const [focus, setFocus] = useState<Focus | null>(asked?.focus ?? null);
+  /** The coach's block these tries count for; null: none. */
+  const [blockId, setBlockId] = useState<string | null>(() => asked?.block ?? openLookaheadBlock());
+  const how = blockId === null ? null : blockHow(blockId);
+  const { focus, goal } = useMemo(() => drillSetup(blockId === null ? null : blockHow(blockId)), [blockId]);
   const [patterns, setPatterns] = useState(false);
   const [usual, setUsual] = useState<FromSolves | null>(null);
   const [started, setStarted] = useState(false);
   const [lost, setLost] = useState(false);
   const [current, setCurrent] = useState<Try | null>(null);
   const [tried, setTried] = useState<Verdict | null>(null);
-  /** The tries of this set (as Patterns: SET of them), and what they are counted by. */
+  /** The tries of this set. */
   const [set, setSet] = useState<TrainerAttempt[]>([]);
-  const [goal, setGoal] = useState<Goal | null>(asked?.goal ?? null);
 
   const change = useCallback((patch: Partial<LookaheadSettings>) => setSettings((s) => ({ ...s, ...patch })), []);
   useEffect(() => saveLookaheadSettings(settings), [settings]);
@@ -242,28 +249,22 @@ function Lookahead() {
     setLost(false);
     setStarted(true);
   }, [beat]);
-  // "Start" in the coach's plan was the click
+  // "Start" in the coach's plan was the click; the cube may be handed over a moment later
+  const begun = useRef(false);
   useEffect(() => {
     askedDone();
-    if (asked && sessionRef.current) start();
-  }, [asked, start]);
+    if (!asked || !cube.connected || begun.current) return;
+    begun.current = true;
+    start();
+  }, [asked, start, cube.connected]);
   // looking at the patterns, the cube may be turned as one likes: no scramble waits for it
   const openPatterns = () => {
+    begun.current = true;
     seq.current++;
     setStarted(false);
     setCurrent(null);
     setTried(null);
     setPatterns(true);
-  };
-  const practise = (p: Practice) => {
-    if (p.type !== "drill") return startPractice(p);
-    const to = p.pace ?? (p.slower ? pace - STEP : null);
-    if (to !== null) change({ pace: clampPace(to), streak: 0 });
-    setFocus(p.focus);
-    setGoal(p.goal ?? null);
-    setSet([]);
-    setPatterns(false);
-    if (cube.connected) start();
   };
   const connect = () => {
     beat.unlock();
@@ -296,6 +297,7 @@ function Lookahead() {
     if (checks.f2lSolved(view(now, current.frame))) signalStop("stage-solved", state.moveLog.at(-1)!.timestamp);
   }, [current, state.phase, state.moveLog, signalStop]);
 
+  const block = blockId === null ? null : todaysBlock(blockId);
   const judged = useRef<Try | null>(null);
   useEffect(() => {
     if (state.phase !== "done" || !current || judged.current === current || state.startTime === null) return;
@@ -347,6 +349,9 @@ function Lookahead() {
       isDNF: false,
       cube: activeCubeId(),
     };
+    // the block was done before this one: from here on it is just the drill
+    const over = block !== null && isDone(block);
+    if (over) setBlockId(null);
     saveTrainerAttempt(attempt);
     coachProgressChanged();
     beat.signal(verdict.passed ? "passed" : "failed");
@@ -354,7 +359,7 @@ function Lookahead() {
     const now = nextPace(before, verdict.passed);
     change(now);
     setTried(verdict);
-    setSet((x) => [...(x.length >= SET ? [] : x), attempt]);
+    setSet((x) => [...(over || (!block && x.length >= SET) ? [] : x), attempt]);
     void nextTry(current.bottom);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase, current]);
@@ -365,14 +370,16 @@ function Lookahead() {
   const tracking = selectTracking(state);
   const scramble = useMemo(() => current?.scramble.map((m) => formatAlg([m])) ?? [], [current]);
   const frame = frameForBottom(bottom);
-  const plan = todaysPlan()?.blocks.find((b) => b.skill === "lookahead" && b.startedAt !== null) ?? null;
   const setPace = (p: number) => change({ pace: clampPace(p), streak: 0 });
 
-  const setDone = tried !== null && set.length >= SET;
-  const reached = useMemo(() => (setDone && goal ? setText(goal, setResultOf(goal, set)) : null), [setDone, goal, set]);
-
-  // what to do comes just before the try, not as a lesson after it
-  const cue = goal && howTo(goal.key, { ...goal.habit, holds: goal.holds }).steps[0];
+  const setDone = tried !== null && (block ? isDone(block) : set.length >= SET);
+  // all tries of the block, also those from before a reload: one set, one count
+  const size = block?.target ?? 0;
+  const reached = useMemo(() => {
+    if (!setDone || !goal) return null;
+    const tries = getTrainerAttempts().filter((a) => a.type === "lookahead" && !a.retry);
+    return setText(goal, setResultOf(goal, tries.slice(-size)));
+  }, [setDone, goal, size]);
   if (trying)
     return (
       <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-4xl flex-col px-4 py-6 sm:px-6 sm:py-10">
@@ -380,7 +387,7 @@ function Lookahead() {
         {state.phase === "ready" && (
           <div className="flex flex-col gap-3">
             <p className="text-[28px] font-semibold leading-tight text-white">Find your first pair, then go with the beat</p>
-            <p className="max-w-prose text-[22px] leading-snug text-gray-300">{cue ?? "When you don’t see the next pair, stop and look."}</p>
+            <p className="max-w-prose text-[22px] leading-snug text-gray-300">{howTo(how ?? { id: "f2l-pauses" }).cue}</p>
           </div>
         )}
         <button className={`${QUIET} -ml-3 mt-auto self-start font-normal text-gray-500`} onClick={() => void nextTry(bottom)}>
@@ -389,13 +396,7 @@ function Lookahead() {
       </main>
     );
 
-  const drop = () => {
-    setFocus(null);
-    setGoal(null);
-  };
-  const practised = (focus || goal) && <Practising focus={focus} done={set.length} onDrop={drop} />;
-
-  if (patterns) return <Patterns onPractise={practise} onBack={() => (setPatterns(false), cube.connected && start())} />;
+  if (patterns) return <Patterns onBack={() => (setPatterns(false), cube.connected && start())} />;
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-10">
@@ -403,14 +404,13 @@ function Lookahead() {
         <div className="flex flex-col gap-6">
           <h1 className="text-[28px] font-semibold leading-tight text-white">Lookahead</h1>
           {lost && <p className="text-[22px] leading-snug text-gray-100">The cube disconnected. That try does not count.</p>}
-          <p className="max-w-prose text-[22px] leading-snug text-gray-200">You get an F2L with the cross done. Make one turn on every beat, and look for the next pair while this one goes in.</p>
-          <p className="max-w-prose text-[22px] leading-snug text-gray-200">When you don’t see the next pair, stop and look. Don’t turn just to keep the beat: the beat slows down until you can follow.</p>
+          <p className="max-w-prose text-[22px] leading-snug text-gray-200">You get an F2L with the cross done. Make one turn on every beat.{!how && " You do not see the next pair? Stop and look: the beat slows down until you can follow."}</p>
+          <BlockSteps block={blockId} />
           <p className="max-w-prose text-[15px] text-gray-400">
-            A stop between two pairs is a miss, and so are turns for nothing. Two passed in a row and the beat gets faster.
-            {settings.pace === null && usual && usual.solves > 0 && ` ${usual.start} is 60 % of your usual F2L pace, a rule of thumb to begin with.`}
+            Passed means no stop between two pairs and no turns for nothing. After two in a row the beat gets faster.
+            {settings.pace === null && usual && usual.solves > 0 && ` It begins at ${usual.start}, 60 % of your usual F2L pace. That is a rule of thumb.`}
           </p>
           {cube.error && !cube.connected && <p className="text-[15px] text-gray-200">{cube.error}</p>}
-          {practised}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <button className={PRIMARY} onClick={cube.connected ? start : connect}>
               {cube.connected ? "Start the beat" : "Connect cube"}
@@ -430,49 +430,31 @@ function Lookahead() {
           </div>
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result verdict={tried} />}
-          {!setDone && practised}
-          {setDone ? (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <p className="text-[22px] leading-snug tabular-nums text-gray-200">
-                {reached ?? `${SET} tries, ${set.filter((a) => a.passed).length} passed.`}
+          {!tried && <BlockSteps block={blockId} />}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            {(setDone || block) && (
+              <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">
+                {!block
+                  ? `${SET} tries, ${set.filter((a) => a.passed).length} passed.`
+                  : setDone
+                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? ""}`
+                    : `${block.title}: ${block.done} done${block.done ? `, ${block.passed} passed` : ""}.`}
               </p>
-              <button className={PRIMARY} onClick={openPatterns}>
-                See your F2L patterns
+            )}
+            {setDone && (
+              <button className={PRIMARY} onClick={block ? () => openTab("coach") : openPatterns}>
+                {block ? "Back to the plan" : "See your F2L patterns"}
               </button>
-            </div>
-          ) : (
-            <button className={`${QUIET} -ml-3 self-start`} onClick={openPatterns}>
-              Your F2L patterns
-            </button>
-          )}
-          {plan && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-lg tabular-nums text-gray-300">
-              {isDone(plan) ? `That was the set, ${plan.passed} of ${plan.target} passed.` : `${plan.done} of ${plan.target} done${plan.done ? `, ${plan.passed} passed` : ""}`}
-              {isDone(plan) && (
-                <button className={`${QUIET} max-sm:-ml-3`} onClick={() => openTab("coach")}>
-                  Back to the plan
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {!(setDone && !block) && (
+              <button className={`${QUIET} max-sm:-ml-3 ${block ? "" : "-ml-3"}`} onClick={openPatterns}>
+                Your F2L patterns
+              </button>
+            )}
+          </div>
         </>
       )}
       <Controls settings={settings} pace={settings.pace === null && !usual ? null : pace} bottom={bottom} onPace={setPace} onChange={change} />
     </main>
-  );
-}
-
-/** What this set is for, how far it is, and the way out of it. */
-function Practising({ focus, done, onDrop }: { focus: Focus | null; done: number; onDrop: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3">
-      <p className="text-[18px] tabular-nums text-gray-300">
-        {focus && `${focusText(focus)} `}
-        {done % SET} of {SET} tries done.
-      </p>
-      <button className={`${QUIET} max-sm:-ml-3`} onClick={onDrop}>
-        Stop practising this
-      </button>
-    </div>
   );
 }

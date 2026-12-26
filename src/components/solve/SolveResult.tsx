@@ -45,11 +45,11 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, on
   const stages = useMemo(() => (facts ? stagesOf(facts.units) : []), [facts]);
 
   const words = judged
-    ? solveWords(set!, judged, takeaway && takeaway.id !== "clean" ? takeaway.next : null)
+    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null)
     : feedback?.exception === null
       ? feedback
       : feedback?.exception === "mistake"
-        ? takeaway
+        ? takeaway && { what: takeaway.what, next: null }
         : feedback && takeaway && (feedback.exception === "missing" || takeaway.best)
           ? { what: takeaway.what, next: null }
           : null;
