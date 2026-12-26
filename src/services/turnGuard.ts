@@ -31,6 +31,7 @@
  */
 
 import { applyMove, formatMove, type Move, parseAlg, type State, stateFromFacelets, statesEqual } from "@wodzik/cubecore/core";
+import { turnProbe } from "./turnProbe";
 import type { SmartCubeSession } from "@wodzik/cubecore/bluetooth";
 
 /** The cube answers a request for a lost turn well within this. */
@@ -138,6 +139,8 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
     const missing = (keepsBack ? wayBetween : turnsBetween)(at, state);
     ahead = { from: ahead?.from ?? at, to: state, time: report.timestamp, near: !ahead && !!missing && missing.length <= 2, seen: ahead?.seen ?? [] };
     at = state;
+    const probe = turnProbe();
+    if (probe) probe.data.filledIn += missing?.length ?? 0;
     last = Math.max(last, since);
     for (const m of missing ?? [])
       pass({ type: "MOVE", timestamp: last, localTimestamp: null, cubeTimestamp: null, move: formatMove(m) });
@@ -153,6 +156,10 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
   const isLate = (e: CubeEvent, time: number) => e.localTimestamp === null || (keepsBack && e.timestamp <= time);
 
   session.on("state", (e) => {
+    if (e.reason === "facelets") {
+      const probe = turnProbe();
+      if (probe) probe.data.corrected++;
+    }
     if (e.reason !== "reset") return;
     drop();
     at = null;
@@ -160,7 +167,7 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
     ahead = null;
   });
 
-  inner.onEvent = (e) => {
+  const take = (e: CubeEvent) => {
     if (e.type === "MOVE") {
       const move = moveOf(e);
       if (!move) return pass(e);
@@ -199,6 +206,11 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
     }
     if (e.type === "DISCONNECT") drop();
     pass(e);
+  };
+  inner.onEvent = (e) => {
+    const probe = turnProbe();
+    if (probe) probe.message(e, () => take(e));
+    else take(e);
   };
   return session;
 }

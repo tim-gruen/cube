@@ -43,7 +43,7 @@ import { useSolveScramble } from "../hooks/useSolveScramble";
 import { solvedState } from "@wodzik/cubecore/core";
 import { useMethodProgress } from "../hooks/useMethodProgress";
 import { ConnectionPanel } from "../components/ConnectionPanel";
-import { SolveAnalysis } from "../components/SolveAnalysis";
+import { SolveAnalysis } from "../components/LazySolveAnalysis";
 import { CubeVisualisation } from "../components/CubeVisualisation";
 import { CubeTools } from "../components/CubeTools";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";

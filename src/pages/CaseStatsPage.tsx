@@ -4,7 +4,7 @@
  * Cases: F2L / OLL / PLL / CMLL, per case, from three places:
  *   Solves     — the cases that came up in your solves (CFOP: F2L pairs,
  *                OLL, PLL; Roux: CMLL) and how they went (logic/solveCases);
- *   Drill      — Practice → Algorithms: your attempts at each case's algorithms;
+ *   Drill      — Algorithms: your attempts at each case's algorithms;
  *   Recognize  — the case trainers' Recognize mode (the case on the screen):
  *                time to the first turn, and to solved.
  * A row opens the case: its algorithms with their drill stats and a Drill
@@ -39,7 +39,7 @@ const EMPTY_LINK: Record<"solves" | "drill" | "recognize", [string, string]> = {
 type Source = "solves" | "drill" | "recognize";
 const SOURCES: [Source, string, string][] = [
   ["solves", "Solves", "Cases that came up in your solves (CFOP: F2L, OLL, PLL · Roux: CMLL)"],
-  ["drill", "Drill", "Practice → Algorithms: your attempts at each case's algorithms"],
+  ["drill", "Drill", "Algorithms: your attempts at each case's algorithms"],
   ["recognize", "Recognize", "Trainers in Recognize mode: the case on the screen — time to your first turn"],
 ];
 
@@ -216,8 +216,8 @@ export default function CaseStatsPage() {
 
   const empty: Record<Source, string> = {
     solves: `No ${CASE_KIND_LABEL[shownKind]} cases in your solves yet — they're recognised in ${shownKind === "cmll" ? "Roux" : "CFOP"} solves on the Solve tab.`,
-    drill: `No ${CASE_KIND_LABEL[shownKind]} drill attempts yet — practise the cases in Practice → Algorithms.`,
-    recognize: `No ${CASE_KIND_LABEL[shownKind]} Recognize attempts yet — Practice → Steps → ${CASE_KIND_LABEL[shownKind]}, Recognize.`,
+    drill: `No ${CASE_KIND_LABEL[shownKind]} drill attempts yet — practise the cases in Algorithms.`,
+    recognize: `No ${CASE_KIND_LABEL[shownKind]} Recognize attempts yet. They come from Other steps, ${CASE_KIND_LABEL[shownKind]}, with the case on the screen only.`,
   };
 
   return (

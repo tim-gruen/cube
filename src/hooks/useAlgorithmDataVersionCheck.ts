@@ -1,7 +1,7 @@
 /**
  * Flags that this bundle's built-in algorithm defaults are newer than what
- * the user last acknowledged (see algs/dataVersion.ts) — a dismissable
- * heads-up, unlike useVersionCheck's mandatory stale-bundle reload. No
+ * the user last acknowledged (see algs/dataVersion.ts); said in the header
+ * (components/HeaderOffer). No
  * polling: ALGORITHM_DATA_VERSION is baked into the bundle already running,
  * so a plain one-time comparison against localStorage is enough.
  *

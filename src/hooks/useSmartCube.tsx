@@ -25,6 +25,16 @@
  * planned from the cube's state plan again (they do already, for "Mark as
  * solved"). See `captureMoves` for the one thing left to the page.
  *
+ * A connection that breaks by itself (the cube fell asleep, too far away, radio
+ * trouble) is made again without a click, for as long as it takes
+ * (services/cubeLink). If no clock was running, the pages are not told: they
+ * keep their scramble, case and settings with the old session, `link` is
+ * "held" and the app's shell says what is going on (components/CubeBar). Back
+ * again, the new session goes on from the state the cube was left in: unturned,
+ * nothing has happened; turned meanwhile, it is a resync like any other. With
+ * the clock running the attempt can't be saved, so `connected` goes false at
+ * once ("lost") and the pages drop it as they always did.
+ *
  * Every move from real hardware is a single physical face quarter-turn.
  * The connection is a cubecore SmartCubeSession (over smartcube-web-bluetooth):
  * moves come with the cube's own clock mapped onto the page's, the tracked
@@ -48,7 +58,23 @@ import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
 import { applyAxes, gripRecorder } from "../services/gyroOrientation";
 import { guardTurns } from "../services/turnGuard";
+import { attemptRunning, noteTurn } from "../services/attemptState";
+import { GIVE_UP_MS, GREET_MS, connectError, lastDevice, pickDevice, rememberDevice, retryWait, withDevice } from "../services/cubeLink";
 import { INITIAL_DEVICE_CONNECTION } from "../types/hardware";
+
+/**
+ * none: no cube. connecting: the user has asked for one. on: connected.
+ * held / lost: it broke off and is being connected again; held: the pages
+ * don't know, lost: an attempt was running and is gone.
+ */
+export type CubeLink = "none" | "connecting" | "on" | "held" | "lost";
+
+/** A cube that broke off, and where it was then. */
+interface LostCube {
+  device: BluetoothDevice;
+  mac: string | null;
+  state: State;
+}
 
 type MoveListener = (move: string, timestampMs: number) => void;
 
@@ -56,6 +82,10 @@ interface SmartCubeContextValue extends DeviceConnection {
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   error: string | null;
+  /** Where the connection stands (`connected` alone is what the pages go by). */
+  link: CubeLink;
+  /** Stop waiting for a cube that broke off, and go on without one. */
+  letGo: () => void;
   /** The live session (state, gyro, mark solved…), or null when not connected. */
   session: SmartCubeSession | null;
   /** Name of the skin that suits the connected cube (its brand / model), or null. */
@@ -103,14 +133,17 @@ const SmartCubeContext = createContext<SmartCubeContextValue | null>(null);
  * Ask the browser for a smart cube and open a session on it — the options
  * every connection uses (QiYi MAC probing / prompt; the "solved" reference
  * of a cube that can't reset, from the list of known cubes). Needs a user
- * gesture. The app's own cube goes through SmartCubeProvider; pages with
+ * gesture, unless it is an earlier cube `again` (services/cubeLink). The app's own cube goes through SmartCubeProvider; pages with
  * more cubes (Versus) open more with this.
  */
-export async function openCubeSession(): Promise<SmartCubeSession> {
+export async function openCubeSession(again?: { mac: string | null; signal: AbortSignal }): Promise<SmartCubeSession> {
   const session = await SmartCubeSession.connect(
     {
-      enableAddressSearch: true,
+      // A cube known already: its address is known too, so nothing is searched and nothing is asked.
+      enableAddressSearch: !again,
+      signal: again?.signal,
       macAddressProvider: async (device, isFallbackCall) => {
+        if (again) return again.mac ?? getCachedMacForDevice(device);
         if (!isFallbackCall) return null;
         const flagHint =
           typeof device.watchAdvertisements !== "function"
@@ -144,6 +177,7 @@ export function trackKnownCube(conn: SmartCubeSession): { cubeId: string; off: (
 export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DeviceConnection>(INITIAL_DEVICE_CONNECTION);
   const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<CubeLink>("none");
 
   const connectionRef = useRef<SmartCubeSession | null>(null);
   const subscriptionRef = useRef<{ unsubscribe: () => void } | null>(null);
@@ -158,6 +192,9 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const capturedTurnRef = useRef(false);
   const historyRef = useRef<{ time: number; before: State }[]>([]);
   const simulatedRef = useRef<SimulatedCube | null>(null);
+  const lostRef = useRef<LostCube | null>(null);
+  /** The tries to get a cube back: `stop` ends them, `done` settles when the last one has let go of the device. */
+  const againRef = useRef<{ stop: () => void; done: Promise<void> } | null>(null);
 
   const stateBefore = useCallback((timestampMs: number) => historyRef.current.find((h) => h.time === timestampMs)?.before ?? null, []);
 
@@ -197,21 +234,49 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     } else for (const listener of listenersRef.current) listener(move, time);
   }, []);
 
-  const disconnect = useCallback(async () => {
+  /** No cube any more, for the pages too. */
+  const clear = useCallback(() => {
     subscriptionRef.current?.unsubscribe();
     subscriptionRef.current = null;
-    await connectionRef.current?.disconnect().catch(() => undefined);
     connectionRef.current = null;
     simulatedRef.current = null;
     setSession(null);
     setSuggestedSkin(null);
-    setActiveCube(null);
-    setCubeId(null);
     setState(INITIAL_DEVICE_CONNECTION);
   }, []);
 
+  const letGo = useCallback(() => {
+    againRef.current?.stop();
+    againRef.current = null;
+    lostRef.current = null;
+    clear();
+    setLink("none");
+  }, [clear]);
+
+  const disconnect = useCallback(async () => {
+    const conn = connectionRef.current;
+    subscriptionRef.current?.unsubscribe();
+    // Meant: it is not connected by itself on the next visit either.
+    rememberDevice(null);
+    await conn?.disconnect().catch(() => undefined);
+    setActiveCube(null);
+    setCubeId(null);
+    letGo();
+  }, [letGo]);
+
   /** Wire a connected session into the app (a real cube, or the dev simulator). */
-  const use = useCallback((conn: SmartCubeSession) => {
+  const use = useCallback((conn: SmartCubeSession, device: BluetoothDevice | null = null) => {
+    const lost = lostRef.current;
+    const heldOne = connectionRef.current;
+    lostRef.current = null;
+    againRef.current = null;
+    if (lost && device && lost.device.id === device.id && conn.moveCount === 0) {
+      // It goes on from where it was left. Its own report, on the way, corrects that if it was turned.
+      // (`_state` is private: cubecore starts every session from solved and has no option for this.)
+      (conn as unknown as { _state: State })._state = lost.state;
+    } else if (heldOne) setResyncs((n) => n + 1); // another cube, while the pages still count on the old one
+    if (device) rememberDevice(device.id);
+    setLink("on");
     connectionRef.current = conn;
     setSession(conn);
     // Remember this cube (the list in Settings; records are stamped with its id).
@@ -232,6 +297,18 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     const nameOfSkin = () => (Object.keys(SKINS) as (keyof typeof SKINS)[]).find((k) => SKINS[k] === conn.suggestedSkin) ?? null;
     setSuggestedSkin(nameOfSkin());
 
+    const brokeOff = () => {
+      if (connectionRef.current !== conn) return;
+      subscriptionRef.current?.unsubscribe();
+      subscriptionRef.current = null;
+      const hold = !!device && !attemptRunning();
+      if (!hold) clear();
+      if (!device) return setLink("none");
+      lostRef.current = { device, mac: conn.info.mac ?? null, state: conn.state };
+      setLink(hold ? "held" : "lost");
+      connectAgainRef.current(lostRef.current, GIVE_UP_MS);
+    };
+
     historyRef.current = [];
     let before = conn.state;
     const offs = [
@@ -239,6 +316,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
         historyRef.current.push({ time: e.time, before });
         if (historyRef.current.length > HISTORY) historyRef.current.shift();
         before = e.state;
+        noteTurn(performance.now());
         deliver(formatMove(e.move), e.time);
       }),
       // "Mark solved" / a resync from the cube: the next move starts from here.
@@ -249,22 +327,59 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
       }),
       conn.on("battery", (level) => setState((s) => ({ ...s, battery: level }))),
       conn.on("hardware", () => setSuggestedSkin(nameOfSkin())),
-      conn.on("disconnect", () => {
-        subscriptionRef.current?.unsubscribe();
-        subscriptionRef.current = null;
-        connectionRef.current = null;
-        simulatedRef.current = null;
-        setSession(null);
-        setSuggestedSkin(null);
-        setState(INITIAL_DEVICE_CONNECTION);
-      }),
+      conn.on("disconnect", brokeOff),
     ];
     offs.push(keepBase);
+    // The device itself says so too: a driver tells nobody if it happens while the session is being set up.
+    device?.addEventListener("gattserverdisconnected", brokeOff);
+    offs.push(() => device?.removeEventListener("gattserverdisconnected", brokeOff));
     subscriptionRef.current = { unsubscribe: () => offs.forEach((off) => off()) };
-  }, [deliver]);
+    if (device?.gatt && !device.gatt.connected) brokeOff();
+  }, [deliver, clear]);
+
+  /** Try to reach `cube` until it answers, `forMs` have passed, or someone stops it. Never opens a dialog. */
+  const connectAgain = useCallback(
+    (cube: { device: BluetoothDevice; mac: string | null }, forMs: number, after?: Promise<void>) => {
+      const stopped = new AbortController();
+      const until = performance.now() + forMs;
+      const run = async () => {
+        await after; // an earlier try lets go of the cube first: it would cut this one off
+        for (let tries = 0; performance.now() < until; tries++) {
+          await new Promise<void>((ok) => {
+            const timer = setTimeout(ok, retryWait(tries));
+            stopped.signal.addEventListener("abort", () => (clearTimeout(timer), ok()), { once: true });
+          });
+          if (stopped.signal.aborted) return;
+          try {
+            const conn = await withDevice(cube.device, () => openCubeSession({ mac: cube.mac, signal: stopped.signal }));
+            if (stopped.signal.aborted) return void (await conn.disconnect().catch(() => undefined));
+            return use(conn, cube.device);
+          } catch {
+            // Asleep or out of reach: again in a moment.
+          }
+        }
+        if (!stopped.signal.aborted && lostRef.current) letGo();
+      };
+      againRef.current = {
+        done: run(),
+        stop: () => {
+          stopped.abort();
+          cube.device.gatt?.disconnect(); // ends a try that is under way
+        },
+      };
+    },
+    [use, letGo]
+  );
+  const connectAgainRef = useRef(connectAgain);
+  connectAgainRef.current = connectAgain;
 
   const connect = useCallback(async () => {
     setError(null);
+    const lost = lostRef.current;
+    const again = againRef.current;
+    again?.stop();
+    againRef.current = null;
+    if (!lost) setLink("connecting");
     try {
       // QiYi cubes need their MAC address for the encryption handshake.
       // enableAddressSearch turns on the library's MAC probing (candidates
@@ -272,17 +387,36 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
       // exposes no advertisement data (desktop Chrome without the
       // web-platform-features flag). The provider is the last-resort fallback:
       // ask the user to type the MAC in manually.
-      const conn = await openCubeSession();
-      use(conn);
+      const { result: conn, device } = await pickDevice(() => openCubeSession(), async () => {
+        // The last try by itself lets go of the cube first: it would cut the new connection off.
+        await Promise.race([again?.done, new Promise((ok) => setTimeout(ok, 3000))]);
+      });
+      use(conn, device);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to connect to cube");
+      console.warn("Cube:", err);
+      setError(connectError(err));
+      if (!lost) setLink("none");
+      else if (lostRef.current === lost) connectAgain(lost, GIVE_UP_MS, again?.done);
     }
-  }, [use]);
+  }, [use, connectAgain]);
+
+  // The cube of the last visit, where the browser hands it out without a click.
+  useEffect(() => {
+    let gone = false;
+    void lastDevice().then((device) => {
+      if (device && !gone && !connectionRef.current && !againRef.current) connectAgainRef.current({ device, mac: null }, GREET_MS);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   // Disconnect only when the PROVIDER unmounts — i.e. the app closing, not a
   // tab switch (the provider lives above tab switching in App.tsx).
   useEffect(() => {
     return () => {
+      againRef.current?.stop();
+      againRef.current = null;
       subscriptionRef.current?.unsubscribe();
       connectionRef.current?.disconnect().catch(() => undefined);
     };
@@ -332,8 +466,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SmartCubeContextValue>(
-    () => ({ ...state, error, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
-    [state, error, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
+    () => ({ ...state, error, link, letGo, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved }),
+    [state, error, link, letGo, connect, disconnect, addMoveListener, captureMoves, stateBefore, session, suggestedSkin, cubeId, resyncs, markSolved]
   );
 
   return <SmartCubeContext.Provider value={value}>{children}</SmartCubeContext.Provider>;
@@ -348,6 +482,8 @@ export interface UseSmartCubeReturn extends DeviceConnection {
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   error: string | null;
+  link: CubeLink;
+  letGo: () => void;
   session: SmartCubeSession | null;
   suggestedSkin: string | null;
   cubeId: string | null;
