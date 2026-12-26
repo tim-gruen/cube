@@ -98,6 +98,8 @@ export type SkillId =
   | "lookahead"
   | `slots:${string}`
   | `drill:${string}`
+  /** An algorithm that goes wrong: at any speed, only without a mistake. */
+  | `fix:${string}`
   | "recog:oll"
   | "recog:pll"
   | "clean"

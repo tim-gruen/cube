@@ -56,6 +56,8 @@ const PROVEN = 0.8;
 /** Of the tries: what a block asks for, and what its first mark lets through today. */
 const NEED = 0.7;
 const REACHED = 0.6;
+/** A drill without a limit: nobody takes a minute for one algorithm. */
+const ANY_SPEED_MS = 60_000;
 /** Fewer tries say nothing about a mark. */
 const FEWEST = 8;
 
@@ -274,6 +276,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false): Dra
     const maxMs = mark(last, prev, seen.length >= 3 ? quantile(seen, REACHED) : goal * 1.3, tenth(goal * 0.8));
     const x = n([20, 7], [30, 10]);
     return { title: `${x.target} times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs } };
+  }
+  if (skill.startsWith("fix:")) {
+    // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
+    const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
+    const name = rest.join(":");
+    const x = n([20, 7], [30, 10], 0.85);
+    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, goal: `Without a mistake, at any speed, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS } };
   }
   // clean: solving is the drill
   const x = n([8, 7], [12, 10], 0.6);
