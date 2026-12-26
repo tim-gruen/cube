@@ -223,7 +223,7 @@ function mistakeText(f: SolveFacts, m: Mistake, ms: number, crossColour: string,
     default:
       return m.top
         ? { what: `You turned the top one way and back in ${where}. That cost ${cost}.`, next: "Decide which way the top goes, then turn it once." }
-        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Turn a little slower there, so the first try is the right one." };
+        : { what: `You started with ${nameOf(m.fromMove)} in ${where} and took it back. That cost ${cost}.`, next: "Do not start there until you know the first three turns." };
   }
 }
 
@@ -245,11 +245,14 @@ export interface TakeawayInput {
 /** The level a solve is measured against without a choice of the user's. */
 export const levelFor = (f: SolveFacts, b: Baselines | null): Level => autoLevel(b && b.n >= MIN_SAMPLES ? b.total.median : f.timeMs);
 
+/** Turns never arrived from the cube: the recorded ones do not solve it. */
+export const turnsMissing = (rec: Pick<SolveRecord, "moves" | "scramble">): boolean => !isSolved(applyMoves(startStateOf(rec.scramble), rec.moves.map((m) => m.move).join(" ")));
+
 export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b), earlier = [], boundaries = boundariesOf(rec), nameOf = (i) => rec.moves[i]?.move ?? "", about }: TakeawayInput): Takeaway | null {
   if (rec.method !== "CFOP" || !f.units.some((u) => u.startMove !== null)) return null;
   const t: number[] = rec.moves.map((m) => m.relativeMs);
   // turns that never arrived from the cube: whatever would be said about the solve is not what happened
-  if (!isSolved(applyMoves(startStateOf(rec.scramble), rec.moves.map((m) => m.move).join(" "))))
+  if (turnsMissing(rec))
     return { id: "clean", ms: 0, what: "Some turns are missing from this solve, so there is nothing to say about it.", next: null, unit: null, span: null, best: false };
   const all = costsOf(f, b, level);
   const before = earlier

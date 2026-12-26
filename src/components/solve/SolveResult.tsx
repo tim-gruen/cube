@@ -1,14 +1,16 @@
 /**
  * SolveResult — the finished solve, to be read in two seconds from half a
- * metre with the cube in hand: the time, what cost the most, what to do next
- * time, and the solve as a line (docs/coach/02-design.md). Everything else
- * about it is in the analysis, one tap away: anywhere here opens it, a stage
- * opens it at that stage. The time shrinks with a low window, so that the
- * line and the session's next step stay in view on a small laptop.
+ * metre with the cube in hand: the time and the solve as a line
+ * (docs/coach/02-design.md). Everything else about it is in the analysis, one
+ * tap away: anywhere here opens it, a stage opens it at that stage. The time
+ * shrinks with a low window, so that the line and the session's next step
+ * stay in view on a small laptop. The time stands at the top of its place and
+ * the line at the bottom, with or without words between them.
  *
- * During a focus set the two sentences are the set's: passed or missed, and
- * what to try. While old solves are still being read in the background the
- * sentences would change under the reader's eyes, so they wait.
+ * One solve is noise, so mostly there are no words. They come when this solve
+ * completes a pattern over the last ones (services/solveFeedback), when it is
+ * out of the ordinary itself (a best, a big mistake, lost turns), and during a
+ * focus set: passed or missed, and what to try.
  */
 
 import { memo, useMemo } from "react";
@@ -16,6 +18,8 @@ import type { FocusTarget } from "../../logic/insights/types";
 import { useFocusSet } from "../../hooks/useFocusSet";
 import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
+import type { CostId } from "../../logic/insights/takeaway";
+import { feedbackOf } from "../../services/solveFeedback";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
 import { stagesOf } from "../../logic/insights/solveStages";
@@ -24,25 +28,34 @@ import type { SolveRecord } from "../../types/solve";
 import { SolveLine } from "../SolveLine";
 import { shadesOf, stageGroupLabel } from "../stageGroups";
 
+const MISTAKE: CostId[] = ["mistake"];
+
 export const SolveResult = memo(function SolveResult({ record, moveCountOnly, onOpen }: { record: SolveRecord; moveCountOnly: boolean; onOpen: (focus?: FocusTarget) => void }) {
   const set = useFocusSet();
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
   const costs = judged ? goalById(set!.goal)?.costs : undefined;
-  const { facts, takeaway, level, pending } = useTakeaway(moveCountOnly ? null : record, { about: judged ? costs : undefined });
+  const feedback = moveCountOnly ? null : feedbackOf(record.id);
+  const about = judged ? costs : feedback?.exception === null ? feedback.costs : feedback?.exception === "mistake" ? MISTAKE : undefined;
+  const { facts, takeaway, level } = useTakeaway(moveCountOnly ? null : record, { about });
   const goalMs = level * 1000;
   const scaleMs = lineScale(goalMs, record.timeMs);
-  const span = takeaway?.span ?? null;
+  // the line only marks what the words are about
+  const span = (about && takeaway?.span) ?? null;
   const parts = useMemo(() => (facts ? solveLineParts(record, facts, shadesOf, span, { goalMs, scaleMs }) : []), [record, facts, span, goalMs, scaleMs]);
   const stages = useMemo(() => (facts ? stagesOf(facts.units) : []), [facts]);
 
   const words = judged
     ? solveWords(set!, judged, takeaway && takeaway.id !== "clean" ? takeaway.next : null)
-    : pending
-      ? { what: "Reading your earlier solves…", next: null }
-      : takeaway;
+    : feedback?.exception === null
+      ? feedback
+      : feedback?.exception === "mistake"
+        ? takeaway
+        : feedback && takeaway && (feedback.exception === "missing" || takeaway.best)
+          ? { what: takeaway.what, next: null }
+          : null;
 
   return (
-    <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start gap-4 text-left">
+    <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start justify-between gap-4 text-left">
       <div className="flex flex-wrap items-end gap-x-6">
         <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">
           {moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}
