@@ -8,6 +8,7 @@
  * (overhead over optimal) is a stored fact, not a later re-computation.
  */
 
+import type { LastTurn } from "../logic/algDrill/lastTurn";
 import type { MoveRecord } from "./session";
 import type { RotationRecord } from "./solve";
 import type { Face } from "../logic/stageDetection/lastLayerShared";
@@ -40,7 +41,11 @@ export type TrainerType =
   | "pll"
   | "sb-ls"
   /** The lookahead drill (pages/LookaheadPage): a whole F2L to a beat. A page of its own, not one of the Steps. */
-  | "lookahead";
+  | "lookahead"
+  /** The exercises of the algorithm page (pages/TrainingPage), none of them one of the Steps: a few turns out of an algorithm; the U turn after a PLL; cases that look alike. */
+  | "alg-part"
+  | "last-turn"
+  | "ll-alike";
 
 export interface TrainerAttempt {
   id: string;
@@ -124,6 +129,10 @@ export interface TrainerAttempt {
   difficulty?: "mixed" | "auto" | "fixed";
   /** The same case again: left out of pass rates and levels. */
   retry?: boolean;
+  /** last-turn: how the U turn after the PLL went (logic/algDrill/lastTurn). */
+  lastTurn?: LastTurn;
+  /** ll-alike: the case whose algorithm was done instead. */
+  did?: string;
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;
