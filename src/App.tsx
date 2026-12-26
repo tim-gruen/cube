@@ -11,7 +11,7 @@ import { type TrainerEntry, entryOf, setTrainerEntry } from "./services/trainerE
 import { AppLogo } from "./components/AppLogo";
 import { CubeBar } from "./components/CubeBar";
 import { CubeStatus } from "./components/CubeStatus";
-import { HeaderOffer } from "./components/HeaderOffer";
+import { HeaderOffer, useOffer } from "./components/HeaderOffer";
 import { PageBoundary, lazyPage, loadAhead } from "./components/LazyPage";
 import { NavBar, type NavItem } from "./components/NavBar";
 import { SettingsMenu } from "./components/SettingsMenu";
@@ -61,6 +61,18 @@ const MORE: NavItem<Tab>[] = [
 const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead"];
 /** Pages that are for turning a cube, and leave connecting it to the header. */
 const NEED_CUBE: readonly Tab[] = ["solve", "training", "attack", "bld", "debug"];
+
+/** The header's right end. Its own component: what the app has to say depends on the cube, whose provider is in App. */
+function HeaderEnd({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
+  const offer = useOffer();
+  return (
+    <>
+      <div className="hidden md:block">{offer && <HeaderOffer open={offer} />}</div>
+      <CubeStatus quiet={!NEED_CUBE.includes(tab)} />
+      <SettingsMenu tab={tab} offer={offer} onSelect={onSelect} />
+    </>
+  );
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("solve");
@@ -115,11 +127,7 @@ export default function App() {
           <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
             <NavBar main={MAIN} more={MORE} tab={tab} onSelect={openPage} />
           </div>
-          <div className="hidden md:block">
-            <HeaderOffer />
-          </div>
-          <CubeStatus quiet={!NEED_CUBE.includes(tab)} />
-          <SettingsMenu tab={tab} onSelect={openPage} />
+          <HeaderEnd tab={tab} onSelect={openPage} />
         </header>
         <CubeBar ownError={OWN_CONNECT.includes(tab)} />
         <PageBoundary page={tab}>
