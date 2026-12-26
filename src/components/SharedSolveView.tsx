@@ -3,9 +3,16 @@
  * stage bar, per-stage table) in read-only mode, or a short notice when the
  * link is invalid or was cut off in transit. Lazy-loaded from App — it pulls
  * in the cube player, which most visits never need.
+ *
+ * A link carries no stages; they are worked out before anything is drawn, so
+ * the replay holds the cube with its cross down from the start.
  */
 
+import { useMemo } from "react";
 import { AlertTriangle } from "lucide-react";
+import { cfopStageDetector, computeStageBoundaries, rouxStageDetector, startStateOf } from "../logic/stageDetection/methodTracker";
+import { lblStageDetector } from "../logic/stageDetection/lblStages";
+import type { SolveRecord } from "../types/solve";
 import { SolveAnalysis } from "./SolveAnalysis";
 import type { SharedSolveState } from "../hooks/useSharedSolve";
 
@@ -14,9 +21,16 @@ interface SharedSolveViewProps {
   onClose: () => void;
 }
 
+function withStages(r: SolveRecord): SolveRecord {
+  const start = startStateOf(r.scramble);
+  return { ...r, cfop: computeStageBoundaries(cfopStageDetector, r.moves, start), roux: computeStageBoundaries(rouxStageDetector, r.moves, start), lbl: computeStageBoundaries(lblStageDetector, r.moves, start) };
+}
+
 export default function SharedSolveView({ state, onClose }: SharedSolveViewProps) {
-  if (state.status === "ok") {
-    return <SolveAnalysis record={state.shared.record} moveCountOnly={state.shared.moveCountOnly} readOnly notice="Shared solve" onClose={onClose} />;
+  const shared = state.status === "ok" ? state.shared.record : null;
+  const record = useMemo(() => shared && withStages(shared), [shared]);
+  if (state.status === "ok" && record) {
+    return <SolveAnalysis record={record} moveCountOnly={state.shared.moveCountOnly} readOnly notice="Shared solve" onClose={onClose} />;
   }
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>

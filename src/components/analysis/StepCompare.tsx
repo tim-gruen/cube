@@ -101,21 +101,21 @@ function StepProgress({ done, total, className }: { done: number; total: number;
       <div className="flex-1 h-1 rounded-full bg-white/[0.06] overflow-hidden">
         <div className="h-full rounded-full bg-sky-400/70 transition-[width] duration-150" style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-9 text-right text-[10px] font-mono tabular-nums text-gray-400">
+      <span className="w-9 text-right text-[13px] tabular-nums text-gray-400">
         {done}/{total}
       </span>
     </div>
   );
 }
 
-const ctrlBtn = "p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors";
-const smallBtn = "p-0.5 rounded text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors";
+const ctrlBtn = "grid size-10 place-items-center rounded-lg text-gray-300 hover:text-white hover:bg-white/[0.06] transition-colors";
+const smallBtn = "grid size-10 place-items-center rounded-lg text-gray-300 hover:text-white hover:bg-white/[0.06] transition-colors";
 // The segmented controls of the analysis (the scorecard's "vs you | vs sub-X").
 const segment = (active: boolean) =>
-  `px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none ${active ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200"}`;
-const nameCls = "text-[11px] font-semibold text-gray-100";
-const countCls = "text-[11px] text-gray-400 tabular-nums";
-const movesCls = "text-[11px] font-mono leading-relaxed text-gray-300 break-words";
+  `min-h-10 px-3 rounded-lg text-[15px] font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none ${active ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200"}`;
+const nameCls = "text-[15px] font-semibold text-gray-100";
+const countCls = "text-[15px] text-gray-400 tabular-nums";
+const movesCls = "text-[15px] leading-relaxed text-gray-300 break-words";
 
 interface StepCompareProps {
   job: CompareJob;
@@ -310,8 +310,8 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
     <>
       {/* 1. The header. */}
       <div className="col-span-2 row-start-1 flex items-center gap-2 mb-1.5">
-        <h3 className="shrink-0 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Compare</h3>
-        <span className="truncate text-[11px] font-semibold text-gray-200">{stepName}</span>
+        <h3 className="shrink-0 text-[13px] font-semibold text-gray-400">Compare</h3>
+        <span className="truncate text-[13px] font-semibold text-gray-200">{stepName}</span>
         <div className="ml-auto flex items-center gap-0.5 bg-white/[0.04] rounded-lg p-0.5" role="group" aria-label="Compare with">
           <button
             onClick={() => onMode("optimal")}
@@ -339,12 +339,12 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
       </div>
 
       {/* 2. Labels, the same height on both sides. */}
-      <div className="col-start-1 row-start-2 h-6 flex items-center gap-1.5 min-w-0">
+      <div className="col-start-1 row-start-2 h-10 flex items-center gap-1.5 min-w-0">
         <span className={nameCls}>Yours</span>
-        <span className={countCls}>· {plural(yours.moves)}</span>
+        <span className={countCls}>{plural(yours.moves)}</span>
         {diff !== null && (
           <span
-            className="ml-auto text-[11px] font-mono font-semibold tabular-nums text-gray-400"
+            className="ml-auto text-[13px] font-semibold tabular-nums text-gray-400"
             style={diff !== 0 ? { color: diff > 0 ? "var(--insight-slow)" : "var(--insight-fast)" } : undefined}
             title={diff === 0 ? `As many moves as the ${altName.toLowerCase()}` : `${plural(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${altName.toLowerCase()}`}
           >
@@ -352,12 +352,12 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
           </span>
         )}
       </div>
-      <div className="col-start-2 row-start-2 h-6 flex items-center gap-1.5 min-w-0">
+      <div className="col-start-2 row-start-2 h-10 flex items-center gap-1.5 min-w-0">
         <span className={nameCls}>{altName}</span>
-        <span className={countCls}>· {altCount !== null ? plural(altCount) : loading ? "working it out" : "—"}</span>
-        {loading && <Loader2 size={12} className="animate-spin text-gray-500" />}
+        <span className={countCls}>{altCount !== null ? plural(altCount) : loading ? "working it out" : ""}</span>
+        {loading && <Loader2 size={12} className="animate-spin text-gray-400" />}
         {mode === "optimal" && optimal.length > 1 && (
-          <div className="ml-auto flex items-center text-[10px] text-gray-400">
+          <div className="ml-auto flex items-center text-[13px] text-gray-400">
             <button className={smallBtn} onClick={() => setPick((i) => (i + optimal.length - 1) % optimal.length)} title="Previous optimal solution">
               <ChevronLeft size={13} />
             </button>
@@ -388,22 +388,20 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
             <AltMoves moves={shownMoves} applied={applied} />
           </p>
         ) : (
-          <p className="text-[11px] leading-relaxed text-gray-500">
+          <p className="text-[13px] leading-relaxed text-gray-400">
             {loading ? "Finding the optimal solutions…" : error ? "Couldn't work out the optimal solutions." : "No standard algorithm for this case."}
           </p>
         )}
         {mode === "optimal" && shown?.friendly && optimal.length > 1 && (
-          <p className="mt-0.5 text-[10px] font-semibold text-emerald-300" title="Of these optimal solutions, the one with the most R / U and the fewest B / D turns">
-            ✓ the most finger-friendly of the {optimal.length}
+          <p className="mt-0.5 text-[13px] font-semibold text-gray-300" title="Of these optimal solutions, the one with the most R / U and the fewest B / D turns">
+            The most finger-friendly of the {optimal.length}
           </p>
         )}
       </div>
 
       {/* 6. One transport for both cubes. */}
       <div className="col-span-2 row-start-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 mt-2 pt-2.5 border-t border-white/[0.06]">
-        <span className="text-[10px] text-gray-500" title="Space: play / pause · ← / →: one move, both cubes">
-          Space · ← →
-        </span>
+        <span />
         <div className="flex items-center gap-1">
           <button className={ctrlBtn} onClick={restart} title="Both cubes back to the step's start">
             <RotateCcw size={14} />

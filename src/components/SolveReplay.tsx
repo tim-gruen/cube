@@ -1,9 +1,9 @@
 /**
  * SolveReplay — a recorded solve on cubecore's <cube-player>: the scramble,
- * then every move at the moment it was made (real time, pauses included),
- * with the stages as a segmented bar over the controls (stage-group and cube
- * colours — stageGroups.ts, cubeColors.ts) — hover /
- * playhead shows the stage, click a stage to jump there.
+ * then every move at the moment it was made (real time, pauses included).
+ * Only the cube: the buttons (Back, Next, Play, as in the StepPlayer) and the
+ * line that goes through the solve are the analysis', which drives it by
+ * `ref` and hears by `onPlaying` / `onCurrent` where it is.
  *
  * With rotations recorded (gyroscope), it's replayed as it was held: the
  * cube picked up in its grip, the x / y / z at their moments. Without them,
@@ -25,10 +25,6 @@
  * playhead stays where it was parked or inside the step; any other move of
  * the playhead lets the focus follow it again.
  *
- * Snapping (logic/turnSnap.ts): a click or drag on the bar lands right after
- * a move — the thumb jumps to the nearest turn, never inside a turn or a
- * pause; hovering marks the turn it would land on with its move.
- *
  * Stepping, as in the StepPlayer (components/player): it opens at the start and
  * stands still — only its play button, Space or a "Show me" plays it. ←/→ step
  * one move, Home goes to the start, without clicking the replay first. While
@@ -37,8 +33,7 @@
  *
  * Compare (`compareOpen`…, the step compare beside it — analysis/StepCompare):
  * the replay is held to one step's moves — parked at its start, the step's
- * focus pinned, its own bar and buttons hidden (the whole solve's; the
- * compare's one transport drives both cubes) — and played, stepped and
+ * focus pinned, the compare's one transport driving both cubes — and played, stepped and
  * restarted by the compare: at the recorded timing, or one move at a time at
  * a uniform tempo, always stopping at the step's last move.
  *
@@ -57,26 +52,22 @@
  * `seekToStage` (ref) jumps to a stage's start (the stage rows in
  * SolveAnalysis); `playRange` replays one moment of the solve (a verdict's
  * "Show me"): from a second before it to just after, at half speed, three
- * times (over 4 s: once, at full speed), its ends marked on the bar — any
+ * times (over 4 s: once, at full speed) — any
  * pause or seek by hand cancels it.
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import "@wodzik/cubecore/element";
-import type { CubePlayer, Marker } from "@wodzik/cubecore/element";
+import type { CubePlayer } from "@wodzik/cubecore/element";
 import { type Frame, type Move, parseAlg, turnArrow } from "@wodzik/cubecore/core";
-import type { Segment } from "@wodzik/cubecore/timeline";
 import type { SolveRecord } from "../types/solve";
 import type { StageTiming } from "../logic/stageDetection/stageTiming";
 import { useCubeLook } from "../hooks/useCubeLook";
-import { groupStageTimings, stageGroupShades, stageSlotLabel } from "./stageGroups";
-import { stageCubeColors } from "./cubeColors";
 import { useMoveReading } from "../hooks/useMoveReading";
 import { type CurrentItem, type DisplayItem, type HeldToken, heldTokens, plainTokens, playbackItems, printedMove } from "../logic/solveRotations";
 import { collapseRun } from "../logic/moveReduction";
 import { frameQuaternion } from "../logic/frameView";
-import { crossDownFrame, crossFaceOf, heldLetter } from "../logic/insights/held";
-import { type TurnStop, nearestTurn, turnStops } from "../logic/turnSnap";
+import { crossDownFrame, crossFaceOf } from "../logic/insights/held";
 import { type Quat, type StepFocus, qAxis, qMul, turnedView } from "../logic/stepFocus";
 import { type TrackSample, orientationAt } from "../logic/orientationTrack";
 import { useTurnArrows } from "../hooks/useTurnArrows";
@@ -90,8 +81,13 @@ const FOCUS_EASE = 0.85;
 /** The gyro view's smoothing (the live cube's is 0.6): soft on a jump, close behind while playing. */
 const GYRO_EASE = 0.4;
 
+interface Segment {
+  id: string;
+  start: number;
+  end: number;
+}
 /** The stage under the playhead (a section's start belongs to it; past the end: the last). */
-export function stageAt(segments: readonly Segment[], time: number): string | null {
+function stageAt(segments: readonly Segment[], time: number): string | null {
   const s = segments.find((x) => time >= x.start && time < x.end) ?? (segments.length && time >= segments[segments.length - 1].end ? segments[segments.length - 1] : null);
   return s?.id ?? null;
 }
@@ -125,7 +121,7 @@ function crossDown(record: SolveRecord, held: boolean): Frame | null {
 }
 
 /** How the replay holds the cube before any drag: the cross face down (null: as recorded — rotations recorded, or no cross). */
-export function replayHold(record: SolveRecord, held: boolean): Quat | null {
+function replayHold(record: SolveRecord, held: boolean): Quat | null {
   const frame = crossDown(record, held);
   return frame ? frameQuaternion(frame) : null;
 }
@@ -136,6 +132,13 @@ export interface SolveReplayRef {
   /** Replay a stretch: from 1 s before `fromMs` to 0.3 s after `toMs`, at half speed, three times, then pause. */
   playRange: (fromMs: number, toMs: number) => void;
   stopRange: () => void;
+  /** Play, or stop. From the start again when at the end. */
+  toggle: () => void;
+  /** One move forward (1) or back (−1), standing still. */
+  step: (dir: 1 | -1) => void;
+  toStart: () => void;
+  /** 1: as solved. */
+  setSpeed: (rate: number) => void;
   /** Jump to a moment (ms of the solve), without playing. */
   seekTo: (ms: number) => void;
   /** Focus on this stage (call before the seek / playRange that goes with it); null: follow the playhead. */
@@ -188,38 +191,21 @@ const RANGE_LONG_MS = 4000;
 interface RangeLoop {
   start: number;
   end: number;
-  markers: Marker[];
   pass: number;
   /** What to put back. */
   rate: number;
-  savedMarkers: Marker[] | null;
   /** The last time seen, to tell a seek by hand from playback. */
   last: number;
 }
 
-/** The stages as player segments: back to back from the timer start, recognition first. */
-export function stageSegmentsFor(timings: readonly StageTiming[]): Segment[] {
+/** The stages, back to back from the timer start: which one a moment belongs to. */
+function stageSegmentsFor(timings: readonly StageTiming[]): Segment[] {
   const segments: Segment[] = [];
   let at = 0;
-  for (const group of groupStageTimings(timings)) {
-    const [base, alt] = stageGroupShades(group.label);
-    group.timings
-      .filter((t) => t.totalMs > 0)
-      .forEach((t, i) => {
-        const cube = stageCubeColors(t, timings);
-        const slot = stageSlotLabel(t.stage);
-        // no recognition split: hatching means a mistake in the analysis (UX S2)
-        segments.push({
-          start: at,
-          end: at + t.totalMs,
-          label: group.label,
-          detail: group.timings.length > 1 ? (slot ?? t.stage) : undefined,
-          id: t.stage,
-          moves: t.moveCount,
-          color: cube?.[0] ?? (i % 2 === 0 ? base : alt),
-        });
-        at += t.totalMs;
-      });
+  for (const t of timings) {
+    if (t.totalMs <= 0) continue;
+    segments.push({ start: at, end: at + t.totalMs, id: t.stage });
+    at += t.totalMs;
   }
   return segments;
 }
@@ -234,6 +220,7 @@ interface SolveReplayProps {
   onCurrent?: (current: CurrentItem | null) => void;
   /** Step focus by stage id (stepFocuses); null / left out: the plain replay. */
   focuses?: Record<string, StepFocus> | null;
+  onPlaying?: (playing: boolean) => void;
   /** The stage focused now (null: none). */
   onFocus?: (stage: string | null) => void;
   /** Gyro: the solve's orientation track — the cube turns as it was held (null / left out: off). */
@@ -243,7 +230,7 @@ interface SolveReplayProps {
 }
 
 export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
-  ({ record, timings, className = "", onCurrent, focuses = null, onFocus, gyroTrack = null, compareView = null }, ref) => {
+  ({ record, timings, className = "", onCurrent, onPlaying, focuses = null, onFocus, gyroTrack = null, compareView = null }, ref) => {
     const host = useRef<HTMLDivElement>(null);
     /** The record the recording was built for (a gyro switch keeps the playhead; another solve starts over). */
     const recordIdRef = useRef<string | null>(null);
@@ -255,14 +242,14 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
     const moveTimesRef = useRef<number[]>([]);
     const compareRef = useRef<CompareRun | null>(null);
     const itemOfMoveRef = useRef<DisplayItem[]>([]);
-    /** Where a scrub of the bar may land (turnSnap). */
-    const stopsRef = useRef<TurnStop[]>([]);
     const loopRef = useRef<RangeLoop | null>(null);
     /** The hold (cross down) and the drags on top of it. */
     const holdRef = useRef<Quat>(IDENTITY);
     const viewRef = useRef<Quat>(IDENTITY);
     const onCurrentRef = useRef(onCurrent);
     onCurrentRef.current = onCurrent;
+    const onPlayingRef = useRef(onPlaying);
+    onPlayingRef.current = onPlaying;
     const onFocusRef = useRef(onFocus);
     onFocusRef.current = onFocus;
     const focusesRef = useRef(focuses);
@@ -357,7 +344,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       loopRef.current = null; // first: our own pause below must not count as one by hand
       if (!p || !l) return;
       p.rate = l.rate;
-      p.markers = l.savedMarkers;
       if (pause && p.playing) p.pause();
       if (pause) parkRef.current = p.currentTime;
     };
@@ -382,15 +368,12 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
 
     useEffect(() => {
       const p = document.createElement("cube-player") as CubePlayer;
-      p.setAttribute("progress", "");
-      p.setAttribute("markers", "");
+      p.setAttribute("controls", "none");
       p.setAttribute("theme", pageTheme());
       p.style.width = "100%";
       p.style.height = "100%";
       p.style.minWidth = "0";
       p.style.minHeight = "0";
-      // Controls and bar are drawn in currentColor — the page's text colour.
-      p.style.color = pageTheme() === "light" ? "#1f2937" : "#e5e7eb";
       host.current?.append(p);
       player.current = p;
       let shown: DisplayItem | null = null;
@@ -430,15 +413,18 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       // A pause by hand (ours clear the loop first).
       const onPause = () => {
         if (loopRef.current) endLoop(false);
+        onPlayingRef.current?.(false);
       };
       p.addEventListener("timeupdate", onLoopTime);
       p.addEventListener("timeupdate", onCompareTime);
       // after the loop's handler: a loop ended by hand has let go of the pin's hold
       p.addEventListener("timeupdate", onFocusTime);
       p.addEventListener("pause", onPause);
+      p.addEventListener("ended", onPause);
       const onPlay = () => {
         steppingRef.current = false;
         refreshArrow();
+        if (!compareRef.current) onPlayingRef.current?.(true);
       };
       p.addEventListener("play", onPlay);
       p.addEventListener("timeupdate", refreshArrow);
@@ -487,55 +473,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         viewRef.current = stepViewRef.current;
         p.renderer?.setOrientation(viewRef.current);
       };
-      // Snap to turns: after the player's own handlers (registered first) have
-      // seeked to the pointer, the thumb moves on to the nearest turn.
-      const bar = p.shadowRoot?.querySelector<HTMLElement>(".progress") ?? null;
-      const track = p.shadowRoot?.querySelector<HTMLElement>(".track") ?? null;
-      const tick = document.createElement("div");
-      tick.setAttribute("part", "snap-tick");
-      tick.style.cssText =
-        "position:absolute;top:50%;width:2px;height:calc(var(--cc-progress-height) + 10px);transform:translate(-50%,-50%);" +
-        "background:currentColor;border-radius:1px;pointer-events:none;z-index:1;display:none";
-      const chip = document.createElement("span");
-      chip.style.cssText =
-        "position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);padding:0 4px;border-radius:4px;" +
-        "font:600 10px/14px ui-monospace,monospace;white-space:nowrap;" +
-        "background:var(--cc-tooltip-bg,#111827);color:var(--cc-tooltip-fg,currentColor);border:1px solid var(--cc-tooltip-border,transparent)";
-      tick.append(chip);
-      track?.append(tick);
-      const stopTimes = () => stopsRef.current.map((s) => s.playerMs);
-      const snap = () => {
-        const k = nearestTurn(p.currentTime, stopTimes());
-        const to = stopsRef.current[k]?.playerMs;
-        if (to !== undefined && to !== p.currentTime) p.seek(to);
-      };
-      const hideTick = () => {
-        tick.style.display = "none";
-      };
-      const showTick = (clientX: number) => {
-        const r = track?.getBoundingClientRect();
-        if (!r || r.width <= 0 || p.duration <= 0) return hideTick();
-        const time = (Math.min(Math.max(clientX - r.left, 0), r.width) / r.width) * p.duration;
-        const s = stopsRef.current[nearestTurn(time, stopTimes())];
-        if (!s) return hideTick();
-        tick.style.left = `${(Math.min(s.playerMs, p.duration) / p.duration) * 100}%`;
-        chip.textContent = s.label || "start";
-        tick.style.display = "block";
-      };
-      const barDown = (e: PointerEvent) => {
-        // the player captured the pointer (a drag off the bar keeps seeking); no selection meanwhile
-        e.preventDefault();
-        holdDrag();
-        hideTick();
-        snap();
-      };
-      const barMove = (e: PointerEvent) => {
-        if (bar?.classList.contains("dragging")) return snap();
-        if (e.pointerType === "mouse") showTick(e.clientX);
-      };
-      bar?.addEventListener("pointerdown", barDown);
-      bar?.addEventListener("pointermove", barMove);
-      bar?.addEventListener("pointerleave", hideTick);
       const hostEl = host.current;
       const unguard = guardDragSurface(p);
       hostEl?.addEventListener("pointerdown", down, true);
@@ -543,10 +480,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       hostEl?.addEventListener("pointerup", up, true);
       hostEl?.addEventListener("pointercancel", up, true);
       hostEl?.addEventListener("dblclick", reset, true);
-      const themeWatch = new MutationObserver(() => {
-        p.setAttribute("theme", pageTheme());
-        p.style.color = pageTheme() === "light" ? "#1f2937" : "#e5e7eb";
-      });
+      const themeWatch = new MutationObserver(() => p.setAttribute("theme", pageTheme()));
       themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
       return () => {
         hostEl?.removeEventListener("pointerdown", down, true);
@@ -556,10 +490,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         hostEl?.removeEventListener("dblclick", reset, true);
         themeWatch.disconnect();
         unguard();
-        bar?.removeEventListener("pointerdown", barDown);
-        bar?.removeEventListener("pointermove", barMove);
-        bar?.removeEventListener("pointerleave", hideTick);
-        tick.remove();
         p.removeEventListener("timeupdate", onTime);
         p.removeEventListener("timeupdate", onLoopTime);
         p.removeEventListener("timeupdate", onCompareTime);
@@ -567,6 +497,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         compareRef.current = null;
         p.removeEventListener("timeupdate", onFocusTime);
         p.removeEventListener("pause", onPause);
+        p.removeEventListener("ended", onPause);
         p.removeEventListener("play", onPlay);
         p.removeEventListener("timeupdate", refreshArrow);
         loopRef.current = null;
@@ -610,17 +541,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       playerEndRef.current = (i) => atEnd[i] ?? i + 1;
       moveTimesRef.current = moves.map((m) => m.t);
       itemOfMoveRef.current = itemOfMove;
-      // The turns a scrub lands on, lettered as the lists letter them (without rotations: the cross down;
-      // gyro: the physical moves played, named as held).
-      const frame = crossDown(record, !!held);
-      const heldName = new Map<number, string>();
-      if (gyro && held) for (const it of playbackItems(held)) if (!it.rotation) heldName.set(it.first, it.move);
-      stopsRef.current = turnStops(items, (i) => record.moves[i]?.relativeMs).map((s) => ({
-        ...s,
-        ...(frame && s.label ? { label: heldLetter(frame, s.label) } : {}),
-        ...(heldName.has(s.first) ? { label: heldName.get(s.first)! } : {}),
-        ...(s.first >= 0 ? { playerMs: Math.max(FIRST_MOVE_MS, s.playerMs) } : {}),
-      }));
       // Switching the gyro on / off: the same moment, still playing if it was.
       const same = recordIdRef.current === record.id;
       recordIdRef.current = record.id;
@@ -680,7 +600,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
 
     useEffect(() => {
       segmentsRef.current = stageSegmentsFor(timings);
-      if (player.current) player.current.segments = segmentsRef.current;
     }, [timings]);
 
     // After the recording and the sections: the focus of where the playhead is (focuses changed: rebuilt).
@@ -702,20 +621,22 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         if (!p) return;
         if (loopRef.current) endLoop(false);
         const start = Math.max(0, fromMs - RANGE_LEAD_MS);
-        const markers = [
-          { time: fromMs, label: "" },
-          { time: toMs, label: "" },
-        ];
         if (p.playing) p.pause(); // before the loop exists: not a pause by hand
         const end = Math.min(toMs + RANGE_TAIL_MS, p.duration > 0 ? p.duration - 20 : Infinity);
         const long = toMs - fromMs > RANGE_LONG_MS;
-        loopRef.current = { start, end, markers, pass: long ? RANGE_PASSES : 1, rate: p.rate, savedMarkers: p.markers, last: start };
+        loopRef.current = { start, end, pass: long ? RANGE_PASSES : 1, rate: p.rate, last: start };
         p.rate = long ? 1 : RANGE_RATE;
-        p.markers = markers;
         p.seek(start);
         p.play();
       },
       stopRange: () => endLoop(true),
+      toggle: () => player.current?.toggle(),
+      step: (dir) => byHand((p) => (dir > 0 ? p.stepForward() : p.stepBack())),
+      toStart: () => byHand((p) => p.toStart()),
+      setSpeed: (rate) => {
+        if (loopRef.current) loopRef.current.rate = rate; // once the "Show me" is over
+        else if (player.current) player.current.rate = rate;
+      },
       seekTo: (ms) => {
         const p = player.current;
         if (!p) return;
@@ -740,8 +661,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         const next = times[endApplied];
         const endMs = next !== undefined ? Math.min(last + COMPARE_TAIL_MS, Math.max(last, next - 1)) : last + COMPARE_TAIL_MS;
         compareRef.current = { startApplied, endApplied, endMs, playing: false, timer: null };
-        p.setAttribute("controls", "none");
-        p.removeAttribute("progress");
         pinRef.current = stage;
         parkRef.current = null;
         p.seekToMove(startApplied);
@@ -752,8 +671,6 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         if (!compareRef.current) return;
         stopCompare(false);
         compareRef.current = null;
-        player.current?.removeAttribute("controls");
-        player.current?.setAttribute("progress", "");
         steppingRef.current = false;
         refreshArrow();
         parkRef.current = player.current?.currentTime ?? null;
@@ -768,7 +685,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         c.playing = true;
         refreshArrow();
         if (tempo === null) {
-          p.play(); // at the player's own speed (its speed button)
+          p.play(); // at the speed chosen
           return;
         }
         const tick = () => {
