@@ -85,7 +85,11 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
         )}
         {plan && (
           <Row label="Time to plan">
+            {difficultyOf(def, s) === "auto" ? (
+              <p className="text-[15px] text-gray-300 sm:pt-2">As much as you like at first. When mixed crosses pass, 15 s, then 10, then 8.</p>
+            ) : (
             <Choices value={s.planSeconds} options={PLAN_SECONDS.map((n) => [n, n ? `${n} s` : "No limit"] as const)} onPick={(planSeconds) => onChange({ planSeconds })} />
+            )}
           </Row>
         )}
         {(plan || difficultyOf(def, s) === "auto") && (
@@ -94,13 +98,18 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
           </Row>
         )}
         {plan && (
-          <Row label="and stops up to">
+          <Row label="and pauses up to">
             <Choices value={s.passMark.maxPauseMs} options={PAUSE_CHOICES.map((n) => [n, `${n / 1000} s`] as const)} onPick={(maxPauseMs) => onChange({ passMark: { ...s.passMark, maxPauseMs } })} />
           </Row>
         )}
         {plan && (
           <Row label="While you turn">
             <Choices value={s.hideStickers} options={[[false, "Show the stickers"], [true, "Hide them on screen"]]} onPick={(hideStickers) => onChange({ hideStickers })} />
+          </Row>
+        )}
+        {plan && (
+          <Row label="Sounds">
+            <Choices value={s.sounds} options={[[true, "On"], [false, "Off"]]} onPick={(sounds) => onChange({ sounds })} />
           </Row>
         )}
         <Row label="Cases">

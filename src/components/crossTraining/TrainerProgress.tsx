@@ -18,13 +18,16 @@ interface Metric {
   format: (v: number) => string;
 }
 
+/** A longer look than this was a phone call, not planning. */
+const AWAY_MS = 60_000;
+
 const seconds = (ms: number) => `${(ms / 1000).toFixed(ms < 9950 ? 2 : 1)} s`;
 const moves = (n: number) => n.toFixed(1);
 
 function metricsOf(list: readonly TrainerAttempt[], plan: boolean): Metric[] {
   const measured = list.filter((a) => a.optimalLength > 0);
   return [
-    { name: plan ? "Planning" : "Looking", trend: trend(list.map((a) => a.planMs ?? a.recognitionMs)), format: seconds },
+    { name: plan ? "Planning" : "Looking", trend: trend(list.map((a) => a.planMs ?? a.recognitionMs).filter((ms) => (ms ?? 0) <= AWAY_MS)), format: seconds },
     { name: "Turning", trend: trend(list.map((a) => a.execMs ?? a.timeMs)), format: seconds },
     measured.length
       ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
@@ -110,8 +113,8 @@ interface Props {
   attempts: readonly TrainerAttempt[];
   plan: boolean;
   mark: PassMark;
-  /** "Adapts to you": the level and what counts towards the next one. */
-  auto: { level: number; results: readonly boolean[]; canRise: boolean; canFall: boolean } | null;
+  /** "Adapts to you": the step, what counts on it, and the ones beside it, in words. */
+  auto: { now: string; next: string | null; back: string | null; results: readonly boolean[] } | null;
   /** The step has a shortest solution to compare with. */
   hasPass: boolean;
   onReview: (a: TrainerAttempt) => void;
@@ -134,7 +137,7 @@ export function TrainerProgress({ attempts, plan, mark, auto, hasPass, onReview,
       <div className="flex flex-col gap-3">
         <h2 className="text-[22px] font-semibold text-white">
           {auto
-            ? `Now ${auto.level} moves long`
+            ? `Now: ${auto.now}`
             : hasPass && recent.length
               ? `${passed} of the last ${recent.length} ${passText}`
               : `${fresh.length} ${fresh.length === 1 ? "attempt" : "attempts"}`}
@@ -142,7 +145,7 @@ export function TrainerProgress({ attempts, plan, mark, auto, hasPass, onReview,
         {results.length > 0 && <Marks results={results} />}
         {auto && (
           <p className="text-[15px] text-gray-400">
-            {[auto.canRise && `${PASSES_UP} passes out of ${RECENT} make it longer`, auto.canFall && `${MISSES_DOWN} misses make it shorter`].filter(Boolean).join(", ")}.
+            {auto.next ? `${PASSES_UP} passes out of ${RECENT} bring ${auto.next}.` : "This is the last step."} {auto.back && `After ${MISSES_DOWN} misses it goes back to ${auto.back}.`}
           </p>
         )}
       </div>

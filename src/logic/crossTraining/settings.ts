@@ -7,8 +7,10 @@
  *   someone wants: everybody starts with "solve", which needs no regrip, and
  *   what is on screen now says how to hold the cube either way.
  * - The Ladder switch (it had a key of its own) and a level become one
- *   `difficulty` per trainer: mixed, adapting, or a fixed length. A level
- *   picked earlier stays; with the Ladder on, it adapts from there.
+ *   `difficulty` per trainer: adapting, mixed, or a fixed length. A level
+ *   picked earlier is where the crosses start adapting from (there was only
+ *   "one length" to pick); for the others it stays fixed unless the Ladder
+ *   was on.
  *
  * Old keys are left where they are.
  */
@@ -21,7 +23,7 @@ import type { GripChoice } from "./grip";
 import { canMix, pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK, type PassMark } from "./passMark";
 import { DEFAULT_PLAN_SECONDS, PLAN_SECONDS, type TrainMode, canPlan } from "./planning";
-import { type AutoLevel, autoRange, clampLevel } from "./progression";
+import { type AutoStep, type Step, stepIndex, stepsFor } from "./progression";
 
 export type Difficulty = "mixed" | "auto" | "fixed";
 
@@ -38,11 +40,14 @@ export interface TrainerSettings {
   grip: GripChoice;
   trainMode: TrainMode;
   difficulty: Partial<Record<TrainerType, Difficulty>>;
-  autoLevels: Partial<Record<TrainerType, AutoLevel>>;
+  autoSteps: Partial<Record<TrainerType, AutoStep>>;
   passMark: PassMark;
+  /** Seconds to plan, 0: no limit. "Adapts to you" sets its own. */
   planSeconds: number;
   /** Grey stickers on screen from the first turn. */
   hideStickers: boolean;
+  /** Short sounds for ready, passed and not passed. */
+  sounds: boolean;
 }
 
 export const DEFAULT_SETTINGS: TrainerSettings = {
@@ -56,10 +61,11 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   grip: "solve",
   trainMode: "plan",
   difficulty: {},
-  autoLevels: {},
+  autoSteps: {},
   passMark: DEFAULT_PASS_MARK,
   planSeconds: DEFAULT_PLAN_SECONDS,
   hideStickers: false,
+  sounds: true,
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -83,7 +89,7 @@ export function readSettings(raw: unknown, ladder: boolean): TrainerSettings {
   if (!(PLAN_SECONDS as readonly number[]).includes(s.planSeconds)) s.planSeconds = DEFAULT_PLAN_SECONDS;
   if (isObject(saved.difficulty)) return s;
   // From before difficulties: a level someone had stays theirs.
-  s.difficulty = Object.fromEntries(TRAINERS.filter((t) => t.levels && s.levels[t.id] !== undefined).map((t) => [t.id, "fixed"]));
+  s.difficulty = Object.fromEntries(TRAINERS.filter((t) => t.levels && !canPlan(t.id) && s.levels[t.id] !== undefined).map((t) => [t.id, "fixed"]));
   return withLadder(s, ladder);
 }
 
@@ -99,32 +105,49 @@ export function variantOf(def: TrainerDef, s: TrainerSettings): string {
   return def.variants && v && def.variants.options.some(([o]) => o === v) ? v : (def.variants?.default ?? "");
 }
 
+const clamp = (n: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, n));
+
+export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (canPlan(def.id) ? s.trainMode : "free");
+
+/** The crosses adapt unless told otherwise; the others keep to one length. */
 export function difficultyOf(def: TrainerDef, s: TrainerSettings): Difficulty | null {
   if (!def.levels) return null;
-  const d = s.difficulty[def.id] ?? "mixed";
+  const d = s.difficulty[def.id] ?? (canPlan(def.id) ? "auto" : "fixed");
   return d === "mixed" && !canMix(def.id) ? "fixed" : d;
 }
 
 export function fixedLevel(def: TrainerDef, s: TrainerSettings): number | null {
-  return def.levels && clampLevel(s.levels[def.id] ?? def.levels.default, def.levels);
+  return def.levels && clamp(s.levels[def.id] ?? def.levels.default, def.levels);
 }
 
-export function autoLevel(def: TrainerDef, s: TrainerSettings): AutoLevel | null {
+export interface AutoState {
+  steps: Step[];
+  index: number;
+  at: AutoStep;
+}
+
+/** Where "Adapts to you" stands. */
+export function autoState(def: TrainerDef, s: TrainerSettings): AutoState | null {
   if (!def.levels) return null;
-  const range = autoRange(def.id, def.levels);
-  const at = s.autoLevels[def.id] ?? { level: fixedLevel(def, s)!, since: 0 };
-  return { level: clampLevel(at.level, range), since: at.since };
+  const steps = stepsFor(def.id, def.levels, trainModeOf(def, s));
+  const saved = s.autoSteps[def.id] ?? { length: fixedLevel(def, s), limit: 0, since: 0 };
+  const index = stepIndex(steps, saved);
+  return { steps, index, at: { ...steps[index], since: saved.since } };
 }
 
-/** The level practised now; null when it differs from case to case (mixed) or there is none. */
+/** The length practised now; null when it differs from case to case, or there is none. */
 export function currentLevel(def: TrainerDef, s: TrainerSettings): number | null {
   const d = difficultyOf(def, s);
-  return d === "auto" ? autoLevel(def, s)!.level : d === "fixed" ? fixedLevel(def, s) : null;
+  return d === "auto" ? autoState(def, s)!.at.length : d === "fixed" ? fixedLevel(def, s) : null;
 }
 
 /** The optimal length for the next case. */
 export function drawLevel(def: TrainerDef, s: TrainerSettings, random?: () => number): number | null {
-  return difficultyOf(def, s) === "mixed" ? pickMixedLevel(def.id, random) : currentLevel(def, s);
+  return def.levels ? (currentLevel(def, s) ?? pickMixedLevel(def.id, random)) : null;
 }
 
-export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (canPlan(def.id) ? s.trainMode : "free");
+/** Seconds to plan in force (0: no limit). */
+export function planLimit(def: TrainerDef, s: TrainerSettings): number {
+  if (trainModeOf(def, s) !== "plan") return 0;
+  return difficultyOf(def, s) === "auto" ? autoState(def, s)!.at.limit : s.planSeconds;
+}

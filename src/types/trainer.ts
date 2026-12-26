@@ -110,6 +110,8 @@ export interface TrainerAttempt {
   longestPauseMs?: number;
   /** plan: planned first, then turned in one go; free: no clock, no pass mark. */
   trainMode?: "free" | "plan";
+  /** Plan mode: the time limit in force, in seconds (absent: none). */
+  planSeconds?: number;
   /** Plan mode's pass mark, as it was set at the time. */
   passed?: boolean;
   /** How the length was chosen — "mixed" attempts are compared with each other. */

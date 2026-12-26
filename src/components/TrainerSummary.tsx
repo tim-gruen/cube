@@ -1,6 +1,6 @@
 /**
  * TrainerSummary — what there is to learn from the attempt that just ended:
- * passed or not and why, the attempt drawn as time (a stop is a gap), one
+ * passed or not and why, the attempt drawn as time (a pause is a gap), one
  * better way to look at, and the way back to the same case. Everything else is
  * under "Details".
  *
@@ -16,7 +16,6 @@ import { PRIMARY, QUIET } from "./crossTraining/ui";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, pauseText, verdict } from "../logic/crossTraining/passMark";
-import { planText } from "../logic/crossTraining/planning";
 import { suggest } from "../logic/crossTraining/suggestion";
 
 /** One of the solver's moves in the verdict: the step's distance before and after it. */
@@ -27,13 +26,12 @@ const STAGE: Partial<Record<TrainerType, string>> = {
 };
 /** Every line is at least this long, so one attempt compares with the next. */
 const LINE_MS = 4000;
-/** Free mode has no pass mark; a stop from here on is worth its number. */
+/** Free mode has no pass mark; a pause from here on is worth its number. */
 const FREE_LABEL_MS = 600;
 
 interface TrainerSummaryProps {
   attempt: TrainerAttempt;
   mark: PassMark;
-  planSeconds: number;
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
@@ -47,7 +45,7 @@ interface TrainerSummaryProps {
   note?: string | null;
 }
 
-export function TrainerSummary({ attempt: a, mark, planSeconds, analysis, optimalSolutions, coached, onRetry, retryHint, onReplay, note }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, coached, onRetry, retryHint, onReplay, note }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
@@ -60,11 +58,11 @@ export function TrainerSummary({ attempt: a, mark, planSeconds, analysis, optima
   // Only when there was a better way.
   const better = useMemo(() => (a.overhead > 0 && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, analysis, optimalSolutions]);
   const facts = [
-    plan && a.planMs !== undefined && `${planText(a.planMs, planSeconds)}.`,
+    plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
     plan && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
     a.caseName && `This was ${a.caseName}.`,
-    plan && v.passed && wait && `Your longest stop: ${wait.replace("You waited ", "")}.`,
+    plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
   const Mark = v.passed ? Check : X;
 
@@ -86,7 +84,7 @@ export function TrainerSummary({ attempt: a, mark, planSeconds, analysis, optima
           parts={parts}
           scaleMs={Math.max(LINE_MS, (parts.at(-1)?.to ?? 0) * 1.02)}
           height={28}
-          description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No stop"}.`}
+          description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.`}
         />
       )}
 

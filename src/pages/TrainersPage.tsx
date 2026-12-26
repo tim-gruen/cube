@@ -2,31 +2,36 @@
  * TrainersPage — the skill trainers (cross, XCross, pairs, F2L slots, Roux
  * blocks / CMLL / EOLR / LSE, ZZ EOLine / EOCross / blocks) on cubecore.
  *
- * Thin controller over the shared session reducer + TrainerPanel, like
- * SolvePage:
+ * Built for someone with both hands on the cube, half a metre away. Each state
+ * answers one question (docs/coach/02-design.md): scrambling — which turn is
+ * next and how do I hold it; planning — how much time; turning — only the
+ * time; done — passed or not, why, and one thing to do differently.
  *
  * 1. A case comes from cubecore's solver worker with a KNOWN exact optimal
  *    length (stageScramble), or at random for the level-less drills (F2L
  *    slots, CMLL). The scramble goes FROM THE CUBE'S CURRENT STATE — the
  *    app-wide SmartCubeSession's, so it's right whatever happened on other
  *    pages — to the case: no need to solve the cube between attempts.
- *    "Case" mode skips the scramble: the case is on the screen and the
- *    moves you make are played onto it.
- * 2. The attempt starts with the first move after the scramble and stops
- *    the moment the practised step is done (the solver's distance hits 0;
- *    F2L / CMLL checked locally) — not when the whole cube is.
- * 3. Verdict: moves vs the optimum, which moves didn't bring you closer
- *    (distance after each), every optimal solution; hint / solution on
- *    demand from wherever you are; retry any past case.
+ *    "On the screen only" skips the scramble: the moves you make are played
+ *    onto the case shown.
+ * 2. Scrambled = planning. The first turn starts the execution, and it ends
+ *    the moment the practised step is done — not when the whole cube is.
+ * 3. The verdict, against the pass mark (logic/crossTraining). The next
+ *    scramble is already up: scrambling it is what moves on. Four turns of the
+ *    bottom face bring the same case back.
  *
- * Colours: the colour you build on goes down (white for CFOP / ZZ, yellow
- * for Roux by default); the cube is shown and the solutions lettered as
- * you hold it. Scrambles can be displayed in the same grip.
+ * One hold at a time (logic/crossTraining/grip): the scramble's letters, the
+ * drawn cube and the words all come from `hold`.
+ *
+ * The next case never depends on the last attempt: finishing first queues the
+ * next case, then analyses and saves, and neither may throw into the loop.
+ *
+ * (Wave 2, "cross + first pair": an attempt ends in `finish`; what comes after
+ * it, up to the first turn of the pair, still passes through handleMove.)
  */
 
-import { activeCubeId, cubeLabel } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Lightbulb, Repeat2, Trash2, TrendingUp, RefreshCw, Play } from "lucide-react";
+import { Bluetooth, Play, RefreshCw, SlidersHorizontal } from "lucide-react";
 import {
   type Frame,
   type Move,
@@ -37,64 +42,72 @@ import {
   decodeState,
   encodeState,
   formatAlg,
+  isSolved,
   parseAlg,
   solvedState,
   statesEqual,
-  isSolved,
-  unreframe,
-  invert,
   toFaceTurns,
+  unreframe,
   view as viewOf,
 } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import { CMLL_CASES, cmllCaseState, recognizeCmll } from "@wodzik/cubecore/roux";
 import { recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { SessionProvider, useSession } from "../state/sessionContext";
+import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { TrainerRequest } from "../services/trainerNav";
-import { selectCurrentProgress, selectMoveCount, selectSolveTimeMs, selectTracking } from "../state/sessionSelectors";
-import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
-import {
-  BOTTOM_COLOURS,
-  DEFAULT_BOTTOM,
-  FAMILIES,
-  type Family,
-  SLOTS,
-  TRAINERS,
-  type TrainerDef,
-  doneLocally,
-  f2lKeep,
-  frameForBottom,
-  llCase,
-  trainerById,
-} from "../logic/trainerCatalog";
-import { heldAlg } from "../logic/frameView";
+import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { getTrainerAttempts, saveTrainerAttempt, deleteTrainerAttempt } from "../services/trainerStore";
-import { formatTimeMs } from "../logic/statistics";
+import { gripRecorder } from "../services/gyroOrientation";
+import { playTrainerSound } from "../services/trainerSounds";
+import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
+import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
+import { heldAlg } from "../logic/frameView";
+import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
+import { unchecked } from "../logic/crossTraining/doneWatch";
+import { timing } from "../logic/crossTraining/execution";
+import { holdFrame, regrip } from "../logic/crossTraining/grip";
+import { canMix } from "../logic/crossTraining/mixed";
+import { passes } from "../logic/crossTraining/passMark";
+import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
+import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
+import {
+  type Difficulty,
+  type TrainerSettings,
+  autoState,
+  currentLevel,
+  difficultyOf,
+  drawLevel,
+  fixedLevel,
+  planLimit,
+  readSettings,
+  trainModeOf,
+  variantOf,
+} from "../logic/crossTraining/settings";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { useRotationCounting } from "../hooks/useRotationCounting";
-import { gripRecorder } from "../services/gyroOrientation";
-import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
-import { useAnimationTimer } from "../hooks/useAnimationTimer";
 import { useCaseViewPrefs } from "../hooks/useCaseViewPrefs";
-import { useCubeViewRefs } from "../hooks/useCubeViewRefs";
-import { CaseViewToggles } from "../components/CaseViewToggles";
-import { TrainerPanel } from "../components/TrainerPanel";
-import { ConnectionPanel } from "../components/ConnectionPanel";
-import { SolveControls } from "../components/SolveControls";
-import { TrainerSummary } from "../components/TrainerSummary";
-import { AlgCaseVisualisation } from "../components/AlgCaseVisualisation";
-import type { CrossMoveAnalysis } from "../components/TrainerSummary";
-import type { SessionConfig } from "../types/session";
+import { CubeVisualisation, type CubeVisualisationRef } from "../components/CubeVisualisation";
+import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
+import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
+import { type CrossMoveAnalysis, TrainerSummary } from "../components/TrainerSummary";
+import { HoldLabel } from "../components/crossTraining/HoldLabel";
+import { PlanClock, SolveClock, StillClock } from "../components/crossTraining/Clocks";
+import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
+import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
+import { QUIET, SECONDARY, SELECT, choice } from "../components/crossTraining/ui";
+import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
-import type { Face } from "@wodzik/cubecore/core";
 
 const STORAGE_KEY = "nact_trainers";
+/** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
 const LADDER_STORAGE_KEY = "nact_trainer_ladder";
-/** Ladder mode: bump the level after this many attempts at it with at least this optimal rate. */
-const LADDER_WINDOW = 10;
-const LADDER_THRESHOLD = 0.8;
 const OPTIMAL_SOLUTIONS_SHOWN = 8;
+/** The next case waits for the hands to be still this long, so a turn too many is not its first mistake. */
+const STILL_MS = 350;
+/** Analysing an attempt may take this long; then it is saved without. */
+const ANALYSIS_MS = 8000;
 
 const TRAINER_CONFIG: SessionConfig = {
   mode: "solve",
@@ -104,58 +117,26 @@ const TRAINER_CONFIG: SessionConfig = {
   inspectionSeconds: 15,
 };
 
-// ─── settings (persisted) ───
-
-interface Settings {
-  type: TrainerType;
-  lastByFamily: Record<Family, TrainerType>;
-  variants: Partial<Record<TrainerType, string>>;
-  levels: Partial<Record<TrainerType, number>>;
-  slots: F2LSlot[];
-  bottom: Record<Family, Face>;
-  virtual: boolean;
-  scrambleAsHeld: boolean;
-}
-
-const DEFAULT_SETTINGS: Settings = {
-  type: "cross",
-  lastByFamily: { cross: "cross", f2l: "f2l", ll: "oll", roux: "fb", zz: "eoline" },
-  variants: {},
-  levels: {},
-  slots: ["FR"],
-  bottom: { ...DEFAULT_BOTTOM },
-  virtual: false,
-  scrambleAsHeld: false,
-};
-
-function readSettings(): Settings {
+function loadSettings(): TrainerSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<Settings> | null;
-    const s = { ...DEFAULT_SETTINGS, ...raw, bottom: { ...DEFAULT_BOTTOM, ...raw?.bottom }, lastByFamily: { ...DEFAULT_SETTINGS.lastByFamily, ...raw?.lastByFamily } };
-    if (!trainerById(s.type)) s.type = "cross";
-    if (!s.slots.length) s.slots = ["FR"];
-    return s;
+    return readSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"), localStorage.getItem(LADDER_STORAGE_KEY) === "true");
   } catch {
-    return DEFAULT_SETTINGS;
+    return readSettings(null, false);
   }
 }
 
-const variantOf = (def: TrainerDef, s: Settings) => {
-  const v = s.variants[def.id];
-  return def.variants && v && def.variants.options.some(([o]) => o === v) ? v : (def.variants?.default ?? "");
-};
-const levelOf = (def: TrainerDef, s: Settings) => {
-  if (!def.levels) return null;
-  const l = s.levels[def.id] ?? def.levels.default;
-  return Math.min(def.levels.max, Math.max(def.levels.min, l));
-};
 const slotLabel = (slots: readonly string[]) => slots.join("+");
 
 /** "Insert the FR pair", "…the FR+FL pairs". */
 function goalText(def: TrainerDef, variant: string, slots: readonly string[]): string {
   const v = def.id === "f2l" ? `${slotLabel(slots)} ${slots.length > 1 ? "pairs" : "pair"}` : variant;
-  return def.goal.replace("{v}", v);
+  return def.goal.replace("{v}", v).replace(/!$/, ".");
 }
+
+const byAlgorithm = (type: TrainerType) => type === "cmll" || type === "oll" || type === "pll";
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+const within = <T,>(work: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([work, sleep(ms).then(() => Promise.reject(new Error("The solver took too long")))]);
 
 // ─── the attempt in play ───
 
@@ -164,21 +145,32 @@ interface Attempt {
   variant: string;
   slots: F2LSlot[];
   frame: Frame;
-  bottom: Face;
   /** Optimal length it was drawn at (null: no level). */
   level: number | null;
+  /** How that length was chosen (null: this very case was asked for). */
+  difficulty: Difficulty | null;
+  /** The same case once more. */
+  retry: boolean;
   /** The case: the cube's physical state once the scramble is done. */
   caseState: State;
   /** The scramble, physical moves (empty in case mode). */
   scramble: Move[];
   virtual: boolean;
-  cmllCase?: string;
+  caseName?: string;
+}
+
+/** A case asked for: an attempt's again, or one from a solve. */
+interface WantedCase {
+  caseState: State;
+  attempt: TrainerAttempt;
+  retry: boolean;
 }
 
 interface Summary {
   attempt: TrainerAttempt;
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
+  note: string | null;
 }
 
 export default function TrainersPage({ request }: { request?: TrainerRequest | null }) {
@@ -191,25 +183,29 @@ export default function TrainersPage({ request }: { request?: TrainerRequest | n
 
 function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const { state, submitCubeMove, setTarget, confirmManualSetup, signalStop } = useSession();
-  const { cubeRef, flatCubeRef, view } = useCubeViewRefs();
 
-  const [settings, setSettingsState] = useState<Settings>(readSettings);
-  const setSettings = useCallback((patch: Partial<Settings>) => {
-    setSettingsState((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // not persisted
-      }
-      return next;
-    });
+  // ─── settings ───
+
+  const [settings, setSettingsState] = useState<TrainerSettings>(loadSettings);
+  const settingsRef = useRef(settings);
+  const setSettings = useCallback((patch: Partial<TrainerSettings>) => {
+    // The ref at once: the next case may be drawn before React renders again.
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettingsState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // not persisted
+    }
   }, []);
   const def = trainerById(settings.type) ?? TRAINERS[0];
-  const family = def.family;
   const variant = variantOf(def, settings);
-  const level = levelOf(def, settings);
-  const bottom = settings.bottom[family];
+  const difficulty = difficultyOf(def, settings);
+  const level = currentLevel(def, settings);
+  const trainMode = trainModeOf(def, settings);
+  const auto = difficulty === "auto" ? autoState(def, settings) : null;
+  const bottom = settings.bottom[def.family];
 
   const [current, setCurrent] = useState<Attempt | null>(null);
   // Dev only: the case on the screen (encoded) — lets tests check which case a link opened.
@@ -218,42 +214,93 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     (window as unknown as { __nactTrainerCase?: string | null }).__nactTrainerCase = current ? (encodeState(current.caseState) ?? null) : null;
   }, [current]);
   const currentRef = useRef(current);
-  currentRef.current = current;
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
-  const [attempts, setAttempts] = useState<TrainerAttempt[]>(() => getTrainerAttempts());
+  const [attempts, setAttempts] = useState<TrainerAttempt[]>(getTrainerAttempts);
+  const attemptsRef = useRef(attempts);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [review, setReview] = useState<TrainerReviewRequest | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showOptions, setShowOptions] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
-  const [isHintLoading, setIsHintLoading] = useState(false);
-  const [revealed, setRevealed] = useState<string[] | null>(null);
-  const [revealedCase, setRevealedCase] = useState<TrainerAttempt | null>(null);
-  const [isRevealLoading, setIsRevealLoading] = useState(false);
-  const [ladderEnabled, setLadderEnabled] = useState(() => localStorage.getItem(LADDER_STORAGE_KEY) === "true");
+  const [revealed, setRevealed] = useState<TrainerAttempt | null>(null);
+  const [helping, setHelping] = useState(false);
+  /** Why this case and not a new one. */
   const [info, setInfo] = useState<string | null>(null);
+  /** On the screen only, plan mode: the next case waits, hidden, for a turn — else its clock would run while the last one is read. */
+  const [covered, setCovered] = useState(false);
+  const coveredRef = useRef(false);
+  /** performance.now() when the case was set up or shown. */
+  const [shownAt, setShownAt] = useState(0);
+  const shownAtRef = useRef(0);
   const hintUsedRef = useRef(false);
-  const viewPrefs = useCaseViewPrefs(family === "f2l", "trainer");
-  const { backStickers, flatView } = viewPrefs;
+  const viewPrefs = useCaseViewPrefs(def.family === "f2l", "trainer");
 
   const phaseRef = useRef(state.phase);
   phaseRef.current = state.phase;
-  const moveCounterRef = useRef(0);
-  const generationSeqRef = useRef(0);
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+
+  // ─── how it is held ───
+
+  const solveFrame = current?.frame ?? frameForBottom(bottom);
+  const virtual = current?.virtual ?? settings.virtual;
+  const scrambling = !virtual && (state.phase === "setup" || state.phase === "idle");
+  const hold = holdFrame(scrambling ? "scramble" : "solve", settings.grip, solveFrame);
+  const turned = !virtual && regrip(holdFrame("scramble", settings.grip, solveFrame), solveFrame) !== "";
+
+  // ─── the cube on screen ───
+
+  const cubeRef = useRef<CubeVisualisationRef>(null);
+  const flatCubeRef = useRef<CubeVisualisationRef>(null);
+  const holdRef = useRef(hold);
+  const shownState = useRef<State>(solvedState());
+  // The 3D cube takes the cube's own moves and is turned as a whole; the flat one can't be turned, so it gets the cube as held.
+  const view = useMemo(
+    () => ({
+      setState: (s: State) => {
+        shownState.current = s;
+        cubeRef.current?.setState(s);
+        flatCubeRef.current?.setState(viewOf(s, holdRef.current));
+      },
+      addMove: (move: string) => {
+        shownState.current = applyMoves(shownState.current, move);
+        cubeRef.current?.addMove(move);
+        flatCubeRef.current?.addMove(heldAlg(parseAlg(move), holdRef.current));
+      },
+    }),
+    []
+  );
+  useEffect(() => {
+    holdRef.current = hold;
+    flatCubeRef.current?.setState(viewOf(shownState.current, hold));
+  }, [hold]);
 
   // ─── moves ───
 
+  /** When the last turns were made — the one before the first turn of an attempt ended its scramble. */
+  const turnTimes = useRef<number[]>([]);
+  const lastTurnAt = useRef(-Infinity);
+  const gesture = useMemo(createRetryGesture, []);
+  const lastAttempt = useRef<TrainerAttempt | null>(null);
+  const retryRef = useRef<(a: TrainerAttempt) => void>(() => {});
+  const revealRef = useRef<() => void>(() => {});
+
   const handleMove = useCallback(
     (move: string, timestamp: number) => {
-      moveCounterRef.current++;
+      lastTurnAt.current = performance.now();
+      turnTimes.current.push(timestamp);
+      if (turnTimes.current.length > 400) turnTimes.current.splice(0, 200);
+      const again = gesture.push(move, timestamp);
+      if (coveredRef.current) {
+        // Only the face of the retry gesture leaves the case covered.
+        if (again && lastAttempt.current) retryRef.current(lastAttempt.current);
+        else if (move[0] !== currentRef.current?.frame.face.D) revealRef.current();
+        return;
+      }
       submitCubeMove(move, timestamp);
       // Case mode: the view shows the CASE — fiddling between attempts must not distort it.
-      if (currentRef.current?.virtual && (phaseRef.current === "done" || phaseRef.current === "idle")) return;
-      view.addMove(move);
+      if (!(currentRef.current?.virtual && (phaseRef.current === "done" || phaseRef.current === "idle"))) view.addMove(move);
+      if (again && lastAttempt.current) retryRef.current(lastAttempt.current);
     },
-    [submitCubeMove, view]
+    [submitCubeMove, view, gesture]
   );
   const cube = useSmartCube({ onMove: handleMove });
   const rotationCounting = useRotationCounting();
@@ -264,95 +311,100 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;
 
-  // ─── generating a case ───
+  // The retry gesture listens from the end of an attempt until the next case starts.
+  useEffect(() => {
+    if ((state.phase === "ready" && !covered) || state.phase === "active") gesture.disarm();
+  }, [state.phase, covered, gesture]);
+
+  // ─── the next case ───
 
   const setTargetRef = useRef(setTarget);
   setTargetRef.current = setTarget;
   const confirmRef = useRef(confirmManualSetup);
   confirmRef.current = confirmManualSetup;
+  const generationSeq = useRef(0);
+  useEffect(
+    () => () => {
+      generationSeq.current++; // left the page: nothing more to set up
+    },
+    []
+  );
 
-  const startNextAttempt = useCallback(async (retry?: { caseState: State; attempt: TrainerAttempt }) => {
-    const seq = ++generationSeqRef.current;
-    const s = settingsRef.current;
-    const d = retry ? (trainerById(retry.attempt.type) ?? TRAINERS[0]) : (trainerById(s.type) ?? TRAINERS[0]);
-    const fam = d.family;
-    const v = retry ? (retry.attempt.slot ?? variantOf(d, s)) : variantOf(d, s);
-    const slots = retry ? ((retry.attempt.slots as F2LSlot[] | undefined) ?? s.slots) : s.slots;
-    const lvl = retry ? (retry.attempt.targetLength || null) : levelOf(d, s);
-    const frame = retry && retry.attempt.frameId !== undefined ? FRAMES[retry.attempt.frameId] : frameForBottom(s.bottom[fam]);
-    const bottomFace = frame.face.D;
-    const virtual = s.virtual;
-    setIsGenerating(true);
-    setGenError(null);
-    try {
-      const solver = cubecoreSolver();
-      for (let tries = 0; tries < 3; tries++) {
-        const from = virtual ? solvedState() : (sessionRef.current?.state ?? solvedState());
-        const movesAtStart = moveCounterRef.current;
-        let caseState: State;
-        let scramble: Move[];
-        let cmllCase: string | undefined = retry?.attempt.caseName;
-        if (retry) {
-          caseState = retry.caseState;
-          scramble = virtual ? [] : ((await solver.solveBetween(from, caseState)) ?? []);
-        } else if (d.id === "cmll") {
-          const pool = CMLL_CASES.filter((c) => v === "all" || c.group === v).filter((c) => c.group !== "Solved");
-          const kase = pool[Math.floor(Math.random() * pool.length)];
-          cmllCase = kase.id;
-          caseState = unreframe(cmllCaseState(kase.id), frame);
-          scramble = virtual ? [] : ((await solver.solveBetween(from, caseState)) ?? []);
-        } else if (d.id === "oll" || d.id === "pll") {
-          const ll = llCase(d.id, v, frame);
-          cmllCase = ll.caseId;
-          caseState = ll.state;
-          scramble = virtual ? [] : ((await solver.solveBetween(from, caseState)) ?? []);
-        } else if (d.id === "f2l") {
-          const r = await solver.randomScramble({ preset: "f2l", keep: f2lKeep(slots, v === "free"), frame, from });
-          caseState = r.state;
-          scramble = r.moves;
-        } else {
-          const stage = d.stage(v, slots)!;
-          const r = await solver.stageScramble({ stage, length: lvl!, frame, from });
-          if (!r) throw new Error(`No ${d.label} case at ${lvl} moves`);
-          caseState = r.state;
-          scramble = r.moves;
+  /** Show the case and make it ready to solve, without a scramble. */
+  const present = useCallback(
+    (a: Attempt) => {
+      if (a.virtual) view.setState(a.caseState);
+      const now = performance.now();
+      shownAtRef.current = now;
+      setShownAt(now);
+      setTargetRef.current("");
+      confirmRef.current();
+    },
+    [view]
+  );
+  const cover = (on: boolean) => {
+    coveredRef.current = on;
+    setCovered(on);
+  };
+  revealRef.current = () => {
+    if (!currentRef.current) return;
+    cover(false);
+    setSummary(null);
+    present(currentRef.current);
+  };
+
+  const startNextAttempt = useCallback(
+    async (wanted?: WantedCase) => {
+      const seq = ++generationSeq.current;
+      const stale = () => generationSeq.current !== seq;
+      setIsGenerating(true);
+      setGenError(null);
+      for (let failures = 0; !stale(); ) {
+        // Read again each time round: settings may have changed meanwhile.
+        const s = settingsRef.current;
+        const from = s.virtual ? solvedState() : (sessionRef.current?.state ?? solvedState());
+        let next: Attempt;
+        try {
+          next = await makeCase(s, from, wanted);
+        } catch (err) {
+          console.error("Trainer: no case", err);
+          if (stale()) return;
+          if (++failures < 3) {
+            await sleep(200 * failures);
+            continue;
+          }
+          setGenError("No new case this time.");
+          setIsGenerating(false);
+          return;
         }
-        if (generationSeqRef.current !== seq) return;
-        // The scramble is only good from the state it was made for: the cube moved meanwhile → again.
-        if (!virtual && moveCounterRef.current !== movesAtStart) continue;
-        if (!virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
-        const attempt: Attempt = { def: d, variant: v, slots, frame, bottom: bottomFace, level: lvl, caseState, scramble: virtual ? [] : scramble, virtual, cmllCase };
-        setCurrent(attempt);
+        while (!stale() && performance.now() - lastTurnAt.current < STILL_MS) await sleep(50);
+        if (stale()) return;
+        // The scramble is only good from the state it was made for: the cube was turned meanwhile, so again.
+        if (!next.virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
+
+        currentRef.current = next;
+        setCurrent(next);
         setHint(null);
         setRevealed(null);
-        setRevealedCase(null);
         hintUsedRef.current = false;
-        if (virtual) {
-          view.setState(caseState);
-          setTargetRef.current("");
-          confirmRef.current();
-        } else {
-          setTargetRef.current(formatAlg(attempt.scramble));
-        }
+        setIsGenerating(false);
+        shownAtRef.current = performance.now();
+        const hide = next.virtual && trainModeOf(next.def, settingsRef.current) === "plan";
+        cover(hide);
+        if (hide) setTargetRef.current("");
+        // Already there (the same case asked for twice): nothing to scramble.
+        else if (next.virtual || !next.scramble.length) present(next);
+        else setTargetRef.current(formatAlg(next.scramble));
         return;
       }
-      setGenError("Cube kept moving during generation — hold it still, then press refresh.");
-    } catch (err) {
-      if (generationSeqRef.current === seq) setGenError(err instanceof Error ? err.message : "Failed to generate a case");
-    } finally {
-      if (generationSeqRef.current === seq) setIsGenerating(false);
-    }
-  }, [view]);
+    },
+    [present]
+  );
 
-  const regenerate = useCallback(() => {
-    setSummary(null);
-    void startNextAttempt();
-  }, [startNextAttempt]);
-
-  // Opened on one case (a solve's cross… — services/trainerNav): its trainer, level,
-  // colour and mode, then that exact case as the first one.
-  const pendingCase = useRef<{ caseState: State; attempt: TrainerAttempt } | null>(null);
-  const pendingRequest = useRef<TrainerRequest | null>(null);
+  // Opened on one case (a solve's cross… — services/trainerNav): its trainer,
+  // colour and mode, then that exact case as the first one. The user's own
+  // choice of length stays as it is.
+  const pendingCase = useRef<WantedCase | null>(null);
   /** The practice choice the current case was started for. */
   const startedKey = useRef<string | null>(null);
   const [requestSeq, setRequestSeq] = useState(0);
@@ -364,15 +416,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setSettings({
       type: d.id,
       lastByFamily: { ...s.lastByFamily, [d.family]: d.id },
-      ...(request.level !== undefined ? { levels: { ...s.levels, [d.id]: request.level } } : {}),
       ...(request.variant !== undefined ? { variants: { ...s.variants, [d.id]: request.variant } } : {}),
       ...(request.slots ? { slots: request.slots as F2LSlot[] } : {}),
       bottom: { ...s.bottom, [d.family]: request.bottom },
       virtual: request.virtual,
     });
-    pendingRequest.current = request;
     pendingCase.current = {
       caseState: request.caseState,
+      retry: false,
       attempt: {
         type: d.id,
         targetLength: request.level ?? 0,
@@ -387,25 +438,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [request]);
 
   // First case, and a new one whenever what's practised changes (or a requested case).
-  const choiceKey = `${def.id}|${variant}|${level}|${settings.slots.join()}|${bottom}|${settings.virtual}`;
+  // "Adapts to you" changes its own length: finish() has the next case under way by then.
+  const choiceKey = [def.id, variant, difficulty, difficulty === "fixed" ? level : "", settings.slots.join(), bottom, settings.virtual, settings.virtual ? trainMode : ""].join("|");
   useEffect(() => {
     const pending = pendingCase.current;
     if (pending) {
-      // Only once the requested settings are in force — else this render's (old) settings would
-      // start it and the settings change right after would replace it with a random case.
-      const s = settingsRef.current;
-      const d = trainerById(pending.attempt.type);
-      const req = pendingRequest.current;
-      const applied = !!d && !!req && s.type === d.id && s.virtual === req.virtual && s.bottom[d.family] === req.bottom && (req.level === undefined || s.levels[d.id] === req.level);
-      if (!applied) return;
       pendingCase.current = null;
+      startedKey.current = choiceKeyOf(settingsRef.current);
       setSummary(null);
-      setInfo(`This case from your solve${pending.attempt.caseName ? ` — ${pending.attempt.caseName}` : ""}${pending.attempt.targetLength ? ` — optimal ${pending.attempt.targetLength}` : ""}`);
-      startedKey.current = choiceKey;
+      setInfo(pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
       void startNextAttempt(pending);
     } else if (startedKey.current !== choiceKey) {
-      // A random case only when what's practised changed (not on a request's own re-render).
       startedKey.current = choiceKey;
+      setSummary(null);
+      setInfo(null);
       void startNextAttempt();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,659 +463,635 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!currentRef.current?.virtual && targetStart) view.setState(targetStart);
   }, [targetStart, view]);
 
+  // "Mark as solved", a state the cube reports, a cube connected: the same case, from where the cube is now.
+  const { resyncs, connected } = cube;
+  const cubeSeen = useRef({ resyncs, connected });
+  useEffect(() => {
+    const before = cubeSeen.current;
+    cubeSeen.current = { resyncs, connected };
+    const changed = resyncs !== before.resyncs || (connected && !before.connected);
+    if (!changed || currentRef.current?.virtual || phaseRef.current === "active" || phaseRef.current === "done") return;
+    const a = currentRef.current;
+    void startNextAttempt(a ? sameCase(a) : undefined);
+  }, [resyncs, connected, startNextAttempt]);
+
+  const retryAttempt = useCallback(
+    (a: TrainerAttempt) => {
+      const caseState = a.caseState ? decodeState(a.caseState) : null;
+      if (!caseState) return;
+      setSummary(null);
+      setInfo("The same case again");
+      void startNextAttempt({ caseState, attempt: a, retry: true });
+    },
+    [startNextAttempt]
+  );
+  retryRef.current = retryAttempt;
+
+  const newCase = () => {
+    setSummary(null);
+    setInfo(null);
+    void startNextAttempt();
+  };
+
   // ─── done? ───
 
-  const nowState = useCallback(
-    (a: Attempt) => (state.phase === "active" || state.phase === "done" ? applyMoves(a.caseState, state.moveLog.map((m) => m.move).join(" ")) : a.caseState),
-    [state.phase, state.moveLog]
-  );
+  const finished = useRef<Attempt | null>(null);
+  const checked = useRef<{ attempt: Attempt | null; turns: number }>({ attempt: null, turns: 0 });
 
-  useEffect(() => {
-    const a = current;
-    if (!a || state.phase !== "active" || !state.moveLog.length) return;
-    const now = nowState(a);
-    const last = state.moveLog[state.moveLog.length - 1].timestamp;
-    const local = doneLocally(a.def, now, a.frame, a.variant, a.slots);
-    if (local !== null) {
-      if (local) signalStop("stage-solved", last);
-      return;
+  const finish = (a: Attempt, moves: MoveRecord[]) => {
+    if (finished.current === a) return;
+    finished.current = a;
+    signalStop("stage-solved", moves.at(-1)!.timestamp);
+
+    const first = moves[0].timestamp;
+    const s = settingsRef.current;
+    const mode = trainModeOf(a.def, s);
+    const written = moves.map((m) => m.move);
+    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(written)).length;
+    const scrambledAt = turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity;
+    const times = timing(moves, a.virtual ? shownAtRef.current : Math.max(shownAtRef.current, scrambledAt));
+    const limit = mode === "plan" ? planLimit(a.def, s) : 0;
+    // Read now: turns made while the solver works must not leak into this attempt's replay.
+    let rotationLog: ReturnType<ReturnType<typeof gripRecorder>["forMoves"]> | null = null;
+    try {
+      const recorder = countRotations ? gripRecorder(countRotations) : null;
+      const at = recorder?.moveNumberAt(first) ?? null;
+      if (recorder && at !== null) rotationLog = recorder.forMoves(at, moves.length, first);
+    } catch (err) {
+      console.error("Trainer: rotations", err);
     }
-    const stage = a.def.stage(a.variant, a.slots);
-    if (!stage) return;
-    let cancelled = false;
-    void cubecoreSolver()
-      .stageDistance(stage, now, { frame: a.frame })
-      .then((d) => {
-        if (!cancelled && d === 0 && phaseRef.current === "active") signalStop("stage-solved", last);
-      });
-    return () => {
-      cancelled = true;
+    const optimalLength = a.level ?? 0;
+    const base: TrainerAttempt = {
+      id: crypto.randomUUID(),
+      endedAt: Date.now(),
+      type: a.def.id,
+      face: a.frame.face.D as TrainerAttempt["face"],
+      slot: a.variant || undefined,
+      slots: a.def.id === "f2l" ? a.slots : undefined,
+      targetLength: optimalLength,
+      scramble: a.virtual ? "" : formatAlg(a.scramble),
+      timeMs: times.execMs,
+      moves,
+      ...(rotationLog ?? {}),
+      moveCount,
+      optimalLength,
+      overhead: optimalLength ? moveCount - optimalLength : 0,
+      hintUsed: hintUsedRef.current || undefined,
+      caseState: encodeState(a.caseState) ?? undefined,
+      frameId: a.frame.id,
+      virtual: a.virtual || undefined,
+      recognitionMs: times.planMs,
+      caseName: a.caseName,
+      ...times,
+      trainMode: mode,
+      planSeconds: limit || undefined,
+      difficulty: a.difficulty ?? undefined,
+      retry: a.retry || undefined,
+      isDNF: false,
+      cube: activeCubeId(),
     };
-  }, [current, state.phase, state.moveLog, nowState, signalStop]);
+    if (mode === "plan") base.passed = passes(base, s.passMark);
+    lastAttempt.current = base;
+    gesture.arm(a.frame.face.D);
+    if (s.sounds && mode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
 
-  // ─── hint / solution ───
-
-  const solutionsFrom = useCallback(async (a: Attempt, from: State, limit: number): Promise<string[]> => {
-    if (a.def.id === "cmll" || a.def.id === "oll" || a.def.id === "pll") {
-      // The case's algorithm (after the AUF it needs), as held.
-      try {
-        const held = viewOf(from, a.frame);
-        const m = a.def.id === "cmll" ? recognizeCmll(held) : a.def.id === "oll" ? recognizeOll(held) : recognizePll(held);
-        if (m) {
-          const alg = `${m.preAuf} ${m.alg}`.trim();
-          if (a.def.id !== "pll") return [alg];
-          // PLL ends with the cube solved: the last AUF too.
-          const after = applyMoves(held, toFaceTurns(alg).moves);
-          const auf = ["", "U", "U2", "U'"].find((u) => isSolved(u ? applyMoves(after, u) : after)) ?? "";
-          return [`${alg} ${auf}`.trim()];
-        }
-        // Solved but for the AUF.
-        for (const auf of ["U", "U2", "U'"]) if (a.def.id === "pll" && isSolved(applyMoves(held, auf))) return [auf];
-        return [];
-      } catch {
-        return []; // not that step any more (e.g. F2L broken)
-      }
-    }
-    const stage = a.def.stage(a.variant, a.slots);
-    if (!stage) return [];
-    const sols = await cubecoreSolver().stageSolve(stage, from, { frame: a.frame, all: limit > 1, limit });
-    return sols.map((s) => heldAlg(s, a.frame));
-  }, []);
-
-  const requestHint = async () => {
-    if (!current || isHintLoading) return;
-    setIsHintLoading(true);
-    try {
-      const [first] = await solutionsFrom(current, nowState(current), 1);
-      if (first) {
-        setHint(first.split(" ")[0]);
-        hintUsedRef.current = true;
-      }
-    } finally {
-      setIsHintLoading(false);
-    }
+    const list = [...attemptsRef.current, base];
+    attemptsRef.current = list;
+    setAttempts(list);
+    setInfo(null);
+    setSummary({ attempt: base, analysis: [], optimalSolutions: [], note: adapt(a.def, s, list) });
+    // The next case first: nothing below may keep it from coming.
+    void startNextAttempt();
+    void analyse(a, base);
   };
 
-  const requestReveal = async () => {
-    if (!current || isRevealLoading) return;
-    setIsRevealLoading(true);
-    const from = nowState(current);
-    try {
-      const sols = await solutionsFrom(current, from, OPTIMAL_SOLUTIONS_SHOWN);
-      if (sols.length && currentRef.current === current) {
-        setRevealed(sols);
-        setRevealedCase({
-          id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id,
-          face: current.bottom, slot: current.variant || undefined, slots: current.slots,
-          targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
-          optimalLength: ["cmll", "oll", "pll"].includes(current.def.id) ? 0 : sols[0].split(/\s+/).length,
-          overhead: 0, isDNF: false, caseState: encodeState(from) ?? undefined,
-          frameId: current.frame.id, moveAnalysis: [], optimalSolutions: sols,
-        });
-        hintUsedRef.current = true;
-      }
-    } finally {
-      setIsRevealLoading(false);
-    }
+  /** "Adapts to you": the step for the next case; what changed, in words. */
+  const adapt = (d: TrainerDef, s: TrainerSettings, list: TrainerAttempt[]): string | null => {
+    const now = difficultyOf(d, s) === "auto" && d.id === s.type ? autoState(d, s) : null;
+    if (!now) return null;
+    const mode = trainModeOf(d, s);
+    const change = stepChange(stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark));
+    const step = now.steps[now.index + change];
+    if (!change || !step) return null;
+    setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
+    return `${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`;
   };
 
-  // A hint is for the state it was asked in — the next move makes it stale.
-  const solveMoveCount = state.moveLog.length;
-  useEffect(() => setHint(null), [solveMoveCount]);
-
-  // ─── the verdict ───
-
-  const solveTimeMs = selectSolveTimeMs(state);
-
-  // When the case was there to recognise: shown (Recognize) or scrambled (the last scramble move).
-  const readyAtRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (state.phase !== "ready") return;
-    readyAtRef.current = currentRef.current?.virtual ? performance.now() : (state.moveLog.at(-1)?.timestamp ?? performance.now());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.phase]);
-  const recognitionMs = state.phase === "active" || state.phase === "done" ? (state.moveLog[0] && readyAtRef.current !== null ? Math.max(0, state.moveLog[0].timestamp - readyAtRef.current) : null) : null;
-  const ladderRef = useRef(ladderEnabled);
-  ladderRef.current = ladderEnabled;
-  const notifiedRef = useRef(false);
-  useEffect(() => {
-    if (state.phase !== "done") {
-      notifiedRef.current = false;
-      return;
+  /** The solver's part, and saving. Whatever fails here, the attempt stays in this session's list. */
+  const analyse = async (a: Attempt, base: TrainerAttempt) => {
+    let attempt = base;
+    try {
+      attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
+    } catch (err) {
+      console.error("Trainer: analysis", err);
     }
-    const a = current;
-    if (notifiedRef.current || !a || solveTimeMs === null) return;
-    notifiedRef.current = true;
-
-    const solveMoves = state.moveLog.map((m) => m.move);
-    const collapsed = collapseIdenticalMoves(solveMoves);
-    const counted = a.def.stm ? collapseToStm(solveMoves) : collapsed;
-    const moveLog = state.moveLog;
-    const timeMs = solveTimeMs;
-    // Snapshot before solver work: later cube input must not leak into this attempt's replay.
-    const recorder = countRotations ? gripRecorder(countRotations) : null;
-    const first = recorder && moveLog[0] ? recorder.moveNumberAt(moveLog[0].timestamp) : null;
-    const rotationLog = recorder && first !== null && state.startTime !== null ? recorder.forMoves(first, moveLog.length, state.startTime) : null;
-
-    void (async () => {
-      const optimal = await solutionsFrom(a, a.caseState, OPTIMAL_SOLUTIONS_SHOWN).catch(() => []);
-      // Cases solved by algorithm (CMLL, OLL, PLL): no optimum to measure against.
-      const optimalLength = a.level ?? (["cmll", "oll", "pll"].includes(a.def.id) ? 0 : (optimal[0]?.split(" ").filter(Boolean).length ?? 0));
-      // Which moves didn't bring the step closer: the solver's distance after each.
-      const analysis: CrossMoveAnalysis[] = [];
-      const stage = a.def.stage(a.variant, a.slots);
-      if (stage && collapsed.length <= 40) {
-        try {
-          let s = a.caseState;
-          let before = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
-          for (const move of collapsed) {
-            s = applyMoves(s, move);
-            const after = await cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
-            analysis.push({ move: heldAlg(parseAlg(move), a.frame), distBefore: before, distAfter: after, wasted: after >= before });
-            before = after;
-          }
-        } catch {
-          // Replay remains available even when distance analysis fails.
-          analysis.length = 0;
-        }
-      }
-      const attempt: TrainerAttempt = {
-        id: crypto.randomUUID(),
-        endedAt: Date.now(),
-        type: a.def.id,
-        face: a.bottom as TrainerAttempt["face"],
-        slot: a.variant || undefined,
-        slots: a.def.id === "f2l" ? a.slots : undefined,
-        targetLength: a.level ?? 0,
-        scramble: a.virtual ? "" : formatAlg(a.scramble),
-        timeMs,
-        moves: moveLog,
-        ...(rotationLog ?? {}),
-        moveAnalysis: analysis,
-        optimalSolutions: optimal,
-        moveCount: counted.length,
-        optimalLength,
-        overhead: optimalLength ? counted.length - optimalLength : 0,
-        wastedMoveCount: analysis.length ? analysis.filter((x) => x.wasted).length : undefined,
-        hintUsed: hintUsedRef.current || undefined,
-        caseState: encodeState(a.caseState) ?? undefined,
-        frameId: a.frame.id,
-        virtual: a.virtual || undefined,
-        recognitionMs: moveLog[0] && readyAtRef.current !== null ? Math.max(0, moveLog[0].timestamp - readyAtRef.current) : undefined,
-        caseName: a.cmllCase,
-        isDNF: false,
-        cube: activeCubeId(),
-      };
+    let saved = true;
+    try {
       saveTrainerAttempt(attempt);
-      setAttempts(getTrainerAttempts());
-      setSummary({ attempt, analysis, optimalSolutions: optimal });
+    } catch (err) {
+      console.error("Trainer: not saved", err);
+      saved = false;
+    }
+    attemptsRef.current = attemptsRef.current.map((x) => (x.id === attempt.id ? attempt : x));
+    setAttempts(attemptsRef.current);
+    if (lastAttempt.current?.id === attempt.id) lastAttempt.current = attempt;
+    setSummary((was) =>
+      was?.attempt.id === attempt.id
+        ? {
+            attempt,
+            analysis: attempt.moveAnalysis ?? [],
+            optimalSolutions: attempt.optimalSolutions ?? [],
+            note: saved ? was.note : "This attempt could not be saved because the browser's storage is full. Make a backup in Settings, then delete old sessions.",
+          }
+        : was
+    );
+  };
 
-      // Ladder: level up after LADDER_WINDOW attempts at this level ≥ LADDER_THRESHOLD optimal.
-      const s = settingsRef.current;
-      const d = a.def;
-      if (ladderRef.current && d.levels && a.level !== null && d.id === s.type && a.level === levelOf(d, s) && a.level < d.levels.max) {
-        const recent = getTrainerAttempts()
-          .filter((x) => x.type === d.id && x.targetLength === a.level)
-          .slice(-LADDER_WINDOW);
-        if (recent.length >= LADDER_WINDOW && recent.filter((x) => x.overhead <= 0).length / recent.length >= LADDER_THRESHOLD) {
-          setInfo(`Level up! ≥${LADDER_THRESHOLD * 100}% optimal over ${LADDER_WINDOW} attempts — optimal ${a.level + 1}`);
-          setSettings({ levels: { ...s.levels, [d.id]: a.level + 1 } });
-          return; // the level change starts the next case
-        }
-      }
-      void startNextAttempt();
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.phase, solveTimeMs]);
-
-  // The verdict (and a notice) stays until the next scramble — or, in case mode, the next attempt — begins.
   useEffect(() => {
-    if (!summary && !info) return;
-    const started = (state.phase === "setup" || (current?.virtual && state.phase === "active")) && state.moveLog.length > 0;
-    if (started) {
+    const a = currentRef.current;
+    if (!a || state.phase !== "active" || !state.moveLog.length || finished.current === a) return;
+    if (checked.current.attempt !== a) checked.current = { attempt: a, turns: 0 };
+    const log = state.moveLog;
+    const stage = a.def.stage(a.variant, a.slots);
+    for (const at of unchecked(a, log, checked.current.turns)) {
+      checked.current.turns = at.turns;
+      if (at.done) return finish(a, log.slice(0, at.turns));
+      if (at.done !== null || !stage) continue;
+      // Answers come in order, and one that comes late still counts: it is about its own turn.
+      void cubecoreSolver()
+        .stageDistance(stage, at.state, { frame: a.frame })
+        .then((d) => {
+          if (d === 0 && currentRef.current === a && phaseRef.current === "active") finishRef.current(a, log.slice(0, at.turns));
+        })
+        .catch((err) => console.error("Trainer: distance", err));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, state.phase, state.moveLog]);
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  // The verdict stays while the next scramble is turned, until that case is there to look at.
+  useEffect(() => {
+    if (state.phase === "active") {
       setSummary(null);
       setInfo(null);
-    }
-  }, [summary, info, state.phase, state.moveLog.length, current]);
-
-  // ─── choices ───
-
-  const changeType = (t: TrainerType) => setSettings({ type: t, lastByFamily: { ...settings.lastByFamily, [trainerById(t)!.family]: t } });
-  const changeFamily = (f: Family) => f !== family && changeType(settings.lastByFamily[f]);
-  const changeVariant = (v: string) => setSettings({ variants: { ...settings.variants, [def.id]: v } });
-  const changeLevel = (n: number) => setSettings({ levels: { ...settings.levels, [def.id]: n } });
-  const changeBottom = (f: Face) => setSettings({ bottom: { ...settings.bottom, [family]: f } });
-  const toggleSlot = (s: F2LSlot) => {
-    const next = settings.slots.includes(s) ? settings.slots.filter((x) => x !== s) : SLOTS.filter((x) => settings.slots.includes(x) || x === s);
-    if (next.length) setSettings({ slots: next });
-  };
-  const toggleLadder = () => {
-    setLadderEnabled(!ladderEnabled);
-    localStorage.setItem(LADDER_STORAGE_KEY, String(!ladderEnabled));
-  };
-  // "Mark as solved" (by the cube button) or a state the cube reports: a scramble to the case is planned again.
-  const resyncs = cube.resyncs;
-  const firstResyncRef = useRef(resyncs);
-  useEffect(() => {
-    if (resyncs === firstResyncRef.current || currentRef.current?.virtual) return;
-    if (phaseRef.current === "setup" || phaseRef.current === "ready" || phaseRef.current === "idle") {
-      const a = currentRef.current;
+    } else if (state.phase === "ready" && !currentRef.current?.virtual) {
       setSummary(null);
-      // The same case, from where the cube is now.
-      if (a) void startNextAttempt({ caseState: a.caseState, attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id } as TrainerAttempt });
-      else void startNextAttempt();
+      if (settingsRef.current.sounds && currentRef.current && trainModeOf(currentRef.current.def, settingsRef.current) === "plan") playTrainerSound("ready");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resyncs]);
-  const retryAttempt = (a: TrainerAttempt) => {
-    const caseState = a.caseState ? decodeState(a.caseState) : null;
-    if (!caseState) return;
-    setSummary(null);
-    setInfo(`Retrying the same ${trainerById(a.type)?.label ?? a.type} case${a.optimalLength ? ` (optimal ${a.optimalLength})` : ""}`);
-    void startNextAttempt({ caseState, attempt: a });
+  }, [state.phase]);
+
+  // ─── help ───
+
+  const nowState = (a: Attempt) => (state.phase === "active" ? applyMoves(a.caseState, state.moveLog.map((m) => m.move).join(" ")) : a.caseState);
+  const help = async (whole: boolean) => {
+    if (!current || helping) return;
+    setHelping(true);
+    const from = nowState(current);
+    try {
+      const sols = await solutionsFrom(current, from, whole ? OPTIMAL_SOLUTIONS_SHOWN : 1);
+      if (!sols.length || currentRef.current !== current) return;
+      hintUsedRef.current = true;
+      if (!whole) return setHint(sols[0].split(" ")[0]);
+      setRevealed({
+        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id,
+        face: current.frame.face.D as TrainerAttempt["face"], slot: current.variant || undefined, slots: current.slots,
+        targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
+        optimalLength: byAlgorithm(current.def.id) ? 0 : sols[0].split(/\s+/).length,
+        overhead: 0, isDNF: false, caseState: encodeState(from) ?? undefined,
+        frameId: current.frame.id, moveAnalysis: [], optimalSolutions: sols,
+      });
+    } catch (err) {
+      console.error("Trainer: help", err);
+    } finally {
+      setHelping(false);
+    }
   };
+  // A hint is for the state it was asked in — the next move makes it stale.
+  useEffect(() => setHint(null), [state.moveLog.length]);
 
-  // ─── stats ───
+  // ─── progress ───
 
-  const scopeAttempts = useMemo(() => {
-    const set = [...settings.slots].sort().join(",");
+  const scope = useMemo(() => {
+    const slots = [...settings.slots].sort().join();
+    const s = { type: def.id, variant, virtual: settings.virtual, trainMode };
     return attempts.filter(
       (a) =>
-        a.type === def.id &&
-        // Scramble and Recognize apart: their times don't compare.
-        !!a.virtual === settings.virtual &&
-        (!def.levels
-          ? def.id !== "f2l" || ([...(a.slots ?? [])].sort().join(",") === set && (a.slot ?? "solved") === variant)
-          : a.targetLength === level)
+        inScope(def.id === "f2l" && !a.slot ? { ...a, slot: "solved" } : a, s) &&
+        (def.id !== "f2l" || [...(a.slots ?? [])].sort().join() === slots) &&
+        // Lengths don't compare with each other; mixed ones do, as a whole.
+        (!def.levels || (level === null ? a.difficulty === "mixed" || (difficulty === "auto" && a.difficulty === "auto") : a.targetLength === level))
     );
-  }, [attempts, def.id, def.levels, level, settings.slots, settings.virtual, variant]);
-  const recognitions = scopeAttempts.flatMap((a) => (a.recognitionMs !== undefined ? [a.recognitionMs] : []));
-  const avgRecognition = recognitions.length ? recognitions.reduce((x, y) => x + y, 0) / recognitions.length : null;
-  const recognitionStat =
-    avgRecognition !== null ? (
-      <div>
-        <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Avg recognition</p>
-        <p className="text-3xl font-mono tabular-nums font-bold text-white mt-1">{(avgRecognition / 1000).toFixed(2)} s</p>
-      </div>
-    ) : null;
-  const optimalRate = scopeAttempts.length ? Math.round((scopeAttempts.filter((a) => a.overhead <= 0).length / scopeAttempts.length) * 100) : null;
-  const avgOverhead = scopeAttempts.length ? scopeAttempts.reduce((sum, a) => sum + a.overhead, 0) / scopeAttempts.length : null;
-  const avgMoves = scopeAttempts.length ? scopeAttempts.reduce((sum, a) => sum + a.moveCount, 0) / scopeAttempts.length : null;
-  const bestMoves = scopeAttempts.length ? Math.min(...scopeAttempts.map((a) => a.moveCount)) : null;
-  const recentAttempts = useMemo(() => [...scopeAttempts].reverse().slice(0, 30), [scopeAttempts]);
+  }, [attempts, def, difficulty, level, settings.slots, settings.virtual, trainMode, variant]);
+  const autoProgress = useMemo(() => {
+    if (!auto) return null;
+    const plan = trainMode === "plan";
+    const text = (i: number) => (auto.steps[i] ? stepText(auto.steps[i], plan) : null);
+    return {
+      now: text(auto.index)!,
+      next: text(auto.index + 1),
+      back: text(auto.index - 1),
+      results: stepResults(attempts, { type: def.id, variant, virtual: settings.virtual, trainMode }, auto.at, settings.passMark),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempts, settings]);
+
+  const deleteAttempt = (id: string) => {
+    try {
+      deleteTrainerAttempt(id);
+    } catch (err) {
+      console.error("Trainer: not deleted", err);
+    }
+    attemptsRef.current = attemptsRef.current.filter((a) => a.id !== id);
+    setAttempts(attemptsRef.current);
+  };
 
   // ─── view ───
 
-  const shown = current ?? null;
-  const shownDef = shown?.def ?? def;
-  const frame = shown?.frame ?? frameForBottom(bottom);
+  const shownDef = current?.def ?? def;
+  const planning = trainModeOf(shownDef, settings) === "plan";
+  const active = state.phase === "active";
+  const ready = state.phase === "ready" && !covered;
+  const blind = active && planning && settings.hideStickers;
   const mask = useMemo(
-    () => buildMask(shownDef.mask(shown?.variant ?? variant, shown?.slots ?? settings.slots), frame),
-    [shownDef, shown?.variant, shown?.slots, variant, settings.slots, frame]
+    () => buildMask(blind ? (_f, c) => (c.kind === "center" ? "regular" : "ignored") : shownDef.mask(current?.variant ?? variant, current?.slots ?? settings.slots), solveFrame),
+    [blind, shownDef, current, variant, settings.slots, solveFrame]
   );
-  const isRouxView = shownDef.family === "roux";
+  const roux = shownDef.family === "roux";
+  const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
+  const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.stage(current.variant, current.slots) !== null);
+  const bottomName = BOTTOM_COLOURS.find(([f]) => f === solveFrame.face.D)![1].toLowerCase();
+  const readyAt = virtual ? shownAt : Math.max(shownAt, state.phase === "ready" ? (state.moveLog.at(-1)?.timestamp ?? 0) : 0);
+  // Quiet while turning; still there for a hand that wants it.
+  const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
 
-  const displaySec = useAnimationTimer(state.startTime, state.endTime, state.phase === "active");
-  const moveCount = selectMoveCount(state);
-  const progress = selectCurrentProgress(state);
-  const targetTokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
-  const timerState: "idle" | "solving" | "solved" = state.phase === "active" ? "solving" : state.phase === "done" ? "solved" : "idle";
-  const hintText =
-    state.phase === "setup"
-      ? summary
-        ? "Next scramble is ready — perform it when you are"
-        : "Perform the scramble shown above"
-      : state.phase === "ready"
-        ? shown?.virtual
-          ? "Recognise the case — your first move starts the clock"
-          : "Make a move to start"
-        : state.phase === "active"
-          ? shown
-            ? `${goalText(shown.def, shown.variant, shown.slots)}${recognitionMs !== null ? ` · recognised in ${(recognitionMs / 1000).toFixed(2)} s` : ""}`
-            : null
-          : state.phase === "done"
-            ? shown?.level
-              ? `${moveCount} moves · optimal ${shown.level}`
-              : `${moveCount} moves`
-            : null;
-  const loadingText = isGenerating
-    ? "Generating a case… (the first one of a kind builds its tables)"
-    : (genError ?? (shown?.virtual ? "Recognize — no scramble: the case is on the screen; recognise it and solve it from there" : undefined));
-  const canHint = shown && (["cmll", "oll", "pll"].includes(shown.def.id) || shown.def.stage(shown.variant, shown.slots) !== null);
+  const pickDifficulty = (value: string) => {
+    const n = Number(value);
+    setSettings(n ? { difficulty: { ...settings.difficulty, [def.id]: "fixed" }, levels: { ...settings.levels, [def.id]: n } } : { difficulty: { ...settings.difficulty, [def.id]: value as Difficulty } });
+  };
 
-  const chip = (active: boolean) =>
-    `px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${active ? "text-white bg-white/[0.08]" : "text-gray-500 hover:text-gray-300 hover:bg-white/[0.03]"}`;
-  const chipStyle = (active: boolean) => (active ? { boxShadow: "inset 0 0 0 1px var(--accent-glow)" } : undefined);
+  const goal = current ? goalText(current.def, current.variant, current.slots) : "";
+  const helpButtons = canHelp && (
+    <>
+      <button className={`${QUIET} -ml-3`} disabled={helping} onClick={() => void help(false)}>
+        Show the first move
+      </button>
+      <button className={QUIET} disabled={helping} onClick={() => void help(true)}>
+        Show a solution
+      </button>
+    </>
+  );
 
   return (
-    <>
-    {review && <TrainerReview key={review.attempt.id} request={review} onClose={() => setReview(null)} onRetry={retryAttempt} />}
-    <TrainerPanel
-      title="Steps"
-      header={
-        <div className="w-full overflow-x-auto">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex items-center gap-0.5 shrink-0 rounded-xl bg-white/[0.03] p-0.5">
-              {FAMILIES.map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => changeFamily(f.id)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-[10px] transition-all ${family === f.id ? "text-white bg-white/[0.1]" : "text-gray-500 hover:text-gray-300"}`}
-                  style={family === f.id ? { boxShadow: "inset 0 0 0 1px var(--accent-glow)" } : undefined}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[9px] text-gray-600 uppercase tracking-wider mr-1">On</span>
-              {BOTTOM_COLOURS.map(([face, name, colour]) => (
-                <button
-                  key={face}
-                  onClick={() => changeBottom(face)}
-                  title={`${name} down`}
-                  className={`size-5 rounded-md border transition-all ${bottom === face ? "border-white/80 scale-110" : "border-white/10 opacity-50 hover:opacity-100"}`}
-                  style={{ background: colour }}
-                />
-              ))}
-            </div>
-            <div className="flex items-center gap-0.5 shrink-0 rounded-xl bg-white/[0.03] p-0.5" title="Scramble: the case scrambled on your cube. Recognize: the case on the screen — recognise it and solve it from there (the time to your first turn is measured).">
-              {([
-                [false, "Scramble"],
-                [true, "Recognize"],
-              ] as const).map(([virtual, label]) => (
-                <button
-                  key={label}
-                  onClick={() => setSettings({ virtual })}
-                  className={`px-2.5 py-1 text-[11px] font-bold rounded-[10px] transition-all ${settings.virtual === virtual ? "text-white bg-white/[0.1]" : "text-gray-500 hover:text-gray-300"}`}
-                  style={settings.virtual === virtual ? { boxShadow: "inset 0 0 0 1px var(--accent-glow)" } : undefined}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              {!settings.virtual && (
-                <button
-                  onClick={() => setSettings({ scrambleAsHeld: !settings.scrambleAsHeld })}
-                  aria-pressed={settings.scrambleAsHeld}
-                  className={chip(settings.scrambleAsHeld)}
-                  style={chipStyle(settings.scrambleAsHeld)}
-                  title="Show scramble moves with the selected training colour down and green in front (white in front for green or blue down). For white cross: yellow top, green front."
-                >
-                  <Repeat2 size={12} className="inline mr-1.5" /> Scramble as held
-                </button>
-              )}
-              {def.levels && (
-                <button
-                  onClick={toggleLadder}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
-                    ladderEnabled ? "text-emerald-300 bg-emerald-500/10" : "text-gray-500 hover:text-gray-200 hover:bg-white/[0.04]"
-                  }`}
-                  title={`Ladder: after each attempt, if at least ${LADDER_THRESHOLD * 100}% of your last ${LADDER_WINDOW} attempts at this optimal length were solved optimally, go one move longer (it never goes down)`}
-                >
-                  <TrendingUp size={12} /> Ladder
-                </button>
-              )}
-              <ConnectionPanel cube={cube} onConnectCube={cube.connect} onDisconnectCube={cube.disconnect} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
-            <div className="flex items-center gap-1 shrink-0">
-              {TRAINERS.filter((t) => t.family === family).map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => changeType(t.id)}
-                  className={`flex items-center gap-1.5 pl-1.5 pr-3 py-1 text-xs font-semibold rounded-xl transition-all ${
-                    def.id === t.id ? "text-white bg-white/[0.08]" : "text-gray-500 hover:text-gray-300 hover:bg-white/[0.03]"
-                  }`}
-                  style={chipStyle(def.id === t.id)}
-                >
-                  <span className="w-5 h-5 rounded-md overflow-hidden shrink-0 bg-gray-950/40">
-                    <TrainerIcon def={t} />
-                  </span>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            {def.id === "f2l" && (
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[9px] text-gray-600 uppercase tracking-wider mr-1">Slots</span>
-                {SLOTS.map((s) => (
-                  <button key={s} onClick={() => toggleSlot(s)} title="Toggle this slot — selected slots get scrambled together" className={chip(settings.slots.includes(s))} style={chipStyle(settings.slots.includes(s))}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-            {def.variants && (
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[9px] text-gray-600 uppercase tracking-wider mr-1">{def.variants.label}</span>
-                {def.variants.options.map(([v, label]) => (
-                  <button key={v} onClick={() => changeVariant(v)} className={`${chip(variant === v)} capitalize`} style={chipStyle(variant === v)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {def.levels && (
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[9px] text-gray-600 uppercase tracking-wider mr-1">Optimal</span>
-                {Array.from({ length: def.levels.max - def.levels.min + 1 }, (_, i) => i + def.levels!.min).map((n) => (
-                  <button key={n} onClick={() => changeLevel(n)} className={`${chip(level === n)} tabular-nums`} style={chipStyle(level === n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      }
-      moves={targetTokens}
-      scrambleFrame={settings.scrambleAsHeld ? frame : undefined}
-      progress={progress}
-      tracking={selectTracking(state)}
-      showRefresh
-      onRefresh={regenerate}
-      loading={isGenerating}
-      loadingText={loadingText}
-      loadingSpinner={isGenerating}
-      sequenceTop={
-        info || (summary && state.phase === "setup") ? (
-          <div className="mb-1.5 px-1 flex items-center gap-3">
-            {summary && state.phase === "setup" && <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Next scramble</p>}
-            {info && <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">{info}</p>}
-          </div>
-        ) : undefined
-      }
-      timeMs={displaySec * 1000}
-      timerState={timerState}
-      hintText={hintText}
-      controls={
-        <SolveControls
-          mode="solve"
-          isActive={state.phase === "active"}
-          onDiscard={regenerate}
-          onSaveAsDNF={regenerate}
-          onResetCube={
-            shown?.virtual
-              ? () => {
-                  view.setState(shown.caseState);
-                  state.moveLog.forEach((m) => view.addMove(m.move));
-                }
-              : undefined
-          }
-          stopByCube
+    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
+      {review && (
+        <TrainerReview
+          key={review.attempt.id}
+          request={review}
+          onClose={() => setReview(null)}
+          onRetry={(a) => {
+            setReview(null);
+            retryAttempt(a);
+          }}
         />
-      }
-      centerBottom={
-        (state.phase === "ready" || state.phase === "active") && canHint ? (
-          <div className="flex flex-col items-center gap-2">
-            <div className="flex items-center gap-2">
-              <button onClick={() => void requestHint()} disabled={isHintLoading} className="btn-secondary text-xs" title="Reveal the first move of an optimal solution from the current state (marks the attempt as hinted)">
-                <Lightbulb size={13} /> {isHintLoading ? "Thinking…" : "Hint"}
+      )}
+      {showOptions && (
+        <TrainerOptions
+          def={def}
+          settings={settings}
+          onChange={setSettings}
+          viewPrefs={viewPrefs}
+          cubeName={connected ? (cube.deviceName ?? "Cube") : null}
+          onDisconnect={() => void cube.disconnect()}
+          onClose={() => setShowOptions(false)}
+        />
+      )}
+
+      <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
+        <select
+          aria-label="What to practise"
+          className={SELECT}
+          value={def.id}
+          onChange={(e) => {
+            const d = trainerById(e.target.value)!;
+            setSettings({ type: d.id, lastByFamily: { ...settings.lastByFamily, [d.family]: d.id } });
+          }}
+        >
+          {FAMILIES.map((f) => (
+            <optgroup key={f.id} label={f.label}>
+              {TRAINERS.filter((t) => t.family === f.id).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.id === "f2l" ? "F2L slots" : t.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        {canPlan(def.id) ? (
+          <div role="group" aria-label="How to practise" className="flex rounded-lg bg-white/[0.06]">
+            {(
+              [
+                ["plan", "Plan first"],
+                ["free", "Free"],
+              ] as [TrainMode, string][]
+            ).map(([mode, label]) => (
+              <button key={mode} aria-pressed={trainMode === mode} onClick={() => setSettings({ trainMode: mode })} className={choice(trainMode === mode)}>
+                {label}
               </button>
-              <button onClick={() => void requestReveal()} disabled={isRevealLoading} className="btn-secondary text-xs" title="Reveal the optimal solution(s) from the current state (marks the attempt as hinted)">
-                <Eye size={13} /> {isRevealLoading ? "Solving…" : "Solution"}
-              </button>
-              {hint && (
-                <span className="text-sm font-mono font-bold text-amber-300">
-                  Try: <span className="text-base">{hint}</span>
-                </span>
-              )}
-            </div>
-            {revealed && (
-              <div className="flex flex-col items-center gap-1 max-h-32 overflow-y-auto">
-                {revealed.map((sol) => (
-                  <span key={sol} className="flex items-center gap-2 text-sm font-mono font-semibold text-amber-200 bg-white/[0.04] rounded-lg px-2.5 py-1">
-                    {sol}
-                    {revealedCase?.caseState && <button className="p-1 text-sky-300" aria-label={`Play solution ${sol}`} onClick={() => setReview({ attempt: revealedCase, solution: sol, preview: true })}><Play size={13} /></button>}
-                  </span>
-                ))}
+            ))}
+          </div>
+        ) : (
+          def.variants && (
+            <select aria-label={def.variants.label} className={SELECT} value={variant} onChange={(e) => setSettings({ variants: { ...settings.variants, [def.id]: e.target.value } })}>
+              {def.variants.options.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {def.variants!.label}: {label}
+                </option>
+              ))}
+            </select>
+          )
+        )}
+        {def.levels ? (
+          <select aria-label="Difficulty" className={SELECT} value={difficulty === "fixed" ? String(fixedLevel(def, settings)) : difficulty!} onChange={(e) => pickDifficulty(e.target.value)}>
+            <option value="auto">{auto ? `Adapts to you (${stepText({ ...auto.at, limit: 0 }, false)})` : "Adapts to you"}</option>
+            {canMix(def.id) && <option value="mixed">Mixed, like real solves</option>}
+            {Array.from({ length: def.levels.max - def.levels.min + 1 }, (_, i) => i + def.levels!.min).map((n) => (
+              <option key={n} value={n}>
+                Always {n} {n === 1 ? "move" : "moves"}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select aria-label="Cases" className={SELECT} value={String(settings.virtual)} onChange={(e) => setSettings({ virtual: e.target.value === "true" })}>
+            <option value="false">Scrambled on my cube</option>
+            <option value="true">On the screen only</option>
+          </select>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {!connected && (
+            <button className={SECONDARY} onClick={() => void cube.connect()}>
+              <Bluetooth size={16} /> Connect cube
+            </button>
+          )}
+          <button className={QUIET} onClick={() => setShowOptions(true)}>
+            <SlidersHorizontal size={16} /> Options
+          </button>
+        </div>
+      </header>
+
+      {/* How to hold it, and the next turn. */}
+      <div className={`mt-6 min-h-[8.5rem] sm:min-h-[7.5rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
+        <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />
+        {genError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-4">
+            <p className="text-[22px]">{genError}</p>
+            <button className={SECONDARY} onClick={() => void startNextAttempt()}>
+              Get a case
+            </button>
+          </div>
+        ) : scrambling ? (
+          <div className="[&_.act-sequence::part(moves)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence]:[--cc-seq-font:inherit]!">
+            <MoveSequenceDisplay
+              displayFrame={hold}
+              moves={tokens}
+              progress={selectCurrentProgress(state)}
+              tracking={selectTracking(state)}
+              arrowTarget={() => cubeRef.current?.arrowTarget()}
+              completeText=""
+              loading={isGenerating}
+              loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
+              extraControls={
+                <button className={`${QUIET} px-2.5!`} onClick={newCase} title="Another scramble" aria-label="Another scramble">
+                  <RefreshCw size={18} />
+                </button>
+              }
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
+        <div className="min-w-0 lg:min-h-[27rem]" data-testid="panel" data-phase={covered ? "covered" : state.phase}>
+          {active ? (
+            <>
+              <SolveClock startTime={state.startTime} endTime={state.endTime} running />
+              <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
+                {!planning && <p className="w-full text-[22px] mb-2">{goal}</p>}
+                {!planning && helpButtons}
+                <button className={`${QUIET} ${planning ? "-ml-3" : ""}`} onClick={newCase}>
+                  Give up
+                </button>
               </div>
-            )}
-          </div>
-        ) : undefined
-      }
-      cubeRef={cubeRef}
-      visualization="3D"
-      cubeMask={mask}
-      cubeOrientation={frame}
-      hintFacelets={backStickers ? "floating" : "none"}
-      hintFaceletsElevation={viewPrefs.hintElevation}
-      backView={viewPrefs.backView}
-      flatCubeRef={flatCubeRef}
-      showFlatView={flatView}
-      cubeToolbar={<CaseViewToggles {...viewPrefs} />}
-      cubeOverlay={
-        isGenerating ? (
-          <div className="flex flex-col items-center gap-2 px-6 text-center">
-            <RefreshCw size={20} className="text-gray-500 animate-spin" />
-            <span className="text-sm font-medium text-gray-400">{loadingText}</span>
-          </div>
-        ) : undefined
-      }
-      cameraLatitude={isRouxView ? -25 : undefined}
-      cameraLongitude={isRouxView ? -35 : undefined}
-      timesMs={scopeAttempts.map((a) => a.timeMs)}
-      statsLabel={
-        def.id === "cmll"
-          ? `CMLL · ${variant}`
-          : def.id === "f2l"
-            ? `F2L · ${slotLabel(settings.slots)}${variant === "free" ? " · other slots free" : ""}`
-            : def.levels
-              ? `${def.label}${variant ? ` ${variant}` : ""} · optimal ${level}`
-              : `${def.label} · ${variant}`
-      }
-      showAo12={false}
-      layout="side"
-      statsAside={
-        summary ? (
-          <TrainerSummary
-            attempt={summary.attempt}
-            analysis={summary.analysis}
-            optimalSolutions={summary.optimalSolutions}
-            onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-            onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
-          />
-        ) : !def.levels && avgMoves !== null ? (
-          <div className="panel p-5 h-full flex flex-col justify-center gap-4">
-            <div>
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Avg moves</p>
-              <p className="text-3xl font-mono tabular-nums font-bold text-white mt-1">{avgMoves.toFixed(1)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Fewest moves</p>
-              <p className="text-3xl font-mono tabular-nums font-bold text-white mt-1">{bestMoves}</p>
-            </div>
-            {recognitionStat}
-            <p className="text-[11px] text-gray-600">
-              {scopeAttempts.length} {scopeAttempts.length === 1 ? "attempt" : "attempts"}
-            </p>
-          </div>
-        ) : def.levels && optimalRate !== null ? (
-          <div className="panel p-5 h-full flex flex-col justify-center gap-4">
-            <div>
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Optimal rate</p>
-              <p className="text-3xl font-mono tabular-nums font-bold text-white mt-1">{optimalRate}%</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Avg overhead</p>
-              <p className="text-3xl font-mono tabular-nums font-bold text-white mt-1">+{(avgOverhead ?? 0).toFixed(2)}</p>
-            </div>
-            {recognitionStat}
-            <p className="text-[11px] text-gray-600">
-              {scopeAttempts.length} {scopeAttempts.length === 1 ? "attempt" : "attempts"} at optimal {level}
-            </p>
-          </div>
-        ) : undefined
-      }
-      bottom={
-        recentAttempts.length > 0 ? (
-          <div className="flex flex-col">
-            <div className="px-4 sm:px-6 pt-3 pb-1">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Recent attempts</span>
-            </div>
-            <div className="divide-y divide-gray-800/40">
-              {recentAttempts.map((a) => (
-                <div key={a.id} className="flex items-center gap-3 px-4 sm:px-6 py-1.5 hover:bg-white/[0.03] transition-colors">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 w-24 sm:w-40 shrink-0 truncate">
-                    {trainerById(a.type)?.label ?? a.type}
-                    {a.slots ? ` ${slotLabel(a.slots)}` : a.slot ? ` ${a.slot}` : ""}
-                  </span>
-                  <span className="text-xs font-mono tabular-nums text-white w-20 shrink-0">{formatTimeMs(a.timeMs)}</span>
-                  <span className="text-xs font-mono tabular-nums text-gray-400 w-16 shrink-0">{a.optimalLength ? `${a.moveCount}/${a.optimalLength}` : `${a.moveCount} mv`}</span>
-                  {a.optimalLength > 0 && (
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${a.overhead <= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
-                      {a.overhead <= 0 ? "optimal" : `+${a.overhead}`}
-                    </span>
-                  )}
-                  {a.hintUsed && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 bg-sky-500/15 text-sky-300">hint</span>}
-                  {a.caseName && <span className="text-[10px] font-semibold text-gray-300 shrink-0">{a.caseName}</span>}
-                  {a.recognitionMs !== undefined && (
-                    <span className="text-[10px] font-mono tabular-nums text-gray-500 shrink-0" title="Time to the first turn — recognition">
-                      rec {(a.recognitionMs / 1000).toFixed(2)}
-                    </span>
-                  )}
-                  {a.virtual && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 bg-white/[0.05] text-gray-400">case</span>}
-                  <span className="text-xs text-gray-600 flex-1 truncate font-mono">{a.scramble}</span>
-                  {cubeLabel(a.cube) && <span className="text-[10px] text-gray-500 shrink-0 max-w-32 truncate" title="Cube">{cubeLabel(a.cube)}</span>}
-                  <span className="text-[10px] text-gray-700 shrink-0">{new Date(a.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                  {a.caseState && (
-                    <button onClick={() => setReview({ attempt: a })} className="shrink-0 p-1.5 text-sky-400 hover:text-sky-200" title="Review this attempt" aria-label="Review this attempt"><Play size={13} /></button>
-                  )}
-                  {a.caseState && (
-                    <button onClick={() => retryAttempt(a)} className="shrink-0 p-1.5 text-gray-600 hover:text-gray-200 transition-colors" title="Practise this exact case again (a scramble to it from wherever the cube is)">
-                      <Repeat2 size={13} />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      if (confirmDeleteId === a.id) {
-                        deleteTrainerAttempt(a.id);
-                        setAttempts(getTrainerAttempts());
-                        setConfirmDeleteId(null);
-                      } else setConfirmDeleteId(a.id);
-                    }}
-                    className={`shrink-0 p-1.5 transition-colors ${confirmDeleteId === a.id ? "text-red-400" : "text-gray-600 hover:text-red-500"}`}
-                    title={confirmDeleteId === a.id ? "Click again to delete" : "Delete attempt"}
-                  >
-                    <Trash2 size={13} />
+            </>
+          ) : ready && !summary ? (
+            <>
+              {planning ? <PlanClock startedAt={readyAt} limit={planLimit(shownDef, settings)} beeps={settings.sounds} /> : <StillClock ms={0} quiet />}
+              <p className="text-[22px] mt-5 max-w-[36ch] text-gray-200">
+                {info && `${info}. `}
+                {planning ? "Plan all of it. Your first turn starts the time." : `${goal} Your first turn starts the time.`}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-1">{helpButtons}</div>
+            </>
+          ) : (
+            <>
+              {covered && (
+                <div className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="text-[22px] font-semibold">Turn the top to see the next case.</p>
+                  <button className={QUIET} onClick={() => revealRef.current()}>
+                    Show it
                   </button>
                 </div>
+              )}
+              {ready && <p className="mb-10 text-[22px] font-semibold">The next case is up. Your first turn starts it.</p>}
+              {summary ? (
+                <TrainerSummary
+                  key={summary.attempt.id}
+                  {...summary}
+                  mark={settings.passMark}
+                  onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
+                  retryHint={scrambling || covered ? `or turn the ${bottomName} face four times` : undefined}
+                  onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
+                />
+              ) : (
+                !covered && (
+                  <>
+                    <StillClock ms={0} quiet />
+                    <p className="text-[22px] mt-5 max-w-[36ch] text-gray-200">
+                      {info ? `${info}. ` : ""}
+                      {planning ? "Do the scramble. Then plan all of it before you turn." : "Do the scramble."}
+                    </p>
+                  </>
+                )
+              )}
+            </>
+          )}
+          {(ready || active) && hint && (
+            <p className="mt-4 text-[22px]">
+              Start with <strong className="font-semibold tabular-nums">{hint}</strong>
+            </p>
+          )}
+          {(ready || active) && revealed && (
+            <ul className="mt-4 max-h-60 overflow-y-auto">
+              {revealed.optimalSolutions!.map((sol) => (
+                <li key={sol} className="flex items-center gap-1 text-[22px] tabular-nums">
+                  {sol}
+                  <button className={`${QUIET} px-2.5!`} aria-label={`Step through ${sol}`} title="Step through it" onClick={() => setReview({ attempt: revealed, solution: sol, preview: true })}>
+                    <Play size={16} />
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
+          )}
+        </div>
+
+        <div className={`w-full max-w-[27rem] mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
+          <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
+            <CubeVisualisation
+              ref={cubeRef}
+              visualization="3D"
+              mask={mask}
+              orientation={hold}
+              followGyro
+              hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+              hintFaceletsElevation={viewPrefs.hintElevation}
+              backView={viewPrefs.backView}
+              cameraLatitude={roux ? -25 : undefined}
+              cameraLongitude={roux ? -35 : undefined}
+            />
+            {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
-        ) : undefined
-      }
-    />
-    </>
+          <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView ? "" : "hidden"}`}>
+            <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={mask} dragInput="none" />
+            {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+          </div>
+        </div>
+      </div>
+
+      <div className={`mt-20 ${recede}`}>
+        <TrainerProgress
+          key={`${choiceKey}|${trainMode}`}
+          attempts={scope}
+          plan={trainMode === "plan"}
+          mark={settings.passMark}
+          auto={autoProgress}
+          hasPass={def.levels !== null}
+          onReview={(a) => setReview({ attempt: a })}
+          onRetry={retryAttempt}
+          onDelete={deleteAttempt}
+        />
+      </div>
+    </div>
   );
 }
 
-/** A type tab's picture: the step's pieces in colour, seen from below (the cross / blocks are on the bottom). */
-function TrainerIcon({ def }: { def: TrainerDef }) {
-  const mask = useMemo(() => buildMask(def.mask(def.variants?.default ?? "", ["FR"])), [def]);
-  const roux = def.family === "roux";
-  return <AlgCaseVisualisation alg="" visualization="3D" cubeMask={mask} cameraLatitude={-25} cameraLongitude={roux ? -35 : 30} className="size-full" />;
+function choiceKeyOf(s: TrainerSettings): string {
+  const def = trainerById(s.type) ?? TRAINERS[0];
+  const difficulty = difficultyOf(def, s);
+  return [def.id, variantOf(def, s), difficulty, difficulty === "fixed" ? currentLevel(def, s) : "", s.slots.join(), s.bottom[def.family], s.virtual, s.virtual ? trainModeOf(def, s) : ""].join("|");
+}
+
+/** The case in play once more, from wherever the cube is now. */
+const sameCase = (a: Attempt): WantedCase => ({
+  caseState: a.caseState,
+  retry: a.retry,
+  attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id, caseName: a.caseName, difficulty: a.difficulty ?? undefined } as TrainerAttempt,
+});
+
+/** A new case (or the wanted one), and the way to it from `from`. */
+async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): Promise<Attempt> {
+  const solver = cubecoreSolver();
+  const to = async (target: State) => (s.virtual ? [] : ((await solver.solveBetween(from, target)) ?? []));
+  if (wanted) {
+    const a = wanted.attempt;
+    const def = trainerById(a.type) ?? TRAINERS[0];
+    const frame = FRAMES.find((f) => f.id === a.frameId) ?? frameForBottom(s.bottom[def.family]);
+    return {
+      def, frame, caseState: wanted.caseState,
+      variant: a.slot ?? variantOf(def, s),
+      slots: (a.slots as F2LSlot[] | undefined) ?? s.slots,
+      level: a.targetLength || null,
+      difficulty: wanted.retry ? null : (a.difficulty ?? null),
+      retry: wanted.retry,
+      scramble: await to(wanted.caseState),
+      virtual: s.virtual,
+      caseName: a.caseName,
+    };
+  }
+  const def = trainerById(s.type) ?? TRAINERS[0];
+  const variant = variantOf(def, s);
+  const frame = frameForBottom(s.bottom[def.family]);
+  const level = drawLevel(def, s);
+  const base = { def, variant, slots: s.slots, frame, level, difficulty: difficultyOf(def, s), retry: false, virtual: s.virtual };
+  if (def.id === "cmll") {
+    const pool = CMLL_CASES.filter((c) => c.group !== "Solved" && (variant === "all" || c.group === variant));
+    const kase = pool[Math.floor(Math.random() * pool.length)];
+    const caseState = unreframe(cmllCaseState(kase.id), frame);
+    return { ...base, caseState, scramble: await to(caseState), caseName: kase.id };
+  }
+  if (def.id === "oll" || def.id === "pll") {
+    const ll = llCase(def.id, variant, frame);
+    return { ...base, caseState: ll.state, scramble: await to(ll.state), caseName: ll.caseId };
+  }
+  const r =
+    def.id === "f2l"
+      ? await solver.randomScramble({ preset: "f2l", keep: f2lKeep(s.slots, variant === "free"), frame, from })
+      : await solver.stageScramble({ stage: def.stage(variant, s.slots)!, length: level!, frame, from });
+  if (!r) throw new Error(`No ${def.label} case at ${level} moves`);
+  return { ...base, caseState: r.state, scramble: s.virtual ? [] : r.moves };
+}
+
+/** Ways to do the step from `from`, as held. */
+async function solutionsFrom(a: Attempt, from: State, limit: number): Promise<string[]> {
+  if (byAlgorithm(a.def.id)) {
+    // The case's algorithm (after the AUF it needs), as held.
+    try {
+      const held = viewOf(from, a.frame);
+      const m = a.def.id === "cmll" ? recognizeCmll(held) : a.def.id === "oll" ? recognizeOll(held) : recognizePll(held);
+      if (m) {
+        const alg = `${m.preAuf} ${m.alg}`.trim();
+        if (a.def.id !== "pll") return [alg];
+        // PLL ends with the cube solved: the last AUF too.
+        const after = applyMoves(held, toFaceTurns(alg).moves);
+        const auf = ["", "U", "U2", "U'"].find((u) => isSolved(u ? applyMoves(after, u) : after)) ?? "";
+        return [`${alg} ${auf}`.trim()];
+      }
+      // Solved but for the AUF.
+      return a.def.id === "pll" ? ["U", "U2", "U'"].filter((auf) => isSolved(applyMoves(held, auf))).slice(0, 1) : [];
+    } catch {
+      return []; // not that step any more (e.g. F2L broken)
+    }
+  }
+  const stage = a.def.stage(a.variant, a.slots);
+  if (!stage) return [];
+  const sols = await cubecoreSolver().stageSolve(stage, from, { frame: a.frame, all: limit > 1, limit });
+  return sols.map((s) => heldAlg(s, a.frame));
+}
+
+/** The attempt with the solver's part: the shortest ways, and which moves brought it no closer. */
+async function withAnalysis(a: Attempt, base: TrainerAttempt): Promise<TrainerAttempt> {
+  const optimalSolutions = await solutionsFrom(a, a.caseState, OPTIMAL_SOLUTIONS_SHOWN);
+  // Cases solved by algorithm (CMLL, OLL, PLL): no optimum to measure against.
+  const optimalLength = base.optimalLength || (byAlgorithm(a.def.id) ? 0 : (optimalSolutions[0]?.split(" ").filter(Boolean).length ?? 0));
+  const moveAnalysis: CrossMoveAnalysis[] = [];
+  const stage = a.def.stage(a.variant, a.slots);
+  const written = collapseIdenticalMoves(base.moves.map((m) => m.move));
+  if (stage && written.length <= 40) {
+    const distance = (s: State) => cubecoreSolver().stageDistance(stage, s, { frame: a.frame });
+    let s = a.caseState;
+    let before = await distance(s);
+    for (const move of written) {
+      s = applyMoves(s, move);
+      const after = await distance(s);
+      moveAnalysis.push({ move: heldAlg(parseAlg(move), a.frame), distBefore: before, distAfter: after, wasted: after >= before });
+      before = after;
+    }
+  }
+  return {
+    ...base,
+    optimalSolutions,
+    optimalLength,
+    overhead: optimalLength ? base.moveCount - optimalLength : 0,
+    moveAnalysis,
+    wastedMoveCount: moveAnalysis.length ? moveAnalysis.filter((x) => x.wasted).length : undefined,
+  };
 }

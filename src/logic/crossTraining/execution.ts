@@ -4,7 +4,7 @@
  *
  * A smart cube reports a turn when it is finished, so a "stop" is the time
  * between two finished turns. It includes the turn itself (0.1 to 0.2 s when
- * flowing), which is why the pass mark is 0.5 s and not less.
+ * flowing), so it is a pause, never pure thinking: a regrip looks the same.
  */
 
 import type { MoveRecord } from "../../types/session";
