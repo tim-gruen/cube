@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
 import { sequenceProgress } from "../cubecoreSequence";
-import { SLIP_MS, TAKE_BACK_MS, afterSlip, anewIsShorter } from "./scrambling";
+import { SLIP_MS, STILL_MS, TAKE_BACK_MS, afterSlip, anewIsShorter, untilStill } from "./scrambling";
 
 describe("wrong turns in a scramble", () => {
   const SHORT = "R U F L D B R U F L";
@@ -23,6 +23,26 @@ describe("wrong turns in a scramble", () => {
   });
   test("while they are taken back, the way back becomes the shorter one again", () => {
     expect(anew(SHORT, "B L U R F F'")).toBe(false);
+  });
+});
+
+describe("hands still", () => {
+  test("a turn on the way starts the wait again", async () => {
+    const start = performance.now();
+    let last = start;
+    setTimeout(() => (last = performance.now()), 200);
+    await untilStill(() => last, () => false);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(200 + STILL_MS - 20);
+  });
+  test("nobody waits any more", async () => {
+    const start = performance.now();
+    await untilStill(() => performance.now(), () => performance.now() - start > 100);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+  test("still already: at once", async () => {
+    const start = performance.now();
+    await untilStill(() => -Infinity, () => false);
+    expect(performance.now() - start).toBeLessThan(40);
   });
 });
 

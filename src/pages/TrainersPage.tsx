@@ -89,7 +89,7 @@ import { passes } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
-import { afterSlip } from "../logic/crossTraining/scrambling";
+import { afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
@@ -135,8 +135,6 @@ let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
 const LADDER_STORAGE_KEY = "nact_trainer_ladder";
 const OPTIMAL_SOLUTIONS_SHOWN = 8;
-/** The next case waits for the hands to be still this long, so a turn too many is not its first mistake. */
-const STILL_MS = 350;
 /** Analysing an attempt may take this long; then it is saved without. */
 const ANALYSIS_MS = 8000;
 /** A turn the cube has to send again may come this long after the state report that already holds it. */
@@ -494,7 +492,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           setIsGenerating(false);
           return;
         }
-        while (!stale() && performance.now() - lastTurnAt.current < STILL_MS) await sleep(50);
+        await untilStill(() => lastTurnAt.current, stale);
         if (stale() || noCube()) return;
         if (unlessTurned && lastTurnAt.current !== turnedAt) {
           comingCase.current = null;

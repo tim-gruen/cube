@@ -1,4 +1,12 @@
-/** Slips while the cube is scrambled to a case, and right after. Pure. */
+/** Slips while the cube is scrambled to a case, and right after. */
+
+/** The next case waits for the hands to be still this long, so a turn too many is not its first mistake. */
+export const STILL_MS = 350;
+
+/** Resolves once no turn came for STILL_MS, or nobody waits any more. `lastTurn`: by performance.now(). */
+export async function untilStill(lastTurn: () => number, dropped: () => boolean): Promise<void> {
+  while (!dropped() && performance.now() - lastTurn() < STILL_MS) await new Promise((done) => setTimeout(done, 50));
+}
 
 /** Up to this many turns are always taken back: read and done in a moment, and a slip is mostly one or two. */
 export const TAKEN_BACK = 4;
