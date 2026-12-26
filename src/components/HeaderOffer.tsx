@@ -97,10 +97,15 @@ export function HeaderOffer() {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               className={DO}
-              onClick={() => {
+              onClick={async () => {
                 close();
-                answer(offer.label);
-                void offer.onYes();
+                try {
+                  await offer.onYes();
+                  answer(offer.label);
+                } catch {
+                  // Not for the console alone: whoever wanted a backup must not think there is one.
+                  alert("That did not work. Reload the page and try again.");
+                }
               }}
             >
               {offer.yes}
