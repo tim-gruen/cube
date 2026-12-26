@@ -756,7 +756,8 @@ function SolvePageInner({
             </div>
           ) : scratch ? (
             <>
-              {holdingLastResult && <p className="px-2 text-[15px] text-gray-400">Next scramble</p>}
+              {/* always there: the row must not move at the first turn, while it is being read */}
+              <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>
               {/* the row reads from the left, like everything else on the page */}
               <div className="[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!">
                 <MoveSequenceDisplay
