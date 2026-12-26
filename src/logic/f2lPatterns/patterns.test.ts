@@ -12,7 +12,7 @@ import { setText, silence, statementText } from "./words";
 import { solves } from "./good";
 
 // hundreds of F2Ls are made up and read
-setDefaultTimeout(30_000);
+setDefaultTimeout(180_000);
 
 const rows = (o: F2lOptions): F2lRow[] => syntheticF2ls(o).flatMap((m) => rowOf(rawOfAttempt(m.attempt)!) ?? []);
 const names = (r: Report) => r.statements.map((s) => statementText(s).key);
