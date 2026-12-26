@@ -7,6 +7,9 @@
  *    middle of a solve. The running version keeps working (components/LazyPage).
  *  - the built-in algorithms changed.
  *  - the solves were never backed up: asked once, and never again.
+ *
+ * On a phone the header has no room for a word: the gear gets a mark, and
+ * what there is to say stands on top of its menu (components/SettingsMenu).
  */
 
 import { useEffect, useState } from "react";
@@ -20,13 +23,19 @@ import { HeaderMenu } from "./HeaderMenu";
 const DO = "min-h-11 rounded-lg bg-gray-100 px-4 text-[16px] font-semibold text-gray-950 hover:bg-white";
 const LATER = "min-h-11 rounded-lg px-3 text-[16px] text-gray-300 hover:bg-white/5 hover:text-white";
 
-interface Offer {
+export interface Offer {
   label: string;
   text: string;
   yes: string;
   onYes: () => void | Promise<void>;
   no: string;
   onNo?: () => void;
+}
+
+/** What there is to say now, and `answered` for when it was. */
+export interface OpenOffer {
+  offer: Offer;
+  answered: () => void;
 }
 
 async function resetBuiltIns() {
@@ -36,7 +45,7 @@ async function resetBuiltIns() {
   location.reload();
 }
 
-export function HeaderOffer() {
+export function useOffer(): OpenOffer | null {
   const update = useVersionCheck();
   const newAlgorithms = useAlgorithmDataVersionCheck();
   const cube = useSmartCubeConnection();
@@ -83,47 +92,56 @@ export function HeaderOffer() {
 
   const offer = offers.find((o) => !answered.includes(o.label));
   if (!between || !offer || cube?.link === "held") return null;
+  return { offer, answered: () => answer(offer.label) };
+}
+
+/** The text and its two answers. */
+export function OfferPanel({ open: { offer, answered }, close }: { open: OpenOffer; close: () => void }) {
+  return (
+    <>
+      <p className="text-[16px] leading-snug text-gray-200">{offer.text}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          className={DO}
+          onClick={async () => {
+            close();
+            try {
+              await offer.onYes();
+              answered();
+            } catch {
+              // Not for the console alone: whoever wanted a backup must not think there is one.
+              alert("That did not work. Reload the page and try again.");
+            }
+          }}
+        >
+          {offer.yes}
+        </button>
+        <button
+          className={LATER}
+          onClick={() => {
+            close();
+            offer.onNo?.();
+            // "Later" is for this visit: nobody is asked twice.
+            answered();
+          }}
+        >
+          {offer.no}
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function HeaderOffer({ open }: { open: OpenOffer }) {
   return (
     <HeaderMenu
-      key={offer.label}
+      key={open.offer.label}
       kind="dialog"
-      label={offer.label}
+      label={open.offer.label}
       className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-medium text-gray-300 underline decoration-gray-600 underline-offset-4 hover:text-white"
       panelClassName="w-96 p-4"
     >
-      {(close) => (
-        <>
-          <p className="text-[16px] leading-snug text-gray-200">{offer.text}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              className={DO}
-              onClick={async () => {
-                close();
-                try {
-                  await offer.onYes();
-                  answer(offer.label);
-                } catch {
-                  // Not for the console alone: whoever wanted a backup must not think there is one.
-                  alert("That did not work. Reload the page and try again.");
-                }
-              }}
-            >
-              {offer.yes}
-            </button>
-            <button
-              className={LATER}
-              onClick={() => {
-                close();
-                offer.onNo?.();
-                // "Later" is for this visit: the header is not asked twice.
-                answer(offer.label);
-              }}
-            >
-              {offer.no}
-            </button>
-          </div>
-        </>
-      )}
+      {(close) => <OfferPanel open={open} close={close} />}
     </HeaderMenu>
   );
 }

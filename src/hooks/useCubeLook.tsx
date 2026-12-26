@@ -15,6 +15,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { SKINS, type Skin, type StickerStyle, withFinish, withStickers } from "@wodzik/cubecore/skin";
 import type { Frame } from "@wodzik/cubecore/core";
 import { skinAsHeld } from "../logic/algDrill/hold";
+import { lightSkin } from "../logic/lightSkin";
+import { graphics } from "../services/graphics";
 import { useSmartCubeConnection } from "./useSmartCube";
 import { type KnownCube, listCubes, onCubesChange } from "../services/cubeRegistry";
 import { logoImage, onLogosChange } from "../services/logoStore";
@@ -67,8 +69,11 @@ export function resolveSkin(look: CubeLook, autoSkin: SkinName): Skin {
   // The logo on the white (U) centre, upright as the cube is usually held.
   const withLogo: Skin = image ? { ...base, decals: [...(base.decals ?? []), { select: { stickers: [4] }, image, size: 0.56, rotate: 2 }] } : base;
   const stickered = look.stickers ? withStickers(withLogo, look.stickers) : withLogo;
-  return look.finish ? withFinish(stickered, look.finish) : stickered;
+  return forThisComputer(look.finish ? withFinish(stickered, look.finish) : stickered);
 }
+
+/** Without a graphics card a simpler cube, or each turn shows up late. */
+const forThisComputer = (skin: Skin): Skin => (graphics().software ? lightSkin(skin) : skin);
 
 /**
  * The look for a connected cube: the app's, with the cube's own parts over
@@ -133,7 +138,7 @@ export function useCubeLook(): CubeLookValue {
     useContext(CubeLookContext) ?? {
       look: DEFAULT_LOOK,
       setLook: () => undefined,
-      skin: SKINS.default,
+      skin: forThisComputer(SKINS.default),
       autoSkin: "default",
       cubeLook: null,
     }
