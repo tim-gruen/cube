@@ -64,8 +64,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   };
   const good = (a: CoachAttempt): boolean => {
     if (a.isDNF || a.hintUsed) return false;
-    // the plan trainer has judged it itself (planned, then turned as planned)
-    if (a.trainMode === "plan" && a.passed !== undefined) return a.passed;
+    // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
     if (spec.type === "lookahead") return waited(a) <= spec.maxMs;
@@ -75,6 +74,20 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     .filter(mine)
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
+}
+
+/**
+ * Each solve goes to one block only: of those open when it was done, the one
+ * started last. Finished blocks take part, so that theirs don't count again.
+ */
+export function shareSolves<S extends { at: number }>(blocks: readonly StoredBlock[], solves: readonly S[]): Map<string, S[]> {
+  const mine = blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null).sort((a, b) => b.startedAt! - a.startedAt!);
+  const out = new Map(mine.map((b) => [b.id, [] as S[]]));
+  for (const s of [...solves].sort((a, b) => a.at - b.at)) {
+    const b = mine.find((x) => x.startedAt! <= s.at && out.get(x.id)!.length < x.target);
+    if (b) out.get(b.id)!.push(s);
+  }
+  return out;
 }
 
 export interface Count {

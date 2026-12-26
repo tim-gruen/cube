@@ -63,11 +63,11 @@ import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoa
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
-import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
+import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
 import { heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
-import { unchecked } from "../logic/crossTraining/doneWatch";
+import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { timing } from "../logic/crossTraining/execution";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
 import { canMix } from "../logic/crossTraining/mixed";
@@ -118,6 +118,8 @@ const OPTIMAL_SOLUTIONS_SHOWN = 8;
 const STILL_MS = 350;
 /** Analysing an attempt may take this long; then it is saved without. */
 const ANALYSIS_MS = 8000;
+/** A turn the cube has to send again may come this long after the state report that already holds it. */
+const LOST_TURN_MS = 1500;
 
 const TRAINER_CONFIG: SessionConfig = {
   mode: "solve",
@@ -174,6 +176,8 @@ interface WantedCase {
   caseState: State;
   attempt: TrainerAttempt;
   retry: boolean;
+  /** Its solution has been looked at already. */
+  hinted?: boolean;
 }
 
 interface Summary {
@@ -345,6 +349,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const confirmRef = useRef(confirmManualSetup);
   confirmRef.current = confirmManualSetup;
   const generationSeq = useRef(0);
+  /** A case is on its way. It compares with the cube itself before it is shown. */
+  const generating = useRef(false);
   /** The practice choice the current case was started for. */
   const startedKey = useRef<string | null>(null);
   /** The case asked for from outside, and the same while it is being set up. */
@@ -386,6 +392,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     async (wanted?: WantedCase) => {
       const seq = ++generationSeq.current;
       const stale = () => generationSeq.current !== seq;
+      generating.current = true;
       setIsGenerating(true);
       setGenError(null);
       for (let failures = 0; !stale(); ) {
@@ -403,6 +410,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             continue;
           }
           setGenError({ wanted });
+          generating.current = false;
           setIsGenerating(false);
           return;
         }
@@ -416,7 +424,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setCurrent(next);
         setHint(null);
         setRevealed(null);
-        hintUsedRef.current = false;
+        hintUsedRef.current = !!wanted?.hinted;
+        generating.current = false;
         setIsGenerating(false);
         shownAtRef.current = performance.now();
         // A case someone asked for is wanted now.
@@ -493,14 +502,42 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // "Mark as solved", a state the cube reports, a cube connected: the same case, from where the cube is now.
   const { resyncs, connected } = cube;
   const cubeSeen = useRef({ resyncs, connected });
+  /** The state the cube last reported itself. Kept as it comes: a turn right behind it changes `session.state` at once. */
+  const reportedRef = useRef<State | null>(null);
+  const session = cube.session;
+  useEffect(() => {
+    const off = session?.on("state", (e) => {
+      if (e.reason !== "move") reportedRef.current = e.state;
+    });
+    return () => void off?.();
+  }, [session]);
   useEffect(() => {
     const before = cubeSeen.current;
     cubeSeen.current = { resyncs, connected };
     const changed = resyncs !== before.resyncs || (connected && !before.connected);
-    if (!changed || currentRef.current?.virtual || phaseRef.current === "active" || phaseRef.current === "done") return;
+    if (!changed || generating.current) return;
     const a = currentRef.current;
-    void startNextAttempt(a ? sameCase(a) : undefined);
+    const phase = phaseRef.current;
+    if (a?.virtual) {
+      // Nothing to do with the cube's state, but a disconnect has stopped it.
+      if (phase === "idle" && !coveredRef.current) void startNextAttempt(caseAgain(a));
+      return;
+    }
+    if (phase === "done") return;
+    if (phase !== "active" || !a) return void startNextAttempt(a ? caseAgain(a) : undefined);
+    // A turn got lost on the way: by the turns seen the step is never done, and the clock would run on for ever.
+    const reported = reportedRef.current;
+    if (!reported) return;
+    window.setTimeout(() => {
+      if (currentRef.current !== a || phaseRef.current !== "active" || generating.current || passesThrough(a.caseState, moveLogRef.current, reported)) return;
+      setInfo("The cube lost a turn, so the same case again");
+      void startNextAttempt(caseAgain(a));
+    }, LOST_TURN_MS);
   }, [resyncs, connected, startNextAttempt]);
+  const moveLogRef = useRef(state.moveLog);
+  moveLogRef.current = state.moveLog;
+  /** The case in play once more; a solution looked at stays looked at. */
+  const caseAgain = (a: Attempt): WantedCase => ({ ...sameCase(a), hinted: hintUsedRef.current });
 
   const retryAttempt = useCallback(
     (a: TrainerAttempt) => {
@@ -518,7 +555,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // but an attempt under way no longer matches the cube: the same case again. A case on the screen isn't on the cube.
   const dropMovedAttempt = () => {
     const a = currentRef.current;
-    if (phaseRef.current === "active" && a && !a.virtual) void startNextAttempt(sameCase(a));
+    if (phaseRef.current === "active" && a && !a.virtual && !generating.current) void startNextAttempt(caseAgain(a));
+  };
+  /** Back from a dialog over the case: the time spent in it was no planning. */
+  const lookAgain = () => {
+    if (phaseRef.current !== "ready") return;
+    shownAtRef.current = performance.now();
+    setShownAt(shownAtRef.current);
   };
 
   const newCase = () => {
@@ -541,7 +584,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const s = settingsRef.current;
     const mode = trainModeOf(a.def, s);
     const written = moves.map((m) => m.move);
-    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(written)).length;
+    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const scrambledAt = turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity;
     const times = timing(moves, a.virtual ? shownAtRef.current : Math.max(shownAtRef.current, scrambledAt));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
@@ -611,16 +654,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     return `${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`;
   };
 
-  /** The solver's part, and saving (which never throws). Without an answer it is saved without. */
+  /** Saving (which never throws), then the solver's part: the page may be closed before that is there. */
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
+    saveTrainerAttempt(base);
+    coachProgressChanged();
     let attempt = base;
     try {
       attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
     } catch (err) {
       console.error("Trainer: analysis", err);
+      return;
     }
+    // Deleted meanwhile: it stays deleted.
+    if (!attemptsRef.current.some((x) => x.id === attempt.id)) return;
     saveTrainerAttempt(attempt);
-    coachProgressChanged();
     attemptsRef.current = attemptsRef.current.map((x) => (x.id === attempt.id ? attempt : x));
     setAttempts(attemptsRef.current);
     if (lastAttempt.current?.id === attempt.id) lastAttempt.current = attempt;
@@ -662,6 +709,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   // The verdict stays while the next scramble is turned, until that case is there to look at.
   useEffect(() => {
     if (state.phase === "active") {
+      // One turn, or all of them at once: it is over already, and this verdict is its own.
+      if (finished.current === currentRef.current) return;
       setSummary(null);
       setInfo(null);
     } else if (state.phase === "ready" && !currentRef.current?.virtual) {
@@ -781,7 +830,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           key={review.attempt.id}
           request={review}
           coached={review.coached}
-          onClose={() => setReview(null)}
+          onClose={() => {
+            setReview(null);
+            lookAgain();
+          }}
           onCubeTurned={dropMovedAttempt}
           onRetry={(a) => {
             setReview(null);

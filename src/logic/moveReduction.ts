@@ -81,6 +81,24 @@ export function collapseIdenticalMoves(moves: string[]): string[] {
 }
 
 /**
+ * Both hands turning opposite sides at once arrive mixed up: R2 with L2 as
+ * R L R L. The same turns one side after the other, so that counting them
+ * (collapseIdenticalMoves) finds the two half turns and not four moves.
+ */
+export function oneFaceAtATime(moves: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < moves.length; ) {
+    const face = getMoveBase(moves[i]);
+    let end = i + 1;
+    while (end < moves.length && (getMoveBase(moves[end]) === face || areOppositeFaces(face, getMoveBase(moves[end])))) end++;
+    const run = moves.slice(i, end);
+    out.push(...run.filter((m) => getMoveBase(m) === face), ...run.filter((m) => getMoveBase(m) !== face));
+    i = end;
+  }
+  return out;
+}
+
+/**
  * STM ("slice turn metric") view of a physical move log — for Roux trainer
  * verdicts, where the solver's optimum counts M/E/S slices as ONE move but
  * a smart cube reports a physical slice as TWO opposite face turns (the

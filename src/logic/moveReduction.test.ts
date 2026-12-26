@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { collapseIdenticalMoves, collapseRun, collapseToStm, areOppositeFaces } from "./moveReduction";
+import { collapseIdenticalMoves, collapseRun, collapseToStm, areOppositeFaces, oneFaceAtATime } from "./moveReduction";
 
 describe("areOppositeFaces", () => {
   it("identifies opposite face pairs", () => {
@@ -7,6 +7,18 @@ describe("areOppositeFaces", () => {
     expect(areOppositeFaces("U", "D")).toBe(true);
     expect(areOppositeFaces("F", "B")).toBe(true);
     expect(areOppositeFaces("R", "U")).toBe(false);
+  });
+});
+
+describe("oneFaceAtATime", () => {
+  const count = (alg: string) => collapseIdenticalMoves(oneFaceAtATime(alg.split(" "))).length;
+  it("counts half turns of opposite sides, turned at once, as the two moves they are", () => {
+    expect(count("R L R L")).toBe(2);
+    expect(count("U R L' R L' F")).toBe(4);
+    expect(count("R L R'")).toBe(3); // a turn taken back was made
+  });
+  it("leaves other turns in their order", () => {
+    expect(oneFaceAtATime(["R", "U", "R", "U", "D", "F"])).toEqual(["R", "U", "R", "U", "D", "F"]);
   });
 });
 
