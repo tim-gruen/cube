@@ -201,17 +201,17 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   const frame = frameForBottom(bottom);
   if (spec.type === "recog") {
     const c = llCase(spec.kind, "all", frame);
-    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state });
+    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state, block: { id: block.id } });
   }
   if (spec.type === "cross") {
     const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
     if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state });
+    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
   }
   // F2L, and the lookahead block until its own drill exists
   const slots = spec.type === "lookahead" ? (["FR", "FL", "BR", "BL"] as const) : spec.slots;
   const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
-  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state });
+  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
 }
 
 /** Starts the block (or goes on with it) and opens its place. */
@@ -226,12 +226,22 @@ export async function startBlock(id: string): Promise<void> {
   await openBlock(block);
 }
 
-const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
+/** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
+const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
+  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? "f2l" : spec.type === "recog" ? spec.kind : undefined;
+
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {
   const open = todaysPlan()?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
   const b = open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
+  return b ? asPractice(b) : null;
+}
+
+/** One of today's blocks, also when it is done. */
+export function todaysBlock(id: string): PracticeBlock | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
   return b ? asPractice(b) : null;
 }
 

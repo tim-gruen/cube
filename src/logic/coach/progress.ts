@@ -13,7 +13,7 @@ import type { CoachRow, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "moves" | "hintUsed" | "virtual" | "recognitionMs">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -55,7 +55,8 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   }
   const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join();
   const mine = (a: CoachAttempt): boolean => {
-    if (a.endedAt < since || a.face !== spec.bottom) return false;
+    // the same case once more is known already: practice, but no try
+    if (a.endedAt < since || a.face !== spec.bottom || a.retry) return false;
     if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
     if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
     if (a.type !== "f2l") return false;

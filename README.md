@@ -15,7 +15,7 @@ No backend, no accounts — everything is stored locally in your browser.
 |---|---|
 | **Solve** | Timed speedsolves: random-state scrambles (one is always ready), live scramble tracking with wrong-move repair and turn arrows, automatic start / stop, CFOP / Roux / LBL stage detection, a per-stage recognition / execution breakdown with a 3D replay — the **case** each stage started from (F2L pair, OLL, PLL, CMLL), one click from its algorithms, and your cross against the optimal one — one click from practising that exact cross. Sessions, statistics, share links. |
 | **Practice → Algorithms** | Algorithm sets (F2L, OLL, PLL, CMLL, COLL, ZBLL, VLS, … and your own): execute cases on the cube, times per algorithm, learning status. Built-in sets are fixed — add your own algorithms to their cases, pick the default, hide cases you don't use, or duplicate a set as your own (fully editable). |
-| **Practice → Steps** | Step trainers with **known-optimal scrambles** (below), in *Scramble* mode (the case scrambled on your cube) or *Recognize* mode (the case on the screen, the time to your first turn measured). |
+| **Practice → Steps** | Step trainers with **known-optimal scrambles** (below), scrambled on your cube or shown on the screen only (*Options*; the time to your first turn is measured). |
 | **Practice → Blindfolded** | Old Pochmann blindfolded: letter schemes (Speffz, ruwix), memo from the cube, execution followed letter by letter, letters read aloud. |
 | **Practice → Time Attack** | Every case of a set in one timed run. |
 | **Versus** | Two smart cubes, one scramble, 3-2-1 and race. |
@@ -40,15 +40,30 @@ solution from where you are now) and the optimal solutions afterwards.
 | **Roux** | FS · FB · FB+DR · SS · SB last slot · CMLL · EOLR · LSE | 2–6 · 3–8 · 2–7 · 3–10 · 2–9 · — · 3–10 · 3–12 |
 | **ZZ** | EOLine · EOCross · Block | 2–9 · 3–10 · 3–10 |
 
-Any colour down (colour neutral), retry of the exact same case, and
-**Ladder**: after each attempt, if at least 80% of your last 10 at this
-length were optimal, the next ones get one move longer.
+Any colour down (colour neutral), and the exact same case again: with the
+button, or by turning the bottom face four times after an attempt.
+
+**One hold.** The line above the scramble says how to hold the cube
+("Yellow on top, green in front"). The letters and the cube on screen are
+always for that hold. You can scramble white on top instead (*Options*);
+then the page says when to turn the cube over.
+
+**Plan first** (crosses): the time runs from your first turn, and you pass
+when the cross is at most one move over optimal without a pause of more than
+0.5 s. Both limits, and a time limit for planning, are in *Options*. *Free*
+only times you.
+
+**Difficulty**: *Adapts to you* starts at 5 moves and goes on after 8 passes
+in 10, back after 6 misses; after 7 moves come mixed lengths, then 15, 10
+and 8 seconds to plan. *Mixed, like real solves* draws the lengths as often
+as they come up in real scrambles (`scripts/cross-length-distribution.ts`).
+Or always one length.
 
 The next scramble is generated **from wherever your cube is** — there is
 no re-solving between attempts. *Mark as solved* recovers from any
 tracking drift.
 
-**Review an attempt:** press *Replay mine*, play any optimal solution, or
+**Review an attempt:** press *Look at this attempt* or *Step through it* in its summary, or
 open the play button in recent attempts. Replay keeps each recorded turn
 and pause, with cube rotations when gyroscope recording was enabled.
 Switch to even pace, step or scrub through moves, and use cross/target
@@ -71,7 +86,7 @@ be reconstructed.
   Giiker** and compatible (see smartcube-web-bluetooth below).
 
 The app also works without a cube — browsing and drilling algorithms on the
-screen, Recognize mode, analysing scrambles — but the live tracking is the
+screen, step cases on the screen, analysing scrambles — but the live tracking is the
 point.
 
 ## Running
