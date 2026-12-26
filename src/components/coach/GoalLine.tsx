@@ -60,8 +60,9 @@ export function GoalLine({ gap }: { gap: Gap }) {
         description={`Your average solve, ${s2(gap.averageMs)} s, against ${gap.level}.00 s. ${stages.map((s) => `${LABEL[s.id]} ${s1(s.nowMs)} s, ${overText(s.overMs)}`).join(". ")}.`}
       />
       <div className="relative mt-3 h-11 text-[15px] leading-snug tabular-nums" aria-hidden>
-        {stages.map((s) => (
-          <div key={s.id} className="absolute top-0 whitespace-nowrap" style={{ left: `${(s.from / scale) * 100}%` }}>
+        {stages.map((s, i) => (
+          // a short cross on a narrow screen: its label still ends before the next one
+          <div key={s.id} className="absolute top-0 whitespace-nowrap" style={{ left: i === 1 ? `max(${(s.from / scale) * 100}%, 3.25rem)` : `${(s.from / scale) * 100}%` }}>
             <div className="text-gray-300">
               {LABEL[s.id]} <span className="hidden sm:inline">{s1(s.nowMs)} s</span>
             </div>

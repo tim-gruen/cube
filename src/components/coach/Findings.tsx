@@ -1,10 +1,12 @@
-/** What hundreds of solves show: at most three sentences, each with what to do. The numbers open on request. */
+/**
+ * What hundreds of solves show besides the weakness of today's plan, each with
+ * what to do. Closed at first: the plan is what to do now, and a second list
+ * of advice beside it would ask to be done as well.
+ */
 
 import type { Finding } from "../../logic/coach/findings";
 import type { StoredPlan } from "../../logic/coach/types";
-import { More, Section } from "./parts";
-
-const SHOWN = 3;
+import { More } from "./parts";
 
 function One({ f }: { f: Finding }) {
   return (
@@ -26,34 +28,21 @@ function One({ f }: { f: Finding }) {
   );
 }
 
-export function Findings({ findings, plan, whys, solves }: { findings: readonly Finding[]; plan: StoredPlan | null; whys: ReadonlyMap<string, string>; solves: number }) {
-  // what the plan already gives as its reason is not said twice on one page
+export function Findings({ findings, plan, whys }: { findings: readonly Finding[]; plan: StoredPlan | null; whys: ReadonlyMap<string, string> }) {
+  // what the plan already works on is not said twice on one page. Seeing the OLL and
+  // seeing the PLL are one thing to it: the solves after either ask for both.
   const said = new Set(plan?.blocks.map((b) => whys.get(b.skill) ?? b.why));
-  const fresh = findings.filter((f) => !said.has(f.title));
-  const top = fresh.slice(0, SHOWN);
-  const rest = findings.filter((f) => !top.includes(f));
+  const one = (skill: string) => (skill.startsWith("recog:") ? "recog" : skill);
+  const trained = new Set(plan?.blocks.map((b) => one(b.skill)));
+  const others = findings.filter((f) => !said.has(f.title) && !(f.skill && trained.has(one(f.skill))));
+  if (!others.length) return null;
   return (
-    <Section title="What stands out">
-      {findings.length === 0 ? (
-        <p className="max-w-prose text-[15px] text-gray-300">
-          {solves < 40 ? "From 40 solves on, the coach looks for habits that cost you time." : `No single habit stands out in your last ${solves} solves. The plan goes by the seconds over your goal.`}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-4">
-          {top.map((f) => (
-            <One key={f.id} f={f} />
-          ))}
-        </ul>
-      )}
-      {rest.length > 0 && (
-        <More label={fresh.length > SHOWN ? `Show ${rest.length} more` : rest.length === 1 ? "Show the one today's plan already covers" : `Show the ${rest.length} today's plan already covers`}>
-          <ul className="flex flex-col gap-4">
-            {rest.map((f) => (
-              <One key={f.id} f={f} />
-            ))}
-          </ul>
-        </More>
-      )}
-    </Section>
+    <More label="What else costs you time">
+      <ul className="flex flex-col gap-4">
+        {others.map((f) => (
+          <One key={f.id} f={f} />
+        ))}
+      </ul>
+    </More>
   );
 }
