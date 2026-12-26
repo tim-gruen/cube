@@ -55,6 +55,7 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { useGoalLevel } from "../hooks/useGoalLevel";
+import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
@@ -573,6 +574,7 @@ function SolvePageInner({
     const facts = addSolveInsights(record, sessions);
     // a scramble picked by hand is no fair test of a goal
     if (facts && !wasCustomScramble && method === "CFOP") recordFocusSolve(facts);
+    noteSolve(record, facts);
     // Only mirror into the visible "this session" list/stats if it actually
     // landed in this session — a Custom-Scrambles-routed solve is reviewed
     // by switching to that session instead.
@@ -783,10 +785,11 @@ function SolvePageInner({
           )}
         </section>
 
-        {/* The cube and the last result share one place. The cube stays mounted (it follows every turn), only hidden. */}
-        <div className={`relative grid items-start ${holdingLastResult ? "" : "min-h-[24rem]"}`}>
+        {/* The cube and the last result share one place, as high for both: nothing below may move at the first turn.
+            The cube stays mounted (it follows every turn), only hidden. */}
+        <div className="relative grid min-h-[min(24rem,44vh)]">
           <div className={`col-start-1 row-start-1 flex flex-col items-start gap-6 sm:flex-row ${holdingLastResult ? "invisible absolute" : ""}`} aria-hidden={holdingLastResult}>
-            <div className={viewPrefs.backView === "side-by-side" ? "aspect-[2/1] w-[min(100%,44rem)]" : "aspect-square w-72 sm:w-96"}>
+            <div className={viewPrefs.backView === "side-by-side" ? "aspect-[2/1] w-[min(100%,44rem)]" : "aspect-square w-72 sm:w-[min(24rem,44vh)]"}>
               <CubeVisualisation
                 ref={cubeRef}
                 followGyro
@@ -800,12 +803,12 @@ function SolvePageInner({
                 className="size-full"
               />
             </div>
-            <div className={`aspect-square w-72 sm:w-96 ${viewPrefs.flatView ? "" : "hidden"}`}>
+            <div className={`aspect-square w-72 sm:w-[min(24rem,44vh)] ${viewPrefs.flatView ? "" : "hidden"}`}>
               <CubeVisualisation ref={flatCubeRef} visualization="2D" background="none" controlPanel="none" dragInput="none" setupAlg="" className="size-full" />
             </div>
           </div>
           {holdingLastResult && summaryRecord && (
-            <div className="col-start-1 row-start-1 min-w-0">
+            <div className="col-start-1 row-start-1 flex min-w-0">
               <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} onOpen={openAnalysis} />
             </div>
           )}
