@@ -27,6 +27,7 @@
 
 import type { AlgorithmCase, AlgorithmVariant, AlgorithmAttempt, DisplayConfig, LearningStatus } from "../types/algorithm";
 import { computeVariantStatsAttempts } from "../logic/statistics";
+import { isWithdrawn } from "../algs/withdrawn";
 
 export function isQuotaExceededError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22);
@@ -279,6 +280,7 @@ export function migrateToBuiltIn(raw: CasesOverlay, base: AlgorithmCase[]): { ov
       const unmatched = [...bc.algList];
       let defaultId: string | undefined;
       for (const fv of fc.algList) {
+        if (isWithdrawn(fc.name, fv.alg)) continue; // else it would come back as one of your own
         const i = unmatched.findIndex((bv) => normAlg(bv.alg) === normAlg(fv.alg));
         let id: string;
         if (i >= 0) {
