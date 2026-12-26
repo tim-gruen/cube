@@ -415,6 +415,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const seq = ++generationSeq.current;
       const stale = () => generationSeq.current !== seq;
       comingCase.current = wanted ?? null;
+      if (!connectedRef.current) setLost(null); // asked for something else meanwhile
       setIsGenerating(true);
       setGenError(null);
       // A scramble starts from where the cube is. Without one there is none; when it is back this goes on.
@@ -1005,7 +1006,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {connected ? (
                 <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
                   {info && `${info}. `}
-                  {planning && (pairToo ? `Plan the cross and find a pair, to start it within ${pairWait(settings) / 1000} s of the cross. ` : `${current?.variant ? `${goal} ` : ""}Plan all of it. `)}Your first turn starts the time.
+                  {planning && (pairToo ? `Plan the cross and find a pair, to start it within ${pairWait(settings) / 1000}\u00a0s of the cross. ` : `${current?.variant ? `${goal} ` : ""}Plan all of it. `)}Your first turn starts the time.
                 </p>
               ) : (
                 <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? `${info}.` : goal}</p>
@@ -1035,6 +1036,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   {...summary}
                   mark={settings.passMark}
+                  main={connected}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   retryHint={connected && (scrambling || covered) ? `or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}

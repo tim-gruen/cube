@@ -47,6 +47,8 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
+  /** Its button is the page's main one (without a cube, connecting comes first). */
+  main: boolean;
   onRetry?: () => void;
   /** How to do the same with the cube. */
   retryHint?: string;
@@ -59,7 +61,7 @@ interface TrainerSummaryProps {
   note?: string | null;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
@@ -132,7 +134,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
           {/* The same size either way: it must not move when the coach's way turns up beside it. */}
           {onRetry && (
-            <button onClick={onRetry} className={followable ? `${SECONDARY} h-12! px-6!` : PRIMARY}>
+            <button onClick={onRetry} className={followable || !main ? `${SECONDARY} h-12! px-6!` : PRIMARY}>
               Try this case again
             </button>
           )}
