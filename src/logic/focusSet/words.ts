@@ -9,6 +9,9 @@
 import { type FocusResult, type FocusSet, judged, markText, summarise } from "./focusSet";
 import { type FocusGoal, goalById, MEASURES } from "./goals";
 
+/** A value over its mark: rounding must not say "0.9 s, the mark is 0.9 s". */
+const over = (ms: number, max: number) => (markText(ms) === markText(max) ? `${(Math.max(ms, max + 10) / 1000).toFixed(2)} s` : markText(ms));
+
 /** The solve against the set's goal. `advice`: what the takeaway says about the same topic, if anything. */
 export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, advice: string | null): { what: string; next: string | null } {
   const rule = s.rules[0];
@@ -19,11 +22,9 @@ export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, a
   if (r.pass) return { what: `Passed. ${name} ${markText(r.value!)}.`, next: null };
   if (r.missedGuard) {
     const g = r.missedGuard;
-    return { what: `Missed: the goal was met, but ${MEASURES[g.measure].name === "F2L" ? "F2L" : MEASURES[g.measure].name.toLowerCase()} took ${markText(g.value)}. The limit is ${markText(g.max)}.`, next: "Turn at your normal speed. Slower turning only hides the wait." };
+    return { what: `Missed: the goal was met, but ${MEASURES[g.measure].name === "F2L" ? "F2L" : MEASURES[g.measure].name.toLowerCase()} took ${over(g.value, g.max)}. The limit is ${markText(g.max)}.`, next: "Turn at your normal speed. Slower turning only hides the wait." };
   }
-  // rounding must not say "0.9 s, the mark is 0.9 s"
-  const v = markText(r.value!) === markText(rule.max) ? `${(r.value! / 1000).toFixed(2)} s` : markText(r.value!);
-  return { what: `Missed. ${name} ${v}, the mark is ${markText(rule.max)}.`, next: advice ?? s.cue };
+  return { what: `Missed. ${name} ${over(r.value!, rule.max)}, the mark is ${markText(rule.max)}.`, next: advice ?? s.cue };
 }
 
 /** "3 of 5 passed, 3 to go"; "8 solves to go" before the first. */

@@ -95,10 +95,16 @@ describe("the set", () => {
     expect(removeSolve(s, "s2")).toMatchObject({ endedAt: null });
     expect(removeSolve(s, "none")).toBe(s);
   });
-  it("tightens a step after a good set, stays in between, loosens after a poor one", () => {
-    expect(summarise(run([good(1), good(2), good(3), bad(4)]))).toMatchObject({ passed: 3, of: 4, nextMark: 900, step: "tighter", averageMs: 14000, againstUsualMs: -500 });
+  it("tightens after a good set, stays in between, loosens after a poor one", () => {
+    const close = (n: number) => solve(n, [950, 400, 400, 400]);
+    expect(summarise(run([close(1), close(2), close(3), bad(4)]))).toMatchObject({ passed: 3, of: 4, nextMark: 900, step: "tighter", averageMs: 14000, againstUsualMs: -500 });
     expect(summarise(run([good(1), good(2), bad(3), bad(4)]))).toMatchObject({ nextMark: 1000, step: "same" });
     expect(summarise(run([bad(1), good(2), bad(3), bad(4)]))).toMatchObject({ nextMark: 1100, step: "looser" });
+  });
+  it("tightens to what the set reached when that is far under the mark", () => {
+    const easy = (n: number) => solve(n, [660, 400, 400, 400]);
+    expect(summarise(run([easy(1), easy(2), easy(3), bad(4)])).nextMark).toBe(700);
+    expect(summarise(run([good(1), good(2), good(3), good(4)])).nextMark).toBe(500);
   });
   it("stops tightening at the target", () => {
     const s = [1, 2, 3, 4].reduce((a, n) => addSolve(a, good(n), 9), newSet({ size: 4, mark: 500 }));

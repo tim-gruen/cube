@@ -5,8 +5,8 @@
  *
  * Marks come from the solver, not from a table: the first mark is what about
  * two in three of the recent solves already reach, a set passed at 75 % or
- * more tightens it by a step down to the level's target, one under 40 %
- * loosens it (practice works best while most tries succeed; research §8).
+ * more tightens it to what two in three of its solves reached (a step at
+ * least, never under the level's target), one under 40 % loosens it (practice works best while most tries succeed; research §8).
  * Guards sit at what 85 % of recent solves reach: they catch a solve slowed
  * down to hide the wait and leave normal ones alone.
  *
@@ -212,7 +212,9 @@ export function summarise(s: FocusSet): FocusSummary {
   const averageMs = rs.length ? rs.reduce((a, r) => a + r.timeMs, 0) / rs.length : null;
   const mark = s.rules[0].max;
   const good = rs.length > 0 && rate >= TIGHTEN_AT;
-  const nextMark = good ? Math.max(s.target, mark - STEP_MS) : rs.length > 0 && rate < LOOSEN_BELOW ? mark + STEP_MS : mark;
+  // A step alone left a mark nobody could miss when the set was far under it.
+  const reached = quantile(rs.flatMap((r) => r.value ?? []), 0.66);
+  const nextMark = good ? Math.max(s.target, Math.min(mark - STEP_MS, roundUp(reached, STEP_MS))) : rs.length > 0 && rate < LOOSEN_BELOW ? mark + STEP_MS : mark;
   return {
     passed,
     of: rs.length,
