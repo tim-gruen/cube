@@ -256,6 +256,20 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const x = n([10, 8], [15, 12]);
     return { title: `${x.target} crosses with the first pair`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(max)} of it, ${inOf(x)}`, ...x, spec: { type: "cross-pair", level: moves, bottom, maxPauseMs: 500, maxWaitMs: max } };
   }
+  if (skill === "two-pairs") {
+    const prev = last?.spec.type === "cross-pairs" ? { max: last.spec.maxSecondWaitMs, level: last.spec.level } : null;
+    const here = attempts.filter((a) => a.type === "cross-pairs").slice(0, 30);
+    const waits = (k: 0 | 1, goal: number) => {
+      const tried = here.flatMap((a) => (k ? a.secondPair : a.firstPair)?.waitMs ?? []);
+      return Math.min(2000, own(tried.length >= FEWEST ? tried : rows.flatMap((r) => (r.pairs[k]?.ok ? [r.pairs[k].look + TURN_ALLOWANCE_MS] : [])), goal));
+    };
+    const { first, pair } = GAP_TARGETS[level];
+    const { max, level: moves } = ladder(last, prev, waits(1, pair), tenth(pair), { first: 2, min: 1, max: 6 });
+    // what is tightened is the second wait; the first only has to stay what it is
+    const maxWaitMs = tenth(Math.max(first, waits(0, first)));
+    const x = n([10, 9], [14, 13], 0.6);
+    return { title: `${x.target} crosses with two pairs`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(maxWaitMs)} of it, second within ${s1(max)} of the first, ${inOf(x)}`, ...x, spec: { type: "cross-pairs", level: moves, bottom, maxPauseMs: 500, maxWaitMs, maxSecondWaitMs: max } };
+  }
   if (skill === "lookahead") {
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
     const x = n([8, 9], [12, 13], 0.6);
@@ -334,7 +348,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
 export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "clean"> | null {
   if (skill === "cross") return "cross_flow";
   if (skill === "first-pair") return "first_pair";
-  if (skill === "lookahead") return "f2l_flow";
+  if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
   return skill.startsWith("recog:") ? "last_layer" : null;
 }
 

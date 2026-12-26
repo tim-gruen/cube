@@ -151,7 +151,7 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
       part: "f2l_turn",
       title: `Your ${POSITION[k]} pair takes ${s1(h.m)} longer than the other three.`,
       // the turns of the first pair: the wait before it has its own question
-      how: k === 0 ? { id: "pair-stop" } : { id: "late-pair", pair: k + 1 },
+      how: k === 0 ? { id: "pair-stop" } : k === 1 ? { id: "second-pair" } : { id: "late-pair", pair: k + 1 },
       effectMs: h.m,
       n: h.n,
       of: "solves",

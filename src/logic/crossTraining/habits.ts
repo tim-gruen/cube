@@ -75,15 +75,16 @@ function needsBottomTurn(s: CrossState): boolean {
 const place = (s: CrossState, e: number) => s[e] >> 1;
 const flipped = (s: CrossState, e: number) => s[e] % 2 === 1;
 
-const SITUATIONS: { id: string; when: string; is: (s: CrossState) => boolean }[] = [
-  { id: "flipped-bottom", when: "with an edge in the bottom layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) >= 4 && place(s, e) <= 7 && flipped(s, e)) },
-  { id: "flipped-top", when: "with an edge in the top layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) <= 3 && flipped(s, e)) },
+const SITUATIONS: { id: string; how: PracticeRef["id"]; when: string; is: (s: CrossState) => boolean }[] = [
+  { id: "flipped-bottom", how: "cross-flipped-bottom", when: "with an edge in the bottom layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) >= 4 && place(s, e) <= 7 && flipped(s, e)) },
+  { id: "flipped-top", how: "cross-flipped-top", when: "with an edge in the top layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) <= 3 && flipped(s, e)) },
   {
     id: "swapped",
+    how: "cross-swapped",
     when: "with two bottom edges in each other's places",
     is: (s) => EDGES.some((a) => EDGES.some((b) => a < b && bottomOffset(s, a) !== null && bottomOffset(s, b) !== null && place(s, a) === 4 + b && place(s, b) === 4 + a)),
   },
-  { id: "bottom-turn", when: "that need a turn of the bottom layer", is: needsBottomTurn },
+  { id: "bottom-turn", how: "cross-bottom-turn", when: "that need a turn of the bottom layer", is: needsBottomTurn },
 ];
 
 const crossOf = (a: TrainerAttempt): CrossState | null => {
@@ -153,12 +154,12 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
     // A stop of ten seconds is no worse a sign than one of three.
     const stop = compare(rows((a) => Math.min(3, (a.longestPauseMs ?? 0) / 1000)));
     const of = [
-      { ...over, enough: 0.7, how: "cross-moves" as const, text: `Crosses ${x.when} cost you ${over.withIt.toFixed(1)} extra moves, the others ${over.without.toFixed(1)}.` },
-      { ...stop, enough: 0.25, how: "cross-stops" as const, text: `In crosses ${x.when} your longest stop is ${sec(stop.withIt)} on average, in the others ${sec(stop.without)}.` },
+      { ...over, enough: 0.7, text: `Crosses ${x.when} cost you ${over.withIt.toFixed(1)} extra moves, the others ${over.without.toFixed(1)}.` },
+      { ...stop, enough: 0.25, text: `In crosses ${x.when} your longest stop is ${sec(stop.withIt)} on average, in the others ${sec(stop.without)}.` },
     ].filter((c) => c.score >= CLEAR && c.withIt - c.without >= c.enough);
     // One thing about one situation is enough.
     const best = of.sort((p, q) => q.score - p.score)[0];
-    if (best) found.push({ id: x.id, text: best.text, how: { id: best.how }, score: best.score });
+    if (best) found.push({ id: x.id, text: best.text, how: { id: x.how }, score: best.score });
   }
 
   const hidden = whole.flatMap((a) => {
@@ -192,7 +193,7 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
     const c = compare(rows);
     const passed = (yes: boolean) => `${rows.filter((r) => r.yes === yes && r.value).length} of ${rows.filter((r) => r.yes === yes).length}`;
     if (c.score >= CLEAR && c.withIt - c.without >= 0.3)
-      found.push({ id: "plan-longer", score: c.score, how: { id: "cross-stops" }, text: `Of the tries you planned for ${sec(middle / 1000)} or longer, ${passed(true)} passed, of the shorter ones ${passed(false)}.` });
+      found.push({ id: "plan-longer", score: c.score, how: { id: "plan-longer" }, text: `Of the tries you planned for ${sec(middle / 1000)} or longer, ${passed(true)} passed, of the shorter ones ${passed(false)}.` });
   }
 
   return found

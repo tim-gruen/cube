@@ -14,9 +14,7 @@
  * belongs into backups.
  */
 
-import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
 import type { Face } from "@wodzik/cubecore/core";
-import { solvedState } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
@@ -29,9 +27,7 @@ import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { STEP } from "../logic/lookahead/pace";
-import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { cubecoreSolver } from "./cubecoreSolver";
 import { openAlikes, openDrill, openLastTurn } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
@@ -271,25 +267,12 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     const now = lookaheadSettings().pace;
     return openLookahead({ block: block.id, pace: block.done ? null : (setup.pace ?? (setup.slower && now !== null ? now - STEP : null)) });
   }
-  const bottom = spec.bottom as Face;
-  const frame = frameForBottom(bottom);
-  if (spec.type === "recog") {
-    const c = llCase(spec.kind, "all", frame);
-    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state, block: { id: block.id } });
-  }
-  if (spec.type === "cross") {
-    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
-    if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
-  }
-  if (spec.type === "cross-pair") {
-    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
-    if (!r) throw new Error("No cross of this length");
-    return openTrainer({ type: "cross-pair", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxWaitMs: spec.maxWaitMs } } });
-  }
-  const slots = spec.slots;
-  const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
-  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
+  // no case with it: the trainer draws one of this kind from where the cube is, so the first scramble is as short as the next ones
+  const open = { bottom: spec.bottom as Face, virtual: spec.type === "recog" };
+  if (spec.type === "recog") return openTrainer({ ...open, type: spec.kind, variant: "all", block: { id: block.id } });
+  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
+  const { type, level, bottom: _, ...cross } = spec;
+  openTrainer({ ...open, type, level, block: { id: block.id, cross } });
 }
 
 /** A set of a block that is not in today's plan any more (another day, an import) has nothing to count. */

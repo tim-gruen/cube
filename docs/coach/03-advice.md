@@ -79,7 +79,7 @@ One weakness has one name and one number on every page.
 | Question | Answered by | Entry |
 |---|---|---|
 | Which slot is seen late | F2L patterns | `slot-unseen` (slots) |
-| Which pair of the four | F2L patterns | `late-pair` (pair) |
+| Which pair of the four | F2L patterns | `first-pair`, `second-pair`, `late-pair` (pair 3, 4) |
 | After what: a long pair, a pair at the back | F2L patterns | `after-long`, `after-back` |
 | A piece out of sight, a piece stuck in a slot | F2L patterns | `hidden-piece`, `stuck-piece` |
 | From which beat on it breaks down | F2L patterns | `pace-limit` |
@@ -89,6 +89,10 @@ One weakness has one name and one number on every page.
 | The wait before pairs as a whole | coach, only when no pattern is found | `f2l-pauses` |
 
 `coach/f2lFindings` brings the patterns into the plan. One case, or pieces stuck in a slot, stands for "too many turns in F2L" only from 40 % of it on (rule of thumb); below that it is what the finding is based on. Two findings with the same exercise become one. On the Solve page the strongest pattern comes in through `standsOutFrom()`.
+
+The second pair has its own drill, the cross with two pairs (`second-pair`, skill `two-pairs`).
+
+Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
 
 Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
 

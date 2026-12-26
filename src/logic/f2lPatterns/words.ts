@@ -41,7 +41,7 @@ function habitText(h: Habit): StatementText {
       case "stuck":
         return ["Pairs with a piece stuck in another slot often come late.", { id: "stuck-piece" }];
       case "order":
-        return [`The ${ORDER[h.order! - 1]} pair often comes late.`, h.order === 1 ? { id: "first-pair" } : { id: "late-pair", pair: h.order! }];
+        return [`The ${ORDER[h.order! - 1]} pair often comes late.`, h.order === 1 ? { id: "first-pair" } : h.order === 2 ? { id: "second-pair" } : { id: "late-pair", pair: h.order! }];
       case "long":
         return [`After a pair of ${LONG} turns or more, the next often comes late.`, { id: "after-long" }];
       case "after-back":

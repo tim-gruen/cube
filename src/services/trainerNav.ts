@@ -19,8 +19,8 @@ export interface TrainerRequest {
   bottom: Face;
   /** Recognize mode (the case on the screen) — else scrambled on the cube. */
   virtual: boolean;
-  /** The case itself (the whole cube, as in the solve). */
-  caseState: State;
+  /** The case itself (the whole cube, as in the solve). Absent: a new one by the settings asked for, from where the cube is. */
+  caseState?: State;
   /** Opened for a block of the coach's plan (services/coachPlan): it runs with the block's own pass mark. */
   block?: { id: string; cross?: { maxPauseMs: number; maxMoves?: number; maxWaitMs?: number; maxSecondWaitMs?: number } };
 }

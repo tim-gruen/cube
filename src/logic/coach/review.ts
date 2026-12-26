@@ -23,6 +23,7 @@ const DAY = 86_400_000;
 export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
   if (skill === "cross") return (r) => r.parts.cross;
   if (skill === "first-pair") return (r) => (r.pairs[0]?.ok ? r.pairs[0].look : null);
+  if (skill === "two-pairs") return (r) => (r.pairs[1]?.ok ? r.pairs[1].look : null);
   if (skill === "lookahead") return (r) => r.parts.f2l_wait;
   if (skill === "slots:all" || skill === "slots:moves") return (r) => r.parts.f2l_turn;
   if (skill.startsWith("slots:")) {
@@ -63,6 +64,7 @@ export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
 const SKILL_NAME: Record<string, string> = {
   cross: "Cross",
   "first-pair": "Wait before the first pair",
+  "two-pairs": "Wait before the second pair",
   lookahead: "Waiting in F2L",
   "slots:all": "Turning in F2L",
   "slots:moves": "Turning in F2L",

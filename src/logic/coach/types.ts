@@ -113,6 +113,8 @@ export interface CoachRow {
 export type SkillId =
   | "cross"
   | "first-pair"
+  /** The cross and two pairs: finding the second while the first goes in. */
+  | "two-pairs"
   | "lookahead"
   | `slots:${string}`
   | `drill:${string}`
@@ -141,6 +143,8 @@ export type BlockSpec =
   | { type: "cross"; level: number; bottom: string; maxPauseMs: number; maxMoves: number }
   /** Cross + first pair: the cross without a stop, and the pair begun within `maxWaitMs` of it. */
   | { type: "cross-pair"; level: number; bottom: string; maxPauseMs: number; maxWaitMs: number }
+  /** The same with a second pair, begun within `maxSecondWaitMs` of the first. */
+  | { type: "cross-pairs"; level: number; bottom: string; maxPauseMs: number; maxWaitMs: number; maxSecondWaitMs: number }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
   /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */

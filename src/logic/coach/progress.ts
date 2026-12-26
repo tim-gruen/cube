@@ -9,12 +9,13 @@
 
 import type { TrainerAttempt } from "../../types/trainer";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
+import { keepsMark } from "../crossTraining/firstPair";
 import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair" | "secondPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -78,7 +79,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "lookahead") return a.type === "lookahead";
   if (a.face !== spec.bottom) return false;
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
-  if (spec.type === "cross-pair") return a.type === "cross-pair" && a.targetLength === spec.level;
+  if (spec.type === "cross-pair" || spec.type === "cross-pairs") return a.type === spec.type && a.targetLength === spec.level;
   if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
   return isF2lTry(a, spec.slots);
 }
@@ -101,11 +102,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     if (spec.type === "lookahead" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
-    if (spec.type === "cross-pair") {
-      // as the trainer judges it (crossTraining/passMark): an xcross is more than was asked for
-      if (!a.firstPair) return false;
-      return a.firstPair.waitMs === null || (longestPause(a) <= spec.maxPauseMs && a.firstPair.waitMs <= spec.maxWaitMs);
-    }
+    if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };

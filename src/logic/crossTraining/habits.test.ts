@@ -50,6 +50,7 @@ describe("what stands out", () => {
     const [first, ...rest] = habits(tries(40, random, (s) => { const u = usual(random); return { ...u, overhead: Math.min(u.overhead, 2) + (flippedBelow(s) ? 3 : 0) }; }), DEFAULT_PASS_MARK);
     expect(first.id).toBe("flipped-bottom");
     expect(first.text).toMatch(/^Crosses with an edge in the bottom layer the wrong way round cost you \d\.\d extra moves, the others \d\.\d\.$/);
+    expect(first.how).toEqual({ id: "cross-flipped-bottom" });
     expect(howTo(first.how).how.length).toBeGreaterThan(0);
     expect(rest.length).toBeLessThanOrEqual(1);
   });

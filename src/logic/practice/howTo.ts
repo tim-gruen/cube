@@ -35,10 +35,16 @@ export const PRACTICE_IDS = [
   "cross-stops",
   "cross-moves",
   "cross-undo",
+  "cross-flipped-bottom",
+  "cross-flipped-top",
+  "cross-swapped",
+  "cross-bottom-turn",
+  "plan-longer",
   "short-plan",
   "first-pair",
   // F2L
   "f2l-pauses",
+  "second-pair",
   "late-pair",
   "hidden-piece",
   "stuck-piece",
@@ -161,6 +167,66 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "Turns you take back in the cross get rarer.",
     basis: "thumb",
   }),
+  "cross-flipped-bottom": () => ({
+    kind: "drill",
+    how: [
+      "Look for it first: a cross edge in the bottom layer whose cross colour is on the side, not below.",
+      "Turn that side once: the edge is in the middle layer. Turn the bottom until its place is under the next side, put it in with one turn, and turn the bottom back.",
+      "Of the two ways round, take the one whose first turn also brings another cross edge closer.",
+    ],
+    cue: "Is a cross edge flipped at the bottom? Plan it first.",
+    exercise: { skill: "cross" },
+    check: "These crosses take you no more extra moves than the others.",
+    basis: "thumb",
+  }),
+  "cross-flipped-top": () => ({
+    kind: "drill",
+    how: [
+      "Look for it first: a cross edge on top whose cross colour is on the side, not on top.",
+      "Turn the top until the edge is over the place next to its own, not over its own.",
+      "One turn of that side brings it into the middle layer, one turn of the next side puts it in. Was an edge in place under the first side? Turn that side back.",
+    ],
+    cue: "Is a cross edge flipped on top? Bring it over the place next to its own, then in from the side.",
+    exercise: { skill: "cross" },
+    check: "These crosses take you no more extra moves than the others.",
+    basis: "thumb",
+  }),
+  "cross-swapped": () => ({
+    kind: "drill",
+    how: [
+      "Turning the bottom never parts two edges that have changed places. One of them has to go up, so plan these two first.",
+      "Take one up with a half turn and turn the top until it is over its own place. Another half turn swaps it with the other edge.",
+      "Now the other one is on top: turn it over its place and bring it down.",
+    ],
+    cue: "Have two edges at the bottom changed places? Plan those two first.",
+    exercise: { skill: "cross" },
+    check: "These crosses take you no more extra moves than the others.",
+    basis: "thumb",
+  }),
+  "cross-bottom-turn": () => ({
+    kind: "drill",
+    how: [
+      "Put the edges in beside each other in the right order, whether or not they match their centres yet. The centres show the order.",
+      "Turn the bottom once for all of them: at the end, or earlier where that brings an edge straight to its place.",
+      "In your head, add that turn to the plan, so that it does not surprise you.",
+    ],
+    cue: "Match the cross edges to each other first, then turn the bottom once.",
+    exercise: { skill: "cross" },
+    check: "These crosses take you no more extra moves than the others.",
+    basis: "thumb",
+  }),
+  "plan-longer": () => ({
+    kind: "drill",
+    how: [
+      "Take as long as you need. Do not start before you have gone through the whole cross once with closed eyes.",
+      "Notice how many seconds that took. This is your planning time for now.",
+      "Eight of ten passed? Give yourself two seconds less.",
+    ],
+    cue: "Use the whole inspection: start when you know the last turn of the cross.",
+    exercise: { skill: "cross" },
+    check: "More of your crosses pass, and later the same number with less planning.",
+    basis: "thumb",
+  }),
   "short-plan": () => ({
     kind: "aware",
     how: ["Do not start when you have the cross. Start when you also know one piece of the first pair."],
@@ -191,6 +257,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     cue: "Once a pair is joined on top, stop watching it and look for the next corner.",
     exercise: { skill: "lookahead" },
     check: "The pauses in your F2L add up to less.",
+    basis: "source",
+  }),
+  "second-pair": () => ({
+    kind: "drill",
+    how: [
+      "Know the first pair before you start, so that your eyes are free while it goes in.",
+      "Before the first pair goes in, find one corner for the second. Find its edge while the pair goes in.",
+      "You do not have both by then? Stop until you do, then go on.",
+    ],
+    cue: "Before the first pair goes in, find one corner for the second.",
+    exercise: { skill: "two-pairs" },
+    check: "The wait between the first and the second pair gets shorter.",
     basis: "source",
   }),
   "late-pair": (r) =>
@@ -560,6 +638,7 @@ export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
 export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "cross") return { id: "cross-stops" };
   if (skill === "first-pair") return { id: "first-pair" };
+  if (skill === "two-pairs") return { id: "second-pair" };
   if (skill === "lookahead") return { id: "f2l-pauses" };
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
