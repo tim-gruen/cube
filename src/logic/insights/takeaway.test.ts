@@ -108,7 +108,27 @@ describe("takeawayOf", () => {
     const t = takeawayOf({ rec, facts: f, baselines: null, level: 12 })!;
     expect(t.id).toBe("clean");
     expect(t.next).toBeNull();
-    expect(t.what).toBe("Nothing cost you more than half a second.");
+    expect(t.what).toBe("No long wait and no slip.");
+  });
+
+  it("a stop inside an algorithm is said, without a history of the case", () => {
+    for (const id of ["oll", "pll"] as const) {
+      const u = factsOf(solves.s2).units.find((x) => x.id === id)!;
+      const at = u.startMove! + (u.auf?.turns ?? 0) + 4;
+      // everything else fast enough to say nothing, then two seconds in the middle
+      const stopped = (() => {
+        let late = 0;
+        const moves = solves.s2.moves.map((m, i) => ({ ...m, relativeMs: i * 150 + (late += i === at ? 2000 : 0) }));
+        return { ...solves.s2, moves, timeMs: moves.at(-1)!.relativeMs, cfop: undefined as unknown as SolveRecord["cfop"] };
+      })();
+      const cfop = solves.s2.cfop!.map((b) => ({ ...b }));
+      const rec = { ...stopped, cfop } as SolveRecord;
+      const facts = computeFacts(rec)!;
+      const t = takeawayOf({ rec, facts, baselines: null, level: 12 })!;
+      expect(t.id).toBe(`${id}_stop`);
+      expect(t.what).toMatch(/^You stopped for 2\.[12] s in the middle of /);
+      expect(t.span).toMatchObject({ toMove: at });
+    }
   });
 
   it("a best time says so first and still names the largest cost", () => {

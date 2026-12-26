@@ -22,7 +22,9 @@
  * `costsOf` reads facts only, so it runs on any earlier solve too (what each
  * topic usually costs). `takeawayOf` writes the texts. Advice follows the evidence in the solve:
  * f2lFlow's causes, the time taken to plan, the case. Below MIN_COST_MS
- * nothing is worth changing and it says so instead of inventing a tip.
+ * nothing is worth changing and it says so instead of inventing a tip: no
+ * wait and no slip, which is all that was looked for (pairs turned slowly
+ * are not measured here).
  *
  * Pure.
  */
@@ -62,6 +64,8 @@ export type CostId =
   | "pair_stop"
   | "oll_look"
   | "pll_look"
+  | "oll_stop"
+  | "pll_stop"
   | "oll_turn"
   | "pll_turn"
   | "final_auf"
@@ -128,10 +132,13 @@ export function costsOf(f: SolveFacts, b: Baselines | null, level: Level): Cost[
     const u = unitOf(f, id);
     if (!u || !usable(u)) continue;
     add(`${id}_look`, lookBefore(u) - T[id], id);
+    // a stop inside the algorithm needs no history to be one
+    add(`${id}_stop`, u.pauseMs, id);
     const own = ownCase(u, b);
     if (own && own.total.n >= MIN_CASE_SAMPLES) {
       const over = u.totalMs - u.lookMs - u.mistakeMs - (own.total.median - own.look.median);
-      if (over >= BAD_MADS * own.total.mad) add(`${id}_turn`, over, id);
+      // mostly one stop: that says it better
+      if (over >= BAD_MADS * own.total.mad && u.pauseMs < over / 2) add(`${id}_turn`, over, id);
     }
   }
   const pll = unitOf(f, "pll");
@@ -263,7 +270,7 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
     const d = usual === null ? 0 : usual - f.timeMs;
     const what = best
       ? `Your best so far, by ${((b!.bestTimeMs! - f.timeMs) / 1000).toFixed(2)} s${skip ? `, with ${skip}` : ""}.`
-      : `Nothing cost you more than half a second${skip ? `, and you had ${skip}` : ""}.`;
+      : `No long wait and no slip${skip ? `, and you had ${skip}` : ""}.`;
     return { id: "clean", ms: 0, what, next: best ? "No long wait and no slip. Solve the next one the same way." : d >= 300 ? `${s1(d)} faster than usual. Solve the next one the same way.` : null, unit: null, span: null, best };
   }
 
@@ -339,6 +346,17 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
       next = u!.aufMs > 300 ? "You turned the top and looked again. Compare two sides from where they are, then turn." : `Compare the two sides you can see as the OLL ends. This one was ${caseWord(u)}.`;
       break;
+    case "oll_stop":
+    case "pll_stop": {
+      // the longest gap inside the algorithm: not the top-layer turns before it, nor the last turn after
+      const inMistake = (i: number) => f.mistakes.some((m) => i > m.fromMove && i <= m.toMove);
+      let at = u!.startMove! + (u!.auf?.turns ?? 0) + 1;
+      for (let i = at; i <= u!.endMove! - (u!.auf?.post?.turns ?? 0); i++) if (!inMistake(i) && (inMistake(at) || t[i] - t[i - 1] > t[at] - t[at - 1])) at = i;
+      what = `You stopped for ${s1(t[at] - t[at - 1])} in the middle of ${caseWord(u)}.`;
+      next = "Do it a few times slowly, without stopping.";
+      span = gapSpan(at);
+      break;
+    }
     case "oll_turn":
     case "pll_turn":
       what = `${caseWord(u)[0].toUpperCase()}${caseWord(u).slice(1)} took ${s1(cost.ms)} longer to turn than ${caseUsual(ownCase(u, b)!.total.n) ? "it usually takes you" : `the last ${ownCase(u, b)!.total.n} times`}.`;
