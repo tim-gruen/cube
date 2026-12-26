@@ -130,7 +130,7 @@ function isKnown(known: ReadonlySet<string>, tokens: readonly string[]): boolean
 export function readF2l(input: { start: State; frame: Frame; moves: readonly TimedMove[]; beat: number; known?: ReadonlySet<string>; slipMs?: number }): ReadF2l {
   const { frame, moves, beat, slipMs = Math.min(SLIP_MS, beat * SLIP_BEATS) } = input;
   const views = viewsOf(input.start, frame, moves);
-  const turns = turnsOf(moves, beat, new Set(filledAt(views).values()));
+  const turns = turnsOf(moves, beat, new Set(filledAt(views, (i) => moves[i - 1]?.move === moves[i]?.move).values()));
   const after = (i: number) => views[i < 0 ? 0 : turns[i].last + 1];
   const top = frame.face.U;
   const letter = (t: Turn) => heldLetter(frame, t.quarters === 2 ? `${t.move[0]}2` : t.move);

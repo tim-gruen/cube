@@ -58,15 +58,22 @@ export function viewsOf(start: State, frame: Frame, moves: readonly TimedMove[])
   return out;
 }
 
-/** After how many quarter turns each slot was filled for good (0: it was from the start). */
-export function filledAt(views: readonly State[]): Map<PairSlot, number> {
+/**
+ * After how many quarter turns each slot was filled for good (0: it was from the start).
+ * `inHalf(i)`: view i is the middle of a half turn. The cross may stand there with a pair
+ * out (the R2 of R' U2 R2 U R2 U R), which is no moment at all: that pair was not taken out.
+ */
+export function filledAt(views: readonly State[], inHalf: (i: number) => boolean = () => false): Map<PairSlot, number> {
   const out = new Map<PairSlot, number>();
   for (const slot of checks.SLOTS) {
     let at = views.length - 1;
     // back over every moment the cross stood; putting another pair in takes both apart for a few turns
     for (let i = views.length - 1; i >= 0; i--) {
       if (!checks.crossSolved(views[i])) continue;
-      if (!checks.pairSolved(views[i], slot)) break;
+      if (!checks.pairSolved(views[i], slot)) {
+        if (inHalf(i)) continue;
+        break;
+      }
       at = i;
     }
     out.set(slot, at);
@@ -82,7 +89,8 @@ export interface Unit {
 }
 /** The pairs in the order they went in; those that were in from the start are left out. */
 export function unitsOf(views: readonly State[], turns: readonly Turn[]): Unit[] {
-  const filled = [...filledAt(views)].filter(([, at]) => at > 0).sort((a, b) => a[1] - b[1]);
+  const middles = new Set(turns.filter((t) => t.quarters === 2).map((t) => t.last));
+  const filled = [...filledAt(views, (i) => middles.has(i))].filter(([, at]) => at > 0).sort((a, b) => a[1] - b[1]);
   const units: Unit[] = [];
   for (const [slot, at] of filled) {
     const last = turns.findIndex((t) => t.last >= at - 1);

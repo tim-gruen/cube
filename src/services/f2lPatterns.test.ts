@@ -25,7 +25,11 @@ test("reads what is there in slices while open, and one more after a refresh; th
   refreshF2lPatterns();
   await second;
   expect(f2lPatternsSnapshot().report.f2ls.drill).toBe(12);
-  expect(exampleFor({ id: made[0].id, src: "drill", slot: "FR" })?.better.length).toBeGreaterThan(0);
+  // A way is shown only where it is clearly better, so not for every pair.
+  const shown = made.flatMap((m) => (["FR", "FL", "BR", "BL"] as const).map((slot) => exampleFor({ id: m.id, src: "drill", slot })));
+  const better = shown.filter((e) => e !== null);
+  expect(better.length).toBeGreaterThan(0);
+  for (const e of better) expect(e.better.length).toBeLessThan(e.own.length);
   expect(exampleFor({ id: "gone", src: "drill", slot: "FR" })).toBeNull();
   close();
 });
