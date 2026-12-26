@@ -200,6 +200,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
   const lostRef = useRef<LostCube | null>(null);
   /** The tries to get a cube back: `stop` ends them, `done` settles when the last one has let go of the device. */
   const againRef = useRef<{ stop: () => void; done: Promise<void> } | null>(null);
+  /** The cube nobody waits for any more (put away for long, a laptop asleep): tried again when someone is back. */
+  const parkedRef = useRef<{ cube: { device: BluetoothDevice; mac: string | null }; touched: boolean } | null>(null);
 
   const stateBefore = useCallback((timestampMs: number) => historyRef.current.find((h) => h.time === timestampMs)?.before ?? null, []);
 
@@ -260,6 +262,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
 
   const letGo = useCallback(() => {
     setLetGoByUser(true);
+    parkedRef.current = null;
     putAway();
   }, [putAway]);
 
@@ -280,6 +283,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     const heldOne = connectionRef.current;
     lostRef.current = null;
     againRef.current = null;
+    parkedRef.current = null;
     if (lost && device && lost.device.id === device.id && conn.moveCount === 0 && !stateReported(conn)) {
       // It has not said where it is: from where it was left. A later report corrects that if it was turned.
       // (`_state` is private: cubecore starts every session from solved and has no option for this.)
@@ -372,7 +376,11 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
             // Asleep or out of reach: again in a moment.
           }
         }
-        if (!stopped.signal.aborted && lostRef.current) putAway();
+        if (stopped.signal.aborted) return;
+        againRef.current = null;
+        // Touching the page brings it back once; looking at it again, each time.
+        parkedRef.current = { cube, touched: parkedRef.current?.touched ?? false };
+        if (lostRef.current) putAway();
       };
       againRef.current = {
         done: run(),
@@ -423,6 +431,29 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       gone = true;
+    };
+  }, []);
+
+  // Someone is back at the page: the cube given up may be in their hands. Never a dialog.
+  useEffect(() => {
+    const tryAgain = () => {
+      const parked = parkedRef.current;
+      if (parked && !connectionRef.current && !againRef.current && !attemptRunning()) connectAgainRef.current(parked.cube, GREET_MS);
+    };
+    const onTouch = () => {
+      const parked = parkedRef.current;
+      if (!parked || parked.touched) return;
+      parked.touched = true;
+      tryAgain();
+    };
+    const onVisible = () => document.visibilityState === "visible" && tryAgain();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pointerdown", onTouch);
+    window.addEventListener("keydown", onTouch);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pointerdown", onTouch);
+      window.removeEventListener("keydown", onTouch);
     };
   }, []);
 
