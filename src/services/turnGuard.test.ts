@@ -123,6 +123,19 @@ describe("what is not a lost turn goes through as before", () => {
     expect(r.turns).toEqual(["R"]);
     expect(r.inStep()).toBe(true);
   });
+  it("a report from several fast turns ago is left out too", async () => {
+    for (const [first, rest] of [["R", "U F"], ["R", "U F L"]]) {
+      const r = rig();
+      r.cube.turn(first);
+      const old = faceletsOf(applyMoves(solvedState(), first));
+      r.cube.turn(rest);
+      emit(r.cube, { type: "FACELETS", timestamp: performance.now(), facelets: old });
+      await settled();
+      expect(r.turns).toEqual([first, ...rest.split(" ")]);
+      expect(r.jumps).toEqual([]);
+      expect(r.inStep()).toBe(true);
+    }
+  });
   it("a cube that reports after every turn", async () => {
     const r = rig({ faceletsOnMove: true });
     r.cube.turn("R U R' U' F2");

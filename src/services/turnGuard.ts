@@ -12,7 +12,7 @@
  * page as turns, at the time of the report, and left out when the cube sends
  * them after all. Everything else goes through untouched: a first report, one
  * further ahead, the one that "Mark as solved" asks for. Only a report that
- * was overtaken by a turn (it shows the cube as it was a moment ago) is left out.
+ * was overtaken by a turn (it shows the cube as it was a moment ago, in fast turning several turns back) is left out.
  *
  * It sits in front of cubecore's session by replacing its `onEvent`, which is
  * private there: the session opens the connection itself and offers no place
@@ -54,7 +54,8 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
   /** Where the cube is by its own account: its last report and the turns since. */
   let at: State | null = null;
   let held: { report: CubeEvent; state: State; missing: Move[]; timer: ReturnType<typeof setTimeout> } | null = null;
-  let last: { at: number; before: State } | null = null;
+  /** Where it was before each of the turns of a moment ago. */
+  let recent: { at: number; before: State }[] = [];
   /** Given to the page for the cube: it may still send them. */
   let given: string[] = [];
 
@@ -76,7 +77,7 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
     if (e.reason !== "reset") return;
     drop();
     at = null;
-    last = null;
+    recent = [];
     given = [];
   });
 
@@ -97,7 +98,7 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
         if (held && formatMove(held.missing[0]) !== name) settle();
       }
       if (at) {
-        last = { at: e.timestamp, before: at };
+        recent = [...recent.filter((r) => e.timestamp - r.at < OVERTAKEN_MS), { at: e.timestamp, before: at }];
         at = applyMove(at, move);
       }
       if (held && at) {
@@ -109,9 +110,9 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
     if (e.type === "FACELETS") {
       const state = stateFromFacelets(e.facelets ?? "");
       if (!state) return pass(e);
+      if (at && !statesEqual(at, state) && recent.some((r) => e.timestamp - r.at < OVERTAKEN_MS && statesEqual(r.before, state))) return;
       const missing = at && turnsBetween(at, state);
       if (missing) {
-        if (last && e.timestamp - last.at < OVERTAKEN_MS && statesEqual(last.before, state)) return;
         if (held) held = { ...held, state, missing };
         else held = { report: e, state, missing, timer: setTimeout(settle, HOLD_MS) };
         held.report = { ...e, timestamp: held.report.timestamp };
