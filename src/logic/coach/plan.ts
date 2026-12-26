@@ -19,6 +19,8 @@
  * least 60 % of the largest reach. The second subject changes from day to day.
  *
  * The last block is always normal solves: a drill counts when it shows there.
+ * They have no pass mark: a time to beat turns them into another drill, and a
+ * dozen solves say nothing about an average.
  *
  * Pure.
  */
@@ -267,7 +269,7 @@ function focusBefore(history: readonly StoredPlan[], day: string): { skill: Skil
 }
 
 export function makePlan(input: PlanInput): StoredPlan {
-  const { day, minutes, level, gap, history, rows } = input;
+  const { day, minutes, level, gap, history } = input;
   const block = (skill: SkillId, part: PartId | null, why: string, k: number, over: Partial<Draft> = {}): StoredBlock => ({ id: `${day}-${k}-${skill}`, skill, part, why, startedAt: null, done: 0, passed: 0, ...draftBlock(skill, input), ...over });
 
   if (!gap) {
@@ -290,15 +292,12 @@ export function makePlan(input: PlanInput): StoredPlan {
 
   const blocks = chosen.map((s, k) => block(s.skill, s.part, s.why, k));
   const solves = minutes === 15 ? 5 : minutes === 30 ? 12 : 20;
-  const under = tenth(quantile(rows.slice(0, 50).map((r) => r.ms), 0.5));
   blocks.push(
     block("solves", focus?.part ?? null, focus ? (CUE[focus.skill] ?? CUE[focus.part]) : "You are at your goal. Keep solving.", blocks.length, {
       title: `${solves} normal solves`,
-      goal: `Under ${s1(under)}, in ${Math.ceil(solves / 2)} of ${solves}`,
       target: solves,
-      need: Math.ceil(solves / 2),
+      need: solves,
       minutes: solves === 5 ? 4 : solves === 12 ? 10 : 16,
-      spec: { type: "solves", mark: "time", maxMs: under },
     })
   );
   return { day, minutes, level, blocks };

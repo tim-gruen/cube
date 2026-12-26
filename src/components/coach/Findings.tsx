@@ -26,9 +26,9 @@ function One({ f }: { f: Finding }) {
   );
 }
 
-export function Findings({ findings, plan, solves }: { findings: readonly Finding[]; plan: StoredPlan | null; solves: number }) {
+export function Findings({ findings, plan, whys, solves }: { findings: readonly Finding[]; plan: StoredPlan | null; whys: ReadonlyMap<string, string>; solves: number }) {
   // what the plan already gives as its reason is not said twice on one page
-  const said = new Set(plan?.blocks.map((b) => b.why));
+  const said = new Set(plan?.blocks.map((b) => whys.get(b.skill) ?? b.why));
   const fresh = findings.filter((f) => !said.has(f.title));
   const top = fresh.slice(0, SHOWN);
   const rest = findings.filter((f) => !top.includes(f));
@@ -46,7 +46,7 @@ export function Findings({ findings, plan, solves }: { findings: readonly Findin
         </ul>
       )}
       {rest.length > 0 && (
-        <More label={fresh.length > SHOWN ? `${rest.length} more` : "And what today's plan works on"}>
+        <More label={fresh.length > SHOWN ? `Show ${rest.length} more` : rest.length === 1 ? "Show the one today's plan already covers" : `Show the ${rest.length} today's plan already covers`}>
           <ul className="flex flex-col gap-4">
             {rest.map((f) => (
               <One key={f.id} f={f} />

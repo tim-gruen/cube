@@ -29,6 +29,8 @@ export interface CoachView {
   times: { at: number; ms: number }[];
   gap: Gap | null;
   findings: Finding[];
+  /** The reason of each block with today's numbers (the plan keeps those it was made with), by skill. */
+  whys: ReadonlyMap<string, string>;
   plan: StoredPlan | null;
   week: Week | null;
   practised: Practised[];
@@ -62,12 +64,12 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, level, whole]);
   const review = useMemo(() => {
-    if (!whole) return { week: null, practised: [] };
+    if (!whole) return { week: null, practised: [], whys: new Map<string, string>() };
     const plans = storedPlans();
     // next week goes on with what today's plan is about
     const focus = todaysPlan()?.blocks[0]?.skill;
     const subjects = subjectsOf({ ...read, rows: data.rows, level }).sort((a, b) => Number(b.skill === focus) - Number(a.skill === focus));
-    return { week: weekOf(data.rows, plans, subjects, Date.now()), practised: practised(plans, data.rows) };
+    return { week: weekOf(data.rows, plans, subjects, Date.now()), practised: practised(plans, data.rows), whys: new Map(subjects.map((s) => [s.skill as string, s.why])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);
 

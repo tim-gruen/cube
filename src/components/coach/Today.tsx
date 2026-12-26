@@ -30,7 +30,7 @@ function Count({ b }: { b: StoredBlock }) {
   );
 }
 
-export function Today({ plan }: { plan: StoredPlan }) {
+export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<string, string> }) {
   const [opening, setOpening] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const running = plan.blocks.filter((b) => b.startedAt !== null && !isDone(b)).sort((a, b) => b.startedAt! - a.startedAt!)[0];
@@ -67,7 +67,7 @@ export function Today({ plan }: { plan: StoredPlan }) {
               <div className={`flex min-w-0 flex-col gap-0.5 ${on ? "flex-1" : ""}`}>
                 <span className={`text-lg leading-snug ${on ? "font-semibold text-white" : isDone(b) ? "text-gray-400" : "text-gray-200"}`}>{b.title}</span>
                 {!isDone(b) && <span className="text-[15px] text-gray-400">{b.goal}.</span>}
-                {on && b.why && <span className="text-[15px] text-gray-400">{b.why}</span>}
+                {on && b.why && <span className="text-[15px] text-gray-400">{whys.get(b.skill) ?? b.why}</span>}
                 <span className="text-[15px]">
                   <Count b={b} />
                 </span>

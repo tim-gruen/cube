@@ -4,7 +4,7 @@
  * The table of every part opens on request.
  */
 
-import type { Gap, StageGap } from "../../logic/coach/goal";
+import { type Gap, type StageGap, shown } from "../../logic/coach/goal";
 import { PART_LABEL } from "../../logic/coach/types";
 import { SolveLine, type SolveLinePart } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
@@ -13,11 +13,9 @@ import { More } from "./parts";
 const LABEL: Record<StageGap["id"] | "auf", string> = { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL", auf: "AUF" };
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const s2 = (ms: number) => (ms / 1000).toFixed(2);
-/** Under this a difference is not worth a word. */
-const OVER_MS = 50;
 
-export function overText(ms: number): string {
-  if (Math.abs(ms) < OVER_MS) return "at goal";
+function overText(ms: number): string {
+  if (ms === 0) return "at goal";
   return `${s1(Math.abs(ms))} s ${ms > 0 ? "over" : "under"}`;
 }
 
@@ -42,13 +40,16 @@ export function GoalLine({ gap }: { gap: Gap }) {
   }
   if (longest >= 0) parts[longest].label = s1(parts[longest].to - parts[longest].from);
 
+  // as shown: the stages add up to the average, what is over adds up to the distance in the heading
+  const now = shown(gap.stages.map((s) => s.nowMs), 100);
+  const goal = shown(gap.stages.map((s) => s.goalMs), 100);
   let start = 0;
-  const stages = gap.stages.map((s) => {
+  const stages = gap.stages.map((s, i) => {
     const from = start;
     start += s.nowMs;
-    return { ...s, from };
+    return { id: s.id, from, nowMs: now[i], overMs: now[i] - goal[i] };
   });
-  const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
+  const worst = [...stages].sort((a, b) => b.overMs - a.overMs)[0];
   return (
     <div>
       <SolveLine
@@ -64,8 +65,8 @@ export function GoalLine({ gap }: { gap: Gap }) {
             <div className="text-gray-300">
               {LABEL[s.id]} <span className="hidden sm:inline">{s1(s.nowMs)} s</span>
             </div>
-            <div className={s.id === worst.id && s.overMs > OVER_MS ? "font-semibold text-gray-100" : "text-gray-400"}>
-              <span className="sm:hidden">{Math.abs(s.overMs) < OVER_MS ? "0.0" : `${s.overMs > 0 ? "+" : "−"}${s1(Math.abs(s.overMs))}`}</span>
+            <div className={s.id === worst.id && s.overMs > 0 ? "font-semibold text-gray-100" : "text-gray-400"}>
+              <span className="sm:hidden">{s.overMs === 0 ? "0.0" : `${s.overMs > 0 ? "+" : "−"}${s1(Math.abs(s.overMs))}`}</span>
               <span className="hidden sm:inline">{overText(s.overMs)}</span>
             </div>
           </div>
@@ -76,7 +77,10 @@ export function GoalLine({ gap }: { gap: Gap }) {
 }
 
 export function EveryPart({ gap }: { gap: Gap }) {
-  const sum = (k: "nowMs" | "goalMs" | "overMs" | "bestMs") => gap.parts.reduce((a, p) => a + p[k], 0);
+  // as shown, so that every column adds up
+  const [now, goal, best] = (["nowMs", "goalMs", "bestMs"] as const).map((k) => shown(gap.parts.map((p) => p[k]), 10));
+  const parts = gap.parts.map((p, i) => ({ id: p.id, nowMs: now[i], goalMs: goal[i], overMs: now[i] - goal[i], bestMs: best[i] }));
+  const sum = (k: "nowMs" | "goalMs" | "overMs" | "bestMs") => parts.reduce((a, p) => a + p[k], 0);
   const row = (label: string, p: { nowMs: number; goalMs: number; overMs: number; bestMs: number }, last = false) => (
     <tr key={label} className={last ? "font-semibold text-gray-100" : "text-gray-300"}>
       <td className="py-1 pr-3">{label}</td>
@@ -99,7 +103,7 @@ export function EveryPart({ gap }: { gap: Gap }) {
           </tr>
         </thead>
         <tbody>
-          {gap.parts.filter((p) => p.nowMs >= 5 || p.goalMs > 0).map((p) => row(PART_LABEL[p.id], p))}
+          {parts.filter((p) => p.nowMs > 0 || p.goalMs > 0 || p.bestMs > 0).map((p) => row(PART_LABEL[p.id], p))}
           {row("Whole solve", { nowMs: sum("nowMs"), goalMs: sum("goalMs"), overMs: sum("overMs"), bestMs: sum("bestMs") }, true)}
         </tbody>
       </table>

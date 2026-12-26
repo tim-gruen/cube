@@ -4,7 +4,7 @@ import { computeFacts } from "../insights/facts";
 import { LEVEL_TARGETS } from "../insights/levels";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { MIN_SOLVES, findingsOf } from "./findings";
-import { MIN_GAP, dayOf, gapOf, paceOf, progressOf } from "./goal";
+import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
 import { type PlanInput, makePlan, replan, subjectsOf } from "./plan";
 import { type CoachAttempt, countBlock } from "./progress";
 import { practised, weekOf } from "./review";
@@ -53,6 +53,23 @@ describe("the gap", () => {
       const f2l = g.parts.filter((p) => p.id.startsWith("f2l")).reduce((a, p) => a + p.overMs, 0);
       near(g.f2l.pausesMs + g.f2l.movesMs + g.f2l.speedMs, f2l, 0.01);
       expect(gapOf(rows({ seed: 1, solves: 120, days: 12 }).slice(0, MIN_GAP - 1), 12)).toBeNull();
+    },
+    SLOW
+  );
+  test("rounded for showing, a list still adds up", () => {
+    const xs = [2040, 8640, 2340, 3240, -140];
+    const tenths = shown(xs, 100);
+    expect(tenths.reduce((a, x) => a + x, 0)).toBe(16100);
+    tenths.forEach((x, i) => expect(Math.abs(x - xs[i])).toBeLessThan(100));
+    expect(shown([], 100)).toEqual([]);
+  });
+  test(
+    "one quantity, one value: the wait before the first pair in the line is the one in the sentence",
+    () => {
+      const rs = rows({ seed: 7, plants: { firstPairMs: 900 } });
+      const wait = gapOf(rs, 12)!.strip.find((s) => s.pair === 1)!.waitMs;
+      const f = findingsOf(rs, 12).find((x) => x.id === "first-pair")!;
+      expect(f.title).toContain(`You wait ${(wait / 1000).toFixed(1)} s after the cross`);
     },
     SLOW
   );
@@ -128,7 +145,7 @@ describe("the plan", () => {
       expect([a, b, c].map((p) => p.blocks.length)).toEqual([2, 3, 4]);
       for (const p of [a, b, c]) {
         expect(p.blocks[0].skill).toBe("first-pair");
-        expect(p.blocks.at(-1)!.skill).toBe("solves");
+        expect(p.blocks.at(-1)!).toMatchObject({ skill: "solves", spec: { type: "solves", mark: "any" }, need: p.blocks.at(-1)!.target });
         expect(new Set(p.blocks.map((x) => x.id)).size).toBe(p.blocks.length);
         for (const x of p.blocks) expect(x.need).toBeLessThanOrEqual(x.target);
         const sum = p.blocks.reduce((t, x) => t + x.minutes, 0);

@@ -16,6 +16,10 @@
  * sittings), else what is typical for a solver of his average (levels.ts, a
  * rule of thumb, and the evidence says so).
  *
+ * Whether something IS a habit is asked of `HABIT_WINDOW` solves. How MUCH it is
+ * now is said from the same solves as the average (goal.ts, currentRows)
+ * wherever the page shows that quantity elsewhere: one quantity, one value.
+ *
  * `effectMs` is always seconds a solve, so findings of different kinds rank
  * against each other. Single values are capped (winsor): one disaster is a
  * disaster, not a habit. Read-only over the rows. Pure.
@@ -23,7 +27,7 @@
 
 import { SITTING_GAP_MS } from "../insights/types";
 import { typicalAt } from "../insights/levels";
-import { targetParts } from "./goal";
+import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { type DrillKind, caseInfo, meanLength } from "./cases";
 import { change, holm, mean, pAbove, sd, tTail, trimmed, winsor } from "./stats";
@@ -116,18 +120,20 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
   if (good.length < 30) return out;
 
   const first = habit(good.map((r) => r.pairs[0].look - mean(r.pairs.slice(1).map((p) => p.look))), 150);
-  const lookNow = mean(winsor(good.map((r) => r.pairs[0].look)));
+  const kept = currentRows(rows);
+  const lookNow = waitBefore(kept, 0);
+  const more = lookNow - mean([1, 2, 3].map((k) => waitBefore(kept, k)));
   out.push({
     id: "first-pair",
     part: "f2l_wait",
-    title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(first.m)} more than before the others.`,
+    title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(more)} more than before the others.`,
     action: "Find the first pair during inspection, and keep your eyes on it while the cross finishes.",
-    effectMs: first.m,
+    effectMs: more,
     n: first.n,
     of: "solves",
     p: first.p,
     still: first.still,
-    evidence: [`Before the first pair ${s2(lookNow)}, before the other three ${s2(mean(winsor(good.map((r) => mean(r.pairs.slice(1).map((p) => p.look))))))} on average.`, `A sub-${level} solver usually has about ${s2(LEVEL_PARTS[level].f2lBetween / 4)} there.`],
+    evidence: [`You waited longer before the first pair than before the others in ${good.filter((r) => r.pairs[0].look > mean(r.pairs.slice(1).map((p) => p.look))).length} of ${good.length} solves.`, `A sub-${level} solver usually has about ${s2(LEVEL_PARTS[level].f2lBetween / 4)} there.`],
     skill: "first-pair",
   });
 
@@ -201,6 +207,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const t = typicalAt(avg);
   const per = targetParts(t.parts);
   const out: Candidate[] = [];
+  const kept = currentRows(rows);
   const at = `typical at ${(avg / 1000).toFixed(1)} s`;
   const add = (id: string, xs: number[], usual: number, slack: number, c: Pick<Candidate, "part" | "title" | "action" | "skill" | "evidence" | "effectMs"> & { unless?: string[]; of?: string }) => {
     const h = habit(xs, usual + slack);
@@ -209,7 +216,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const good = rows.filter(clean);
   const moves = good.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0));
   const perMove = good.map((r, i) => r.parts.f2l_turn / Math.max(1, moves[i]));
-  const mMoves = mean(moves);
+  const mMoves = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)));
   const mPer = mean(perMove);
   const usualPer = per.f2l_turn / t.f2lMoves;
   add("f2l-moves", moves, t.f2lMoves, 3, {
@@ -253,7 +260,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const slow = (id: PartId, title: string, action: string, skill: SkillId, unless: string[] = []) => {
     const ok = rows.filter((r) => (id.startsWith("oll") ? r.oll.ok : id.startsWith("pll") ? r.pll.ok : id === "auf" ? r.oll.ok && r.pll.ok : id === "f2l_wait" ? clean(r) : true));
     const xs = ok.map((r) => r.parts[id]);
-    const m = mean(winsor(xs));
+    const m = mean(kept.map((r) => r.parts[id]));
     add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), action, skill, unless, effectMs: m - per[id], evidence: [`${s2(m)} against about ${s2(per[id])}, ${at}. It is ${s2(targetParts(LEVEL_PARTS[level])[id])} at sub-${level}.`] });
   };
   slow("f2l_wait", "The pauses in your F2L add up to {t}.", "Turn slower and never stop: look for the next pair while this one goes in.", "lookahead", ["first-pair", "rotations"]);
@@ -412,14 +419,15 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
   const avg = trimmed(rows, (r) => r.ms).average;
   const usual = typicalAt(avg).parts.mistakes;
   const h = habit(rows.map((r) => r.parts.mistakes), usual + 100);
+  const now = mean(currentRows(rows).map((r) => r.parts.mistakes));
   const kinds = (Object.keys(MISTAKE_NAME) as (keyof typeof MISTAKE_NAME)[]).map((k) => ({ k, ms: mean(rows.map((r) => r.wrong[k])) })).sort((a, b) => b.ms - a.ms);
   const withOne = rows.filter((r) => r.parts.mistakes > 300).length;
   out.push({
     id: "mistakes",
     part: "mistakes",
-    title: `Mistakes cost you ${s1(h.m)} a solve, mostly ${MISTAKE_NAME[kinds[0].k]}.`,
+    title: `Mistakes cost you ${s1(now)} a solve, mostly ${MISTAKE_NAME[kinds[0].k]}.`,
     action: "Do sets where the only goal is a solve without a mistake, a little slower than usual.",
-    effectMs: h.m - LEVEL_PARTS[level].mistakes,
+    effectMs: now - LEVEL_PARTS[level].mistakes,
     n: h.n,
     of: "solves",
     p: h.p,

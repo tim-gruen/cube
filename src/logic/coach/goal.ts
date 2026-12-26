@@ -57,6 +57,25 @@ export const targetParts = (l: LevelParts): PartTimes => ({
 
 export const meanParts = (rows: readonly CoachRow[]): PartTimes => Object.fromEntries(PARTS.map((p) => [p, mean(rows.map((r) => r.parts[p]))])) as PartTimes;
 
+/** The solves "now" is made of: every current number on the page is a mean of exactly these. */
+export const currentRows = (rows: readonly CoachRow[]): CoachRow[] => trimmed(rows.slice(0, CURRENT_WINDOW), (r) => r.ms).kept;
+
+/** The mean wait before the first turn of the k-th pair, 0 to 3. */
+export const waitBefore = (kept: readonly CoachRow[], k: number) => mean(kept.map((r) => r.pairs[k]?.look ?? 0));
+
+/**
+ * Rounded for showing, so that the rows of a list add up to its total as
+ * shown: every value to `unit`, then the few units that are missing go to
+ * the values rounded down the most.
+ */
+export function shown(values: readonly number[], unit: number): number[] {
+  const total = Math.round(values.reduce((a, x) => a + x, 0) / unit);
+  const out = values.map((x) => Math.floor(x / unit));
+  const order = values.map((x, i) => ({ i, rest: x / unit - out[i] })).sort((a, b) => b.rest - a.rest);
+  for (let k = 0, missing = total - out.reduce((a, x) => a + x, 0); k < missing; k++) out[order[k].i]++;
+  return out.map((x) => x * unit);
+}
+
 /** The practice day of a moment: it ends at 4 in the morning. */
 export function dayOf(ms: number): string {
   const d = new Date(ms - 4 * 3_600_000);
@@ -136,7 +155,7 @@ export interface Gap {
   n: number;
   stages: StageGap[];
   f2l: F2lSplit;
-  /** The average solve, for drawing: waiting and turning in order. Sums to averageMs. */
+  /** The average solve, for drawing: the wait before each step, then the step (its own small pauses included). Sums to averageMs. */
   strip: { stage: "cross" | "f2l" | "oll" | "pll" | "auf"; pair?: number; waitMs: number; turnMs: number }[];
 }
 
@@ -170,7 +189,7 @@ export function gapOf(rows: readonly CoachRow[], level: Level): Gap | null {
   const strip: Gap["strip"] = [{ stage: "cross", waitMs: 0, turnMs: stageNow.cross }];
   const pairs = Math.max(0, ...kept.map((r) => r.pairs.length));
   const pairOf = (k: number, v: (p: CoachRow["pairs"][number]) => number) => mean(kept.map((r) => (r.pairs[k] ? v(r.pairs[k]) : 0)));
-  for (let k = 0; k < pairs; k++) strip.push({ stage: "f2l", pair: k + 1, waitMs: pairOf(k, (p) => p.look + p.pause), turnMs: pairOf(k, (p) => p.turn) + wrong("f2l") / pairs });
+  for (let k = 0; k < pairs; k++) strip.push({ stage: "f2l", pair: k + 1, waitMs: waitBefore(kept, k), turnMs: pairOf(k, (p) => p.pause + p.turn) + wrong("f2l") / pairs });
   strip.push({ stage: "oll", waitMs: at("oll_recog"), turnMs: at("oll_exec") + wrong("oll") });
   strip.push({ stage: "pll", waitMs: at("pll_recog"), turnMs: at("pll_exec") + wrong("pll") });
   strip.push({ stage: "auf", waitMs: at("auf") + at("stop"), turnMs: 0 });

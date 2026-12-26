@@ -45,14 +45,18 @@ interface Stored {
 }
 
 let memory: Stored | null = null;
+/** What was in storage when `memory` was read or written: an import changes it behind our back. */
+let seen: string | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
 
 function state(): Stored {
-  if (memory) return memory;
+  const text = localStorage.getItem(COACH_KEY);
+  if (memory && text === seen) return memory;
+  seen = text;
   memory = { v: 1, goal: null, minutes: 30, plans: [] };
   try {
-    const raw = JSON.parse(localStorage.getItem(COACH_KEY) ?? "null") as Partial<Stored> | null;
+    const raw = JSON.parse(text ?? "null") as Partial<Stored> | null;
     if (raw?.v === 1) {
       if (raw.goal === "auto" || LEVELS.includes(raw.goal as Level)) memory.goal = raw.goal!;
       if (raw.minutes === 15 || raw.minutes === 30 || raw.minutes === 45) memory.minutes = raw.minutes;
@@ -67,7 +71,9 @@ function commit(): void {
   const s = state();
   s.plans = [...s.plans].sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-KEEP_PLANS);
   try {
-    localStorage.setItem(COACH_KEY, JSON.stringify(s));
+    const text = JSON.stringify(s);
+    localStorage.setItem(COACH_KEY, text);
+    seen = text;
   } catch {
     // full: the plan lives in memory until the page closes
   }
