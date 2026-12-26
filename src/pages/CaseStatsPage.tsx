@@ -1,10 +1,7 @@
 /**
- * Stats — two views (the last one shown is remembered, STATS_VIEW_KEY):
+ * Stats: how each case goes. What to train is on the Coach page.
  *
- * What to train — stage trends and the biggest levers over your last solves
- * (components/WhatToTrain); the Session focus card links here.
- *
- * Cases — F2L / OLL / PLL / CMLL, per case, from three places:
+ * Cases: F2L / OLL / PLL / CMLL, per case, from three places:
  *   Solves     — the cases that came up in your solves (CFOP: F2L pairs,
  *                OLL, PLL; Roux: CMLL) and how they went (logic/solveCases);
  *   Drill      — Practice → Algorithms: your attempts at each case's algorithms;
@@ -27,8 +24,6 @@ import { type CaseKind, CASE_KIND_LABEL, caseLocation, caseTitle } from "../logi
 import { caseKey, collectCaseStats, drillBest, drillStats, fmtMs, fmtSec, recognizeStats } from "../logic/caseStats";
 import { formatRelativeTime } from "../logic/statistics";
 import { AlgCaseVisualisation } from "../components/AlgCaseVisualisation";
-import { WhatToTrain } from "../components/WhatToTrain";
-import { type StatsView, readStatsView, writeStatsView } from "../services/statsView";
 import { CaseAlgorithmsModal } from "../components/CaseAlgorithmsModal";
 import type { AlgorithmCase } from "../types/algorithm";
 
@@ -146,27 +141,6 @@ function Tabs<T extends string>({ items, value, onChange }: { items: readonly (r
 }
 
 export default function CaseStatsPage() {
-  const [view, setView] = useState<StatsView>(readStatsView);
-  const pickView = (v: StatsView) => {
-    setView(v);
-    writeStatsView(v);
-  };
-  const viewTabs = <Tabs items={[["train", "What to train"], ["cases", "Cases"]] as const} value={view} onChange={pickView} />;
-  if (view === "train")
-    return (
-      <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
-        <div className="flex items-center gap-4 pt-1.5">
-          <PageLabel>Stats</PageLabel>
-          {viewTabs}
-        </div>
-        <WhatToTrain />
-      </main>
-    );
-  return <CaseStats viewTabs={viewTabs} />;
-}
-
-/** The Cases view. */
-function CaseStats({ viewTabs }: { viewTabs: ReactNode }) {
   const solves = useMemo(() => collectCaseStats(getSolves()), []);
   const recognized = useMemo(() => recognizeStats(getTrainerAttempts()), []);
   const [source, setSource] = useState<Source>("solves");
@@ -250,7 +224,10 @@ function CaseStats({ viewTabs }: { viewTabs: ReactNode }) {
     <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
       <div className="flex items-center gap-4 pt-1.5">
         <PageLabel>Stats</PageLabel>
-        {viewTabs}
+        {/* where "What to train" was */}
+        <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
+          What to train is in Coach
+        </button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Tabs items={SOURCES} value={source} onChange={(s) => { setSource(s); setSortBy("count"); }} />

@@ -192,7 +192,7 @@ function compare(row: Row, col: Col, value: number | null, mode: "you" | "level"
   if (value === null || row.quiet) return { diff: null, step: null, small: null };
   if (mode === "level") {
     const t = levelCells(row.id, level as Level);
-    // no Pause target (always 0) and no per-pair Moves target (UX S10)
+    // no Pause target (part of the solve row's sentence) and no per-pair Moves target (UX S10)
     if (col === "pause" || col === "auf" || (col === "moves" && /^f2l-\d$/.test(row.id))) return { diff: null, step: null, small: null };
     const target = t ? (col === "look" ? t.lookMs : col === "turn" ? t.turnMs : col === "total" ? t.totalMs : t.moves) : null;
     if (target === null) return { diff: null, step: null, small: null };
@@ -418,7 +418,7 @@ export function StageScorecard({
     const look = (solve.values.look ?? 0) + (solve.values.auf ?? 0) + (solve.values.pause ?? 0);
     const over = facts.timeMs - t.totalMs;
     const turnPart = turn <= t.turnMs ? `turning is fast enough (${sec(turn)} s)` : `turning is ${sec(turn - t.turnMs)} s over its ${sec(t.turnMs)} s`;
-    const lookPart = look > t.lookMs ? `${sec(look - t.lookMs)} s is in looks and pauses` : "looks are on target";
+    const lookPart = look > t.lookMs + t.pauseMs ? `${sec(look - t.lookMs - t.pauseMs)} s is in looks and pauses` : "looks are on target";
     return over <= 0 ? `Within sub-${level}: ${turnPart}; ${lookPart}.` : `Against sub-${level}: ${turnPart}; ${lookPart}.`;
   })();
   const segment = (active: boolean) => `px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${active ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200"}`;

@@ -19,6 +19,7 @@ import { AcademyIcon, NavBar, type NavEntry, SettingsIcon } from "./components/N
 // data via algorithmStore, which Solve never needs — code-splitting here
 // keeps the default "land on Solve" bundle small.
 const SolvePage = lazy(() => import("./pages/SolvePage"));
+const CoachPage = lazy(() => import("./pages/CoachPage"));
 const TrainingPage = lazy(() => import("./pages/TrainingPage"));
 const AttackPage = lazy(() => import("./pages/AttackPage"));
 const TrainersPage = lazy(() => import("./pages/TrainersPage"));
@@ -32,10 +33,11 @@ const DebugPage = lazy(() => import("./pages/DebugPage"));
 // The read-only preview a share link opens (#s=…) — loaded only when there is one.
 const SharedSolveView = lazy(() => import("./components/SharedSolveView"));
 
-type Tab = "solve" | "training" | "attack" | "trainer" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
+type Tab = "solve" | "coach" | "training" | "attack" | "trainer" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
 
 const NAV: NavEntry<Tab>[] = [
   { item: { id: "solve", label: "Solve" } },
+  { item: { id: "coach", label: "Coach" } },
   {
     menu: {
       label: "Practice",
@@ -134,6 +136,7 @@ export default function App() {
         </header>
         <Suspense fallback={null}>
           {tab === "solve" && <SolvePage />}
+          {tab === "coach" && <CoachPage />}
           {tab === "training" && <TrainingPage request={drillRequest} />}
           {tab === "attack" && <AttackPage />}
           {tab === "trainer" && <TrainersPage request={trainerRequest} />}

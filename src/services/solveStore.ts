@@ -1,15 +1,16 @@
 /**
- * Persistent storage for speed solve data. localStorage only, no backend.
+ * Solves (a synchronous view of the record database, services/db: IndexedDB
+ * with a mirror in memory) and sessions (few and small: localStorage).
+ * Saving never throws and never drops older solves: a failed write is tried
+ * again and shown by StorageNotice.
  * PURE FUNCTIONS — no React hooks.
  */
 
 import type { SolveRecord, StoredSession } from "../types/solve";
-import type { MoveRecord } from "../types/session";
-import { collapseIdenticalMoves } from "../logic/moveReduction";
-import { INSIGHTS_KEY, clearStoredFacts } from "./insightStore";
+import { solveRecords } from "./db";
+import { encodeSolve } from "./dbKinds";
+import type { Raw } from "./dbRecords";
 import { deleteOrientationTracks } from "./orientationTracks";
-
-const SOLVES_KEY = "nact_solves";
 
 /**
  * When a solve ended, if that's a real date: solves saved by builds that took
@@ -35,160 +36,43 @@ function writeJson<T>(key: string, value: T): void {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-function isQuotaExceededError(err: unknown): boolean {
-  return err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22);
-}
-
-// ─── Solves: compact on-disk shape ───
-//
-// A SolveRecord as used by the rest of the app carries three fields that
-// are pure, cheap-to-recompute functions of the others: every persisted
-// move's `phase` is always "active" (moves are only appended once the
-// timed solve itself starts — scrambling-phase moves never reach a saved
-// record), `timestamp` is exactly `timerStartedAt + relativeMs`, and
-// `reducedMoves`/`scrambleMoves` are exactly `collapseIdenticalMoves(...)`/
-// a split of `scramble`. Storing all four anyway roughly doubled every
-// solve's on-disk footprint for no benefit — across enough solves that's
-// most of what pushes nact_solves toward localStorage's quota (see the
-// QuotaExceededError reports, and writeSolvesWithQuotaFallback below).
-// Persisted records drop them; getSolves() reconstructs the full
-// SolveRecord shape on read, so every OTHER file keeps working unchanged.
-type StoredMoveRecord = Pick<MoveRecord, "move" | "relativeMs">;
-type StoredSolveRecord = Omit<SolveRecord, "moves" | "reducedMoves" | "scrambleMoves"> & {
-  moves: StoredMoveRecord[];
-};
-
-function compactSolve(record: SolveRecord): StoredSolveRecord {
-  const { reducedMoves: _reducedMoves, scrambleMoves: _scrambleMoves, moves, ...rest } = record;
-  return { ...rest, moves: moves.map(({ move, relativeMs }) => ({ move, relativeMs })) };
-}
-
-function hydrateSolve(stored: StoredSolveRecord): SolveRecord {
-  const moves: MoveRecord[] = stored.moves.map(({ move, relativeMs }) => ({
-    move,
-    relativeMs,
-    timestamp: stored.timerStartedAt + relativeMs,
-    phase: "active",
-  }));
-  return {
-    ...stored,
-    moves,
-    reducedMoves: collapseIdenticalMoves(moves.map((m) => m.move)),
-    scrambleMoves: stored.scramble.trim().split(/\s+/).filter(Boolean),
-  };
-}
-
-/** True if a raw parsed record still carries the old, bigger shape (pre-compaction) — see getSolves()'s self-heal. */
-function isLegacyShape(raw: unknown): boolean {
-  const r = raw as { reducedMoves?: unknown; scrambleMoves?: unknown; moves?: { phase?: unknown; timestamp?: unknown }[] };
-  if (r.reducedMoves !== undefined || r.scrambleMoves !== undefined) return true;
-  return r.moves?.some((m) => m.phase !== undefined || m.timestamp !== undefined) ?? false;
-}
-
-/**
- * Even after dropping the redundant fields above, the raw per-move log
- * (SolveRecord.moves) still dominates a heavily-used session's storage, so
- * the solves array can still outgrow localStorage's quota eventually.
- * Rather than let that throw out of saveSolve mid-solve (crashing the app
- * right after the user finishes a cube — see the QuotaExceededError
- * reports), evict the oldest solves in increasing chunks and retry until
- * the write fits.
- *
- * If it still doesn't fit down to just the brand-new solve alone, the real
- * problem is the ORIGIN's total localStorage usage (every session's other
- * keys — algorithm groups, etc.), not this one array — nothing left to cut
- * here will fix that. Giving up by re-throwing would crash the app on
- * every future solve, which is strictly worse than silently not persisting
- * one, so this logs loudly and returns instead of throwing once eviction
- * is exhausted.
- */
-function writeSolvesWithQuotaFallback(solves: SolveRecord[]): void {
-  let current = solves.map(compactSolve);
-  let insightsCleared = false;
-  while (true) {
-    try {
-      writeJson(SOLVES_KEY, current);
-      if (current.length < solves.length) {
-        // Their orientation tracks (IndexedDB) go with them.
-        void deleteOrientationTracks(solves.slice(0, solves.length - current.length).filter((s) => s.hasOrientationTrack).map((s) => s.id));
-        console.warn(
-          `nact_solves exceeded storage quota — dropped ${solves.length - current.length} oldest solve(s) to free up space.`
-        );
-      }
-      return;
-    } catch (err) {
-      if (!isQuotaExceededError(err)) throw err;
-      if (!insightsCleared) {
-        insightsCleared = true;
-        // Always stop the cache's writes (a debounced one may be pending while the key is not there yet);
-        // retry at once only if removing it freed something.
-        const hadInsights = localStorage.getItem(INSIGHTS_KEY) !== null;
-        clearStoredFacts();
-        if (hadInsights) continue;
-      }
-      if (current.length <= 1) {
-        console.error(
-          "nact_solves: storage quota exhausted even with only the newest solve kept — this browser's total " +
-            "localStorage for this site is full (not just solve history). This solve was not saved; free up " +
-            "space via Settings -> Clear all solve history / Reset all algorithm progress."
-        );
-        return;
-      }
-      const dropCount = Math.max(1, Math.floor(current.length * 0.1));
-      current = current.slice(dropCount);
-    }
-  }
-}
-
 // ─── Solves ───
 
+/** Every solve, oldest first. The list is the caller's; the records in it are shared and frozen. */
 export function getSolves(): SolveRecord[] {
-  const raw = readJson<StoredSolveRecord[]>(SOLVES_KEY, []);
-  const hydrated = raw.map(hydrateSolve);
-  // Self-heal once: a record saved by an older build still carries the
-  // bigger shape on disk — shrink everything to the compact form
-  // immediately (via the same writer used for every other mutation)
-  // instead of waiting for each solve to be individually re-saved.
-  if (raw.some(isLegacyShape)) writeSolvesWithQuotaFallback(hydrated);
-  return hydrated;
+  return solveRecords.all();
 }
 
 export function getSolvesForSession(sessionId: string): SolveRecord[] {
-  return getSolves().filter((s) => s.sessionId === sessionId);
+  return solveRecords.filter((s) => s.sessionId === sessionId);
 }
 
 export function saveSolve(solve: SolveRecord): void {
-  const solves = getSolves();
-  solves.push(solve);
-  writeSolvesWithQuotaFallback(solves);
+  solveRecords.add(solve);
 }
 
 /** Merge fields into an existing stored solve — used to self-heal legacy records (e.g. backfilling boundary lists added by newer builds, see SolveAnalysis). */
 export function patchSolve(id: string, patch: Partial<Omit<SolveRecord, "id">>): void {
-  const solves = getSolves();
-  const idx = solves.findIndex((s) => s.id === id);
-  if (idx >= 0) {
-    solves[idx] = { ...solves[idx], ...patch };
-    writeSolvesWithQuotaFallback(solves);
-  }
+  patchSolves(new Map([[id, patch]]));
 }
 
-/** Merge fields into several stored solves at once (one write) — solves gone meanwhile are skipped. */
+/** Merge fields into several stored solves at once — solves gone meanwhile are skipped. */
 export function patchSolves(patches: ReadonlyMap<string, Partial<Omit<SolveRecord, "id">>>): void {
-  if (patches.size === 0) return;
-  writeSolvesWithQuotaFallback(getSolves().map((s) => (patches.has(s.id) ? { ...s, ...patches.get(s.id) } : s)));
+  solveRecords.patch([...patches].map(([id, patch]) => ({ id, set: encodeSolve(patch as Raw) })));
 }
 
 export function deleteSolve(id: string): void {
-  const solves = getSolves();
-  writeSolvesWithQuotaFallback(solves.filter((s) => s.id !== id));
-  if (solves.some((s) => s.id === id && s.hasOrientationTrack)) void deleteOrientationTracks([id]);
+  deleteSolves([id]);
 }
 
 export function clearSolvesForSession(sessionId: string): void {
-  const solves = getSolves();
-  writeSolvesWithQuotaFallback(solves.filter((s) => s.sessionId !== sessionId));
-  void deleteOrientationTracks(solves.filter((s) => s.sessionId === sessionId && s.hasOrientationTrack).map((s) => s.id));
+  deleteSolves(getSolvesForSession(sessionId).map((s) => s.id));
+}
+
+function deleteSolves(ids: string[]): void {
+  const tracks = ids.filter((id) => solveRecords.get(id)?.hasOrientationTrack);
+  solveRecords.delete(ids);
+  void deleteOrientationTracks(tracks);
 }
 
 // ─── Sessions ───

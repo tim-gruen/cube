@@ -1,11 +1,8 @@
 /**
  * SettingsPage — defaults, data reset, export/import.
  *
- * localStorage-only app (no backend), so "backup" is just a JSON export of
- * every key this app writes — kept in one place here rather than scattered
- * across services, since it's the only thing that needs to know about all
- * of them at once. Solves' gyro orientation tracks live in IndexedDB
- * (services/orientationTracks) and travel under their own key.
+ * No backend: everything is in this browser. The backup file (and clearing
+ * the history) is services/dbBackup; this page only shows it.
  */
 
 import { PageLabel } from "../components/PageLabel";
@@ -15,10 +12,9 @@ import { SKINS } from "@wodzik/cubecore/render";
 import { skinForCube } from "@wodzik/cubecore/bluetooth";
 import { type KnownCube, cubeName, forgetCube, listCubes, onCubesChange, updateCube } from "../services/cubeRegistry";
 import { getSolves } from "../services/solveStore";
-import { mergeBackup } from "../logic/backupMerge";
-import { clearStoredFacts } from "../services/insightStore";
-import { resetSolveTracks } from "../services/solveTracks";
-import { ORIENTATION_BACKUP_KEY, allOrientationTracks, clearOrientationTracks, importOrientationTracks, pruneOrientationTracks } from "../services/orientationTracks";
+import { buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
+import { recordDb } from "../services/db";
+import { isQuotaError } from "../services/dbRecords";
 import { APP_LOGO, type StoredLogo, addLogo, listLogos, onLogosChange, removeLogo } from "../services/logoStore";
 import { getTrainerAttempts } from "../services/trainerStore";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
@@ -26,7 +22,7 @@ import { type ArrowMode, useTurnArrows } from "../hooks/useTurnArrows";
 import { useGyro } from "../hooks/useGyro";
 import { SLICE_MOVES, WIDE_MOVES, setMoveReading, useMoveReading } from "../hooks/useMoveReading";
 import { useRotationCounting } from "../hooks/useRotationCounting";
-import { listGroups, migrateAlgorithmStorage, resetAlgorithmStorageMigration, resetBuiltInGroup } from "../services/algGroupRegistry";
+import { listGroups, resetBuiltInGroup } from "../services/algGroupRegistry";
 import { lookForCube, resolveSkin, useCubeLook, type CubeLook, type SkinName } from "../hooks/useCubeLook";
 import { CubeVisualisation } from "../components/CubeVisualisation";
 
@@ -511,46 +507,8 @@ function KnownCubeCard({
   );
 }
 
-const ALL_KEYS_PREFIXES = [
-  "nact_solves",
-  "nact_sessions",
-  "alg_group_",
-  "alg_subgroup_",
-  "attack_sessions_",
-  "nact_alg_groups",
-  "nact_cube_look",
-  "nact_cubes",
-  "nact_trainer_attempts",
-  "nact_bld_times",
-  "nact_turn_arrows",
-  "nact_gyro",
-  "nact_rotations",
-  "nact_move_reading",
-  "nact_logos",
-];
-
-function allNactKeys(): string[] {
-  const keys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && ALL_KEYS_PREFIXES.some((p) => key.startsWith(p))) keys.push(key);
-  }
-  return keys;
-}
-
 async function exportData(): Promise<void> {
-  const data: Record<string, unknown> = {};
-  for (const key of allNactKeys()) {
-    try {
-      data[key] = JSON.parse(localStorage.getItem(key) ?? "null");
-    } catch {
-      // skip unparsable entries
-    }
-  }
-  // Solves' gyro orientation tracks (IndexedDB, not localStorage) under their own key.
-  const tracks = await allOrientationTracks();
-  if (Object.keys(tracks).length > 0) data[ORIENTATION_BACKUP_KEY] = tracks;
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(await buildBackup())], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -559,57 +517,9 @@ async function exportData(): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
-async function importData(file: File): Promise<void> {
-  const text = await file.text();
-  const data = JSON.parse(text) as Record<string, unknown>;
-  for (const [key, value] of Object.entries(data)) {
-    if (ALL_KEYS_PREFIXES.some((p) => key.startsWith(p))) {
-      localStorage.setItem(key, JSON.stringify(value));
-    }
-  }
-  // Orientation tracks: the backup's, then none left of solves no longer there.
-  await importOrientationTracks(data[ORIENTATION_BACKUP_KEY]);
-  await pruneOrientationTracks(new Set(getSolves().map((s) => s.id)));
-  resetSolveTracks();
-  // A backup from before built-in sets became read-only: move it to the current storage.
-  resetAlgorithmStorageMigration();
-  migrateAlgorithmStorage();
-}
-
-/**
- * Merge a backup into the data here (logic/backupMerge): its solves added —
- * a session of the same name taken as this one — and its gyro tracks; every
- * other key here stays. Returns what was added.
- */
-async function mergeData(file: File): Promise<{ added: number; skipped: number; invalid: number; sessionsAdded: number }> {
-  const data = JSON.parse(await file.text()) as Record<string, unknown>;
-  const read = (key: string): unknown[] => {
-    try {
-      const v = JSON.parse(localStorage.getItem(key) ?? "[]");
-      return Array.isArray(v) ? v : [];
-    } catch {
-      return [];
-    }
-  };
-  const r = mergeBackup(
-    { solves: read("nact_solves") as { id: string }[], sessions: read("nact_sessions") as { id: string; name: string }[] },
-    { solves: data.nact_solves, sessions: data.nact_sessions }
-  );
-  // Solves first: if they don't fit, nothing has changed. Full: drop the
-  // insight cache (it rebuilds itself) and try once more, as saving a solve does.
-  try {
-    localStorage.setItem("nact_solves", JSON.stringify(r.solves));
-  } catch (err) {
-    if (!(err instanceof DOMException && err.name === "QuotaExceededError")) throw err;
-    clearStoredFacts();
-    localStorage.setItem("nact_solves", JSON.stringify(r.solves));
-  }
-  localStorage.setItem("nact_sessions", JSON.stringify(r.sessions));
-  await importOrientationTracks(data[ORIENTATION_BACKUP_KEY]);
-  await pruneOrientationTracks(new Set(getSolves().map((s) => s.id)));
-  resetSolveTracks();
-  return r;
-}
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+const failure = (what: string, err: unknown) =>
+  isQuotaError(err) ? `${what} failed — not enough storage space.` : err instanceof SyntaxError ? `${what} failed — this file is not a backup.` : `${what} failed — the storage did not answer.`;
 
 function SettingsRow({
   title,
@@ -651,6 +561,8 @@ export default function SettingsPage() {
     setMessage(text);
     setTimeout(() => setMessage(null), 2500);
   };
+  // Part of the history may be out of reach (the notice says so): not cleared then, and never said to be.
+  const cleared = (what: string) => (recordDb.complete() ? `${what} cleared.` : `${what}: only what is shown now was cleared.`);
 
   return (
     <div className="px-4 sm:px-6 py-3 pb-24">
@@ -690,19 +602,26 @@ export default function SettingsPage() {
         />
       </Section>
 
-      <Section title="Solve history">
+      <Section title="History">
         <SettingsRow
           title="Clear all solve history"
-          description="Deletes every recorded solve and session. Algorithm times are not affected."
+          description="Deletes every recorded solve and session. Trainer attempts and algorithm times are not affected."
+          action={
+            <button
+              onClick={() => void clearSolveHistory().then(() => flash(cleared("Solve history")))}
+              className="btn-danger"
+            >
+              <Trash2 size={13} /> Clear
+            </button>
+          }
+        />
+        <SettingsRow
+          title="Clear trainer history"
+          description="Deletes every recorded attempt of the step trainers (cross, F2L, OLL, PLL, …). Solves and algorithm times are not affected."
           last
           action={
             <button
-              onClick={() => {
-                localStorage.removeItem("nact_solves");
-                localStorage.removeItem("nact_sessions");
-                void clearOrientationTracks().then(resetSolveTracks);
-                flash("Solve history cleared.");
-              }}
+              onClick={() => void clearTrainerHistory().then(() => flash(cleared("Trainer history")))}
               className="btn-danger"
             >
               <Trash2 size={13} /> Clear
@@ -714,7 +633,7 @@ export default function SettingsPage() {
       <Section title="Backup">
         <SettingsRow
           title="Export data"
-          description="Downloads solve history, sessions, and algorithm progress as a JSON file."
+          description="Downloads solve history, sessions, trainer history and algorithm progress as a JSON file."
           action={
             <button onClick={() => void exportData()} className="btn-secondary">
               <Download size={13} /> Export
@@ -723,7 +642,7 @@ export default function SettingsPage() {
         />
         <SettingsRow
           title="Merge data"
-          description="Adds the solves of an exported JSON file (and their gyro recordings) to the ones here. Solves already here are kept; a session with the same name is merged. Settings and algorithm progress stay as they are."
+          description="Adds the solves (with their gyro recordings) and trainer attempts of an exported JSON file to the ones here. Those already here are kept; a session with the same name is merged. Settings and algorithm progress stay as they are."
           action={
             <>
               <input
@@ -735,10 +654,16 @@ export default function SettingsPage() {
                   const file = e.target.files?.[0];
                   if (!file) return;
                   try {
-                    const r = await mergeData(file);
-                    flash(`Merged: ${r.added} solve${r.added === 1 ? "" : "s"} added${r.skipped ? `, ${r.skipped} already here` : ""}${r.invalid ? `, ${r.invalid} unreadable skipped` : ""} — reload the page to see them.`);
+                    const r = await mergeBackupFile(await file.text());
+                    const parts = [
+                      `${count(r.added, "solve")} added`,
+                      ...(r.attemptsAdded ? [`${count(r.attemptsAdded, "trainer attempt")} added`] : []),
+                      ...(r.skipped ? [`${r.skipped} already here`] : []),
+                      ...(r.invalid ? [`${r.invalid} unreadable skipped`] : []),
+                    ];
+                    flash(`Merged: ${parts.join(", ")}.`);
                   } catch (err) {
-                    flash(err instanceof DOMException && err.name === "QuotaExceededError" ? "Merge failed — not enough storage space. Nothing was changed." : "Merge failed — file was not valid JSON.");
+                    flash(`${failure("Merge", err)} Nothing was changed.`);
                   }
                   e.target.value = "";
                 }}
@@ -764,10 +689,10 @@ export default function SettingsPage() {
                   const file = e.target.files?.[0];
                   if (!file) return;
                   try {
-                    await importData(file);
-                    flash("Data imported — reload the page to see it.");
-                  } catch {
-                    flash("Import failed — file was not valid JSON.");
+                    const { invalid } = await importBackup(await file.text());
+                    flash(`Data imported${invalid ? ` (${count(invalid, "unreadable record")} skipped)` : ""} — reload the page to see all of it.`);
+                  } catch (err) {
+                    flash(failure("Import", err));
                   }
                   e.target.value = "";
                 }}

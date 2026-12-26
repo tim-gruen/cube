@@ -1,0 +1,127 @@
+/**
+ * One solve's facts (insights/facts.ts) as a coach row. Read-only over the
+ * facts. The parts are a partition: they add up to the solve's time, mistakes
+ * apart, and whatever no unit owns ("stop": the last turn to the timer's stop,
+ * with a spacebar or a mat) is a part of its own rather than hidden.
+ *
+ * Pure.
+ */
+
+import { isSkip, usable } from "../insights/baselines";
+import type { SolveFacts, UnitFacts } from "../insights/types";
+import type { SolveRecord } from "../../types/solve";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
+import { caseInfo } from "./cases";
+import type { CoachRow, LastLayerRow, PairRow, PartTimes } from "./types";
+
+type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves"> & { planMs?: number };
+
+/**
+ * Some standard F2L algorithms put the pair in twisted, or take a piece out
+ * again, on their way (F2L 6, 33, 38, 40…); the pair-mistake detector takes
+ * that for a mistake about every other time. Over hundreds of solves that
+ * would be a "habit" the solver does not have. A pair that was done with one
+ * of its case's algorithms and no more moves than that takes holds no pair
+ * mistake: its time goes back to turning and waiting.
+ */
+function withoutFalseAlarms(f: SolveFacts, moves: RowRecord["moves"]): SolveFacts {
+  const clean = new Set(
+    f.units.filter((u) => u.group === "f2l" && u.pairMistake && u.case?.kind === "f2l" && u.case.done && u.moves <= (caseInfo("f2l", u.case.name)?.length ?? 0) + 1).map((u) => u.id)
+  );
+  if (!clean.size) return f;
+  const back = new Map<string, { turn: number; wait: number }>();
+  const mistakes = f.mistakes.filter((m) => {
+    if (!clean.has(m.unit) || (m.kind !== "twisted" && m.kind !== "pairBroken" && m.kind !== "misslot")) return true;
+    const b = back.get(m.unit) ?? { turn: 0, wait: 0 };
+    for (let i = m.fromMove + 1; i <= m.toMove; i++) {
+      const gap = moves[i].relativeMs - moves[i - 1].relativeMs;
+      b.turn += Math.min(gap, TURN_ALLOWANCE_MS);
+      b.wait += Math.max(0, gap - TURN_ALLOWANCE_MS);
+    }
+    back.set(m.unit, b);
+    return false;
+  });
+  const units = f.units.map((u) => {
+    if (!clean.has(u.id)) return u;
+    const b = back.get(u.id) ?? { turn: 0, wait: 0 };
+    const { pairMistake: _, ...rest } = u;
+    return { ...rest, turnMs: u.turnMs + b.turn, pauseMs: u.pauseMs + b.wait, mistakeMs: Math.max(0, u.mistakeMs - b.turn - b.wait) };
+  });
+  return { ...f, units, mistakes };
+}
+
+/** Null: not a CFOP solve. */
+export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
+  if (!facts.population.startsWith("CFOP|") || facts.isDNF) return null;
+  const f = withoutFalseAlarms(facts, rec.moves);
+  const by = (group: string) => f.units.filter((u) => u.group === group);
+  const sum = (us: readonly UnitFacts[], k: "lookMs" | "pauseMs" | "turnMs" | "aufMs" | "mistakeMs") => us.reduce((a, u) => a + u[k], 0);
+  const cross = by("cross");
+  const f2l = by("f2l");
+  const oll = by("oll");
+  const pll = by("pll");
+  const parts: PartTimes = {
+    cross: sum(cross, "lookMs") + sum(cross, "pauseMs") + sum(cross, "turnMs"),
+    f2l_wait: sum(f2l, "lookMs") + sum(f2l, "pauseMs"),
+    f2l_turn: sum(f2l, "turnMs"),
+    oll_recog: sum(oll, "lookMs"),
+    oll_exec: sum(oll, "turnMs") + sum(oll, "pauseMs"),
+    pll_recog: sum(pll, "lookMs"),
+    pll_exec: sum(pll, "turnMs") + sum(pll, "pauseMs"),
+    auf: sum(f.units, "aufMs"),
+    mistakes: sum(f.units, "mistakeMs"),
+    stop: 0,
+  };
+  parts.stop = f.timeMs - Object.values(parts).reduce((a, b) => a + b, 0);
+
+  const pairs = f2l.map(
+    (u): PairRow => ({
+      slot: (u.case?.slot as PairRow["slot"]) ?? null,
+      case: u.case && u.case.name !== "skip" && u.case.name !== "other" ? `${u.case.kind}:${u.case.name}` : null,
+      look: u.lookMs,
+      pause: u.pauseMs,
+      turn: u.turnMs,
+      moves: u.moves,
+      ok: usable(u) && !u.pairMistake && u.mistakeMs === 0,
+    })
+  );
+  const last = (us: readonly UnitFacts[]): LastLayerRow => {
+    const u = us[0];
+    if (!u) return { case: null, look: 0, exec: 0, ok: false };
+    const real = !!u.case && u.case.name !== "skip" && u.case.name !== "other";
+    return { case: real ? u.case!.name : null, look: u.lookMs, exec: u.turnMs + u.pauseMs, ok: real && usable(u) && !isSkip(u) && u.mistakeMs === 0 };
+  };
+  const wrong = { undo: 0, pair: 0, alg: 0, auf: 0 };
+  for (const m of f.mistakes) wrong[m.kind === "undo" ? "undo" : m.kind === "auf" ? "auf" : m.kind === "alg" || m.kind === "broken" ? "alg" : "pair"] += m.ms;
+
+  const c = cross[0];
+  return {
+    id: f.id,
+    at: f.endedAt,
+    ms: f.timeMs,
+    pop: f.population,
+    parts,
+    face: rec.cfop?.find((b) => b.stage === "cross")?.detail ?? null,
+    cross: { moves: c?.moves ?? 0, pause: (c?.pauseMs ?? 0) + (c?.lookMs ?? 0), ok: !!c && usable(c) && c.mistakeMs === 0 },
+    pairs,
+    oll: last(oll),
+    pll: last(pll),
+    wrong,
+    wrongIn: { cross: sum(cross, "mistakeMs"), f2l: sum(f2l, "mistakeMs"), oll: sum(oll, "mistakeMs"), pll: sum(pll, "mistakeMs") },
+    rotation: f.rotation ? { ms: f.rotation.list.reduce((a, r) => a + r.ms, 0), n: f.rotation.list.length } : null,
+    planMs: typeof rec.planMs === "number" && rec.planMs > 0 ? rec.planMs : null,
+  };
+}
+
+/**
+ * The solves the coach looks at: the kind (population) most of the newest 100
+ * were, whole solves only. A single solve on another timer does not hide the
+ * history. Newest first.
+ */
+export function mainRows(rows: readonly CoachRow[]): CoachRow[] {
+  const all = rows.filter((r) => r.pop.startsWith("CFOP|0|")).sort((a, b) => b.at - a.at);
+  const count = new Map<string, number>();
+  for (const r of all.slice(0, 100)) count.set(r.pop, (count.get(r.pop) ?? 0) + 1);
+  const pop = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return all.filter((r) => r.pop === pop);
+}
