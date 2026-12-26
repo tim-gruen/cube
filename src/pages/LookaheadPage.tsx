@@ -28,6 +28,7 @@ import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
+import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
 import { judge } from "../logic/lookahead/judge";
 import { DEFAULT_PACE, DEFAULT_TURNS, type PaceState, clampPace, nextPace } from "../logic/lookahead/pace";
@@ -52,6 +53,9 @@ const CONFIG: SessionConfig = { mode: "solve", startMethod: ["cube-move"], stopM
 const PATIENCE_MS = 60_000;
 /** The cube has to lie still this long before another scramble is tried. */
 const STILL_MS = 400;
+
+/** The cube may still send a lost turn again this long after its report (as TrainersPage). */
+const LOST_TURN_MS = 1500;
 
 interface Try {
   frame: Frame;
@@ -145,10 +149,12 @@ function Lookahead() {
   const seq = useRef(0);
   const setTargetRef = useRef(setTarget);
   setTargetRef.current = setTarget;
-  const nextTry = useCallback(async (face: Face) => {
+  /** `stillMs`: only once the cube has lain still that long (turns may still be going on). */
+  const nextTry = useCallback(async (face: Face, stillMs = 0) => {
     const mine = ++seq.current;
     const frame = frameForBottom(face);
     setCurrent(null);
+    while (performance.now() - lastMoveAt.current < stillMs && seq.current === mine) await new Promise((ok) => setTimeout(ok, 100));
     for (;;) {
       const session = sessionRef.current;
       if (seq.current !== mine || !session) return;
@@ -182,6 +188,31 @@ function Lookahead() {
     synced.current = cube.resyncs;
     if (started && phaseRef.current !== "active") void nextTry(bottom);
   }, [cube.resyncs, started, bottom, nextTry]);
+
+  // A turn lost on the way: by the turns seen the F2L is never done, and the beat would go on for ever.
+  const [lostTurn, setLostTurn] = useState(false);
+  const log = useRef(state.moveLog);
+  log.current = state.moveLog;
+  const session = cube.session;
+  useEffect(() => {
+    if (state.phase === "ready") setLostTurn(false);
+    if (state.phase !== "active" || !session || !current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = session.on("state", (e) => {
+      if (e.reason === "move") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (passesThrough(current.start, log.current, e.state)) return;
+        setTried(null);
+        setLostTurn(true);
+        void nextTry(current.bottom, LOST_TURN_MS);
+      }, LOST_TURN_MS);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [state.phase, session, current, nextTry]);
 
   const start = useCallback(() => {
     beat.unlock();
@@ -325,8 +356,9 @@ function Lookahead() {
             <p className="text-[22px] leading-snug text-gray-200">
               {colour(frame.face.U)} on top, {colour(frame.face.F).toLowerCase()} in front
             </p>
-            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
+            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={() => void nextTry(bottom)} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
           </div>
+          {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result tried={tried} />}
           {plan && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-lg tabular-nums text-gray-300">
