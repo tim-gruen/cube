@@ -41,6 +41,9 @@ export interface SequenceTracking {
   moves: readonly MoveRecord[];
 }
 
+/** No turn for this long: the cube is at rest. */
+const REST_MS = 1000;
+
 interface MoveSequenceDisplayProps {
   /** Display physical scramble moves in this grip, including tracking and undo hints. */
   displayFrame?: Frame;
@@ -65,6 +68,8 @@ interface MoveSequenceDisplayProps {
   maxErrors?: number;
   totalErrorCount?: number;
   onReset?: () => void;
+  /** Too far off to undo, and the cube has come to rest: set a new way there. With it nobody has to solve the cube first. */
+  onTooFarOff?: () => void;
   showErrorCount?: boolean;
   /**
    * Force the loading overlay even when `moves` is non-empty — without this,
@@ -106,6 +111,7 @@ export function MoveSequenceDisplay({
   maxErrors = 0,
   totalErrorCount = 0,
   onReset,
+  onTooFarOff,
   showErrorCount = false,
   loading = false,
   loadingText,
@@ -130,6 +136,14 @@ export function MoveSequenceDisplay({
   const following = !!useSmartCubeConnection()?.session && !!tracking;
   const canArrow = !!arrowTarget && !!useSmartCubeConnection()?.session;
   const tooManyErrors = !!progress && (progress.needsReset || (maxErrors > 0 && progress.undo.length >= maxErrors));
+  const turnsMade = tracking?.moves.length ?? 0;
+  const tooFarRef = useRef(onTooFarOff);
+  tooFarRef.current = onTooFarOff;
+  useEffect(() => {
+    if (!tooManyErrors || !tooFarRef.current) return;
+    const t = setTimeout(() => tooFarRef.current?.(), REST_MS);
+    return () => clearTimeout(t);
+  }, [tooManyErrors, turnsMade]);
   const showLoadingOverlay = loadingText !== undefined && (loading || moves.length === 0);
   // Distinct from showLoadingOverlay: only true when there ARE stale moves
   // underneath to dim (vs. the very first load, nothing to overlay onto).
@@ -147,7 +161,7 @@ export function MoveSequenceDisplay({
         <div className="scramble-display">
           {tooManyErrors && (
             <div className="scramble-error-overlay">
-              <span className="error-text">Too many moves to undo — solve the cube and reset.</span>
+              <span className="error-text">{onTooFarOff ? "Too far off to undo. Hold still for a new way there." : "Too many moves to undo — solve the cube and reset."}</span>
               {onReset && (
                 <button onClick={onReset} className="reset-button">
                   Reset

@@ -293,6 +293,8 @@ function SolvePageInner({
   // hand and taps Ready (confirmManualSetup / ActionType.MANUAL_SETUP_DONE)
   // whenever they're set up.
   const startNextAttempt = useCallback(() => {
+    // Another scramble instead of a pasted one: a normal solve again.
+    isCustomScrambleRef.current = false;
     if (session.startingStage === "scratch") {
       void generate();
     } else {
@@ -749,6 +751,7 @@ function SolvePageInner({
                   tracking={selectTracking(state)}
                   arrowTarget={() => cubeRef.current?.arrowTarget()}
                   onRefresh={startNextAttempt}
+                  onTooFarOff={() => void rearm()}
                   showRefresh
                   completeText=""
                   loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
