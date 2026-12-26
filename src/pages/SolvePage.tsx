@@ -340,7 +340,11 @@ function SolvePageInner({
   // the cube comes back, but only if nothing else already claimed "idle" in
   // the meantime (i.e. this reconnect is the reason we're here).
   const wasCubeConnectedRef = useRef(cube.connected);
+  /** The cube went away and took the scramble, or the solve, with it: said until it is back or a scramble without it is wanted. */
+  const [lostCube, setLostCube] = useState<"solve" | "scramble" | null>(null);
   useEffect(() => {
+    if (wasCubeConnectedRef.current && !cube.connected) setLostCube(state.phase === "active" ? "solve" : "scramble");
+    if (cube.connected) setLostCube(null);
     if (!wasCubeConnectedRef.current && cube.connected && state.phase === "idle") {
       startNextAttempt();
     }
@@ -740,6 +744,16 @@ function SolvePageInner({
               </button>
               {pasteError && <p className="w-full text-[15px] text-red-400">{pasteError}</p>}
             </form>
+          ) : lostCube && state.phase === "idle" ? (
+            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <p className="text-[22px] text-gray-200">The cube disconnected.{lostCube === "solve" && " That solve was not saved."}</p>
+              <button onClick={cube.connect} className="min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
+                Connect cube
+              </button>
+              <button onClick={startNextAttempt} className="min-h-11 text-[15px] text-gray-400 underline decoration-gray-600 underline-offset-4 hover:text-white">
+                Go on without it
+              </button>
+            </div>
           ) : scratch ? (
             <>
               {holdingLastResult && <p className="px-2 text-[15px] text-gray-400">Next scramble</p>}
