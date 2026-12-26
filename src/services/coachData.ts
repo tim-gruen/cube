@@ -271,6 +271,8 @@ export interface CoachSnapshot {
   rows: CoachRow[];
   /** The same and the older ones read for the review. */
   all: CoachRow[];
+  /** False: older ones are still being read. */
+  allRead: boolean;
   /** Of the solves read: those whose turns could not be made out. */
   unreadable: number;
   /** Every timed solve of that population, oldest first. */
@@ -291,6 +293,6 @@ export function coachSnapshot(): CoachSnapshot {
         .map((s) => ({ at: s.endedAt, ms: s.timeMs }))
         .reverse()
     : [];
-  return (snapshot = { ready, done: total - queue.length, total, rows: main, all, unreadable, times });
+  return (snapshot = { ready, done: total - queue.length, total, rows: main, all, allRead: !later.length, unreadable, times });
 }
 export const coachDataVersion = () => version;

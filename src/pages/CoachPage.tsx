@@ -92,7 +92,7 @@ export default function CoachPage() {
           !c.reading && (
             <p className="max-w-prose text-lg text-gray-300">
               {c.usable === 0 ? "Time your solves with the cube connected. " : `${c.usable} ${c.usable === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
-              {c.unreadable > 0 && `${c.unreadable} more ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
+              {c.unreadable > 0 && `${c.unreadable}${c.usable > 0 ? " more" : ""} ${c.unreadable === 1 ? "solve" : "solves"} ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
               From {MIN_GAP} solves on you see here where your time goes and what to practise.
             </p>
           )
