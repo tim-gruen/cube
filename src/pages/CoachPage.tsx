@@ -22,7 +22,7 @@ import { setGoal } from "../services/coachPlan";
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const STAGE = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
 
-/** Where the time goes, in one sentence. */
+/** Where the time goes, in one sentence. The seconds stand under the line; more of them here would ask to be added up. */
 function whereText(gap: Gap): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
@@ -30,29 +30,32 @@ function whereText(gap: Gap): string {
   if (worst.id === "f2l") {
     // what it is made of; which of them to train first, the plan says
     const why = [
-      { ms: gap.f2l.pausesMs, t: "of waiting" },
-      { ms: gap.f2l.movesMs, t: "of extra moves" },
-      { ms: gap.f2l.speedMs, t: "of slower turning" },
+      { ms: gap.f2l.pausesMs, t: "waiting" },
+      { ms: gap.f2l.movesMs, t: "extra moves" },
+      { ms: gap.f2l.speedMs, t: "slower turning" },
     ]
       .filter((x) => x.ms >= 250)
       .sort((a, b) => b.ms - a.ms)
       .slice(0, 2);
-    return `${share} in F2L${why.length ? `: ${why.map((x) => `${s1(x.ms)} s ${x.t}`).join(" and ")}` : `, ${s1(worst.overMs)} s`}.`;
+    return `${share} in F2L${why.length ? `, through ${why.map((x) => x.t).join(" and ")}` : ""}.`;
   }
-  return `${share} in ${STAGE[worst.id]}: you take ${s1(worst.nowMs)} s, sub-${gap.level} takes ${s1(worst.goalMs)} s.`;
+  return `${share} in ${STAGE[worst.id]}.`;
 }
 
 export default function CoachPage() {
   const c = useCoach();
   if (c.loading) return <main className="min-h-[60vh]" aria-busy="true" />;
   const avg = c.gap?.averageMs ?? c.progress.averageMs;
+  // the distance is taken from the average as shown
+  const over = avg === null ? 0 : Math.round(avg / 100) * 100 - c.level * 1000;
   const n = c.progress.solves;
-  const missing = Math.max(0, MIN_GAP - n);
+  // of those it can read: a history without turns it can follow is no start
+  const missing = Math.max(1, MIN_GAP - c.usable);
   const title =
     c.gap && avg !== null
-      ? avg > c.level * 1000
-        ? `You average ${s1(avg)} s, ${s1(avg - c.level * 1000)} s from sub-${c.level}`
-        : `You average ${s1(avg)} s, under ${c.level}`
+      ? over > 0
+        ? `You average ${s1(avg)} s, ${s1(over)} s from sub-${c.level}`
+        : avg > c.level * 1000 ? `You average ${s1(avg)} s, almost sub-${c.level}` : `You average ${s1(avg)} s, under ${c.level}`
       : c.reading
         ? "Reading your solves"
         : `Solve ${missing} more and the coach can start`;
@@ -88,7 +91,8 @@ export default function CoachPage() {
         ) : (
           !c.reading && (
             <p className="max-w-prose text-lg text-gray-300">
-              {n === 0 ? "Time your solves with the cube connected. " : `${n} ${n === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
+              {c.usable === 0 ? "Time your solves with the cube connected. " : `${c.usable} ${c.usable === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
+              {c.unreadable > 0 && `${c.unreadable}${c.usable > 0 ? " more" : ""} ${c.unreadable === 1 ? "solve" : "solves"} ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
               From {MIN_GAP} solves on you see here where your time goes and what to practise.
             </p>
           )
@@ -96,7 +100,7 @@ export default function CoachPage() {
       </div>
 
       {c.plan ? (
-        <Today plan={c.plan} />
+        <Today plan={c.plan} whys={c.whys} />
       ) : (
         c.reading && (
           <p role="status" className="text-lg tabular-nums text-gray-300">
@@ -106,8 +110,8 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
-          <Findings findings={c.findings} plan={c.plan} solves={Math.min(HABIT_WINDOW, n)} />
-          {c.week && <Review week={c.week} practised={c.practised} progress={c.progress} times={c.times} level={c.level} />}
+          <Findings findings={c.findings} plan={c.plan} whys={c.whys} solves={Math.min(HABIT_WINDOW, n)} />
+          {c.week && <Review week={c.week} practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} />}
           <EveryPart gap={c.gap} />
         </>
       )}

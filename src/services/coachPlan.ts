@@ -29,6 +29,7 @@ import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
 import { openDrill } from "./drillNav";
+import { openLookahead } from "./lookahead";
 import { openTab } from "./tabNav";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -45,14 +46,18 @@ interface Stored {
 }
 
 let memory: Stored | null = null;
+/** What was in storage when `memory` was read or written: an import changes it behind our back. */
+let seen: string | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
 
 function state(): Stored {
-  if (memory) return memory;
+  const text = localStorage.getItem(COACH_KEY);
+  if (memory && text === seen) return memory;
+  seen = text;
   memory = { v: 1, goal: null, minutes: 30, plans: [] };
   try {
-    const raw = JSON.parse(localStorage.getItem(COACH_KEY) ?? "null") as Partial<Stored> | null;
+    const raw = JSON.parse(text ?? "null") as Partial<Stored> | null;
     if (raw?.v === 1) {
       if (raw.goal === "auto" || LEVELS.includes(raw.goal as Level)) memory.goal = raw.goal!;
       if (raw.minutes === 15 || raw.minutes === 30 || raw.minutes === 45) memory.minutes = raw.minutes;
@@ -67,7 +72,9 @@ function commit(): void {
   const s = state();
   s.plans = [...s.plans].sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-KEEP_PLANS);
   try {
-    localStorage.setItem(COACH_KEY, JSON.stringify(s));
+    const text = JSON.stringify(s);
+    localStorage.setItem(COACH_KEY, text);
+    seen = text;
   } catch {
     // full: the plan lives in memory until the page closes
   }
@@ -89,7 +96,24 @@ export const goalChoice = (): GoalChoice | null => state().goal;
 export const planMinutes = (): PlanMinutes => state().minutes;
 export const storedPlans = (): readonly StoredPlan[] => state().plans;
 export const today = () => dayOf(Date.now());
-export const todaysPlan = (): StoredPlan | null => state().plans.find((p) => p.day === today()) ?? null;
+/** Practice still going on: the last start or counted try is no longer ago than this. */
+const GOING_ON_MS = 30 * 60_000;
+/**
+ * The day whose plan holds. The day ends at 4 in the morning, but not in the
+ * middle of a session: a plan being practised then stays until half an hour
+ * has passed without a try, so its blocks go on counting.
+ */
+export function planDay(now = Date.now()): string {
+  const day = dayOf(now);
+  const plans = state().plans;
+  if (plans.some((p) => p.day === day)) return day;
+  const going = plans.find((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null && Math.max(b.startedAt, b.lastAt ?? 0) > now - GOING_ON_MS));
+  return going?.day ?? day;
+}
+export const todaysPlan = (): StoredPlan | null => {
+  const day = planDay();
+  return state().plans.find((p) => p.day === day) ?? null;
+};
 
 /** Sub-12 unless you say otherwise; there already: sub-10; well above it: the next step down. */
 export function levelFor(choice: GoalChoice | null, averageMs: number | null): Level {
@@ -114,7 +138,7 @@ const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill 
  */
 export function ensurePlan(rows: readonly CoachRow[], averageMs: number | null): StoredPlan {
   const s = state();
-  const day = today();
+  const day = planDay();
   const level = levelFor(s.goal, averageMs);
   const have = s.plans.find((p) => p.day === day);
   const rename = have && s.goal !== null && have.level !== level;
@@ -161,6 +185,7 @@ function recount(): boolean {
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
     b.passed = c.passed;
+    b.lastAt = Date.now();
     changed = true;
   }
   return changed;
@@ -198,6 +223,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     const { group, subgroup } = caseLocation(spec.kind);
     return openDrill({ group, subgroup, caseName: spec.name });
   }
+  if (spec.type === "lookahead") return openLookahead();
   const bottom = spec.bottom as Face;
   const frame = frameForBottom(bottom);
   if (spec.type === "recog") {
@@ -209,8 +235,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     if (!r) throw new Error("No cross of this length");
     return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
   }
-  // F2L, and the lookahead block until its own drill exists
-  const slots = spec.type === "lookahead" ? (["FR", "FL", "BR", "BL"] as const) : spec.slots;
+  const slots = spec.slots;
   const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
   openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
 }
@@ -218,8 +243,9 @@ export async function openBlock(block: StoredBlock): Promise<void> {
 let dayShown = today();
 /** The practice day may have ended while the page was asleep: whoever shows the plan looks again. */
 export function checkDay(): void {
-  if (dayShown === today()) return;
-  dayShown = today();
+  const day = planDay();
+  if (dayShown === day) return;
+  dayShown = day;
   notify();
 }
 
@@ -237,7 +263,7 @@ export async function startBlock(id: string): Promise<void> {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? "f2l" : spec.type === "recog" ? spec.kind : undefined;
+  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? spec.type : spec.type === "recog" ? spec.kind : undefined;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 

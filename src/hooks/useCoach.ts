@@ -27,8 +27,13 @@ export interface CoachView {
   choice: GoalChoice | null;
   progress: Progress;
   times: { at: number; ms: number }[];
+  /** Solves the coach can go by, and those it could not read. */
+  usable: number;
+  unreadable: number;
   gap: Gap | null;
   findings: Finding[];
+  /** The reason of each block with today's numbers (the plan keeps those it was made with), by skill. */
+  whys: ReadonlyMap<string, string>;
   plan: StoredPlan | null;
   week: Week | null;
   practised: Practised[];
@@ -37,7 +42,7 @@ export interface CoachView {
 export function useCoach(): CoachView {
   useEffect(() => {
     coachProgressChanged();
-    const close = openCoachData();
+    const close = openCoachData(() => practised(storedPlans(), []).map((p) => p.since));
     // another tab of the browser saved a solve
     const again = () => refreshCoachData();
     window.addEventListener("storage", again);
@@ -68,12 +73,13 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, level, whole]);
   const review = useMemo(() => {
-    if (!whole) return { week: null, practised: [] };
+    if (!whole) return { week: null, practised: [], whys: new Map<string, string>() };
     const plans = storedPlans();
     // next week goes on with what today's plan is about
     const focus = todaysPlan()?.blocks[0]?.skill;
     const subjects = subjectsOf({ ...read, rows: data.rows, level }).sort((a, b) => Number(b.skill === focus) - Number(a.skill === focus));
-    return { week: weekOf(data.rows, plans, subjects, Date.now()), practised: practised(plans, data.rows) };
+    return { // which parts moved waits until all are read: from half of them the answer would change a second later
+      week: weekOf(data.allRead ? data.all : [], plans, subjects, Date.now(), data.times), practised: practised(plans, data.all), whys: new Map(subjects.map((s) => [s.skill as string, s.why])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);
 
@@ -82,5 +88,5 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, whole]);
 
-  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total }, level, choice, progress, times: data.times, plan: whole ? todaysPlan() : null, ...read, ...review };
+  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
 }

@@ -2,6 +2,11 @@
  * Looking back: the week in a sentence or two, what was practised with its
  * before and after, and the average over all solves. A difference the noise
  * explains is called that.
+ *
+ * One statement about progress: the week against the four before it. The pace
+ * over sixty days is another question with another number (seconds a week),
+ * and side by side the two read as a contradiction; it speaks only when the
+ * week has too few solves to say anything.
  */
 
 import type { Progress } from "../../logic/coach/goal";
@@ -47,13 +52,13 @@ function paceText(progress: Progress): string {
   return "Over the last weeks there is no clear direction.";
 }
 
-export function Review({ week, practised, progress, times, level }: { week: Week; practised: readonly Practised[]; progress: Progress; times: readonly { at: number; ms: number }[]; level: number }) {
+export function Review({ week, practised, progress, times, level, overMs }: { week: Week; practised: readonly Practised[]; progress: Progress; times: readonly { at: number; ms: number }[]; level: number; overMs: number }) {
   const best = [
     ["Average of 5", progress.ao5],
     ["Average of 12", progress.ao12],
     ["Average of 100", progress.ao100],
   ] as const;
-  const pace = paceText(progress);
+  const pace = week.total ? "" : paceText(progress);
   return (
     <>
       <Section title="Last seven days">
@@ -81,7 +86,7 @@ export function Review({ week, practised, progress, times, level }: { week: Week
       )}
       {times.length >= 25 && (
         <Section title="Your average over time">
-          <AverageChart times={times} goalMs={level * 1000} />
+          <AverageChart times={times} goalMs={level * 1000} overMs={overMs} />
           {pace && <p className="text-[15px] text-gray-300">{pace}</p>}
           <More label="Best averages">
             <table className="self-start text-[13px] tabular-nums text-gray-300">

@@ -19,6 +19,8 @@
  * least 60 % of the largest reach. The second subject changes from day to day.
  *
  * The last block is always normal solves: a drill counts when it shows there.
+ * They have no pass mark: a time to beat turns them into another drill, and a
+ * dozen solves say nothing about an average.
  *
  * Pure.
  */
@@ -29,7 +31,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
-import { isPassed, waited } from "./progress";
+import { isF2lTry, isPassed, isTry } from "./progress";
 import { mean } from "./stats";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan } from "./types";
 
@@ -163,7 +165,7 @@ type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "
 export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "level" | "history" | "attempts">): Draft {
   const { level, history } = input;
   const rows = input.rows.slice(0, 50);
-  const attempts = [...(input.attempts ?? [])].sort((a, b) => b.endedAt - a.endedAt);
+  const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed).sort((a, b) => b.endedAt - a.endedAt);
   const last = lastMark(skill, history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
@@ -181,11 +183,8 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
     return { title: "10 solves, first pair ready", goal: `Wait less than ${s1(maxMs)} after the cross, in 7 of 10`, ...n(10), minutes: 8, spec: { type: "solves", mark: "first_pair", maxMs } };
   }
   if (skill === "lookahead") {
-    const prev = last?.spec.type === "lookahead" ? last.spec.maxMs : undefined;
-    const mine = attempts.filter((a) => a.type === "f2l" && a.slots?.length === 4).slice(0, 30).map(waited);
-    const solved = rows.map((r) => r.parts.f2l_wait - (r.pairs[0]?.look ?? 0));
-    const maxMs = mark(last, prev, quantile(mine.length >= 8 ? mine : solved, 0.4), tenth(P.f2l_wait * 0.75));
-    return { title: "8 F2Ls without stopping", goal: `Wait less than ${s1(maxMs)} in all, in 6 of 8`, ...n(8), minutes: 9, spec: { type: "lookahead", bottom, maxMs } };
+    // the drill moves its own beat so that about 7 in 10 pass; a set of 8 asks for a little less
+    return { title: "8 F2Ls to a beat", goal: "No stop between pairs, in 5 of 8", target: 8, need: 5, minutes: 9, spec: { type: "lookahead" } };
   }
   if (skill.startsWith("slots:")) {
     const what = skill.slice(6);
@@ -198,7 +197,7 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
       const max = prev === undefined ? Math.max(goal, now) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0));
       return { title: "8 F2Ls with fewer moves", goal: `At most ${max} moves, in 6 of 8. Take your time`, ...n(8), minutes: 10, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
-    const same = attempts.filter((a) => a.type === "f2l" && [...(a.slots ?? [])].sort().join() === [...slots].sort().join()).slice(0, 30).map((a) => a.timeMs);
+    const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const mine = pairs.filter((p) => p.slot && slots.includes(p.slot));
     const look = mean(mine.map((p) => p.look));
     const one = quantile(mine.map((p) => p.pause + p.turn), 0.45);
@@ -225,7 +224,7 @@ export function draftBlock(skill: SkillId, input: Pick<PlanInput, "rows" | "leve
     const maxMs = mark(last, prev, seen.length ? quantile(seen, 0.4) : goal * 1.3, tenth(goal * 0.8));
     return { title: `15 times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, in 11 of 15`, ...n(15), minutes: 5, spec: { type: "drill", kind, name, maxMs } };
   }
-  if (skill === "clean") return { title: "10 solves without a mistake", goal: "Nothing undone and no wrong pair, in 6 of 10. Slower is fine", target: 10, need: 6, minutes: 8, spec: { type: "solves", mark: "clean", maxMs: 0 } };
+  if (skill === "clean") return { title: "10 solves without a mistake", goal: "Nothing undone, no wrong pair, no wrong algorithm, no corrected U turn, in 6 of 10. Slower is fine", target: 10, need: 6, minutes: 8, spec: { type: "solves", mark: "clean", maxMs: 0 } };
   return { title: "10 normal solves", goal: "Solve as you always do", target: 10, need: 10, minutes: 8, spec: { type: "solves", mark: "any", maxMs: 0 } };
 }
 
@@ -267,7 +266,7 @@ function focusBefore(history: readonly StoredPlan[], day: string): { skill: Skil
 }
 
 export function makePlan(input: PlanInput): StoredPlan {
-  const { day, minutes, level, gap, history, rows } = input;
+  const { day, minutes, level, gap, history } = input;
   const block = (skill: SkillId, part: PartId | null, why: string, k: number, over: Partial<Draft> = {}): StoredBlock => ({ id: `${day}-${k}-${skill}`, skill, part, why, startedAt: null, done: 0, passed: 0, ...draftBlock(skill, input), ...over });
 
   if (!gap) {
@@ -290,15 +289,12 @@ export function makePlan(input: PlanInput): StoredPlan {
 
   const blocks = chosen.map((s, k) => block(s.skill, s.part, s.why, k));
   const solves = minutes === 15 ? 5 : minutes === 30 ? 12 : 20;
-  const under = tenth(quantile(rows.slice(0, 50).map((r) => r.ms), 0.5));
   blocks.push(
     block("solves", focus?.part ?? null, focus ? (CUE[focus.skill] ?? CUE[focus.part]) : "You are at your goal. Keep solving.", blocks.length, {
       title: `${solves} normal solves`,
-      goal: `Under ${s1(under)}, in ${Math.ceil(solves / 2)} of ${solves}`,
       target: solves,
-      need: Math.ceil(solves / 2),
+      need: solves,
       minutes: solves === 5 ? 4 : solves === 12 ? 10 : 16,
-      spec: { type: "solves", mark: "time", maxMs: under },
     })
   );
   return { day, minutes, level, blocks };

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import "../testSetup";
 import { attemptRecords, recordDb, solveRecords } from "./db";
 import { buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
+import { goalChoice, setGoal } from "./coachPlan";
 import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
 import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
 import type { SolveRecord, StoredSession } from "../types/solve";
@@ -53,6 +54,18 @@ describe("backup", () => {
     expect(getSolves()).toEqual([solve("a"), solve("b", { endedAt: T + 1 })]);
     expect(getTrainerAttempts()).toEqual([attempt("x")]);
     expect(getSessions()).toHaveLength(1);
+  });
+
+  it("the coach's goal and plans go along; an import is seen at once; merging keeps the ones here", async () => {
+    setGoal(10);
+    const text = JSON.stringify(await buildBackup());
+    setGoal(15);
+    await mergeBackupFile(text);
+    expect(goalChoice()).toBe(15);
+    await importBackup(text);
+    expect(goalChoice()).toBe(10);
+    previous.import(text);
+    expect(localStorage.getItem("nact_coach")).toBeNull();
   });
 
   it("the previous build can import it", async () => {

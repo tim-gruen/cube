@@ -148,18 +148,29 @@ export interface Week {
 }
 const WEEK_SIDE = 20;
 
-export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], subjects: readonly Subject[], now: number): Week {
-  const week = rows.filter((r) => r.at > now - 7 * DAY);
-  const before = rows.filter((r) => r.at <= now - 7 * DAY && r.at > now - 35 * DAY);
-  const enough = week.length >= WEEK_SIDE && before.length >= WEEK_SIDE;
-  const cmp = (v: (r: CoachRow) => number) => change(winsor(before.map(v)), winsor(week.map(v)));
-  const parts = enough ? PARTS.map((id) => ({ id, c: cmp((r) => r.parts[id])! })) : [];
+/** How far back the week is compared. */
+export const REVIEW_DAYS = 35;
+/**
+ * `times`: every timed solve. The counts and the total come from them, not
+ * from `rows`: reading a solve takes time, so of a long history the rows may
+ * not reach back far enough (yet). The parts need the rows.
+ */
+export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], subjects: readonly Subject[], now: number, times: readonly { at: number; ms: number }[] = rows): Week {
+  const split = <T extends { at: number }>(xs: readonly T[]) => {
+    const week = xs.filter((r) => r.at > now - 7 * DAY);
+    const before = xs.filter((r) => r.at <= now - 7 * DAY && r.at > now - REVIEW_DAYS * DAY);
+    return { week, before, enough: week.length >= WEEK_SIDE && before.length >= WEEK_SIDE };
+  };
+  const all = split(times);
+  const read = split(rows);
+  const cmp = <T>(x: { week: T[]; before: T[] }, v: (r: T) => number) => change(winsor(x.before.map(v)), winsor(x.week.map(v)));
+  const parts = all.enough && read.enough ? PARTS.map((id) => ({ id, c: cmp(read, (r) => r.parts[id])! })) : [];
   const p = holm(parts.map((x) => x.c.p));
   const real = parts.filter((x, i) => p[i] < 0.05 && Math.abs(x.c.diff) >= 50).map((x) => ({ id: x.id, diffMs: x.c.diff }));
   return {
-    solves: week.length,
-    earlier: before.length,
-    total: enough ? cmp((r) => r.ms) : null,
+    solves: all.week.length,
+    earlier: all.before.length,
+    total: all.enough ? cmp(all, (r) => r.ms) : null,
     better: real.filter((x) => x.diffMs < 0).sort((a, b) => a.diffMs - b.diffMs),
     worse: real.filter((x) => x.diffMs > 0).sort((a, b) => b.diffMs - a.diffMs),
     days: plans.filter((q) => q.blocks.some((b) => b.startedAt !== null && b.startedAt > now - 7 * DAY)).length,

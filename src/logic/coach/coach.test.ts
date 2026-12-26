@@ -4,7 +4,7 @@ import { computeFacts } from "../insights/facts";
 import { LEVEL_TARGETS } from "../insights/levels";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { MIN_SOLVES, findingsOf } from "./findings";
-import { MIN_GAP, dayOf, gapOf, paceOf, progressOf } from "./goal";
+import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
 import { type PlanInput, makePlan, replan, subjectsOf } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves } from "./progress";
 import { practised, weekOf } from "./review";
@@ -53,6 +53,23 @@ describe("the gap", () => {
       const f2l = g.parts.filter((p) => p.id.startsWith("f2l")).reduce((a, p) => a + p.overMs, 0);
       near(g.f2l.pausesMs + g.f2l.movesMs + g.f2l.speedMs, f2l, 0.01);
       expect(gapOf(rows({ seed: 1, solves: 120, days: 12 }).slice(0, MIN_GAP - 1), 12)).toBeNull();
+    },
+    SLOW
+  );
+  test("rounded for showing, a list still adds up", () => {
+    const xs = [2040, 8640, 2340, 3240, -140];
+    const tenths = shown(xs, 100);
+    expect(tenths.reduce((a, x) => a + x, 0)).toBe(16100);
+    tenths.forEach((x, i) => expect(Math.abs(x - xs[i])).toBeLessThan(100));
+    expect(shown([], 100)).toEqual([]);
+  });
+  test(
+    "one quantity, one value: the wait before the first pair in the line is the one in the sentence",
+    () => {
+      const rs = rows({ seed: 7, plants: { firstPairMs: 900 } });
+      const wait = gapOf(rs, 12)!.strip.find((s) => s.pair === 1)!.waitMs;
+      const f = findingsOf(rs, 12).find((x) => x.id === "first-pair")!;
+      expect(f.title).toContain(`You wait ${(wait / 1000).toFixed(1)} s after the cross`);
     },
     SLOW
   );
@@ -129,7 +146,7 @@ describe("the plan", () => {
       expect([a, b, c].map((p) => p.blocks.length)).toEqual([2, 3, 4]);
       for (const p of [a, b, c]) {
         expect(p.blocks[0].skill).toBe("first-pair");
-        expect(p.blocks.at(-1)!.skill).toBe("solves");
+        expect(p.blocks.at(-1)!).toMatchObject({ skill: "solves", spec: { type: "solves", mark: "any" }, need: p.blocks.at(-1)!.target });
         expect(new Set(p.blocks.map((x) => x.id)).size).toBe(p.blocks.length);
         for (const x of p.blocks) expect(x.need).toBeLessThanOrEqual(x.target);
         const sum = p.blocks.reduce((t, x) => t + x.minutes, 0);
@@ -214,6 +231,17 @@ describe("progress", () => {
     const plan = [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 }), attempt({ trainMode: "plan", passed: false, hintUsed: true })];
     expect(countBlock(block({}), { attempts: plan, solves: [] })).toEqual({ done: 3, passed: 1 });
   });
+  test("given up or once more is no try; F2L counts as the block opens it, the other slots solved", () => {
+    const attempts = [attempt({ isDNF: true }), attempt({ retry: true }), attempt({})];
+    expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 1, passed: 1 });
+    const f2l = (slots: ("FR" | "FL" | "BR" | "BL")[]) => {
+      const spec = { type: "f2l" as const, slots, bottom: "U", mark: "time" as const, max: 4500 };
+      return countBlock(block({ spec }), { attempts: ["solved", "free", undefined].map((slot) => attempt({ type: "f2l", slots, slot })), solves: [] }).done;
+    };
+    expect(f2l(["BR", "BL"])).toBe(2);
+    // no other slots: the same thing
+    expect(f2l(["FR", "FL", "BR", "BL"])).toBe(3);
+  });
   test("a solve counts for one block only: the one started last that still has room", () => {
     const solves = (id: string, startedAt: number | null, target: number) => block({ id, startedAt, target, spec: { type: "solves", mark: "any", maxMs: 0 } });
     const blocks = [solves("a", 1000, 3), solves("b", 2000, 2), solves("c", null, 5), block({ id: "cross" })];
@@ -226,8 +254,11 @@ describe("progress", () => {
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });
     expect(countBlock(block({ spec: { type: "f2l", slots: ["BR", "BL"], bottom: "U", mark: "time", max: 4500 } }), { attempts: [f2l], solves: [] })).toEqual({ done: 1, passed: 1 });
-    const whole = attempt({ type: "f2l", slots: ["FR", "FL", "BR", "BL"], moves: at(0, 200, 1500) });
-    expect(countBlock(block({ spec: { type: "lookahead", bottom: "U", maxMs: 900 } }), { attempts: [whole, f2l], solves: [] })).toEqual({ done: 1, passed: 0 });
+    // the lookahead drill judges itself; its tries are not the F2L trainer's, nor the other way round
+    const drilled = [true, false].map((passed) => attempt({ type: "lookahead", face: "D", slots: ["FR", "FL", "BR", "BL"], passed }));
+    const whole = attempt({ type: "f2l", slots: ["FR", "FL", "BR", "BL"] });
+    expect(countBlock(block({ spec: { type: "lookahead" } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 2, passed: 1 });
+    expect(countBlock(block({ spec: { type: "f2l", slots: ["FR", "FL", "BR", "BL"], bottom: "U", mark: "time", max: 4500 } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 1, passed: 1 });
     const see = [900, 1300].map((recognitionMs) => attempt({ type: "pll", virtual: true, recognitionMs }));
     expect(countBlock(block({ spec: { type: "recog", kind: "pll", bottom: "U", maxMs: 1000 } }), { attempts: see, solves: [] })).toEqual({ done: 2, passed: 1 });
     const drill = () => [{ ms: 1000, wrong: false }, { ms: 1000, wrong: true }, { ms: 2000, wrong: false }];
@@ -255,6 +286,10 @@ describe("the review", () => {
       expect(w.better.map((p) => p.id)).toContain("f2l_wait");
       expect(w.worse).toEqual([]);
       expect(weekOf(rs.slice(0, 10), [], [], rs[0].at).total).toBeNull();
+      // only this week's solves read: the total still comes from all the times, the parts have to wait
+      const few = weekOf(rs.slice(0, w.solves), [], [], rs[0].at, rs);
+      expect([few.solves, few.earlier, few.total]).toEqual([w.solves, w.earlier, w.total]);
+      expect(few.better).toEqual([]);
     },
     SLOW
   );

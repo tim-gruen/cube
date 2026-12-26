@@ -36,7 +36,9 @@ export type TrainerType =
   | "zz-block"
   | "oll"
   | "pll"
-  | "sb-ls";
+  | "sb-ls"
+  /** The lookahead drill (pages/LookaheadPage): a whole F2L to a beat. A page of its own, not one of the Steps. */
+  | "lookahead";
 
 export interface TrainerAttempt {
   id: string;
@@ -94,6 +96,8 @@ export interface TrainerAttempt {
   caseState?: string;
   /** cubecore FRAMES id the case was built for (which colour down). */
   frameId?: number;
+  /** Lookahead: its beat in turns a minute. */
+  pace?: number;
   /** Practised on the screen only (no scramble on the cube) — "Recognize". */
   virtual?: boolean;
   /** Time from the case being there (shown, or scrambled) to the first turn — how fast it was recognised. */
@@ -112,7 +116,7 @@ export interface TrainerAttempt {
   trainMode?: "free" | "plan";
   /** Plan mode: the time limit in force, in seconds (absent: none). */
   planSeconds?: number;
-  /** Plan mode's pass mark, as it was set at the time. */
+  /** Plan mode: its pass mark, as it was set at the time. Lookahead: whether the drill passed it. */
   passed?: boolean;
   /** How the length was chosen — "mixed" attempts are compared with each other. */
   difficulty?: "mixed" | "auto" | "fixed";
