@@ -88,7 +88,7 @@ export function statementText(s: Statement): StatementText {
   }
 }
 /** Where there is a shorter way, that is what to learn; a case that goes wrong although its way is good is trained slowly. */
-export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why" | "used" | "good">): PracticeRef => ({ id: w.why === "lost" && w.used - w.good < MIN_EXCESS ? "alg-wrong" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });
+export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why" | "over">): PracticeRef => ({ id: w.why === "lost" && w.over < MIN_EXCESS ? "alg-wrong" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });
 
 /** How the lookahead drill trains an entry: what its F2Ls are picked for, the beat, and what is counted of them. */
 export interface DrillSetup {

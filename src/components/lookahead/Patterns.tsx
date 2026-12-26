@@ -30,7 +30,7 @@ export function Patterns({ onBack }: { onBack: () => void }) {
   // the cases have their own list below, with a picture
   const statements = report.statements.filter((s) => s.type !== "case");
   const cases = n >= MIN_F2LS && (
-    <Section title="Cases to learn a better way for">
+    <Section title="F2L cases that cost you turns">
       {report.weak.length ? <WeakCases weak={report.weak} /> : <p className="max-w-prose text-[15px] text-gray-300">No case takes you clearly more turns than a good solution.</p>}
     </Section>
   );

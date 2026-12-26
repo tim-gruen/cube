@@ -97,6 +97,8 @@ export interface WeakCase {
   n: number;
   used: number;
   good: number;
+  /** Turns the ways used take over a good one, what achieved nothing left out: is there another way to learn? */
+  over: number;
   broke: number;
   /** Different ways of solving it in that slot. */
   ways: number;
@@ -405,6 +407,7 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
       broke: ts.filter((t) => brokeAt(t.p)).length,
       ways: u.ways,
       usual: u.usual,
+      over: mean(ts.map((t) => t.over)),
       why,
       p,
       cost: (Math.max(0, over) * ts.length) / rows.length,
