@@ -6,7 +6,7 @@ import type { TrainerAttempt } from "../../types/trainer";
 import { heldAlg } from "../frameView";
 import { BOTTOM_COLOURS, frameForBottom, trainerById } from "../trainerCatalog";
 import { forBlock } from "./block";
-import { unchecked } from "./doneWatch";
+import { passesThrough, unchecked } from "./doneWatch";
 import { lineParts, longestPause, moveSpans, timing } from "./execution";
 import { gripMatters, holdFrame, holdText, regrip } from "./grip";
 import { LENGTHS, pickMixedLevel } from "./mixed";
@@ -24,6 +24,14 @@ const attempt = (over: Partial<TrainerAttempt> = {}): TrainerAttempt => ({
   id: "a", endedAt: 1000, type: "cross", face: "U", targetLength: 5, scramble: "", timeMs: 1000,
   moves: at("R U F", [0, 200, 400]), moveCount: 5, optimalLength: 5, overhead: 0, isDNF: false,
   trainMode: "plan", longestPauseMs: 200, ...over,
+});
+
+test("a state the cube reports is on the way of the turns seen, or a turn was lost", () => {
+  const log = at("R U F", [0, 100, 200]);
+  const from = applyMoves(solvedState(), "L D");
+  for (const seen of ["", "R", "R U", "R U F"]) expect(passesThrough(from, log, applyMoves(from, seen))).toBe(true);
+  expect(passesThrough(from, log, applyMoves(from, "R F"))).toBe(false);
+  expect(passesThrough(from, log, applyMoves(from, "R U F U"))).toBe(false);
 });
 
 describe("grip: letters, picture and words from one hold", () => {
