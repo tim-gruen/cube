@@ -306,6 +306,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** performance.now() when the case was set up or shown. */
   const [shownAt, setShownAt] = useState(0);
   const shownAtRef = useRef(0);
+  /** Since when the case on the cube is planned, once the four turns that ask for help lie in between. */
+  const planFrom = useRef<number | null>(null);
   const hintUsedRef = useRef(false);
   /** How much help this case has given: 1 the first move, 2 a solution. */
   const helpShown = useRef(0);
@@ -432,6 +434,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const now = performance.now();
       shownAtRef.current = now;
       setShownAt(now);
+      planFrom.current = null;
       setTargetRef.current("");
       confirmRef.current();
     },
@@ -501,6 +504,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         generating.current = false;
         setIsGenerating(false);
         shownAtRef.current = performance.now();
+        planFrom.current = null;
         // A case someone asked for is wanted now.
         const hide = !wanted && next.virtual && connectedRef.current && (afterAttempt || trainModeOf(next.def, settingsRef.current) === "plan");
         cover(hide);
@@ -651,6 +655,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (phaseRef.current !== "ready") return;
     shownAtRef.current = performance.now();
     setShownAt(shownAtRef.current);
+    planFrom.current = null;
   };
 
   /** Whether the attempt under way is one to pass (Plan first). */
@@ -690,13 +695,15 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     settle(a, attemptOf(a, moves, "plan", true));
   };
 
+  /** On the cube a case can be looked at from the last turn of the scramble on, the one before `first`. */
+  const plannedSince = (first: number) => Math.max(shownAtRef.current, turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity);
+
   const attemptOf = (a: Attempt, moves: MoveRecord[], mode: TrainMode, gaveUp: boolean): TrainerAttempt => {
     const first = moves[0].timestamp;
     const s = settingsRef.current;
     const written = moves.map((m) => m.move);
     const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
-    const scrambledAt = turnTimes.current[turnTimes.current.indexOf(first) - 1] ?? -Infinity;
-    const times = timing(moves, a.virtual ? shownAtRef.current : Math.max(shownAtRef.current, scrambledAt));
+    const times = timing(moves, a.virtual ? shownAtRef.current : (planFrom.current ?? plannedSince(first)));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
     // Read now: turns made while the solver works must not leak into this attempt's replay.
     let rotationLog: ReturnType<ReturnType<typeof gripRecorder>["forMoves"]> | null = null;
@@ -923,6 +930,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const turned = state.moveLog.slice(0, -GESTURE_TURNS);
     if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
     // Back to planning: the time goes on.
+    if (!a.virtual) {
+      planFrom.current ??= plannedSince(state.moveLog[0].timestamp);
+      setShownAt(planFrom.current);
+    }
     setTargetRef.current("");
     confirmRef.current();
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
