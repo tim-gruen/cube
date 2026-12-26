@@ -14,9 +14,8 @@
  *   algorithm sets (`algs`, a fingerprint of the OLL / PLL / F2L / AF2L
  *   algorithm lists the facts compare with) change.
  * - Capped by size (MAX_CHARS of JSON, the newest solves kept): it shares
- *   localStorage's quota with the solve history. If saving a solve still hits
- *   the quota, solveStore clears this key first (`clearStoredFacts`) before
- *   it drops any solve.
+ *   localStorage's quota with the history's journal and old copy. If those
+ *   hit the quota, services/db clears this key (`clearStoredFacts`).
  * - The cap applies to what is written, not to memory: facts computed this
  *   sitting stay in memory.
  * - Written debounced; every storage failure is swallowed here (memory keeps
@@ -216,7 +215,7 @@ export function clearFacts(): void {
 }
 
 /**
- * The solve history needs the room (solveStore, on a quota error): remove the
+ * The solve history needs the room (services/db, on a quota error): remove the
  * stored copy and stop writing it this sitting. Memory keeps working.
  */
 export function clearStoredFacts(): void {
