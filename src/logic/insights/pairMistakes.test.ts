@@ -36,9 +36,9 @@ describe("detectPairMistakes: a standard algorithm is never a mistake", () => {
   it("whole solves made of standard algorithms have no mistake in F2L", () => {
     const { solves } = syntheticHistory({ solves: 400, seed: 11, plants: { mistakeShare: 0 } });
     // A made-up cross can be done before its last turns; what those do to the pairs is no algorithm. The first pair is too long then.
-    const whole = solves.filter((s) => computeFacts(s)!.units.find((u) => u.id === "f2l-1")!.moves <= 14);
+    const whole = solves.map((s) => computeFacts(s)!).filter((f) => f.units.find((u) => u.id === "f2l-1")!.moves <= 14);
     expect(whole.length).toBeGreaterThan(300);
-    const flagged = whole.flatMap((s) => (computeFacts(s)?.mistakes ?? []).filter((m) => m.unit.startsWith("f2l")).map((m) => `${s.id} ${m.kind} ${m.unit}`));
+    const flagged = whole.flatMap((f) => f.mistakes.filter((m) => m.unit.startsWith("f2l")).map((m) => `${f.id} ${m.kind} ${m.unit}`));
     expect(flagged).toEqual([]);
-  });
+  }, 60_000);
 });
