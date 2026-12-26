@@ -47,6 +47,7 @@ import { SKINS } from "@wodzik/cubecore/skin";
 import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
 import { applyAxes, gripRecorder } from "../services/gyroOrientation";
+import { guardTurns } from "../services/turnGuard";
 import { INITIAL_DEVICE_CONNECTION } from "../types/hardware";
 
 type MoveListener = (move: string, timestampMs: number) => void;
@@ -106,7 +107,7 @@ const SmartCubeContext = createContext<SmartCubeContextValue | null>(null);
  * more cubes (Versus) open more with this.
  */
 export async function openCubeSession(): Promise<SmartCubeSession> {
-  return SmartCubeSession.connect(
+  const session = await SmartCubeSession.connect(
     {
       enableAddressSearch: true,
       macAddressProvider: async (device, isFallbackCall) => {
@@ -129,6 +130,7 @@ export async function openCubeSession(): Promise<SmartCubeSession> {
       },
     }
   );
+  return guardTurns(session);
 }
 
 /** Remember a connected cube (Settings → My cubes) and keep its "solved" reference; returns its id and an unsubscribe. */
@@ -304,7 +306,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     ws.__nactCubeState = () => connectionRef.current?.state ?? null;
     ws.__nactSimulateConnect = () => {
       simulatedRef.current = new SimulatedCube();
-      use(new SmartCubeSession(simulatedRef.current));
+      use(guardTurns(new SmartCubeSession(simulatedRef.current)));
     };
     (window as unknown as { __nactSimulateGyro?: (q: { x: number; y: number; z: number; w: number }) => void }).__nactSimulateGyro = (q) =>
       simulatedRef.current?.tilt(q);
