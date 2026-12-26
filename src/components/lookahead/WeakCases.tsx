@@ -68,7 +68,7 @@ function Weak({ weak: w, open, onOpen }: { weak: WeakCase; open: boolean; onOpen
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-[18px] font-semibold text-gray-100">
-              {w.caseId}, {SLOT_WORDS[w.slot]}
+              {w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}
             </h3>
             <p className="text-[15px] text-gray-400">{weakCounts(w)}</p>
           </div>

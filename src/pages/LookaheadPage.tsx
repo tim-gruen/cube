@@ -44,6 +44,7 @@ import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
+import { frameQuaternion } from "../logic/frameView";
 import { SET } from "../logic/f2lPatterns/patterns";
 import { drillSetup, setText } from "../logic/f2lPatterns/words";
 import { type Verdict, judge } from "../logic/lookahead/judge";
@@ -55,7 +56,7 @@ import { Beat } from "../services/beat";
 import { blockHow, coachProgressChanged, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { gripRecorder, isCalibrated } from "../services/gyroOrientation";
+import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { knownWays, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
@@ -286,6 +287,12 @@ function Lookahead() {
 
   // ─── the end of a try ───
 
+  // Connected on this page no view has said how the cube is held, and every slot would be named from however it lay
+  // then. The scramble was just turned in the grip the page asks for: that is how it is held now.
+  const heldAs = state.phase === "ready" ? current?.frame : undefined;
+  useEffect(() => {
+    if (gyro && heldAs && !isCalibrated(gyro)) calibrateAs(gyro, frameQuaternion(heldAs));
+  }, [gyro, heldAs]);
   const alignTo = state.phase === "active" ? gyro : null;
   useEffect(() => {
     alignTo?.alignToGrip();

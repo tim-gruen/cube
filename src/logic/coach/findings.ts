@@ -265,7 +265,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   // waiting for the next pair, or stopping inside one: two things to practise
   const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
   const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
-  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, most of it too much inside the pairs.", { id: "pair-stop" }, ["first-pair", "rotations"]);
+  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
   slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
   slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
@@ -457,7 +457,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     // more than the 12 % that is usual at this level (rule of thumb)
     p: rows.length >= 60 ? tTail((rate - 0.12) / Math.sqrt((0.12 * 0.88) / rows.length), 500) : 1,
     still: rows.slice(0, RECENT).filter((r) => r.ms > med * 1.25).length / Math.min(RECENT, rows.length) >= rate / 2,
-    evidence: [`${bad.length} of ${rows.length} solves. They lost most in: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
+    evidence: [`${bad.length} of ${rows.length} solves. The biggest losses: ${lost.slice(0, 3).map((x) => `${PART_PHRASE[x.id]} ${s1(x.ms)}`).join(", ")}.`],
     thumb: true,
   });
 

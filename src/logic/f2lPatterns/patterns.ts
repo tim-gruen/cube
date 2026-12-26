@@ -70,6 +70,8 @@ export interface Habit {
   kind: HabitKind;
   /** As held (as at the start of an F2L where no gyroscope knew). */
   slot?: PairSlot;
+  /** The slot is named as at the start of the F2L: nothing knew how the cube was held. */
+  atStart?: true;
   /** 1 … 4. */
   order?: number;
   /** Pairs of the kind, and how many broke. */
@@ -94,6 +96,8 @@ export interface WeakCase {
   caseId: string;
   /** As held (see Habit): where most of the turns are lost. */
   slot: PairSlot;
+  /** False: as at the start of the F2L, the grip is not known. */
+  held: boolean;
   n: number;
   used: number;
   good: number;
@@ -337,7 +341,11 @@ interface Try {
   /** Turns over a good solution, those that achieved nothing left out. */
   over: number;
   slot: PairSlot;
+  /** `slot` is as held; else as at the start of the F2L. */
+  held: boolean;
 }
+/** "Front right" as held and as at the start of an F2L are two names: never one count. */
+const bySlotName = (t: Try) => `${t.slot}${t.held ? "" : "?"}`;
 const groupBy = <T>(xs: readonly T[], key: (x: T) => string) => {
   const out = new Map<string, T[]>();
   for (const x of xs) {
@@ -358,7 +366,7 @@ function usualTry(ts: readonly Try[]): { t: Try; usual: boolean; share: number; 
 }
 
 function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: StuckCost | null } {
-  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot }])));
+  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot, held: p.into !== null }])));
   if (rows.length < MIN_F2LS) return { weak: [], stuck: null };
   const cases = tries.filter((t) => t.p.caseId !== null);
   const trapped = tries.filter((t) => t.p.caseId === null);
@@ -395,12 +403,15 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
   const ps = holm([...asked.map((a) => a.p), stuckP]);
 
   const describe = (caseId: string, ts: readonly Try[], why: WeakCase["why"], p: number | null): WeakCase => {
-    const bySlot = [...groupBy(ts, (t) => t.slot).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
+    // tries whose slot is known as held name it, where there are enough of them
+    const known = ts.filter((t) => t.held);
+    const bySlot = [...groupBy(known.length >= MIN_CASE ? known : ts, bySlotName).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
     const u = usualTry(bySlot[0]);
     const over = why === "lost" ? mean(ts.map((t) => lostTurns(t.p))) : mean(ts.map((t) => t.over));
     return {
       caseId,
       slot: bySlot[0][0].slot,
+      held: bySlot[0][0].held,
       n: ts.length,
       used: mean(ts.map((t) => t.p.used - (why === "long" ? t.p.lost : 0))),
       good: mean(ts.map((t) => t.p.good!)),
@@ -421,7 +432,7 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
   // many ways, none of them usual: seen, not inferred, so no test; listed only where they cost turns
   for (const [caseId, ts] of groups)
     if (!weak.has(caseId))
-      for (const own of groupBy(ts, (t) => t.slot).values()) {
+      for (const own of groupBy(ts, bySlotName).values()) {
         const u = usualTry(own);
         if (own.length >= MIN_CASE && u.ways >= 3 && u.share <= 0.5 && mean(own.map((t) => t.over)) >= MIN_EXCESS) {
           weak.set(caseId, describe(caseId, own, "many", null));
@@ -503,7 +514,11 @@ export function patterns(all: readonly F2lRow[]): Report {
   const order = (src: Source) => [1, 2, 3, 4].map((n) => count(asked.filter((a) => a.row.src === src && a.p.n === n)));
 
   const { weak, stuck } = turnsFindings(rows);
-  const found = enough ? bothAtBack(habits(asked, rows.length)) : [];
+  // One source knows how the cube was held, the other does not (solves without a gyroscope): "back left" is two
+  // different things there, so the other's slots are left out of the question. Its pairs count for all the rest.
+  const grip = held.drill || held.solve;
+  const named = grip ? asked.map((a) => (held[a.row.src] ? a : { ...a, slot: null })) : asked;
+  const found = enough ? bothAtBack(habits(named, rows.length)).map((h): Habit => (h.slot && !grip ? { ...h, atStart: true } : h)) : [];
   const pace = enough ? paceLimit(asked, Math.max(1, f2ls.drill)) : null;
   const statements: Statement[] = [
     ...found.map((habit): Statement => ({ type: "habit", habit })),

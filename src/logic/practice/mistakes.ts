@@ -6,7 +6,8 @@
  * One cause is named only when it stands out: at least MIN_TIMES times and
  * MIN_SHARE of the time mistakes took, more than any other. An algorithm is
  * named when that case went wrong MIN_CASE times, and in a quarter of the
- * times it came up. Otherwise the answer is that no cause stands out, with
+ * times it came up; as the cause only when it is half of what goes wrong in
+ * algorithms, else as the one to start with. Otherwise the answer is that no cause stands out, with
  * the way to find out (mistakes-mixed), not a guess. The limits are rules of
  * thumb.
  *
@@ -88,7 +89,9 @@ export function mistakeCause(rows: readonly WithSlips[]): MistakeCause {
   const top = groups[0];
   if (!top || top.n < MIN_TIMES || top.ms < total * MIN_SHARE) return { how: { id: "mistakes-mixed" }, words: "of different kinds", n: 0, share: 0 };
   const share = top.ms / total;
+  const mostly = share > 0.5 ? "mostly" : "most of all";
   const one = top.id === "alg-wrong" ? worstCase(top.slips, rows) : null;
-  if (one) return { how: one.how, words: `most often ${one.words}`, n: one.n, share: sumMs(top.slips.filter((s) => s.case === one.how.name)) / total };
-  return { how: { id: top.id }, words: `mostly ${GROUP_WORDS[top.id]}`, n: top.n, share };
+  // where many go wrong, the worst one is where to start, not what it is
+  if (one) return { how: one.how, words: one.n * 2 >= top.n ? `most often ${one.words}` : `${mostly} ${GROUP_WORDS[top.id]}, most often ${one.words.replace(/ going wrong$/, "")}`, n: one.n, share: sumMs(top.slips.filter((s) => s.case === one.how.name)) / total };
+  return { how: { id: top.id }, words: `${mostly} ${GROUP_WORDS[top.id]}`, n: top.n, share };
 }

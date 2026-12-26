@@ -113,8 +113,12 @@ function sumUp(facts: readonly SolveFacts[], reopened: boolean): SessionSummary 
   if (n < (reopened ? SUMMARY_MIN : SUMMARY_AFTER)) return null;
   // named already since this sitting began?
   const named = m.named !== null && n < sitting ? m.named : null;
+  // …or said after one of its solves
+  const began = facts[sitting - 1].endedAt;
+  const known = Object.entries(m.said).flatMap(([id, s]) => (s && s.at >= began ? [id] : []));
+  if (named) known.push(named);
   const f2l = f2lFinding();
-  const finding = f2l && f2l.id !== named ? f2l : standing(facts, named ? [named] : []);
+  const finding = f2l && f2l.id !== named ? f2l : standing(facts, known);
   const s = summarise(facts, n, finding, reopened);
   // a pattern it names has been said: not again after the next solve
   const said = finding && topicById(finding.id) ? remember(m.said, finding.id as TopicId, s.at) : m.said;

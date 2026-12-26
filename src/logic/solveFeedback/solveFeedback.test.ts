@@ -51,6 +51,16 @@ describe("patterns", () => {
     expect(said.map((s) => s.kind)).toContain("gone");
     expect(said.at(-1)!.kind).toBe("gone");
   }, 20_000);
+  it("'mostly' only of what is over half of the mistakes", () => {
+    const facts = factsFor({ seed: 11, solves: 12 });
+    const of = (...kinds: string[]) => countTopics(facts.map((f, i) => ({ ...f, mistakes: kinds[i] ? [{ kind: kinds[i], ms: 900, unit: f.units.find((u) => u.group === "f2l")!.id }] : [] }) as unknown as SolveFacts)).find((c) => c.topic === "mistake")!;
+    expect(of("misslot", "misslot", "misslot", "misslot", "misslot", "pairBroken", "twisted").detail).toBe("mostly pairs put into the wrong slot");
+    // five of eleven: the most frequent, not most of them
+    const five = of("misslot", "misslot", "misslot", "misslot", "misslot", "pairBroken", "pairBroken", "pairBroken", "twisted", "twisted", "twisted");
+    expect(five.how.id).toBe("wrong-slot");
+    expect(five.detail).toBe("most of all pairs put into the wrong slot");
+    expect(of("misslot", "misslot", "pairBroken", "twisted", "undo").how.id).toBe("mistakes-mixed");
+  });
   it("says nothing before there are twelve solves", () => {
     expect(countTopics(factsFor({ seed: 11, solves: 11, plants: { firstPairMs: 900 } }))).toEqual([]);
   });
@@ -93,7 +103,7 @@ describe("the session's summary", () => {
   it("what got worse comes with something to do", () => expect(summarise(f2lWorse, 12, null, false).next).toBe(cueOf(ADVICE.f2l_wait.how)));
   it("nothing changed: it says that", () => {
     expect(changes(steady, 12)).toEqual([]);
-    expect(summarise(steady, 12, null, false).what).toBe("Nothing changed against the 50 before.");
+    expect(summarise(steady, 12, null, false).what).toBe("No clear change against the 50 before.");
     expect(summarise(steady, 14, null, true).lead).toStartWith("Last time: 14 solves, average ");
   });
   it("what stands out leads to its set, unless it was named already", () => {

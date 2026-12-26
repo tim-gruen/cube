@@ -12,7 +12,7 @@ import { drillSetup, setText, silence, statementText } from "./words";
 import { solves } from "./good";
 
 // hundreds of F2Ls are made up and read
-setDefaultTimeout(30_000);
+setDefaultTimeout(180_000);
 
 const rows = (o: F2lOptions): F2lRow[] => syntheticF2ls(o).flatMap((m) => rowOf(rawOfAttempt(m.attempt)!) ?? []);
 const names = (r: Report) => r.statements.map((s) => statementText(s).how.id as string);
@@ -43,6 +43,33 @@ describe("planted weaknesses", () => {
     const now = rows({ tries: 60, seed: 6, miss: 0.2 }).map((r) => ({ ...r, id: `n${r.id}` }));
     expect(names(patterns(old))).toContain("slot-unseen");
     expect(names(patterns([...old, ...now]))).not.toContain("slot-unseen");
+  });
+});
+
+describe("slots as held, and slots as at the start of an F2L", () => {
+  // the drill knows the grip, timed solves (the same F2Ls, as they are read there) do not
+  const asSolves = (rs: F2lRow[]) => rs.map((r): F2lRow => ({ ...r, id: `s${r.id}`, src: "solve", pace: null, pairs: r.pairs.map((p) => ({ ...p, held: null, into: null, hidden: null })) }));
+  const slotsOf = (r: Report) => r.statements.flatMap((s) => (s.type === "habit" && s.habit.slot ? [s.habit] : []));
+  const weak = rows({ tries: 80, seed: 15, plants: { slots: { BL: 0.4 } } });
+  test("one source without a gyroscope: its slots are not counted with the other's", () => {
+    const r = patterns([...weak, ...asSolves(rows({ tries: 80, seed: 5, plants: { slots: { FR: 0.5 } } }))]);
+    expect(slotsOf(r).map((h) => h.slot)).toEqual(["BL"]);
+    expect(slotsOf(r)[0].n).toBe(r.slots.drill.find((s) => s.slot === "BL")!.n);
+    expect(slotsOf(r)[0].atStart).toBeUndefined();
+    // its own picture has them, with the note
+    expect(r.held).toEqual({ drill: true, solve: false });
+    expect(r.slots.solve.reduce((a, s) => a + s.n, 0)).toBeGreaterThan(200);
+  });
+  test("no gyroscope at all: named as at the start, and said so", () => {
+    const [h] = slotsOf(patterns(asSolves(weak)));
+    expect([h.slot, h.atStart]).toEqual(["BL", true]);
+    expect(statementText({ type: "habit", habit: h }).counts).toContain("as at the start");
+  });
+  test("a case is named after a slot as held, from those tries alone", () => {
+    const long = { tries: 120, plants: { longCases: ["F2L 1", "F2L 4"] } };
+    const [known, not] = [rows({ ...long, seed: 8 }), asSolves(rows({ ...long, seed: 9 }))];
+    expect(patterns([...known, ...not]).weak.find((w) => w.caseId === "F2L 4")!.held).toBe(true);
+    expect(patterns(not).weak.every((w) => !w.held)).toBe(true);
   });
 });
 

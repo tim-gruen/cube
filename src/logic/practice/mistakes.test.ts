@@ -26,6 +26,9 @@ describe("what the mistakes were", () => {
     expect(mistakeCause(times(5, row([undo({ atStart: true })]))).how.id).toBe("undo-start");
     expect(mistakeCause(times(5, row([undo()]))).how.id).toBe("undo-inside");
     expect(mistakeCause(times(5, row([undo({ stage: "cross" })]))).how.id).toBe("cross-undo");
+    // the largest, but not most of it
+    const some = [...times(5, row([undo(), undo({ kind: "slot", ms: 700 }), undo({ kind: "twist", ms: 700 })]))];
+    expect(mistakeCause(some).words).toBe("most of all turns for nothing in the middle of a pair");
     // four kinds alike: none of them
     const even = row([undo(), undo({ kind: "slot" }), undo({ kind: "twist" }), undo({ stage: "cross" })]);
     expect(mistakeCause(times(9, even))).toEqual({ how: { id: "mistakes-mixed" }, words: "of different kinds", n: 0, share: 0 });
@@ -35,6 +38,9 @@ describe("what the mistakes were", () => {
     // a rare slip in a case that comes up all the time; five different ones
     expect(mistakeCause([...times(5, row([alg()])), ...times(40, row([]))]).how).toEqual({ id: "alg-wrong" });
     expect(mistakeCause(["T", "F", "V", "Y", "Z"].map((c) => row([alg({ case: c })], c))).how).toEqual({ id: "alg-wrong" });
+    // many go wrong: the worst is where to start, and not said to be all of it
+    const all = ["T", "T", "T", "F", "F", "V", "V", "Y", "Y", "Z", "Z"].map((c) => row([alg({ case: c })], c));
+    expect(mistakeCause(all)).toMatchObject({ how: { id: "alg-wrong", name: "T" }, words: "mostly OLLs and PLLs that go wrong, most often the T perm", n: 3 });
     // another case's algorithm: it is the look that goes wrong, not the fingers
     expect(mistakeCause(times(5, row([alg({ case: "Ja", did: "Jb" })], "Ja")))).toMatchObject({ how: { id: "misread", kind: "pll", name: "Ja", did: "Jb" }, words: "most often the Jb perm done where the Ja perm was needed" });
   });

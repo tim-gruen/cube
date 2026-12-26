@@ -116,7 +116,7 @@ function Slots({ report }: { report: Report }) {
     <Section title="Pairs you had in time" aside={pick}>
       <SlotPicture slots={report.slots[src]} />
       {!report.enough && <p className="max-w-prose text-[15px] text-gray-400">Counts only. So few can look uneven by chance.</p>}
-      {!report.held[src] && <p className="max-w-prose text-[15px] text-gray-400">{NOT_HELD}</p>}
+      {!report.held[src] && !report.statements.some((s) => s.type === "habit" && s.habit.atStart) && <p className="max-w-prose text-[15px] text-gray-400">{NOT_HELD}</p>}
       <More label="By place in the order">
         <ul className="flex flex-col gap-1 text-[15px] tabular-nums text-gray-300">
           {report.order[src].map((o, i) => o.n > 0 && <li key={i}>{`${ORDER[i]} pair: ${o.n - o.broke} of ${o.n} in time`}</li>)}

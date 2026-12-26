@@ -156,5 +156,5 @@ export function summarise(facts: readonly SolveFacts[], n: number, finding: Find
     };
   }
   if (finding) return { ...base, what: finding.what, next: cueOf(finding.how), goal: finding.goal, how: finding.how, why: finding.what, finding: finding.id };
-  return { ...base, what: before >= BEFORE_MIN ? `Nothing changed against the ${before} before.` : null, next: null, goal: null, how: null, why: null, finding: null };
+  return { ...base, what: before >= BEFORE_MIN ? `No clear change against the ${before} before.` : null, next: null, goal: null, how: null, why: null, finding: null };
 }

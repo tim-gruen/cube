@@ -7,12 +7,23 @@
  * is planned again) and the turn sent again counts twice: the bar asks to undo
  * a turn nobody made, and every turn after it is wrong until the next report.
  *
- * So a report that is one or two turns ahead waits HOLD_MS for those turns.
- * If they come, there was nothing to report. If not, they are given to the
- * page as turns, at the time of the report, and left out when the cube sends
- * them after all. Everything else goes through untouched: a first report, one
- * further ahead, the one that "Mark as solved" asks for. Only a report that
- * was overtaken by a turn (it shows the cube as it was a moment ago, in fast turning several turns back) is left out.
+ * So a report that is ahead of the turns waits HOLD_MS for them. If they come,
+ * there was nothing to report. If not, and only one or two are missing, they
+ * are given to the page as turns, at the time of the report; further apart the
+ * report goes through as it is. Either way those turns are in it: when the
+ * cube sends them after all they are left out.
+ *
+ * After a lost turn a GAN's driver keeps back all that follow until that one
+ * has come. So what arrives late can be many turns, also ones with a time of
+ * their own (from before the report), and the turns missing are the last ones:
+ * up to six can be told. Other cubes go on after a lost turn. There three or
+ * more missing turns can be one lost earlier (R' U R for a lost U before R),
+ * and are not made up.
+ *
+ * Everything else goes through untouched: a first report, the one that "Mark
+ * as solved" asks for. Only a report that was overtaken by a turn (it shows
+ * the cube as it was a moment ago, in fast turning several turns back) is left
+ * out.
  *
  * It sits in front of cubecore's session by replacing its `onEvent`, which is
  * private there: the session opens the connection itself and offers no place
@@ -48,74 +59,138 @@ export function turnsBetween(a: State, b: State): Move[] | null {
   return null;
 }
 
+const moveOf = (e: CubeEvent) => parseAlg((e.move ?? "").replace(/’/g, "'"))[0] as Move | undefined;
+
+/** Whether `move` is one of the one or two turns from `at` to `to`. */
+function leadsTo(at: State, move: Move, to: State): boolean {
+  const after = applyMove(at, move);
+  return statesEqual(after, to) || (turnsBetween(at, to)?.length === 2 && turnsBetween(after, to)?.length === 1);
+}
+
+/** Every state up to three quarter turns from `from`, by the turns to it, the nearest first. */
+function near(from: State): Map<string, Move[]> {
+  const found = new Map<string, Move[]>([[from.join(), []]]);
+  let edge: [State, Move[]][] = [[from, []]];
+  for (let depth = 0; depth < 3; depth++) {
+    const next: typeof edge = [];
+    for (const [state, turns] of edge)
+      for (const m of QUARTERS) {
+        const s = applyMove(state, m);
+        const key = s.join();
+        if (found.has(key)) continue;
+        found.set(key, [...turns, m]);
+        next.push([s, [...turns, m]]);
+      }
+    edge = next;
+  }
+  return found;
+}
+
+/**
+ * The up to six quarter turns from `a` to `b`, or null. So few that there is
+ * hardly ever a second answer: another order only of opposite sides, another
+ * direction only of half turns.
+ */
+export function wayBetween(a: State, b: State): Move[] | null {
+  const from = near(a);
+  let best: Move[] | null = null;
+  for (const [key, back] of near(b)) {
+    const there = from.get(key);
+    if (there && (!best || there.length + back.length < best.length)) best = [...there, ...back.map((m) => ({ ...m, amount: -m.amount }) as Move).reverse()];
+  }
+  return best;
+}
+
 export function guardTurns(session: SmartCubeSession): SmartCubeSession {
   const inner = session as unknown as { onEvent: (e: CubeEvent) => void };
   const pass = inner.onEvent.bind(session);
+  const keepsBack = session.info.protocol.id.startsWith("gan");
   /** Where the cube is by its own account: its last report and the turns since. */
   let at: State | null = null;
-  let held: { report: CubeEvent; state: State; missing: Move[]; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** A report that is ahead of the turns. `since`: when the first such report came. */
+  let held: { report: CubeEvent; state: State; since: number; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Where it was before each of the turns of a moment ago. */
   let recent: { at: number; before: State }[] = [];
-  /** Given to the page for the cube: it may still send them. */
-  let given: string[] = [];
+  /**
+   * The page was taken from `from` to `to` by a report up to `time`; the cube
+   * may still send the turns between. `seen`: those it sent so far.
+   */
+  let ahead: { from: State; to: State; time: number; near: boolean; seen: CubeEvent[] } | null = null;
+  /** The latest turn given to the page: none is given for a time before it. */
+  let last = -Infinity;
 
   const drop = () => {
     clearTimeout(held?.timer);
     held = null;
   };
+  const turn = (e: CubeEvent, move: Move) => {
+    if (at) {
+      recent = [...recent.filter((r) => e.timestamp - r.at < OVERTAKEN_MS), { at: e.timestamp, before: at }];
+      at = applyMove(at, move);
+    }
+    last = Math.max(last, e.timestamp);
+    pass(e);
+  };
   const settle = () => {
-    if (!held) return;
-    const { report, state, missing } = held;
+    if (!held || !at) return;
+    const { report, state, since } = held;
     drop();
+    const missing = (keepsBack ? wayBetween : turnsBetween)(at, state);
+    ahead = { from: ahead?.from ?? at, to: state, time: report.timestamp, near: !ahead && !!missing && missing.length <= 2, seen: ahead?.seen ?? [] };
     at = state;
-    given = missing.map((m) => formatMove(m));
-    for (const move of given) pass({ type: "MOVE", timestamp: report.timestamp, localTimestamp: null, cubeTimestamp: null, move });
+    last = Math.max(last, since);
+    for (const m of missing ?? [])
+      pass({ type: "MOVE", timestamp: last, localTimestamp: null, cubeTimestamp: null, move: formatMove(m) });
     pass(report);
   };
+  /** Turns taken for ones already given were new ones after all. */
+  const release = () => {
+    const seen = ahead?.seen ?? [];
+    ahead = null;
+    for (const e of seen) turn(e, moveOf(e)!);
+  };
+  /** Sent again, or kept back since before `time`: a report from then has it already. */
+  const isLate = (e: CubeEvent, time: number) => e.localTimestamp === null || (keepsBack && e.timestamp <= time);
 
   session.on("state", (e) => {
     if (e.reason !== "reset") return;
     drop();
     at = null;
     recent = [];
-    given = [];
+    ahead = null;
   });
 
   inner.onEvent = (e) => {
     if (e.type === "MOVE") {
-      const [move] = parseAlg((e.move ?? "").replace(/’/g, "'"));
+      const move = moveOf(e);
       if (!move) return pass(e);
-      const name = formatMove(move);
-      // drivers give a turn sent again no time of its own
-      const again = e.localTimestamp === null;
-      if (again && given.includes(name)) {
-        given.splice(given.indexOf(name), 1);
-        return;
+      if (ahead) {
+        if (isLate(e, ahead.time)) {
+          ahead.seen.push(e);
+          const now = ahead.seen.reduce((s, x) => applyMove(s, moveOf(x)!), ahead.from);
+          if (statesEqual(now, ahead.to)) ahead = null;
+          else if (ahead.near && !turnsBetween(now, ahead.to)) release();
+          return;
+        }
+        ahead = null;
       }
-      if (!again) {
-        given = [];
-        // the cube went on without sending the lost ones: they come first
-        if (held && formatMove(held.missing[0]) !== name) settle();
+      // the cube went on without sending the lost ones: they come first
+      if (held && at && !isLate(e, held.report.timestamp) && !leadsTo(at, move, held.state)) {
+        settle();
+        ahead = null;
       }
-      if (at) {
-        recent = [...recent.filter((r) => e.timestamp - r.at < OVERTAKEN_MS), { at: e.timestamp, before: at }];
-        at = applyMove(at, move);
-      }
-      if (held && at) {
-        if (statesEqual(at, held.state)) drop();
-        else held.missing = turnsBetween(at, held.state) ?? held.missing;
-      }
-      return pass(e);
+      turn(e, move);
+      if (held && at && statesEqual(at, held.state)) drop();
+      return;
     }
     if (e.type === "FACELETS") {
       const state = stateFromFacelets(e.facelets ?? "");
       if (!state) return pass(e);
-      if (at && !statesEqual(at, state) && recent.some((r) => e.timestamp - r.at < OVERTAKEN_MS && statesEqual(r.before, state))) return;
-      const missing = at && turnsBetween(at, state);
-      if (missing) {
-        if (held) held = { ...held, state, missing };
-        else held = { report: e, state, missing, timer: setTimeout(settle, HOLD_MS) };
-        held.report = { ...e, timestamp: held.report.timestamp };
+      if (ahead?.seen.length && statesEqual(ahead.seen.reduce((s, x) => applyMove(s, moveOf(x)!), ahead.to), state)) release();
+      if (at && !statesEqual(at, state)) {
+        if (recent.some((r) => e.timestamp - r.at < OVERTAKEN_MS && statesEqual(r.before, state))) return;
+        if (held) held = { ...held, report: e, state };
+        else held = { report: e, state, since: e.timestamp, timer: setTimeout(settle, HOLD_MS) };
         return;
       }
       drop();

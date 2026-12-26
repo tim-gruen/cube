@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { applyMoves, faceletsOf, formatMove, solvedState, statesEqual } from "@wodzik/cubecore/core";
 import { SimulatedCube, SmartCubeSession } from "@wodzik/cubecore/bluetooth";
-import { guardTurns, HOLD_MS, turnsBetween } from "./turnGuard";
+import { guardTurns, HOLD_MS, turnsBetween, wayBetween } from "./turnGuard";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Private there: only a test needs to say something a cube would not. */
@@ -9,8 +9,9 @@ const emit = (cube: SimulatedCube, e: object) => (cube as unknown as { emit: (e:
 const settled = () => wait(HOLD_MS + 40);
 
 /** A cube whose messages can be lost and sent again, and what the page hears. */
-function rig(options: ConstructorParameters<typeof SimulatedCube>[0] = {}) {
+function rig(options: ConstructorParameters<typeof SimulatedCube>[0] = {}, protocol = "simulated") {
   const cube = new SimulatedCube(options);
+  Object.assign(cube, { protocol: { id: protocol, name: protocol } });
   const session = guardTurns(new SmartCubeSession(cube));
   const turns: string[] = [];
   const jumps: string[] = [];
@@ -19,9 +20,11 @@ function rig(options: ConstructorParameters<typeof SimulatedCube>[0] = {}) {
   cube.sendCommand({ type: "REQUEST_FACELETS" });
   const lose = (move: string) => cube.setStateSilently(applyMoves((cube as unknown as { state: Uint8Array }).state, move));
   const again = (move: string) => emit(cube, { type: "MOVE", timestamp: performance.now(), face: 0, direction: 0, move, localTimestamp: null, cubeTimestamp: null });
+  /** A turn the driver kept back: it has the time it came, `ago` ms before now. */
+  const keptBack = (move: string, ago: number) => emit(cube, { type: "MOVE", timestamp: performance.now() - ago, face: 0, direction: 0, move, localTimestamp: performance.now() - ago, cubeTimestamp: null });
   const report = () => cube.sendCommand({ type: "REQUEST_FACELETS" });
   const inStep = () => statesEqual(session.state, (cube as unknown as { state: Uint8Array }).state);
-  return { cube, session, turns, jumps, lose, again, report, inStep };
+  return { cube, session, turns, jumps, lose, again, keptBack, report, inStep };
 }
 
 describe("turnsBetween", () => {
@@ -36,7 +39,72 @@ describe("turnsBetween", () => {
   });
 });
 
+describe("wayBetween", () => {
+  it("finds up to six quarter turns, as made but for opposite sides and the direction of half turns", () => {
+    const s = applyMoves(solvedState(), "R U2 F' L D B");
+    for (const alg of ["R", "U F'", "R U F", "R U R' U'", "F R U R' U'", "B' D L U' F R"]) expect(wayBetween(s, applyMoves(s, alg))!.map((m) => formatMove(m)).join(" ")).toBe(alg);
+    expect(wayBetween(s, applyMoves(s, "D2"))).toHaveLength(2);
+    expect(wayBetween(s, applyMoves(s, "R U F D L B R U"))).toBeNull();
+  });
+});
+
 describe("a turn that got lost", () => {
+  it("a half turn sent again the other way round is still one half turn", async () => {
+    for (const way of ["D", "D'"]) {
+      const r = rig();
+      r.lose(`${way} ${way}`);
+      r.report();
+      await settled();
+      expect(r.turns).toHaveLength(2);
+      r.again(way);
+      r.again(way);
+      r.cube.turn("F");
+      expect(r.turns).toHaveLength(3);
+      expect(r.inStep()).toBe(true);
+    }
+  });
+  it("a GAN keeps back the turns after a lost one: given once, whenever they come", async () => {
+    for (const late of [60, HOLD_MS + 200]) {
+      const r = rig({}, "gan-gen4");
+      r.cube.turn("B");
+      r.lose("U R F' L");
+      r.report();
+      const from = performance.now();
+      await wait(late);
+      r.again("U");
+      for (const m of ["R", "F'", "L"]) r.keptBack(m, performance.now() - from + 5);
+      r.cube.turn("D");
+      r.report();
+      await settled();
+      expect(r.turns).toEqual(["B", "U", "R", "F'", "L", "D"]);
+      expect(r.jumps).toEqual([]);
+      expect(r.inStep()).toBe(true);
+    }
+  });
+  it("a cube that goes on after a lost turn: no turns are made up for the ones it is behind", async () => {
+    const r = rig();
+    r.lose("U");
+    r.cube.turn("R F");
+    r.report();
+    await settled();
+    expect(r.turns).toEqual(["R", "F"]);
+    expect(r.jumps).toEqual(["facelets"]);
+    expect(r.inStep()).toBe(true);
+  });
+  it("a new turn lost after the report is not taken for the one in it", async () => {
+    const r = rig();
+    r.lose("U");
+    r.report();
+    await settled();
+    // sent with the next one, by a cube that starts counting at its report
+    r.lose("U");
+    r.again("U");
+    r.report();
+    r.cube.turn("R");
+    await settled();
+    expect(r.turns).toEqual(["U", "U", "R"]);
+    expect(r.inStep()).toBe(true);
+  });
   it("sent again after the report: one turn, no jump", async () => {
     const r = rig();
     r.cube.turn("R");
@@ -92,11 +160,12 @@ describe("a turn that got lost", () => {
   });
 });
 
-describe("what is not a lost turn goes through as before", () => {
+describe("what is not a lost turn goes through", () => {
   it("the first report, and a cube somewhere else", async () => {
     const r = rig();
     r.lose("R U F D L B");
     r.report();
+    await settled();
     expect(r.jumps).toEqual(["facelets"]);
     expect(r.inStep()).toBe(true);
   });

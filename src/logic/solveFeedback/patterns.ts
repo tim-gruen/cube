@@ -162,7 +162,7 @@ function commonMistake(facts: readonly SolveFacts[]): { how: PracticeRef; detail
   const { how, words } = mistakeCause(facts.map((f) => ({ slips: slipsOf(f), oll: caseOf(f, "oll"), pll: caseOf(f, "pll") })));
   return { how, detail: words };
 }
-/** The algorithm most of the stops were in; null: not the same one twice. */
+/** The algorithm with more of the stops than any other, where to start; null: not the same one twice. */
 function stoppedIn(facts: readonly SolveFacts[]): PracticeRef | null {
   const n = new Map<string, { kind: DrillKind; name: string; times: number }>();
   for (const f of facts)

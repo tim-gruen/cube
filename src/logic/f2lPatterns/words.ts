@@ -51,7 +51,8 @@ function habitText(h: Habit): StatementText {
     }
   })();
   const seen = `${times(h.broke)} in ${h.n}`;
-  return { title, how, line: `${title.slice(0, -1)}, ${seen}.`, counts: `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.` };
+  const counts = `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.`;
+  return { title, how, line: `${title.slice(0, -1)}, ${seen}.`, counts: h.atStart ? `${counts} ${NOT_HELD}` : counts };
 }
 
 const more = (used: number, good: number) => n1(Math.max(1, used - good));
