@@ -3115,36 +3115,12 @@
    },
    "verdict": {
     "state": "bad",
-    "headline": "1.3 s extra in OLL 4.",
+    "headline": "0.8 s extra waiting before F2L pairs.",
     "subline": "+2.23 vs your usual 14.65",
     "deltaMs": 2232,
     "provisional": false,
     "good": [],
     "bad": [
-     {
-      "id": "stage:oll",
-      "kind": "bad",
-      "ms": 1306,
-      "confidence": "medium",
-      "unit": "oll",
-      "title": "OLL 4 3.41 s",
-      "evidence": "12 moves in 2.51 s of turning, 0.90 s of pauses; your usual is 2.10 s.",
-      "phrase": "1.3 s extra in OLL 4",
-      "replay": {
-       "fromMs": 10132,
-       "toMs": 13539,
-       "fromMove": 51,
-       "toMove": 69
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "oll",
-       "stage": "oll",
-       "caseName": "OLL 4"
-      },
-      "streak": 1,
-      "show": "row"
-     },
      {
       "id": "f2l_between",
       "kind": "bad",
@@ -3190,10 +3166,34 @@
       },
       "streak": 1,
       "show": "row"
+     },
+     {
+      "id": "mistake:pair",
+      "kind": "bad",
+      "ms": 589,
+      "confidence": "medium",
+      "unit": "f2l-3",
+      "title": "Pair BL went in twisted and flipped",
+      "evidence": "At L' (move 32) — out again 0.59 s later at B.",
+      "phrase": "0.6 s lost to a twisted pair",
+      "replay": {
+       "fromMs": 6854,
+       "toMs": 7547,
+       "fromMove": 31,
+       "toMove": 33
+      },
+      "drill": {
+       "type": "trainer",
+       "trainer": "f2l",
+       "stage": "f2l-3",
+       "slot": "BL"
+      },
+      "streak": 1,
+      "show": "row"
      }
     ],
     "moreGood": 0,
-    "moreBad": 2,
+    "moreBad": 1,
     "focus": null
    },
    "tones": [
@@ -10819,30 +10819,6 @@
        "trainer": "f2l",
        "stage": "f2l-1",
        "redo": true
-      },
-      "streak": 1,
-      "show": "row"
-     },
-     {
-      "id": "stage:pll",
-      "kind": "bad",
-      "ms": 591,
-      "confidence": "medium",
-      "unit": "pll",
-      "title": "PLL V 3.21 s",
-      "evidence": "17 moves in 2.42 s of turning, 0.80 s of pauses; your usual is 2.62 s.",
-      "phrase": "0.6 s extra in PLL V",
-      "replay": {
-       "fromMs": 11188,
-       "toMs": 14399,
-       "fromMove": 51,
-       "toMove": 71
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "pll",
-       "stage": "pll",
-       "caseName": "V"
       },
       "streak": 1,
       "show": "row"

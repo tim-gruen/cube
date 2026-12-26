@@ -1,9 +1,9 @@
 /**
- * VerdictCards — the verdict at the top of the solve analysis: the
- * headline, the ✓ rows with their evidence, and a card per ✗ with its
+ * VerdictCards — the solve against the user's own earlier ones, under the
+ * takeaway (which says what to do): the headline only when there is no row, the ✓ rows with their evidence, and a card per ✗ with its
  * evidence, a streak chip for a repeat, "▶ Show me" (the replay loops that
  * moment) and "Train · …" (the matching trainer or drill). Items the caps
- * cut are behind "Show n more"; the Session focus item, if any, comes last.
+ * cut are behind "Show n more".
  *
  * Read-only (a shared solve): no headline and no Train — only what the
  * solve shows by itself (mistakes) and Show me.
@@ -34,72 +34,62 @@ const MINUS = "−";
 
 function GoodRow({ item }: { item: VerdictItem }) {
   return (
-    <div className="flex flex-col py-1">
-      <div className="flex items-center gap-2 text-sm">
-        <span className="w-4 shrink-0 text-center font-bold" style={{ color: "var(--insight-fast)" }}>
-          ✓
-        </span>
-        <span className="flex-1 min-w-0 text-gray-200">{item.title}</span>
-        <span className="font-mono tabular-nums" style={{ color: "var(--insight-fast)" }}>
+    <div className="py-2 text-[15px]">
+      <div className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 font-semibold text-gray-100">{item.title}</span>
+        <span className="tabular-nums" style={{ color: "var(--insight-fast)" }}>
           {MINUS}
           {sec(item.ms)} s
         </span>
       </div>
-      <p className="pl-6 text-xs text-gray-400">{item.evidence}</p>
+      <p className="text-gray-400">{item.evidence}</p>
     </div>
   );
 }
 
-function BadCard({
+function BadRow({
   item,
   n,
-  neutral,
-  muted = false,
+  muted,
   selected,
   onShow,
   train,
 }: {
   item: VerdictItem;
+  /** Its number on the timeline; null: none there. */
   n: number | null;
-  /** The "Next:" label (a PB's first ✗ only). */
-  neutral: boolean;
-  /** Gray, no orange (a PB's other ✗ cards). */
-  muted?: boolean;
+  /** Gray, no orange (a personal best). */
+  muted: boolean;
   selected: boolean;
   onShow: (item: VerdictItem) => void;
   train: { label: string; onClick: () => void; disabled?: boolean } | null;
 }) {
   return (
-    <div
-      className="rounded-xl border border-white/10 p-3 flex flex-col gap-1.5"
-      style={selected ? { borderColor: "var(--insight-slow)" } : undefined}
-    >
-      <div className="flex items-center gap-2 text-sm">
-        {neutral ? (
-          <span className="shrink-0 text-gray-400">Next:</span>
-        ) : n !== null ? (
-          <span className="size-4 shrink-0 rounded-full grid place-items-center text-[10px] font-bold font-mono text-gray-950" style={{ background: "var(--insight-slow)" }}>
+    <div className={`-mx-2 rounded-md px-2 py-2 ${selected ? "bg-white/[0.06]" : ""}`}>
+      <div className="flex items-baseline gap-2 text-[15px]">
+        {n !== null && (
+          <span className="grid size-5 shrink-0 place-items-center self-center rounded-full text-[13px] font-semibold text-gray-950" style={{ background: "var(--insight-slow)" }}>
             {n}
           </span>
-        ) : null}
-        <span className="flex-1 min-w-0 font-semibold text-white">{item.title}</span>
-        <span className={`font-mono tabular-nums ${neutral || muted ? "text-gray-400" : ""}`} style={neutral || muted ? undefined : { color: "var(--insight-slow)" }}>
+        )}
+        <span className="min-w-0 flex-1 font-semibold text-gray-100">{item.title}</span>
+        <span className={`tabular-nums ${muted ? "text-gray-400" : ""}`} style={muted ? undefined : { color: "var(--insight-slow)" }}>
           +{sec(item.ms)} s
         </span>
       </div>
-      <p className="text-sm text-gray-300">{item.evidence}</p>
-      {item.streak > 1 && !item.id.startsWith("mistake:broken") && (
-        <span className="self-start text-[10px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-300">{ordinal(item.streak)} solve in a row</span>
-      )}
+      <p className="text-[15px] text-gray-400">
+        {item.evidence}
+        {item.streak > 1 && !item.id.startsWith("mistake:broken") && ` ${ordinal(item.streak)} solve in a row.`}
+      </p>
       {(item.replay || train) && (
-        <div className="flex flex-wrap gap-2 mt-0.5">
+        <div className="mt-2 flex flex-wrap gap-2">
           {item.replay && (
-            <button onClick={() => onShow(item)} className="btn-secondary">
-              <Play size={11} fill="currentColor" /> Show me
+            <button onClick={() => onShow(item)} className="btn-secondary min-h-10 text-[15px]">
+              <Play size={13} fill="currentColor" /> Show me
             </button>
           )}
           {train && (
-            <button onClick={train.onClick} disabled={train.disabled} className="btn-secondary" title={train.disabled ? "Working out this cross's optimal length…" : undefined}>
+            <button onClick={train.onClick} disabled={train.disabled} className="btn-secondary min-h-10 text-[15px]" title={train.disabled ? "Working out this cross's optimal length…" : undefined}>
               {train.label}
             </button>
           )}
@@ -118,47 +108,30 @@ export function VerdictCards({ verdict, rest, selectedId, onShow, trainFor, pend
   const waiting = pending && !readOnly && verdict.state !== "broken" && verdict.state !== "dnf";
   const goods = readOnly || waiting ? [] : [...verdict.good, ...(showMore ? extraGood : [])];
   const bads = waiting ? [] : [...verdict.bad, ...(showMore ? extraBad : [])];
-  const focus = readOnly ? null : (rest?.focus ?? null);
   const train = (item: VerdictItem) => (readOnly ? null : trainFor(item));
 
   return (
-    <div className="flex flex-col gap-2">
-      {readOnly ? (
-        <p className="text-xs text-gray-400">Shared solve — no comparison with your own solves.</p>
-      ) : pending && verdict.state !== "broken" && verdict.state !== "dnf" ? (
-        <p className="text-lg font-semibold text-gray-400 animate-pulse">Comparing with your earlier solves…</p>
+    <section className="flex flex-col gap-1">
+      <h3 className="text-[18px] font-semibold text-white">{readOnly ? "What went wrong" : "Against your own solves"}</h3>
+      {waiting ? (
+        <p className="text-[15px] text-gray-400">Reading your earlier solves…</p>
       ) : (
-        <p className={`text-lg font-semibold text-balance ${pb ? "" : "text-white"}`} style={pb ? { color: "var(--insight-fast)" } : undefined}>
-          {verdict.headline}
-        </p>
+        !readOnly && (pb || goods.length + bads.length + lateBad.length === 0) && <p className="text-[15px] text-gray-300">{verdict.state === "no-baseline" ? "This compares solves once you have five." : verdict.headline}</p>
       )}
-      {goods.length > 0 && (
-        <div className="flex flex-col">
-          {goods.map((item) => (
-            <GoodRow key={item.id} item={item} />
-          ))}
-        </div>
-      )}
-      {bads.map((item, i) => (
-        // the cards past the caps have no pin on the timeline: no number (N3); a PB's ✗ is a neutral "Next:" (S11)
-        <BadCard key={item.id} item={item} n={i < verdict.bad.length && !pb ? i + 1 : null} neutral={pb && i === 0} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />
+      {readOnly && bads.length + lateBad.length === 0 && <p className="text-[15px] text-gray-300">No mistake found in this solve.</p>}
+      {goods.map((item) => (
+        <GoodRow key={item.id} item={item} />
       ))}
-      {!waiting &&
-        // late items: no number, no pin, never "Next:" (gray on a PB) — as on the Solve page
-        lateBad.map((item) => <BadCard key={item.id} item={item} n={null} neutral={false} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />)}
+      {bads.map((item, i) => (
+        // the rows past the caps have no pin on the timeline: no number (N3); a PB's have none either
+        <BadRow key={item.id} item={item} n={i < verdict.bad.length && !pb ? i + 1 : null} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />
+      ))}
+      {!waiting && lateBad.map((item) => <BadRow key={item.id} item={item} n={null} muted={pb} selected={item.id === selectedId} onShow={onShow} train={train(item)} />)}
       {extra > 0 && !readOnly && !waiting && (
-        <button onClick={() => setShowMore((v) => !v)} className="self-start text-xs text-gray-400 hover:text-white transition-colors">
+        <button onClick={() => setShowMore((v) => !v)} className="min-h-10 self-start text-[15px] text-gray-400 underline decoration-gray-600 underline-offset-4 hover:text-white">
           {showMore ? "Show less" : `Show ${extra} more`}
         </button>
       )}
-      {focus && (
-        <div className="flex flex-col gap-1.5 mt-1">
-          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "var(--insight-slow)" }}>
-            Session focus
-          </span>
-          <BadCard item={focus} n={null} neutral={false} selected={focus.id === selectedId} onShow={onShow} train={train(focus)} />
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
