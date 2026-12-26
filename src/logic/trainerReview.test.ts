@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyMoves, encodeState, formatAlg, FRAMES, parseAlg, solvedState, statesEqual, view } from "@wodzik/cubecore/core";
 import { heldAlg } from "./frameView";
-import { attemptPlayback, reviewSpans, solutionPlayback } from "./trainerReview";
+import { attemptPlayback, continued, divergence, reviewSolutions, reviewSpans, reviewVerdict } from "./trainerReview";
 import type { TrainerAttempt } from "../types/trainer";
 
 function attempt(moves: string[], times = moves.map((_, i) => i * 150)): TrainerAttempt {
@@ -55,9 +55,9 @@ describe("trainer attempt replay", () => {
       const a = { ...attempt(["R", "R", "U", "F'"]), frameId: frame.id, startRotation: "y", rotations: [] };
       const mine = attemptPlayback(a, true, 2);
       const physicalStart = applyMoves(applyMoves(solvedState(), "R U F"), "R R");
-      const suggestion = solutionPlayback(mine.setup, heldAlg(parseAlg("U F'"), frame));
+      const suggestion = heldAlg(parseAlg("U F'"), frame);
       expect(statesEqual(mine.setup, view(physicalStart, frame))).toBe(true);
-      expect(statesEqual(applyMoves(mine.setup, mine.recording.moves.map((m) => m.move)), applyMoves(suggestion.setup, suggestion.recording.moves.map((m) => m.move)))).toBe(true);
+      expect(statesEqual(applyMoves(mine.setup, mine.recording.moves.map((m) => m.move)), applyMoves(mine.setup, suggestion))).toBe(true);
       expect(formatAlg(mine.recording.moves.map((m) => m.move))).toBe(heldAlg(parseAlg("U F'"), frame));
       expect(mine.turns.map((t) => t.raw)).toEqual([2, 3]);
     }
@@ -73,5 +73,64 @@ describe("trainer attempt replay", () => {
 
   test("legacy records never invent a starting state", () => {
     expect(() => attemptPlayback({ ...attempt(["R"]), caseState: undefined })).toThrow("no saved starting cube state");
+  });
+});
+
+describe("what should I have done", () => {
+  const row = (move: string, distBefore: number, distAfter: number) => ({ move, distBefore, distAfter, wasted: distAfter >= distBefore });
+  const nine = [row("R", 4, 3), row("U", 3, 2), row("F2", 2, 2), row("L", 2, 1), row("D", 1, 2), row("D'", 2, 1), row("B", 1, 0)];
+
+  test("where it diverged: the first move that brought it no closer", () => {
+    expect(divergence(nine)).toBe(2);
+    expect(divergence([row("R", 1, 0)])).toBeNull();
+    expect(divergence([])).toBeNull();
+  });
+
+  test("the repaired solution keeps your good moves and says which are whose", () => {
+    expect(continued(["R", "U", "F2"], 2, "L D")).toEqual({
+      tokens: ["R", "U", "L", "D"],
+      steps: [{ from: 0, to: 2, label: "Your good start" }, { from: 2, to: 4, label: "Better from here" }],
+    });
+    expect(continued(["R"], 0, "L").steps).toEqual([{ from: 0, to: 1, label: "Better from the start" }]);
+    // already solved there
+    expect(continued(["R"], 1, "")).toEqual({ tokens: ["R"], steps: [{ from: 0, to: 1, label: "Your good start" }] });
+  });
+
+  const coachedOne = (alg: string, front?: string) => ({ tokens: alg.split(" "), alg, moves: 2, over: 0, effort: 1, reasons: [], steps: [], ...(front ? { front, frame: FRAMES[3] } : {}) });
+  const compared = { closest: 1, divergedAt: 3, solutionFrom: 1, moves: 6, solved: true, right: false, advice: "Turn U instead." };
+  const algs = (list: { tokens: string[]; front?: string }[]) => list.map((s) => `${s.front ?? ""} ${s.tokens.join(" ")}`.trim());
+
+  test("no coach: yours repaired, then the shortest ones; each once", () => {
+    const list = reviewSolutions({ repaired: continued(["L"], 1, "D"), optimal: ["R U", "L D", "F  B", ""] });
+    expect(algs(list)).toEqual(["L D", "R U", "F B"]);
+    expect(list[0].steps).toHaveLength(2);
+  });
+
+  test("a coach: only his, the one the advice is about first, same letters with another front kept apart", () => {
+    const coached = [coachedOne("R U"), coachedOne("F D"), coachedOne("R U", "blue")];
+    expect(algs(reviewSolutions({ coached, optimal: ["L D"] }))).toEqual(["R U", "F D", "blue R U"]);
+    expect(algs(reviewSolutions({ coached, comparison: compared, optimal: [] }))).toEqual(["F D", "R U", "blue R U"]);
+    expect(algs(reviewSolutions({ coached, comparison: { ...compared, right: true }, optimal: [] }))[0]).toBe("R U");
+    expect(algs(reviewSolutions({ coached, comparison: { ...compared, divergedAt: null }, optimal: [] }))[0]).toBe("R U");
+    expect(reviewSolutions({ coached, optimal: [] })[2].frame).toBe(FRAMES[3]);
+  });
+
+  test("the verdict in words", () => {
+    expect(reviewVerdict({ made: 7, fewest: 4, analysis: nine })).toEqual({ title: "You took 7 moves, 4 would do", detail: "Your first 2 moves were right. Then F2 brought it no closer.", at: 2 });
+    expect(reviewVerdict({ made: 5, fewest: 4, analysis: [row("U", 4, 4)] }).detail).toBe("Your first move, U, brought it no closer.");
+    expect(reviewVerdict({ made: 1, fewest: 1, analysis: [] }).title).toBe("1 move, the fewest there are");
+    expect(reviewVerdict({ made: 14, fewest: 0, analysis: [] }).title).toBe("You took 14 moves");
+    expect(reviewVerdict({ made: 0, fewest: 5, analysis: [], preview: true }).title).toBe("5 moves from here");
+  });
+
+  test("the coach's verdict: his sentence, and his move found among the runs", () => {
+    // R R U F: turn 3 (F) is the third move as shown
+    const spans = reviewSpans(attempt(["R", "R", "U", "F"]));
+    const say = (over = {}, made = 6) => reviewVerdict({ made, fewest: 4, analysis: nine, spans, comparison: { ...compared, ...over } });
+    expect(say()).toEqual({ title: "You took 6 moves, 4 would do", detail: "Turn U instead.", at: 2 });
+    expect(say({ divergedAt: 1 }).at).toBe(0);
+    expect(say({ divergedAt: 4 }).at).toBeNull(); // stopped on the way: no move to mark
+    expect(say({ right: true })).toEqual({ title: "You took 6 moves", detail: "Turn U instead.", at: null });
+    expect(say({ right: true }, 4).title).toBe("4 moves, the fewest there are");
   });
 });
