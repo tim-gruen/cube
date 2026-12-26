@@ -30,8 +30,8 @@ import { useTurnArrows } from "../hooks/useTurnArrows";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import "@wodzik/cubecore/element";
 import type { ArrowTarget, CubeAlgPractice, CubeScramble } from "@wodzik/cubecore/element";
-import { parseAlg, solvedState, type Frame } from "@wodzik/cubecore/core";
-import { heldAlg } from "../logic/frameView";
+import { formatMove, parseAlg, solvedState, type Frame } from "@wodzik/cubecore/core";
+import { heldAlg, heldMoves } from "../logic/frameView";
 import type { SequenceTarget, TrackedProgress } from "../logic/cubecoreSequence";
 import type { MoveRecord } from "../types/session";
 
@@ -252,6 +252,7 @@ function SequenceElement({
       e.setAttribute("reveal", "all");
       (e as CubeAlgPractice).formatStats = () => "";
     }
+    nameUndoAsHeld(e);
     e.messages = { reset: "", complete: "" };
     host.current?.append(e);
     el.current = e;
@@ -336,6 +337,24 @@ function SequenceElement({
   }, [notation, tracking]);
 
   return <div ref={host} className="w-full" />;
+}
+
+/**
+ * cubecore names the turns to undo by the cube's own faces (white on top),
+ * even where it shows the sequence for a cube held another way. Followed on a
+ * cube held yellow up, "undo R'" for a slip of L makes it worse. So they are
+ * written again as held, each time it draws them. Belongs in cubecore.
+ */
+function nameUndoAsHeld(e: SequenceEl): void {
+  const inner = e as unknown as { update: () => void };
+  const draw = inner.update.bind(e);
+  inner.update = () => {
+    draw();
+    const undo = e.progress?.undo;
+    if (!undo?.length) return;
+    const names = heldMoves(undo, e.frame);
+    e.shadowRoot?.querySelectorAll(".undo-moves .move").forEach((el, i) => names[i] && (el.textContent = formatMove(names[i])));
+  };
 }
 
 /**
