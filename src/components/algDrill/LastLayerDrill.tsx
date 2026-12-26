@@ -23,6 +23,7 @@ import type { MoveRecord } from "../../types/session";
 import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
 import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
 import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/algDrill/alikes";
+import { isRepeat, strayed } from "../../logic/algDrill/round";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
 import { trend } from "../../logic/crossTraining/trends";
 import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
@@ -170,13 +171,13 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const next = async (again?: LastLayerCase & { retry?: boolean }, uncovered = false) => {
     const ticket = ++asking.current;
     setFailed(false);
-    const retry = again ? (again.retry ?? true) : false;
+    const retry = isRepeat(again);
     let c: LastLayerCase = again ?? draw();
     // not the same case twice in a row, unless that is all there is
     for (let i = 0; !again && i < 6 && c.name === currentRef.current?.name; i++) c = draw();
     if (!onCube) return begin({ ...c, retry, scramble: null }, uncovered ? "case" : "covered");
     const from = connection?.session?.state;
-    if (!from) return;
+    if (!from) return setPhase("covered");
     setPhase("scramble");
     setCurrent(null);
     currentRef.current = null;
@@ -302,6 +303,23 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercise, kind, key, frame, onCube, onCube && cube.connected]);
+
+  // On the screen only: the turns of an attempt end with the connection, so it is the same case once more. Till the cube is back nobody could turn: no looking.
+  useEffect(() => {
+    if (onCube) return;
+    if (!cube.connected && phaseRef.current === "turning") again();
+    if (cube.connected && phaseRef.current === "case") shownAt.current = performance.now();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.connected]);
+  // On the cube: it is somewhere else than its turns say (one got lost, "Mark as solved", turned under the options). What was shown leads nowhere then.
+  useEffect(() => {
+    const c = currentRef.current;
+    const now = connection?.session?.state;
+    if (!c?.scramble || !now || showOptions) return;
+    const scrambling = phaseRef.current === "scramble";
+    if (strayed(now, scrambling ? c.scramble.from : c.state, movesRef.current)) void next({ ...c, retry: c.retry || !scrambling }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.resyncs, showOptions]);
 
   // ─── on screen ───
 
