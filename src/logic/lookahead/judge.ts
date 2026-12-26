@@ -1,15 +1,18 @@
 /**
  * One try of the lookahead drill, judged: an F2L from a solved cross, turned
- * to a beat. Two things must hold, and neither can be bought with the other:
+ * to a beat. Three things must hold, and none can be bought with another:
  *
  *   - no stop between two pairs: no gap there of more than STOP_BEATS beats.
  *     The beat, not the try's own speed, is the measure, so turning slowly
  *     makes a long gap no shorter, and rushing before a stop does not help;
+ *   - no turns that achieve nothing (f2lPatterns/read: the top to and fro, turns
+ *     taken back, a detour, a pair put in wrong). Not seeing the next pair and
+ *     turning on is the same as stopping, and the beat must not reward it;
  *   - the F2L stays with the beat: its time is at most what its turns take at
  *     the beat, and SLACK. Slow even turning has no gap that stands out, so
  *     without this it would always pass. Only as many turns count as the
- *     solver usually needs and EXTRA_TURNS: turning the top to and fro while
- *     searching keeps the beat, but costs time here.
+ *     solver usually needs and EXTRA_TURNS: each many turns keep the beat,
+ *     but cost time here.
  *
  * What is not a stop: the second quarter of a half turn (one turn, one beat),
  * and turning the whole cube, as far as the gyroscope saw it (taken off the
@@ -24,18 +27,16 @@
  * Pure. Times are the cube's own clock (record.moves' relativeMs).
  */
 
-import { CORNER_FACELETS, EDGE_FACELETS, FACES, type Face, type Frame, type State, applyMoves, checks, view } from "@wodzik/cubecore/core";
+import { CORNER_FACELETS, EDGE_FACELETS, FACES, type Face, type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
+import { heldSlot } from "../f2lPatterns/held";
+import { type Lost, readF2l } from "../f2lPatterns/read";
 import { beatMs } from "./pace";
+import { type PairSlot, type Span, gapAfter, gapBefore, isStop, rotatedIn, searching } from "./turns";
 
-/** A gap of more beats than this is a stop: a beat was missed. */
-export const STOP_BEATS = 1.75;
+export { STOP_BEATS, type PairSlot, type Turn, turnsOf } from "./turns";
 /** The F2L may take this much longer than its beats. */
 export const SLACK = 1.15;
 export const EXTRA_TURNS = 6;
-/** One turn of the whole cube takes no longer; the rest of the gap was waiting. */
-const MAX_ROTATION_MS = 600;
-
-export type PairSlot = checks.Slot;
 
 export interface TryInput {
   /** The cube when the scramble was done. */
@@ -48,32 +49,11 @@ export interface TryInput {
   /** Turns the solver's F2L usually takes. */
   usualTurns: number;
   /** When the whole cube was turned (gyroscope), ms from the first turn. */
-  rotations?: readonly { fromMs: number; toMs: number }[];
+  rotations?: readonly Span[];
   /** How the cube was held after this many moves (gyroscope); null: not known for sure. */
   gripAt?: (moves: number) => Frame | null;
-}
-
-/** Turns as the solver makes them: a half turn is one. */
-export interface Turn {
-  move: string;
-  /** Of its first and last quarter. */
-  from: number;
-  to: number;
-  /** Index of its last quarter in the moves. */
-  last: number;
-}
-export function turnsOf(moves: TryInput["moves"], beat: number): Turn[] {
-  const out: (Turn & { quarters: number })[] = [];
-  moves.forEach((m, i) => {
-    const prev = out.at(-1);
-    // two quarters with a missed beat between them are two turns
-    if (prev && prev.quarters === 1 && prev.move === m.move && m.relativeMs - prev.to <= beat * STOP_BEATS) {
-      prev.to = m.relativeMs;
-      prev.last = i;
-      prev.quarters = 2;
-    } else out.push({ move: m.move, from: m.relativeMs, to: m.relativeMs, last: i, quarters: 1 });
-  });
-  return out.map(({ quarters: _q, ...t }) => t);
+  /** The solver's own algorithms (insights/f2lAlgs pairText): never turns that achieved nothing. */
+  known?: ReadonlySet<string>;
 }
 
 export interface PairGap {
@@ -89,13 +69,29 @@ export interface PairGap {
   /** Pieces of the pair in the back left slot when the gap began; null: none, or not known. */
   hidden: "corner" | "edge" | "both" | null;
 }
+/** Turns that achieved nothing, for the text and the drawing. */
+export interface LostMoment extends Omit<Lost, "pair" | "from" | "to"> {
+  /** The pair it was at: 1 … 4 (in the order they went in). */
+  pair: number;
+  /** The slot it is about as the cube was held; null: not known. */
+  held: PairSlot | null;
+  beganHeld: PairSlot | null;
+  /** Before the pair's first turn of a side. */
+  before: boolean;
+  fromMs: number;
+  toMs: number;
+}
 export interface Verdict {
   passed: boolean;
   /** What it failed on. */
-  why: "stop" | "slow" | "turns" | null;
+  why: "stop" | "lost" | "slow" | "turns" | null;
   timeMs: number;
   limitMs: number;
   turns: number;
+  /** What good solutions of the same four pairs take; null: not known for all of them. */
+  needed: number | null;
+  /** In the order they happened. */
+  lost: LostMoment[];
   gaps: PairGap[];
   /** The longest gap between pairs. */
   worst: PairGap | null;
@@ -103,28 +99,6 @@ export interface Verdict {
   pairs: { slots: PairSlot[]; fromMs: number; toMs: number }[];
   /** Missed beats inside the pairs, for drawing: they cost time, but do not fail it. */
   inside: { fromMs: number; waitMs: number }[];
-}
-
-/** After how many moves each slot was filled for good (0: it was from the start). */
-function filledAt(input: TryInput): Map<PairSlot, number> {
-  const states: State[] = [view(input.start, input.frame)];
-  let s = input.start;
-  for (const m of input.moves) {
-    s = applyMoves(s, m.move);
-    states.push(view(s, input.frame));
-  }
-  const out = new Map<PairSlot, number>();
-  for (const slot of checks.SLOTS) {
-    let at = states.length - 1;
-    // back over every moment the cross stood; putting another pair in takes both apart for a few turns
-    for (let i = states.length - 1; i >= 0; i--) {
-      if (!checks.crossSolved(states[i])) continue;
-      if (!checks.pairSolved(states[i], slot)) break;
-      at = i;
-    }
-    out.set(slot, at);
-  }
-  return out;
 }
 
 const CORNER: Record<PairSlot, number> = { FR: 4, FL: 5, BL: 6, BR: 7 };
@@ -139,70 +113,66 @@ export function hiddenPieces(state: State, slot: PairSlot, frame: Frame, grip: F
   return corner && edge ? "both" : corner ? "corner" : edge ? "edge" : null;
 }
 
-const overlap = (r: { fromMs: number; toMs: number }, from: number, to: number) => Math.min(MAX_ROTATION_MS, Math.max(0, Math.min(r.toMs, to) - Math.max(r.fromMs, from)));
-
 export function judge(input: TryInput): Verdict {
   const beat = beatMs(input.pace);
-  const turns = turnsOf(input.moves, beat);
+  const { turns, pairs: units, lost } = readF2l({ start: input.start, frame: input.frame, moves: input.moves, beat, known: input.known });
   const t0 = turns[0]?.from ?? 0;
   const timeMs = (turns.at(-1)?.to ?? 0) - t0;
   const rotations = input.rotations ?? [];
-  const rotated = (from: number, to: number) => rotations.reduce((a, r) => a + overlap(r, from, to), 0);
-  /** The gap after turn i, beyond the next turn's beat. */
-  const waitAfter = (i: number) => {
-    const rotationMs = rotated(turns[i].to, turns[i + 1].from);
-    return { rotationMs, waitMs: Math.max(0, turns[i + 1].from - turns[i].to - beat - rotationMs) };
-  };
-  const isStop = (waitMs: number) => waitMs > beat * (STOP_BEATS - 1);
-
-  // the slots in the order they were filled, those of one turn together
-  const filled = [...filledAt(input)].filter(([, at]) => at > 0).sort((a, b) => a[1] - b[1]);
-  const units: { slots: PairSlot[]; first: number; last: number }[] = [];
-  for (const [slot, at] of filled) {
-    const last = turns.findIndex((t) => t.last >= at - 1);
-    const prev = units.at(-1);
-    if (prev && prev.last >= last) prev.slots.push(slot);
-    else units.push({ slots: [slot], first: prev ? prev.last + 1 : 0, last });
-  }
-
   const top = input.frame.face.U;
+  const grip = (moves: number) => input.gripAt?.(moves) ?? null;
+
   const between = new Set<number>();
   const gaps: PairGap[] = [];
+  /** The number of each unit's first pair. */
+  const number: number[] = [];
   let pair = 1;
   units.forEach((u, k) => {
+    number.push(pair);
     if (k > 0) {
-      let best = { at: u.first - 1, ...waitAfter(u.first - 1) };
-      between.add(u.first - 1);
-      for (let i = u.first; i < u.last && turns[i].move[0] === top; i++) {
-        between.add(i);
-        const w = waitAfter(i);
-        if (w.waitMs > best.waitMs) best = { at: i, ...w };
-      }
-      const moves = turns[best.at].last + 1;
-      const grip = input.gripAt?.(moves) ?? null;
+      for (const i of searching(turns, u, top)) between.add(i);
+      const g = gapBefore(turns, u, top, beat, rotations);
+      const moves = turns[g.at].last + 1;
+      const held = grip(moves);
       const state = applyMoves(input.start, input.moves.slice(0, moves).map((m) => m.move).join(" "));
-      gaps.push({ pair, fromMs: turns[best.at].to - t0, waitMs: best.waitMs, rotationMs: best.rotationMs, stop: isStop(best.waitMs), hidden: grip ? hiddenPieces(state, u.slots[0], input.frame, grip) : null });
+      gaps.push({ pair, fromMs: turns[g.at].to - t0, waitMs: g.waitMs, rotationMs: g.rotationMs, stop: isStop(g.waitMs, beat), hidden: held ? hiddenPieces(state, u.slots[0], input.frame, held) : null });
     }
     pair += u.slots.length;
   });
 
   const inside: Verdict["inside"] = [];
   for (let i = 0; i + 1 < turns.length; i++) {
-    const { waitMs } = waitAfter(i);
-    if (!between.has(i) && isStop(waitMs)) inside.push({ fromMs: turns[i].to - t0, waitMs });
+    const { waitMs } = gapAfter(turns, i, beat, rotations);
+    if (!between.has(i) && isStop(waitMs, beat)) inside.push({ fromMs: turns[i].to - t0, waitMs });
   }
 
-  const spare = rotated(t0, t0 + timeMs);
+  const moments = lost.map(({ pair: k, from, to, ...l }): LostMoment => {
+    const held = grip(turns[from].last);
+    const side = turns.findIndex((t, i) => i >= units[k].first && t.move[0] !== top);
+    return {
+      ...l,
+      pair: number[k],
+      held: held && heldSlot(l.slot, input.frame, held),
+      beganHeld: held && l.began ? heldSlot(l.began, input.frame, held) : null,
+      before: to < side,
+      fromMs: (from > 0 ? turns[from - 1].to : t0) - t0,
+      toMs: turns[to].to - t0,
+    };
+  });
+
+  const spare = rotatedIn(rotations, t0, t0 + timeMs);
   const allowed = (n: number) => n * beat * SLACK + spare;
   const limitMs = allowed(Math.min(turns.length, input.usualTurns + EXTRA_TURNS));
   const worst = gaps.reduce<PairGap | null>((a, g) => (!a || g.waitMs > a.waitMs ? g : a), null);
-  const why = gaps.some((g) => g.stop) ? "stop" : timeMs <= limitMs ? null : timeMs <= allowed(turns.length) ? "turns" : "slow";
+  const why = gaps.some((g) => g.stop) ? "stop" : moments.length ? "lost" : timeMs <= limitMs ? null : timeMs <= allowed(turns.length) ? "turns" : "slow";
   return {
     passed: why === null,
     why,
     timeMs,
     limitMs,
     turns: turns.length,
+    needed: units.length && units.every((u) => u.good) ? units.reduce((a, u) => a + u.good!.turns, 0) : null,
+    lost: moments,
     gaps,
     worst,
     pairs: units.map((u) => ({ slots: u.slots, fromMs: turns[u.first].from - t0, toMs: turns[u.last].to - t0 })),
