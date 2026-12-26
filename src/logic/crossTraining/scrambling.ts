@@ -1,0 +1,32 @@
+/** Slips while the cube is scrambled to a case, and right after. Pure. */
+
+/** Up to this many turns are always taken back: read and done in a moment, and a slip is mostly one or two. */
+export const TAKEN_BACK = 4;
+
+/**
+ * Whether a new scramble from here is less to turn than the way back: that is
+ * the wrong turns and then the rest of this scramble. A new one is about as long
+ * as this one was, so it is shorter once more turns are wrong than were right.
+ */
+export function anewIsShorter(p: { undo: readonly unknown[]; tokens: readonly string[] }): boolean {
+  const done = p.tokens.filter((t) => t === "done").length;
+  return p.undo.length > TAKEN_BACK && p.undo.length > done;
+}
+
+/**
+ * One turn too many at the end of a scramble is no start: the hands ran on, and
+ * nobody has a plan yet. It is one only if
+ * - it came within SLIP_MS of the scramble's last turn (whoever has looked at
+ *   the case for longer meant to start: a false start, which counts), and
+ * - the very next turn takes it back, within TAKE_BACK_MS.
+ */
+export const SLIP_MS = 1000;
+export const TAKE_BACK_MS = 2000;
+
+/** The turns behind such a slip (mostly none yet); null: the attempt has really begun. `scrambled`: when the scramble's last turn was made. */
+export function afterSlip<T extends { move: string; timestamp: number }>(moves: readonly T[], scrambled: number): T[] | null {
+  const [slip, back] = moves;
+  if (!slip || !back || slip.timestamp - scrambled > SLIP_MS || back.timestamp - slip.timestamp > TAKE_BACK_MS) return null;
+  if (slip.move.includes("2") || back.move !== (slip.move.endsWith("'") ? slip.move[0] : `${slip.move}'`)) return null;
+  return moves.slice(2);
+}

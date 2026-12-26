@@ -452,8 +452,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   };
 
   const startNextAttempt = useCallback(
-    async (wanted?: WantedCase, afterAttempt = false) => {
+    /** `unlessTurned`: the scramble there is still good, so a turn made meanwhile (somebody is putting it right) keeps it. */
+    async (wanted?: WantedCase, afterAttempt = false, unlessTurned = false) => {
       const seq = ++generationSeq.current;
+      const turnedAt = lastTurnAt.current;
       const stale = () => generationSeq.current !== seq;
       comingCase.current = wanted ?? null;
       if (!connectedRef.current) setLost(null); // asked for something else meanwhile
@@ -491,6 +493,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         }
         while (!stale() && performance.now() - lastTurnAt.current < STILL_MS) await sleep(50);
         if (stale() || noCube()) return;
+        if (unlessTurned && lastTurnAt.current !== turnedAt) {
+          comingCase.current = null;
+          generating.current = false;
+          setIsGenerating(false);
+          return;
+        }
         // The scramble is only good from the state it was made for: the cube was turned meanwhile, so again.
         if (!next.virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
 
@@ -1147,7 +1155,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               progress={selectCurrentProgress(state)}
               tracking={selectTracking(state)}
               arrowTarget={() => cubeRef.current?.arrowTarget()}
-              onTooFarOff={() => void startNextAttempt(current ? caseAgain(current) : undefined)}
+              onTooFarOff={() => void startNextAttempt(current ? caseAgain(current) : undefined, false, !!current)}
+              shorterAnew
               completeText=""
               loading={isGenerating}
               loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}

@@ -1,0 +1,49 @@
+import { describe, expect, test } from "bun:test";
+import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
+import { sequenceProgress } from "../cubecoreSequence";
+import { SLIP_MS, TAKE_BACK_MS, afterSlip, anewIsShorter } from "./scrambling";
+
+describe("wrong turns in a scramble", () => {
+  const SHORT = "R U F L D B R U F L";
+  const LONG = `${SHORT} D B R U F L D B R U`;
+  const anew = (scramble: string, turned: string) => anewIsShorter(sequenceProgress(scramble, { start: solvedState(), frame: IDENTITY_FRAME }, turned.split(" "))!);
+
+  test("a slip is taken back", () => {
+    expect(anew(SHORT, "B")).toBe(false);
+    expect(anew(SHORT, "R U B L U R")).toBe(false); // four
+  });
+  test("five wrong ones near the start: a new one is shorter", () => {
+    expect(anew(SHORT, "B L U R F")).toBe(true);
+    expect(anew(SHORT, "R U F L B U R F U")).toBe(true);
+    expect(anew(LONG, "R U B L U R F")).toBe(true);
+  });
+  test("near the end the way back is the shorter one", () => {
+    expect(anew(SHORT, "R U F L D B R U B D L F R")).toBe(false);
+    expect(anew(SHORT, "R U F L D R F U L F")).toBe(false); // five right, five wrong: the same
+  });
+  test("while they are taken back, the way back becomes the shorter one again", () => {
+    expect(anew(SHORT, "B L U R F F'")).toBe(false);
+  });
+});
+
+describe("one turn too many at the end of a scramble", () => {
+  const after = (moves: string, times: number[], scrambled = 0) =>
+    afterSlip(moves.split(" ").map((move, i) => ({ move, timestamp: times[i] })), scrambled)?.map((m) => m.move).join(" ") ?? null;
+
+  test("taken back straight away it is no start", () => {
+    expect(after("R R'", [300, 700])).toBe("");
+    expect(after("R' R", [SLIP_MS, SLIP_MS + TAKE_BACK_MS])).toBe("");
+    expect(after("R R' F", [300, 700, 701])).toBe("F");
+  });
+  test("a start is one: not taken back, another turn first, or the same way on", () => {
+    expect(after("R", [300])).toBeNull();
+    expect(after("R U", [300, 500])).toBeNull();
+    expect(after("R U R'", [300, 500, 700])).toBeNull();
+    expect(after("R R", [300, 500])).toBeNull();
+    expect(after("R L'", [300, 500])).toBeNull();
+  });
+  test("a false start after looking at the case counts", () => {
+    expect(after("R R'", [SLIP_MS + 1, SLIP_MS + 200])).toBeNull();
+    expect(after("R R'", [300, 300 + TAKE_BACK_MS + 1])).toBeNull();
+  });
+});

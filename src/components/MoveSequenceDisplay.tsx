@@ -32,6 +32,7 @@ import "@wodzik/cubecore/element";
 import type { ArrowTarget, CubeAlgPractice, CubeScramble } from "@wodzik/cubecore/element";
 import { type Frame, type PracticeTracker, type SequenceTracker, formatMove, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import { heldAlg, undoAsHeld } from "../logic/frameView";
+import { anewIsShorter } from "../logic/crossTraining/scrambling";
 import type { SequenceTarget, TrackedProgress } from "../logic/cubecoreSequence";
 import type { MoveRecord } from "../types/session";
 
@@ -70,6 +71,8 @@ interface MoveSequenceDisplayProps {
   onReset?: () => void;
   /** Too far off to undo, and the cube has come to rest: set a new way there. With it nobody has to solve the cube first. */
   onTooFarOff?: () => void;
+  /** With onTooFarOff: also call it, the cube at rest, once a new way there is shorter than the way back. The way back stays on show till then. */
+  shorterAnew?: boolean;
   showErrorCount?: boolean;
   /**
    * Force the loading overlay even when `moves` is non-empty — without this,
@@ -112,6 +115,7 @@ export function MoveSequenceDisplay({
   totalErrorCount = 0,
   onReset,
   onTooFarOff,
+  shorterAnew = false,
   showErrorCount = false,
   loading = false,
   loadingText,
@@ -136,14 +140,15 @@ export function MoveSequenceDisplay({
   const following = !!useSmartCubeConnection()?.session && !!tracking;
   const canArrow = !!arrowTarget && !!useSmartCubeConnection()?.session;
   const tooManyErrors = !!progress && (progress.needsReset || (maxErrors > 0 && progress.undo.length >= maxErrors));
+  const wantAnew = tooManyErrors || (shorterAnew && !!progress && anewIsShorter(progress));
   const turnsMade = tracking?.moves.length ?? 0;
   const tooFarRef = useRef(onTooFarOff);
   tooFarRef.current = onTooFarOff;
   useEffect(() => {
-    if (!tooManyErrors || !tooFarRef.current) return;
+    if (!wantAnew || !tooFarRef.current) return;
     const t = setTimeout(() => tooFarRef.current?.(), REST_MS);
     return () => clearTimeout(t);
-  }, [tooManyErrors, turnsMade]);
+  }, [wantAnew, turnsMade]);
   const showLoadingOverlay = loadingText !== undefined && (loading || moves.length === 0);
   // Distinct from showLoadingOverlay: only true when there ARE stale moves
   // underneath to dim (vs. the very first load, nothing to overlay onto).
