@@ -1,8 +1,9 @@
 /**
  * TrainerSummary — what there is to learn from the attempt that just ended:
- * passed or not and why, the attempt drawn as time (a pause is a gap), one
- * better way to look at, and the way back to the same case. Everything else is
- * under "Details".
+ * passed or not and why, the way back to the same case, the attempt drawn as
+ * time (a pause is a gap), and one better way to look at. Everything else is
+ * under "Details". The buttons come right after the reason, so they are in
+ * view on a small screen and stay where they are when the coach's part comes.
  *
  * It stays while the next scramble is turned, and goes when that case starts.
  */
@@ -16,11 +17,13 @@ import type { FollowOnCubeProps } from "./player/FollowOnCube";
 import { SolveLine } from "./SolveLine";
 import { stageGroupShades } from "./stageGroups";
 import { StillClock } from "./crossTraining/Clocks";
-import { CoachedWay, Way } from "./crossTraining/CoachedWay";
+import { Way, useCoached } from "./crossTraining/CoachedWay";
 import { PRIMARY, QUIET, SECONDARY } from "./crossTraining/ui";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
+import { coachSays } from "../logic/crossTraining/coachSays";
+import { crossPart, isXCross, pairLine, whereWasThePair } from "../logic/crossTraining/firstPair";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
 
@@ -44,6 +47,8 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
+  /** Its button is the page's main one (without a cube, connecting comes first). */
+  main: boolean;
   onRetry?: () => void;
   /** How to do the same with the cube. */
   retryHint?: string;
@@ -56,48 +61,56 @@ interface TrainerSummaryProps {
   note?: string | null;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
-  const coach = canCoach(a.type);
+  // The coach and the solver only speak about the cross.
+  const cross = useMemo(() => crossPart(a), [a]);
+  const coach = canCoach(cross.type);
   const missed = plan ? misses(a, mark) : [];
+  // The cross was not what went wrong (or it was looked up): no other way to do it.
+  const quiet = isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "wait" || missed[0] === "hint";
+  const coached = useCoached(cross, coach && !quiet);
   // Too many moves and nothing else: the coach's sentence says what to change, so no general one.
   const tip = coach && missed[0] === "moves" ? null : advice(a, mark);
   const wait = pauseText(a);
   const parts = useMemo(() => {
     const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
-    return lineParts(a.moves, plan ? mark.maxPauseMs + 0.001 : FREE_LABEL_MS).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
+    const from = plan ? mark.maxPauseMs + 0.001 : FREE_LABEL_MS;
+    if (a.firstPair) {
+      const pairColour = stageGroupShades("F2L")[0];
+      return pairLine(a, a.firstPair, from).map(({ turning, pair, ...p }) => (turning ? { ...p, colour: pair ? pairColour : colour } : p));
+    }
+    return lineParts(a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
   }, [a, plan, mark.maxPauseMs]);
   // Only when there was a better way.
-  const better = useMemo(() => (a.overhead > 0 && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, analysis, optimalSolutions]);
+  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
   const facts = [
     plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
-    plan && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
+    a.firstPair && `The cross took ${(a.firstPair.crossMs / 1000).toFixed(1)} s and ${a.firstPair.crossMoves} moves, and the shortest way is ${a.optimalLength}. With the pair it was ${a.moveCount} moves.`,
+    plan && !a.firstPair && !a.isDNF && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
     a.caseName && `This was ${a.caseName}.`,
     plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
-  /** The better way is the thing to do next, when there is one. */
-  const [coachHasWay, setCoachHasWay] = useState(false);
   const follow = useMemo(() => {
     if (!onFollow) return undefined;
     try {
-      const c = reviewContext(a);
+      const c = reviewContext(cross);
       return (tokens: string[], frame: Frame = c.frame, steps?: SolutionStep[]) =>
         onFollow({ caseState: c.state, frame, tokens, steps, mask: buildMask(c.def.mask(c.variant, c.slots), frame), turnsSinceCase: a.moves.map((m) => m.move) });
     } catch {
       return undefined; // a case that can't be read
     }
-  }, [a, onFollow]);
-  const followable = !!follow && (coach ? coachHasWay : !!better);
+  }, [a, cross, onFollow]);
+  // What the coach adds, or the solver's nearest way when he has nothing.
+  const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
+  const shortest = coached === "none" ? better : null;
+  const way = says?.solution ?? (shortest && { tokens: shortest.tokens, frame: undefined, steps: undefined });
+  const followable = !!follow && !!way;
+  const where = missed.includes("wait") ? whereWasThePair(a) : null;
   const Mark = v.passed ? Check : X;
-  const shortest = better && (
-    <div>
-      <p className="text-[15px] text-gray-400">{better.shared > 0 ? `${better.tokens.length} moves, starting like yours` : `A way in ${better.tokens.length} moves`}</p>
-      <Way tokens={better.tokens} quietFirst={better.shared} onStep={onReplay && (() => onReplay(better.alg))} onFollow={follow && (() => follow(better.tokens))} />
-    </div>
-  );
 
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
@@ -110,25 +123,27 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
           {v.why} {tip}
         </p>
+        {where && (
+          <p className="text-[18px] leading-snug text-gray-300 mt-2 max-w-[46ch]" data-testid="where">
+            {where}
+          </p>
+        )}
       </div>
 
-      {a.moves.length > 1 && (
-        <SolveLine
-          parts={parts}
-          scaleMs={Math.max(LINE_MS, (parts.at(-1)?.to ?? 0) * 1.02)}
-          height={28}
-          description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.`}
-        />
-      )}
-
-      {coach ? <CoachedWay attempt={a} withAdvice={!tip} onStep={onCoached} onFollow={follow && ((s) => follow(s.tokens, s.frame, s.steps))} onFound={setCoachHasWay} fallback={shortest} /> : shortest}
-
-      {onRetry && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button onClick={onRetry} className={followable ? SECONDARY : PRIMARY}>
-            Try this case again
-          </button>
-          {retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
+      {(onRetry || followable) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
+          {/* The same size either way: it must not move when the coach's way turns up beside it. */}
+          {onRetry && (
+            <button onClick={onRetry} className={followable || !main ? `${SECONDARY} h-12! px-6!` : PRIMARY}>
+              Try this case again
+            </button>
+          )}
+          {followable && (
+            <button onClick={() => follow(way.tokens, way.frame, way.steps)} className={PRIMARY}>
+              Follow the better way on my cube
+            </button>
+          )}
+          {onRetry && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
         </div>
       )}
       {note && (
@@ -136,6 +151,33 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
           {note}
         </p>
       )}
+
+      {a.moves.length > 1 && (
+        <SolveLine
+          parts={parts}
+          scaleMs={Math.max(LINE_MS, (parts.at(-1)?.to ?? 0) * 1.02)}
+          height={28}
+          description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.${a.firstPair ? ` ${v.why}` : ""}`}
+        />
+      )}
+
+      {!coached && <div className="min-h-[5.5rem]" aria-hidden />}
+      {says && (says.text || says.solution) && (
+        <div data-testid="coach">
+          {says.text && <p className="text-[18px] leading-snug text-gray-200 max-w-[46ch]">{says.text}</p>}
+          {says.caption && <p className="text-[15px] text-gray-400">{says.caption}</p>}
+          {says.solution && (
+            <Way tokens={says.solution.tokens} frame={says.solution.frame} front={says.solution.front} onStep={onCoached && coached && coached !== "none" ? () => onCoached(coached.all) : undefined} />
+          )}
+        </div>
+      )}
+      {shortest && (
+        <div>
+          <p className="text-[15px] text-gray-400">{shortest.shared > 0 ? `${shortest.tokens.length} moves, starting like yours` : `A way in ${shortest.tokens.length} moves`}</p>
+          <Way tokens={shortest.tokens} quietFirst={shortest.shared} onStep={onReplay && (() => onReplay(shortest.alg))} />
+        </div>
+      )}
+
 
       <div>
         <button className={`${QUIET} -ml-3`} aria-expanded={details} onClick={() => setDetails(!details)}>
@@ -146,7 +188,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
             {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
             {analysis.length > 0 && (
               <div>
-                <p className="text-[15px] text-gray-400">Your moves{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
+                <p className="text-[15px] text-gray-400">{a.type === "cross-pair" ? "Your cross" : "Your moves"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
                 <div className="flex flex-wrap items-center -ml-2">
                   {analysis.map((m, i) => (
                     <button

@@ -38,6 +38,7 @@ export interface AutoStep extends Step {
 /** Lengths worth a step of their own: ones that hardly ever come up in a solve are left out. */
 const AUTO_RANGE: Partial<Record<TrainerType, { min: number; max: number }>> = {
   cross: { min: 3, max: 7 },
+  "cross-pair": { min: 2, max: 7 },
   xcross: { min: 4, max: 9 },
   xxcross: { min: 4, max: 10 },
 };

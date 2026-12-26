@@ -125,11 +125,11 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
     async (index: number, held?: Pick<ReviewSolution, "frame" | "front">): Promise<ReviewSolution | null> => {
       if (!c?.stage) return null;
       const frame = held?.frame ?? c.frame;
-      const state = applyMoves(c.state, attempt.moves.slice(0, spans[index].first).map((m) => m.move).join(" "));
+      const state = applyMoves(c.state, spans.slice(0, index).map((s) => s.move).join(" "));
       const [best] = await cubecoreSolver().stageSolve(c.stage, state, { frame, limit: 1 });
       return best ? { ...continued(spans.map((s) => heldAlg(parseAlg(s.move), frame)), index, heldAlg(best, frame)), frame: held?.frame, front: held?.front } : null;
     },
-    [attempt, c, spans]
+    [c, spans]
   );
 
   /** Yours, put right where it left the shortest way. */
@@ -277,7 +277,7 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
     );
   }
 
-  const verdict = reviewVerdict({ made: attempt.moveCount, fewest: preview ? (optimal[0]?.split(/\s+/).length ?? 0) * (attempt.optimalLength ? 1 : 0) : attempt.optimalLength, analysis: judged, spans, comparison: coach === "used" ? comparison : null, preview });
+  const verdict = reviewVerdict({ made: attempt.moveCount, fewest: preview ? (optimal[0]?.split(/\s+/).length ?? 0) * (attempt.optimalLength ? 1 : 0) : attempt.optimalLength, analysis: judged, spans, comparison: coach === "used" ? comparison : null, preview, gaveUp: attempt.isDNF });
   const others = [...(coach === "used" ? [] : advised), ...solutions].filter((s, i, all) => (!shown || solutionKey(s) !== solutionKey(shown)) && all.findIndex((o) => solutionKey(o) === solutionKey(s)) === i);
   const primary = "h-14 rounded-xl bg-gray-100 px-7 text-[18px] font-semibold text-gray-950 hover:bg-white disabled:opacity-35";
   const row = "-ml-2 block min-h-10 rounded-lg px-2 text-left hover:bg-white/[0.08]";

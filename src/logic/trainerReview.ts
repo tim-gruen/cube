@@ -3,23 +3,13 @@ import { heldMove, IDENTITY_GRIP, rotateGrip } from "@wodzik/cubecore/bluetooth"
 import type { Recording } from "@wodzik/cubecore/timeline";
 import type { TrainerAttempt, TrainerMoveAnalysis } from "../types/trainer";
 import { heldAlg } from "./frameView";
-import { collapseRun } from "./moveReduction";
+import { writtenMoves } from "./moveReduction";
 import type { CrossComparison } from "./crossCoach/compare";
 import type { CoachedSolution, SolutionStep } from "./crossCoach/types";
 import { frameForBottom, trainerById, type TrainerDef } from "./trainerCatalog";
 
-/** Analysis counts identical runs together, but replay must keep every quarter turn. */
-export function reviewSpans(attempt: Pick<TrainerAttempt, "moves">) {
-  const spans: { move: string; first: number; last: number }[] = [];
-  for (let first = 0; first < attempt.moves.length;) {
-    let end = first + 1;
-    while (end < attempt.moves.length && attempt.moves[end].move === attempt.moves[first].move) end++;
-    const move = collapseRun(attempt.moves[first].move, end - first);
-    if (move) spans.push({ move, first, last: end - 1 });
-    first = end;
-  }
-  return spans;
-}
+/** The written moves with the turns they are made of; replay keeps every quarter turn. */
+export const reviewSpans = (attempt: Pick<TrainerAttempt, "moves">) => writtenMoves(attempt.moves.map((m) => m.move));
 
 export function reviewContext(attempt: TrainerAttempt) {
   const state = attempt.caseState ? decodeState(attempt.caseState) : null;
@@ -149,7 +139,7 @@ export interface ReviewVerdict {
 }
 
 /** The answer in words: how it compares, and where it went another way — the coach's word for it when there is one. */
-export function reviewVerdict({ made, fewest, analysis, spans = [], comparison = null, preview = false }: {
+export function reviewVerdict({ made, fewest, analysis, spans = [], comparison = null, preview = false, gaveUp = false }: {
   made: number;
   /** 0: not known (a case solved by algorithm). */
   fewest: number;
@@ -158,17 +148,20 @@ export function reviewVerdict({ made, fewest, analysis, spans = [], comparison =
   spans?: readonly { first: number; last: number }[];
   comparison?: CrossComparison | null;
   preview?: boolean;
+  /** It was not finished: its number of moves compares with nothing. */
+  gaveUp?: boolean;
 }): ReviewVerdict {
   if (preview) return { title: fewest > 0 ? `${count(fewest)} from here` : "From here", detail: null, at: null };
-  const compared = made <= fewest ? `${count(made)}, the fewest there are` : `You took ${count(made)}, ${fewest} would do`;
+  const compared = gaveUp ? `Given up after ${count(made)}` : made <= fewest ? `${count(made)}, the fewest there are` : `You took ${count(made)}, ${fewest} would do`;
   if (comparison) {
     const left = comparison.right ? null : comparison.divergedAt;
-    const at = left === null ? -1 : spans.findIndex((s) => left <= s.last);
+    const begun = spans.findIndex((s) => s.first === left);
+    const at = left === null ? -1 : begun >= 0 ? begun : spans.findIndex((s) => left <= s.last);
     // Told to keep it, "7 would do" is no news.
     return { title: comparison.right && made > fewest ? `You took ${count(made)}` : compared, detail: comparison.advice, at: at < 0 ? null : at };
   }
   if (fewest <= 0) return { title: `You took ${count(made)}`, detail: null, at: null };
-  const at = made <= fewest ? null : divergence(analysis);
+  const at = made <= fewest && !gaveUp ? null : divergence(analysis);
   if (at === null) return { title: compared, detail: null, at };
   const move = analysis[at].move;
   if (at === 0) return { title: compared, detail: `Your first move, ${move}, brought it no closer.`, at };

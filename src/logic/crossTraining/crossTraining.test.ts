@@ -69,6 +69,12 @@ describe("execution", () => {
   test("a wait between the two halves of a half turn", () => {
     expect(longestPause(at("U R R", [0, 200, 900]))).toMatchObject({ beforeMove: 2, inside: true });
   });
+  test("half turns of opposite sides at once are two written moves, and the wait after them comes before the third", () => {
+    const moves = at("R L R L U", [0, 20, 200, 220, 1000]);
+    expect(moveSpans(moves)).toEqual([{ first: 0, last: 2 }, { first: 1, last: 3 }]
+      .concat({ first: 4, last: 4 }));
+    expect(longestPause(moves)).toMatchObject({ beforeMove: 3, inside: false });
+  });
   test("full turns are not written moves; one turn has no wait", () => {
     expect(moveSpans(at("U U U U R", [0, 1, 2, 3, 4]))).toEqual([{ first: 4, last: 4 }]);
     expect(longestPause(at("U", [0]))).toBeNull();
@@ -84,6 +90,12 @@ describe("execution", () => {
 });
 
 describe("pass mark", () => {
+  test("given up is a miss for the steps, however few moves it had", () => {
+    const list = Array.from({ length: 6 }, (_, i) => attempt({ isDNF: true, passed: false, overhead: 0, difficulty: "auto", endedAt: 10 + i }));
+    const results = stepResults(list, { type: "cross", variant: "", virtual: false, trainMode: "plan" }, { length: 5, limit: 0, since: 0 }, DEFAULT_PASS_MARK);
+    expect(results).toEqual(Array(6).fill(false));
+    expect(stepChange(results)).toBe(-1);
+  });
   test("one move over without a pause passes; two, a pause, a look or a late start does not", () => {
     expect(passes(attempt({ overhead: 1 }), DEFAULT_PASS_MARK)).toBe(true);
     expect(passes(attempt({ longestPauseMs: 500 }), DEFAULT_PASS_MARK)).toBe(true);

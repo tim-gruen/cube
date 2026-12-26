@@ -34,7 +34,7 @@ solution from where you are now) and the optimal solutions afterwards.
 
 | Family | Steps | Optimal lengths |
 |---|---|---|
-| **Cross+** | Cross · XCross · XXCross · Pair | 1–8 · 2–10 · 3–10 · 1–9 |
+| **Cross+** | Cross · Cross + first pair · XCross · XXCross · Pair | 1–8 · 1–8 (the cross) · 2–10 · 3–10 · 1–9 |
 | **F2L** | Slots (random F2L, the other slots solved or free) | — |
 | **LL** | OLL · PLL (by case group, random AUF) | — |
 | **Roux** | FS · FB · FB+DR · SS · SB last slot · CMLL · EOLR · LSE | 2–6 · 3–8 · 2–7 · 3–10 · 2–9 · — · 3–10 · 3–12 |
@@ -50,8 +50,18 @@ then the page says when to turn the cube over.
 
 **Plan first** (crosses): the time runs from your first turn, and you pass
 when the cross is at most one move over optimal without a pause of more than
-0.5 s. Both limits, and a time limit for planning, are in *Options*. *Free*
-only times you.
+0.5 s. Both limits, and a time limit for planning, are in *Options*. Giving
+up after the first turn counts as not passed. *Free* only times you.
+
+**Cross + first pair** trains the step from one to the other: the attempt
+runs until the cross and any one pair are done. The cross has to pass as
+above, and the pair has to start in time. The wait counts from the last turn
+of the cross to the first turn of the pair. Turning the top to look around is
+not a start, and neither is a turn you take back; one top turn that runs on
+into the pair is. The limit begins at your usual wait in your last solves
+(1 s without any) and gets shorter as you pass, down to 0.5 s, or you set it
+in *Options*. An xcross passes. The full rule is in
+`src/logic/crossTraining/firstPair.ts`.
 
 **Difficulty**: *Adapts to you* starts at 5 moves and goes on after 8 passes
 in 10, back after 6 misses; after 7 moves come mixed lengths, then 15, 10
@@ -60,23 +70,23 @@ as they come up in real scrambles (`scripts/cross-length-distribution.ts`).
 Or always one length.
 
 The next scramble is generated **from wherever your cube is** — there is
-no re-solving between attempts. *Mark as solved* recovers from any
+no re-solving between attempts. If the cube disconnects, the case is kept
+for when it is back. *Mark as solved* recovers from any
 tracking drift.
 
-**Review an attempt:** press *Look at this attempt* or *Step through it* in its summary, or
-open the play button in recent attempts. Replay keeps each recorded turn
-and pause, with cube rotations when gyroscope recording was enabled.
-Switch to even pace, step or scrub through moves, and use cross/target
-focus to follow the relevant pieces. A brief lead-in makes a first turn
-recorded at time zero visible without changing the intervals between turns.
-
-Click a move in the feedback strip to see its effect on the shortest
-remaining solution. *Show a better continuation* compares a shortest path
-with your continuation from that exact position. Optionally pause at flagged
-moves, then retry the same case. Feedback measures target move efficiency;
-a turn that makes no cross progress may still help F2L. Older attempts can
-be reviewed when their starting case was saved; unrecorded rotations cannot
-be reconstructed.
+**Review an attempt:** press *Step through it* or *Look at this attempt*
+(under *Details*) in its summary, or the play button in the list of
+attempts. It opens on the answer: one sentence on what to do differently,
+your moves with the one where the ways part marked, and the player at the
+start of the better way. For the cross that is the way a coach would pick,
+easy to turn and close to yours; for the other steps the shortest way on.
+Go through it with *Next* and *Back*, or do it on the cube with *Follow on my
+cube*, which leads you to the case first and checks every turn. Click one of
+your own moves for the shortest way on from there. Your attempt as you turned
+it, with its pauses (and cube rotations, when the gyroscope recorded them),
+is under the player's *Options*; *Retry this case* brings the case back.
+After *Cross + first pair* the review is about the cross. Attempts from
+before cases were saved cannot be reviewed.
 
 ## Requirements
 

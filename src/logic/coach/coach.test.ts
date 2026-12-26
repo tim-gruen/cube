@@ -227,6 +227,8 @@ describe("progress", () => {
     ];
     expect(countBlock(block({}), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
     expect(countBlock(block({ startedAt: null }), { attempts, solves: [] })).toEqual({ done: 0, passed: 0 });
+    // given up: a try, and not a good one, however short it was
+    expect(countBlock(block({}), { attempts: [attempt({ trainMode: "plan", passed: false, isDNF: true, moveCount: 1, longestPauseMs: 0 })], solves: [] })).toEqual({ done: 1, passed: 0 });
     // what the block asks for, not the trainer's own pass mark (another one, once the block is left); a solution looked at is no pass
     const plan = [attempt({ trainMode: "plan", passed: false }), attempt({ trainMode: "plan", passed: true, moveCount: 12 }), attempt({ trainMode: "plan", passed: false, hintUsed: true })];
     expect(countBlock(block({}), { attempts: plan, solves: [] })).toEqual({ done: 3, passed: 1 });

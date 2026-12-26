@@ -86,13 +86,31 @@ export function collapseIdenticalMoves(moves: string[]): string[] {
  * (collapseIdenticalMoves) finds the two half turns and not four moves.
  */
 export function oneFaceAtATime(moves: readonly string[]): string[] {
-  const out: string[] = [];
+  return faceByFace(moves).map((i) => moves[i]);
+}
+
+/** The written moves, each with the first and last raw turn of it (those of two opposite sides may overlap). */
+export function writtenMoves(moves: readonly string[]): { move: string; first: number; last: number }[] {
+  const order = faceByFace(moves);
+  const out: { move: string; first: number; last: number }[] = [];
+  for (let i = 0; i < order.length; ) {
+    let end = i + 1;
+    while (end < order.length && moves[order[end]] === moves[order[i]]) end++;
+    const move = collapseRun(moves[order[i]], end - i);
+    if (move) out.push({ move, first: order[i], last: order[end - 1] });
+    i = end;
+  }
+  return out;
+}
+
+function faceByFace(moves: readonly string[]): number[] {
+  const out: number[] = [];
   for (let i = 0; i < moves.length; ) {
     const face = getMoveBase(moves[i]);
     let end = i + 1;
     while (end < moves.length && (getMoveBase(moves[end]) === face || areOppositeFaces(face, getMoveBase(moves[end])))) end++;
-    const run = moves.slice(i, end);
-    out.push(...run.filter((m) => getMoveBase(m) === face), ...run.filter((m) => getMoveBase(m) !== face));
+    const run = Array.from({ length: end - i }, (_, k) => i + k);
+    out.push(...run.filter((k) => getMoveBase(moves[k]) === face), ...run.filter((k) => getMoveBase(moves[k]) !== face));
     i = end;
   }
   return out;

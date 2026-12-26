@@ -8,7 +8,7 @@
  */
 
 import type { MoveRecord } from "../../types/session";
-import { collapseRun } from "../moveReduction";
+import { writtenMoves } from "../moveReduction";
 
 type Turn = Pick<MoveRecord, "move" | "timestamp">;
 
@@ -22,17 +22,8 @@ export interface Pause {
   inside: boolean;
 }
 
-/** Written moves as runs of raw turns, like collapseIdenticalMoves counts them. */
-export function moveSpans(moves: readonly Pick<Turn, "move">[]): { first: number; last: number }[] {
-  const spans: { first: number; last: number }[] = [];
-  for (let first = 0; first < moves.length; ) {
-    let end = first + 1;
-    while (end < moves.length && moves[end].move === moves[first].move) end++;
-    if (collapseRun(moves[first].move, end - first)) spans.push({ first, last: end - 1 });
-    first = end;
-  }
-  return spans;
-}
+/** The raw turns of each written move, as they are counted. */
+export const moveSpans = (moves: readonly Pick<Turn, "move">[]): { first: number; last: number }[] => writtenMoves(moves.map((m) => m.move)).map(({ first, last }) => ({ first, last }));
 
 export function longestPause(moves: readonly Turn[]): Pause | null {
   let raw = -1;
@@ -66,7 +57,7 @@ export function timing(moves: readonly Turn[], readyAt: number | null): Timing {
 }
 
 /** How long one flowing turn is drawn: its real length is not measured, only its end. */
-const TURN_MS = 140;
+export const TURN_MS = 140;
 /** Between two turns up to here is flow, not waiting. */
 const FLOW_MS = 280;
 

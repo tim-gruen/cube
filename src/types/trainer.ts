@@ -19,6 +19,8 @@ export type RouxSsSide = "front" | "back";
 export type TrainerType =
   | "cross"
   | "cross-case"
+  /** The cross and any one pair (logic/crossTraining/firstPair). */
+  | "cross-pair"
   | "xcross"
   | "xxcross"
   | "pair"
@@ -110,7 +112,7 @@ export interface TrainerAttempt {
   planMs?: number;
   /** First turn → done. */
   execMs?: number;
-  /** Longest time between two finished turns. */
+  /** Longest time between two finished turns (cross-pair: of the cross). */
   longestPauseMs?: number;
   /** plan: planned first, then turned in one go; free: no clock, no pass mark. */
   trainMode?: "free" | "plan";
@@ -123,7 +125,25 @@ export interface TrainerAttempt {
   /** The same case again: left out of pass rates and levels. */
   retry?: boolean;
 
+  /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
+  firstPair?: FirstPair;
+
+  /** Plan mode: given up after the first turn (`passed` false; `timeMs` is until the last turn, no result). */
   isDNF: boolean;
+}
+
+export interface FirstPair {
+  /** Raw turns until the cross was solved, the same as written moves, and their time. */
+  crossTurns: number;
+  crossMoves: number;
+  crossMs: number;
+  /** The pair(s) solved at the end, as the cube is held in the attempt's frame. */
+  slots: string[];
+  /** Index of the pair's first turn, and the wait before it (what counts: firstPair.ts). Null: an xcross. */
+  startTurn: number | null;
+  waitMs: number | null;
+  /** Plan mode: the wait allowed at the time. */
+  maxWaitMs?: number;
 }
 
 export interface TrainerMoveAnalysis {
