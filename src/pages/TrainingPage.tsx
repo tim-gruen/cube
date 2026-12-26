@@ -20,8 +20,8 @@
  * the cases ticked in the list, one after another. `part`: only some turns out
  * of the algorithm, where it usually goes wrong; PART_TIMES clean ones, then
  * the whole again. Those are saved as tries of their own (TrainerAttempt
- * "alg-part"), never as times of the algorithm: its averages and the coach's
- * blocks count whole ones.
+ * "alg-part"), never as times of the algorithm: its averages and the
+ * coach's timed blocks count whole ones.
  *
  * The exercises about a whole set ("Say the last turn", look-alikes) are
  * components/algDrill/LastLayerDrill.

@@ -49,8 +49,8 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | turn taken back within the first two turns of a pair | `undo-start` | F2Ls to a beat |
 | … later in the pair | `undo-inside` | F2Ls that count moves, no clock |
 | … in the cross | `cross-undo` | crosses |
-| OLL or PLL that breaks | `alg-wrong` with its name | that algorithm slowly, only the clean ones count (new skill `fix:`) |
-| the algorithm of another case | `misread` with both names | recognition, all cases mixed |
+| OLL or PLL that breaks | `alg-wrong` with its name | first only the turns it goes wrong at, then all of it slowly; only clean ones count (skill `fix:`) |
+| the algorithm of another case | `misread` with both names | these cases mixed, right algorithm at the first go (skill `alike:`) |
 | the top turned back and forth | `auf-before` | recognition |
 | pair in the wrong slot / twisted / taken out again | `wrong-slot`, `wrong-way-round`, `pair-broken` | solves that count when nothing went wrong |
 | nothing stands out | `mistakes-mixed` | the same solves, and noting the kind |

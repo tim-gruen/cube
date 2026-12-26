@@ -32,7 +32,8 @@ import { STEP } from "../logic/lookahead/pace";
 import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
-import { openDrill } from "./drillNav";
+import { openAlikes, openDrill, openLastTurn } from "./drillNav";
+import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
 import { betterWayOf, f2lReport } from "./f2lPatterns";
 import { lookaheadSettings, openLookahead } from "./lookahead";
@@ -247,6 +248,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 // ─── starting ───
 
+/** So many clean tries of a part, and the drill goes on to the whole algorithm. */
+const CLEAN_PARTS = 10;
 /** Opens the place the block is practised in, set up for it. */
 export async function openBlock(block: StoredBlock): Promise<void> {
   const spec = block.spec;
@@ -256,8 +259,12 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   }
   if (spec.type === "drill") {
     const { group, subgroup } = placeOf(block)!;
-    return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? betterWayOf(spec.name) : undefined });
+    // the turns it goes wrong at come first, once
+    const part = spec.parts && partTries(getTrainerAttempts(), block.startedAt ?? Date.now(), group, spec.name).passed < CLEAN_PARTS;
+    return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? betterWayOf(spec.name) : undefined, ...(part && { exercise: "part" }), block: block.id });
   }
+  if (spec.type === "last-turn") return openLastTurn(block.id);
+  if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
     const setup = drillSetup(howOf(block));
@@ -372,7 +379,7 @@ export function blockHow(id: string): PracticeRef | null {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" ? undefined : spec.type;
+  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 

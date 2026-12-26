@@ -120,6 +120,10 @@ export type SkillId =
   | `fix:${string}`
   | "recog:oll"
   | "recog:pll"
+  /** Cases taken for one another, mixed: "alike:pll:Ja+Jb"; without names the ones the drill finds. */
+  | `alike:${string}`
+  /** Any PLL with the U turn after it. */
+  | "last-turn"
   | "clean"
   /** Normal solves, or ("solves:first_pair") timed ones that try what was drilled just before. */
   | "solves"
@@ -142,7 +146,11 @@ export type BlockSpec =
   /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */
   | { type: "lookahead" }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
-  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number }
+  /** `parts`: begins with the turns it goes wrong at, and those tries count as well. */
+  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true }
+  /** `cases` empty: the ones the drill finds in the user's solves. */
+  | { type: "alike"; kind: "oll" | "pll"; cases: string[] }
+  | { type: "last-turn" }
   | { type: "solves"; mark: SolveMark; maxMs: number };
 
 export interface StoredBlock {

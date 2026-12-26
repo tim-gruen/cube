@@ -8,11 +8,13 @@
  */
 
 import type { TrainerAttempt } from "../../types/trainer";
+import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
+import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -68,7 +70,11 @@ export function solveTry(spec: SolveSpec, row: CoachRow | null): { value: number
 
 /** An attempt that is a try of what this block practises. */
 function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
-  if (spec.type === "drill" || spec.type === "solves" || !isTry(a)) return false;
+  if (spec.type === "solves" || !isTry(a)) return false;
+  // whole algorithms are saved with the algorithm (Evidence.drill), only a part of one is an attempt
+  if (spec.type === "drill") return !!spec.parts && partTries([a], 0, caseLocation(spec.kind).group, spec.name).done > 0;
+  if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
+  if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
   if (spec.type === "lookahead") return a.type === "lookahead";
   if (a.face !== spec.bottom) return false;
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
@@ -82,7 +88,6 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   if (block.startedAt === null) return [];
   const since = block.startedAt;
   const spec = block.spec;
-  if (spec.type === "drill") return (ev.drill?.(block) ?? []).map((t) => !t.wrong && t.ms <= spec.maxMs);
   if (spec.type === "solves") {
     return ev.solves
       .filter((s) => s.at >= since)
@@ -92,8 +97,8 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   const mine = (a: CoachAttempt) => a.endedAt >= since && isAttemptOf(spec, a);
   const good = (a: CoachAttempt): boolean => {
     if (a.hintUsed || a.isDNF) return false;
-    // the drill has one judgement, its own
-    if (spec.type === "lookahead") return a.passed === true;
+    // these drills have one judgement, their own
+    if (spec.type === "lookahead" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair") {
@@ -104,10 +109,12 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };
-  return ev.attempts
+  const tries = ev.attempts
     .filter(mine)
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
+  // the parts come first, as in the drill (its own tries carry no date)
+  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t) => !t.wrong && t.ms <= spec.maxMs)] : tries;
 }
 
 /**

@@ -41,6 +41,13 @@ export function measureOf(skill: SkillId): (r: CoachRow) => number | null {
     const k = kind as "oll" | "pll";
     return (r) => (r[k].ok && r[k].case === name ? r[k].look + r[k].exec : null);
   }
+  if (skill === "last-turn") return (r) => (r.pll.ok ? r.lastAuf : null);
+  if (skill.startsWith("alike:")) {
+    // what went wrong whenever one of them came up
+    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const names = rest.join(":").split("+").filter(Boolean);
+    return (r) => (r[k].case !== null && (!names.length || names.includes(r[k].case)) ? r.wrongIn[k] : null);
+  }
   if (skill.startsWith("fix:")) {
     // what went wrong whenever the case came up
     const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll" | "f2l", ...string[]];
@@ -67,11 +74,13 @@ const SKILL_NAME: Record<string, string> = {
   "recog:oll": "Seeing the OLL",
   "recog:pll": "Seeing the PLL",
   clean: "Mistakes",
+  "last-turn": "Wait before the last turn",
   solves: "Whole solve",
 };
 export function skillName(skill: SkillId): string {
   if (SKILL_NAME[skill]) return SKILL_NAME[skill];
   const [, kind, ...rest] = skill.split(":");
+  if (skill.startsWith("alike:")) return rest[0] ? `${rest.join(":").split("+").join(" or ")}${kind === "pll" ? " perm" : ""}` : `${kind.toUpperCase()}s that look alike`;
   return kind === "pll" ? `${rest.join(":")} perm` : rest.join(":");
 }
 

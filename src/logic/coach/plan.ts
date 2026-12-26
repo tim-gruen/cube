@@ -51,6 +51,7 @@ import type { Report } from "../f2lPatterns/patterns";
 import { drillText, efficiencyText } from "../f2lPatterns/words";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
+import { defaultSets } from "../algDrill/alikes";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -166,6 +167,10 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
 
   const seen = out.filter((s) => s.skill.startsWith("recog:")).sort((a, b) => b.reachMs - a.reachMs);
   if (seen.length === 2) seen[0].reachMs += seen[1].reachMs;
+
+  // only where the solves show it: the typical value alone is too small to give a day to
+  const fa = found("part:auf");
+  if (fa?.skill === "last-turn") add({ skill: "last-turn", part: "auf", stage: "auf", reachMs: lift(reach(part("auf").overMs, part("auf").nowMs - part("auf").bestMs, "pll"), fa), why: fa.title }, fa);
 
   const wrong = part("mistakes");
   const fm = found("mistakes", "turns:waste") ?? findings.find((f) => f.id === "disasters" && f.how?.id === "bad-solves");
@@ -304,7 +309,20 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
     const name = rest.join(":");
     const x = n([20, 7], [30, 10], 0.85);
-    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, goal: `Without a mistake, at any speed, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS } };
+    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, goal: `Without a mistake, at any speed, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, parts: true } };
+  }
+  if (skill.startsWith("alike:")) {
+    const [, kind, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const asked = rest.join(":").split("+").filter(Boolean);
+    // two of the four G perms: all four, the drill has them as one set
+    const cases = [...(defaultSets(kind).find((s) => asked.length > 1 && asked.every((c) => s.includes(c))) ?? asked)];
+    const x = n([20, 6], [30, 9], 0.8);
+    const names = cases.length > 2 && cases.every((c) => c[0] === "G") ? "the four G perms" : cases.length ? `${cases.join(" or ")}${kind === "pll" ? " perm" : ""}` : `${kind.toUpperCase()}s that look alike`;
+    return { title: `${x.target} times ${names}, mixed`, goal: `The right algorithm at the first go, ${inOf(x)}`, ...x, spec: { type: "alike", kind, cases } };
+  }
+  if (skill === "last-turn") {
+    const x = n([15, 5], [25, 8]);
+    return { title: `${x.target} PLLs with the last turn`, goal: `The last turn without a stop before it, ${inOf(x)}`, ...x, spec: { type: "last-turn" } };
   }
   // clean: solving is the drill
   const x = n([8, 7], [12, 10], 0.6);

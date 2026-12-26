@@ -373,9 +373,9 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "alg-wrong": (r) => ({
     kind: "drill",
     how: [
-      `Do ${caseOf(r)} ten times at half speed. Only the ones without a mistake count.`,
-      "Notice the turn where it goes wrong. Do that turn with the two before it, ten times.",
-      "Then at solving speed. It goes wrong again? Go back to half speed.",
+      r.name ? "Does it always go wrong at one place? The drill begins with those turns: ten times without a mistake." : "Find the turn where it goes wrong. Do it with the two before it, ten times without a mistake.",
+      `Then all of ${caseOf(r)} at half speed. Only the ones without a mistake count.`,
+      "Last at solving speed. It goes wrong again? Go back to half speed.",
     ],
     cue: `When ${caseOf(r)} comes up, start it slowly and let it run.`,
     exercise: drillOf(r, "fix"),
@@ -387,12 +387,12 @@ const ENTRIES: Record<PracticeId, Entry> = {
     return {
       kind: "drill",
       how: [
-        `Look at the pictures of ${did} and ${caseOf(r)} next to each other, under Algorithms.`,
-        "Find one place where they differ, and say it out loud.",
-        `Check that one place whenever you think you see ${did}.`,
+        `Look at ${did} and ${caseOf(r)} next to each other. Find one place where they differ, and say it out loud.`,
+        "They come up mixed: look at that place first, say which one it is, then do its algorithm.",
+        `In a solve, check that place whenever you think you see ${did}.`,
       ],
       cue: `You think you see ${did}? Check once that it is not ${caseOf(r)}.`,
-      exercise: { skill: r.kind === "oll" ? "recog:oll" : "recog:pll" },
+      exercise: { skill: `alike:${r.kind === "oll" ? "oll" : "pll"}:${r.name && r.did ? [r.name, r.did].sort().join("+") : ""}` },
       check: "You start the wrong algorithm less often.",
       basis: "thumb",
     };
@@ -432,12 +432,12 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "auf-last": () => ({
     kind: "drill",
     how: [
-      "Take a PLL you know well. Before you start, pick one corner on top.",
-      "Turn the PLL slowly and watch where that corner ends. Compare it with the centre below: that is your last turn.",
-      "Do it until you can say the last turn before the PLL ends. Then take the next PLL.",
+      "Before you start the PLL, pick one corner on top.",
+      "Turn slowly and watch where that corner ends. Compare it with the centre below: that is your last turn.",
+      "Say the last turn before the PLL ends, then do it without a stop.",
     ],
     cue: "Watch one corner during the PLL, and know the last turn before it ends.",
-    exercise: { offApp: "One PLL ten times a day, from different sides. Done when you said the last turn in time in 8 of 10." },
+    exercise: { skill: "last-turn" },
     check: "The wait before the last turn gets shorter.",
     basis: "thumb",
   }),
@@ -567,8 +567,13 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
   if (skill === "clean") return { id: "mistakes-mixed" };
+  if (skill === "last-turn") return { id: "auf-last" };
   const [what, kind, ...rest] = skill.split(":");
   if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
+  if (what === "alike") {
+    const [name, did] = rest.join(":").split("+");
+    return { id: "misread", kind: kind as DrillKind, ...(did && { name, did }) };
+  }
   return null;
 }
 
