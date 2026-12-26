@@ -1127,7 +1127,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   mark={settings.passMark}
                   main={connected}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={connected && (scrambling || covered) ? `or turn the ${bottomName} face four times` : undefined}
+                  retryHint={connected && (scrambling || covered) ? `Turn the ${bottomName} face four times to try it again` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
                   onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
                   onFollow={connected && !virtual ? setFollowing : undefined}
