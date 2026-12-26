@@ -1,0 +1,166 @@
+/**
+ * The coach's vocabulary: one solve boiled down to a row, the parts a solve
+ * is split into, and the practice block other pages read
+ * (docs/coach/00-roadmap.md, contract C → T, X).
+ *
+ * Pure types and constants.
+ */
+
+import type { Slot } from "../insights/types";
+import type { Level } from "../insights/levels";
+import type { TrainerType } from "../../types/trainer";
+
+/** Bump when rowOf changes: the stored rows are dropped and read again. */
+export const ROW_VERSION = 1;
+
+/** The parts of a solve. A partition: for every row they add up to its time. */
+export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
+export type PartId = (typeof PARTS)[number];
+export type PartTimes = Record<PartId, number>;
+
+export const PART_LABEL: Record<PartId, string> = {
+  cross: "Cross",
+  f2l_wait: "Waiting in F2L",
+  f2l_turn: "Turning in F2L",
+  oll_recog: "Seeing the OLL",
+  oll_exec: "Turning the OLL",
+  pll_recog: "Seeing the PLL",
+  pll_exec: "Turning the PLL",
+  auf: "Waiting at the AUF",
+  mistakes: "Mistakes",
+  stop: "Stopping the timer",
+};
+/** In the middle of a sentence. */
+export const PART_PHRASE: Record<PartId, string> = {
+  cross: "the cross",
+  f2l_wait: "waiting in F2L",
+  f2l_turn: "turning in F2L",
+  oll_recog: "seeing the OLL",
+  oll_exec: "turning the OLL",
+  pll_recog: "seeing the PLL",
+  pll_exec: "turning the PLL",
+  auf: "waiting at the AUF",
+  mistakes: "mistakes",
+  stop: "stopping the timer",
+};
+
+export interface PairRow {
+  slot: Slot | null;
+  /** "f2l:F2L 5", "af2l:…"; null: a skip or no standard case. */
+  case: string | null;
+  look: number;
+  pause: number;
+  turn: number;
+  moves: number;
+  /** A fair sample: it has moves of its own, no mistake in it, no xcross. */
+  ok: boolean;
+}
+
+export interface LastLayerRow {
+  /** "OLL 27", "T"; null: a skip or not known. */
+  case: string | null;
+  look: number;
+  /** Turning and pauses inside, without the AUF waits. */
+  exec: number;
+  /** No skip, not broken, no mistake in it. */
+  ok: boolean;
+}
+
+/** One solve as the coach sees it: a few hundred bytes, so a long history stays light. */
+export interface CoachRow {
+  id: string;
+  /** Epoch ms. */
+  at: number;
+  ms: number;
+  /** SolveFacts.population. */
+  pop: string;
+  parts: PartTimes;
+  /** The cross colour's face (what goes down). */
+  face: string | null;
+  cross: { moves: number; pause: number; ok: boolean };
+  /** In the order they were solved. */
+  pairs: PairRow[];
+  oll: LastLayerRow;
+  pll: LastLayerRow;
+  /** Mistake ms by kind, and by the stage they were in (for drawing). */
+  wrong: { undo: number; pair: number; alg: number; auf: number };
+  wrongIn: { cross: number; f2l: number; oll: number; pll: number };
+  /** Gyroscope solves: ms and number of y regrips in cross and F2L; null: not recorded. */
+  rotation: { ms: number; n: number } | null;
+  /** SolveRecord.planMs. */
+  planMs: number | null;
+}
+
+/** What a block trains. Stable: the history and the ladder follow it. */
+export type SkillId =
+  | "cross"
+  | "first-pair"
+  | "lookahead"
+  | `slots:${string}`
+  | `drill:${string}`
+  | "recog:oll"
+  | "recog:pll"
+  | "clean"
+  | "solves";
+
+/** What each solve of a timer block must show to pass. */
+export type SolveMark = "any" | "first_pair" | "clean" | "time";
+
+/** How a block opens and what counts. Plain data: it is stored. */
+export type BlockSpec =
+  /** `level`: the shortest cross has this many moves. */
+  | { type: "cross"; level: number; bottom: string; maxPauseMs: number; maxMoves: number }
+  /** Pairs into these slots; `max` ms, or moves. */
+  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** A whole F2L judged by its waiting. Opens the F2L trainer until the lookahead drill exists (wave 2: change `openBlock` only). */
+  | { type: "lookahead"; bottom: string; maxMs: number }
+  | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
+  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number }
+  | { type: "solves"; mark: SolveMark; maxMs: number };
+
+export interface StoredBlock {
+  id: string;
+  skill: SkillId;
+  /** The part of the solve it is meant to shorten. */
+  part: PartId | null;
+  title: string;
+  why: string;
+  goal: string;
+  target: number;
+  /** Passes needed for the block to count as passed. */
+  need: number;
+  minutes: number;
+  spec: BlockSpec;
+  /** Epoch ms; null: not started. */
+  startedAt: number | null;
+  /** Drill blocks: attempts each algorithm of the case had at the start. */
+  base?: Record<string, number>;
+  /** The last count (kept when the plan is over: the history reads it). */
+  done: number;
+  passed: number;
+}
+
+export interface StoredPlan {
+  /** "2026-12-26": the practice day (it ends at 4 in the morning). */
+  day: string;
+  minutes: PlanMinutes;
+  level: Level;
+  blocks: StoredBlock[];
+}
+export const PLAN_MINUTES = [15, 30, 45] as const;
+export type PlanMinutes = (typeof PLAN_MINUTES)[number];
+
+/** The contract with the timer and the trainers. */
+export interface PracticeBlock {
+  id: string;
+  /** The step trainer it is practised in, if it is one. */
+  trainer?: TrainerType;
+  title: string;
+  why: string;
+  /** What is counted, and the pass mark in words. */
+  goal: string;
+  target: number;
+  done: number;
+  passed: number;
+  open: () => void;
+}

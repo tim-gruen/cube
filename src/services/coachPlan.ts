@@ -1,0 +1,252 @@
+/**
+ * Today's plan: made once a day by logic/coach/plan, kept, and counted from
+ * what is saved anyway. Other pages read the running block here
+ * (docs/coach/00-roadmap.md, contract C → T, X):
+ *
+ *   currentBlock()          the block that was started last today and is not
+ *                           done yet, with its count; null: none
+ *   onCoachPlanChange(fn)   after every start, count or new plan
+ *   coachProgressChanged()  call it after a trainer attempt or a drill was
+ *                           saved; solves are noticed by themselves
+ *
+ * Stored under `nact_coach`: the goal, the minutes, the last KEEP_PLANS days
+ * (the review and the marks read them). Small, and the user's own data: it
+ * belongs into backups.
+ */
+
+import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
+import type { Face } from "@wodzik/cubecore/core";
+import { solvedState } from "@wodzik/cubecore/core";
+import { drillCase } from "../logic/caseStats";
+import { findingsOf } from "../logic/coach/findings";
+import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
+import { type PlanInput, makePlan, replan } from "../logic/coach/plan";
+import { type CoachAttempt, type DrillTry, countBlock, isDone } from "../logic/coach/progress";
+import type { CoachRow, PlanMinutes, PracticeBlock, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { LEVELS, type Level } from "../logic/insights/levels";
+import { caseLocation } from "../logic/solveCases";
+import { f2lKeep, frameForBottom, llCase } from "../logic/trainerCatalog";
+import { coachSolves, rowOfSolve } from "./coachData";
+import { cubecoreSolver } from "./cubecoreSolver";
+import { openDrill } from "./drillNav";
+import { openTab } from "./tabNav";
+import { openTrainer } from "./trainerNav";
+import { getTrainerAttempts } from "./trainerStore";
+
+export const COACH_KEY = "nact_coach";
+const KEEP_PLANS = 60;
+
+interface Stored {
+  v: 1;
+  /** null: not chosen (sub-12, then sub-10). */
+  goal: GoalChoice | null;
+  minutes: PlanMinutes;
+  plans: StoredPlan[];
+}
+
+let memory: Stored | null = null;
+let version = 0;
+const listeners = new Set<() => void>();
+
+function state(): Stored {
+  if (memory) return memory;
+  memory = { v: 1, goal: null, minutes: 30, plans: [] };
+  try {
+    const raw = JSON.parse(localStorage.getItem(COACH_KEY) ?? "null") as Partial<Stored> | null;
+    if (raw?.v === 1) {
+      if (raw.goal === "auto" || LEVELS.includes(raw.goal as Level)) memory.goal = raw.goal!;
+      if (raw.minutes === 15 || raw.minutes === 30 || raw.minutes === 45) memory.minutes = raw.minutes;
+      if (Array.isArray(raw.plans)) memory.plans = raw.plans.filter((p) => p && typeof p.day === "string" && Array.isArray(p.blocks));
+    }
+  } catch {
+    // unreadable: start again
+  }
+  return memory;
+}
+function commit(): void {
+  const s = state();
+  s.plans = [...s.plans].sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-KEEP_PLANS);
+  try {
+    localStorage.setItem(COACH_KEY, JSON.stringify(s));
+  } catch {
+    // full: the plan lives in memory until the page closes
+  }
+  notify();
+}
+function notify(): void {
+  version++;
+  for (const l of [...listeners]) l();
+}
+export function onCoachPlanChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export const coachPlanVersion = () => version;
+
+// ─── goal, minutes, plans ───
+
+export const goalChoice = (): GoalChoice | null => state().goal;
+export const planMinutes = (): PlanMinutes => state().minutes;
+export const storedPlans = (): readonly StoredPlan[] => state().plans;
+export const today = () => dayOf(Date.now());
+export const todaysPlan = (): StoredPlan | null => state().plans.find((p) => p.day === today()) ?? null;
+
+/** Sub-12 unless you say otherwise; there already: sub-10; well above it: the next step down. */
+export function levelFor(choice: GoalChoice | null, averageMs: number | null): Level {
+  if (choice !== null) return goalLevel(choice, averageMs);
+  if (averageMs !== null && averageMs <= 12_000) return 10;
+  if (averageMs !== null && averageMs > 20_000) return goalLevel("auto", averageMs);
+  return 12;
+}
+
+const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
+  const gap = gapOf(rows, level);
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level) : [], history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  return makePlan(input);
+};
+/** A plan made before there were enough solves. */
+const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves";
+
+/**
+ * Today's plan; made when there is none. Call it only once the solves have
+ * been read. It stays as it is for the day: only another goal, other minutes,
+ * or the first plan that has something to go by change it.
+ */
+export function ensurePlan(rows: readonly CoachRow[], averageMs: number | null): StoredPlan {
+  const s = state();
+  const day = today();
+  const level = levelFor(s.goal, averageMs);
+  const have = s.plans.find((p) => p.day === day);
+  const rename = have && s.goal !== null && have.level !== level;
+  if (have && !rename && have.minutes === s.minutes && !(isStarter(have) && isDone(have.blocks[0]))) return have;
+  const next = build(rows, have && !rename ? have.level : level, s.minutes, day);
+  // the first plan is done and there is still nothing to go by: some more solves
+  const plan = have && !isStarter(have) ? replan(have, next) : next;
+  s.plans = [...s.plans.filter((p) => p.day !== day), plan];
+  // not inside a render: listeners hear of it afterwards
+  queueMicrotask(commit);
+  return plan;
+}
+export function setGoal(goal: GoalChoice): void {
+  state().goal = goal;
+  commit();
+}
+export function setMinutes(minutes: PlanMinutes): void {
+  state().minutes = minutes;
+  commit();
+}
+
+// ─── counting ───
+
+const algsOf = (b: StoredBlock) => (b.spec.type === "drill" ? (drillCase(b.spec.kind, b.spec.name)?.algList ?? []) : []);
+/** Drill tries carry no date: those beyond what each algorithm had at the start. */
+const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
+
+/** Counts today's started blocks again. True: something changed. */
+function recount(): boolean {
+  const plan = todaysPlan();
+  const open = plan?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
+  if (!plan || !open.length) return false;
+  const since = Math.min(...open.map((b) => b.startedAt!));
+  const solves = open.some((b) => b.spec.type === "solves")
+    ? coachSolves()
+        .filter((s) => s.endedAt >= since)
+        .map((s) => ({ at: s.endedAt, row: rowOfSolve(s) }))
+    : [];
+  const attempts = getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[];
+  let changed = false;
+  for (const b of open) {
+    const c = countBlock(b, { attempts, solves, drill: drillTries });
+    if (c.done === b.done && c.passed === b.passed) continue;
+    b.done = c.done;
+    b.passed = c.passed;
+    changed = true;
+  }
+  return changed;
+}
+/** Something that may count was saved. */
+export function coachProgressChanged(): void {
+  if (recount()) commit();
+}
+// a solve was saved (hooks/useSolveInsights) — after the timer's own work
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  let waiting = false;
+  window.addEventListener("nact-insights", () => {
+    if (waiting) return;
+    waiting = true;
+    setTimeout(() => {
+      waiting = false;
+      coachProgressChanged();
+    }, 0);
+  });
+  // another tab
+  window.addEventListener("storage", (e) => {
+    if (e.key !== COACH_KEY) return;
+    memory = null;
+    notify();
+  });
+}
+
+// ─── starting ───
+
+/** Opens the place the block is practised in, set up for it. */
+export async function openBlock(block: StoredBlock): Promise<void> {
+  const spec = block.spec;
+  if (spec.type === "solves") return openTab("solve");
+  if (spec.type === "drill") {
+    const { group, subgroup } = caseLocation(spec.kind);
+    return openDrill({ group, subgroup, caseName: spec.name });
+  }
+  const bottom = spec.bottom as Face;
+  const frame = frameForBottom(bottom);
+  if (spec.type === "recog") {
+    const c = llCase(spec.kind, "all", frame);
+    return openTrainer({ type: spec.kind, variant: "all", caseName: c.caseId, bottom, virtual: true, caseState: c.state, block: { id: block.id } });
+  }
+  if (spec.type === "cross") {
+    const r = await cubecoreSolver().stageScramble({ stage: CFOP_TRAINERS.cross(), length: spec.level, frame, from: solvedState() });
+    if (!r) throw new Error("No cross of this length");
+    return openTrainer({ type: "cross", level: spec.level, bottom, virtual: false, caseState: r.state, block: { id: block.id, cross: { maxPauseMs: spec.maxPauseMs, maxMoves: spec.maxMoves } } });
+  }
+  // F2L, and the lookahead block until its own drill exists
+  const slots = spec.type === "lookahead" ? (["FR", "FL", "BR", "BL"] as const) : spec.slots;
+  const r = await cubecoreSolver().randomScramble({ preset: "f2l", keep: f2lKeep(slots), frame, from: solvedState() });
+  openTrainer({ type: "f2l", variant: "solved", slots: [...slots], bottom, virtual: false, caseState: r.state, block: { id: block.id } });
+}
+
+/** Starts the block (or goes on with it) and opens its place. */
+export async function startBlock(id: string): Promise<void> {
+  const block = todaysPlan()?.blocks.find((b) => b.id === id);
+  if (!block) return;
+  if (block.startedAt === null) {
+    block.startedAt = Date.now();
+    if (block.spec.type === "drill") block.base = Object.fromEntries(algsOf(block).map((v) => [v.id, v.times.length]));
+    commit();
+  }
+  await openBlock(block);
+}
+
+/** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
+const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
+  spec.type === "cross" ? "cross" : spec.type === "f2l" || spec.type === "lookahead" ? "f2l" : spec.type === "recog" ? spec.kind : undefined;
+
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
+
+/** The block to go on with: started last, not done. Null: none. */
+export function currentBlock(): PracticeBlock | null {
+  const open = todaysPlan()?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
+  const b = open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
+  return b ? asPractice(b) : null;
+}
+
+/** One of today's blocks, also when it is done. */
+export function todaysBlock(id: string): PracticeBlock | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  return b ? asPractice(b) : null;
+}
+
+/** Tests, an import: read the stored state again. */
+export function reloadCoach(): void {
+  memory = null;
+  notify();
+}

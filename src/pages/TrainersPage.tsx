@@ -58,13 +58,15 @@ import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors
 import type { TrainerRequest } from "../services/trainerNav";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { canCoach, coachCross } from "../services/crossCoach";
+import { coachProgressChanged } from "../services/coachPlan";
+import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { collapseIdenticalMoves, collapseToStm } from "../logic/moveReduction";
 import { heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
+import { forBlock, requested } from "../logic/crossTraining/block";
 import { unchecked } from "../logic/crossTraining/doneWatch";
 import { timing } from "../logic/crossTraining/execution";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
@@ -91,8 +93,10 @@ import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useCaseViewPrefs } from "../hooks/useCaseViewPrefs";
 import { CubeVisualisation, type CubeVisualisationRef } from "../components/CubeVisualisation";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
+import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
-import { type CrossMoveAnalysis, TrainerSummary } from "../components/TrainerSummary";
+import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
+import { BlockLine } from "../components/crossTraining/BlockLine";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
@@ -103,6 +107,10 @@ import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
 const STORAGE_KEY = "nact_trainers";
+/** Settings that can change while a coach block runs. */
+const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds"]);
+/** The last request opened: App keeps handing it over whenever this page is opened again. */
+let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
 const LADDER_STORAGE_KEY = "nact_trainer_ladder";
 const OPTIMAL_SOLUTIONS_SHOWN = 8;
@@ -188,19 +196,29 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   // ─── settings ───
 
-  const [settings, setSettingsState] = useState<TrainerSettings>(loadSettings);
+  /** The user's own choices (kept), and what is in force: the same, unless a coach block lays its own over them. */
+  const [own, setOwn] = useState<TrainerSettings>(loadSettings);
+  const ownRef = useRef(own);
+  const [block, setBlock] = useState<TrainerRequest | null>(null);
+  const settings = useMemo(() => (block ? forBlock(block, own) : own), [block, own]);
   const settingsRef = useRef(settings);
   const setSettings = useCallback((patch: Partial<TrainerSettings>) => {
     // The ref at once: the next case may be drawn before React renders again.
-    const next = { ...settingsRef.current, ...patch };
+    const next = { ...ownRef.current, ...patch };
+    ownRef.current = next;
     settingsRef.current = next;
-    setSettingsState(next);
+    setOwn(next);
+    // Choosing something else to practise ends the block's setup; how it looks and sounds does not.
+    if (Object.keys(patch).some((k) => !BLOCK_KEEPS.has(k))) setBlock(null);
+    else settingsRef.current = blockRef.current ? forBlock(blockRef.current, next) : next;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
       // not persisted
     }
   }, []);
+  const blockRef = useRef(block);
+  blockRef.current = block;
   const def = trainerById(settings.type) ?? TRAINERS[0];
   const variant = variantOf(def, settings);
   const difficulty = difficultyOf(def, settings);
@@ -217,11 +235,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [current]);
   const currentRef = useRef(current);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [genError, setGenError] = useState<string | null>(null);
+  /** No case came; `wanted`: the one that was asked for. */
+  const [genError, setGenError] = useState<{ wanted?: WantedCase } | null>(null);
   const [attempts, setAttempts] = useState<TrainerAttempt[]>(getTrainerAttempts);
   const attemptsRef = useRef(attempts);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [review, setReview] = useState<TrainerReviewRequest | null>(null);
+  const [review, setReview] = useState<(TrainerReviewRequest & { coached?: CoachedSolution[] }) | null>(null);
+  const [following, setFollowing] = useState<FollowRequest | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [hint, setHint] = useState<WayIn | null>(null);
   const [revealed, setRevealed] = useState<(WayIn & { attempt: TrainerAttempt }) | null>(null);
@@ -327,10 +347,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const generationSeq = useRef(0);
   /** The practice choice the current case was started for. */
   const startedKey = useRef<string | null>(null);
+  /** The case asked for from outside, and the same while it is being set up. */
+  const pendingCase = useRef<WantedCase | null>(null);
+  const comingCase = useRef<WantedCase | null>(null);
   useEffect(
     () => () => {
       generationSeq.current++; // left the page: nothing more to set up
       startedKey.current = null;
+      pendingCase.current ??= comingCase.current; // mounted again (React's StrictMode): the case asked for still comes first
     },
     []
   );
@@ -378,7 +402,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             await sleep(200 * failures);
             continue;
           }
-          setGenError("No new case this time.");
+          setGenError({ wanted });
           setIsGenerating(false);
           return;
         }
@@ -387,6 +411,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         // The scramble is only good from the state it was made for: the cube was turned meanwhile, so again.
         if (!next.virtual && sessionRef.current && !statesEqual(sessionRef.current.state, from)) continue;
 
+        comingCase.current = null;
         currentRef.current = next;
         setCurrent(next);
         setHint(null);
@@ -409,22 +434,19 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   // Opened on one case (a solve's cross… — services/trainerNav): its trainer,
   // colour and mode, then that exact case as the first one. The user's own
-  // choice of length stays as it is.
-  const pendingCase = useRef<WantedCase | null>(null);
+  // choice of length stays as it is. For a coach block see logic/crossTraining/block.
   const [requestSeq, setRequestSeq] = useState(0);
   useEffect(() => {
     if (!request) return;
     const d = trainerById(request.type);
     if (!d) return;
-    const s = settingsRef.current;
-    setSettings({
-      type: d.id,
-      lastByFamily: { ...s.lastByFamily, [d.family]: d.id },
-      ...(request.variant !== undefined ? { variants: { ...s.variants, [d.id]: request.variant } } : {}),
-      ...(request.slots ? { slots: request.slots as F2LSlot[] } : {}),
-      bottom: { ...s.bottom, [d.family]: request.bottom },
-      virtual: request.virtual,
-    });
+    // Coming back to this page later must not open the same case again.
+    if (handledRequest === request) return;
+    handledRequest = request;
+    if (request.block) {
+      settingsRef.current = forBlock(request, ownRef.current);
+      setBlock(request);
+    } else setSettings(requested(request, ownRef.current));
     pendingCase.current = {
       caseState: request.caseState,
       retry: false,
@@ -448,9 +470,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const pending = pendingCase.current;
     if (pending) {
       pendingCase.current = null;
+      comingCase.current = pending;
       startedKey.current = choiceKeyOf(settingsRef.current);
       setSummary(null);
-      setInfo(pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
+      setInfo(request?.block ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
       void startNextAttempt(pending);
     } else if (startedKey.current !== choiceKey) {
       startedKey.current = choiceKey;
@@ -490,6 +513,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     [startNextAttempt]
   );
   retryRef.current = retryAttempt;
+
+  // A dialog took the cube and turned it (useSmartCube captureMoves). A waiting scramble is made again above (resyncs),
+  // but an attempt under way no longer matches the cube: the same case again. A case on the screen isn't on the cube.
+  const dropMovedAttempt = () => {
+    const a = currentRef.current;
+    if (phaseRef.current === "active" && a && !a.virtual) void startNextAttempt(sameCase(a));
+  };
 
   const newCase = () => {
     setSummary(null);
@@ -581,7 +611,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     return `${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`;
   };
 
-  /** The solver's part, and saving. Whatever fails here, the attempt stays in this session's list. */
+  /** The solver's part, and saving (which never throws). Without an answer it is saved without. */
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
     let attempt = base;
     try {
@@ -589,13 +619,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     } catch (err) {
       console.error("Trainer: analysis", err);
     }
-    let saved = true;
-    try {
-      saveTrainerAttempt(attempt);
-    } catch (err) {
-      console.error("Trainer: not saved", err);
-      saved = false;
-    }
+    saveTrainerAttempt(attempt);
+    coachProgressChanged();
     attemptsRef.current = attemptsRef.current.map((x) => (x.id === attempt.id ? attempt : x));
     setAttempts(attemptsRef.current);
     if (lastAttempt.current?.id === attempt.id) lastAttempt.current = attempt;
@@ -605,7 +630,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             attempt,
             analysis: attempt.moveAnalysis ?? [],
             optimalSolutions: attempt.optimalSolutions ?? [],
-            note: saved ? was.note : "This attempt could not be saved because the browser's storage is full. Make a backup in Settings, then delete old sessions.",
+            note: was.note,
           }
         : was
     );
@@ -708,11 +733,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [attempts, settings]);
 
   const deleteAttempt = (id: string) => {
-    try {
-      deleteTrainerAttempt(id);
-    } catch (err) {
-      console.error("Trainer: not deleted", err);
-    }
+    deleteTrainerAttempt(id);
     attemptsRef.current = attemptsRef.current.filter((a) => a.id !== id);
     setAttempts(attemptsRef.current);
   };
@@ -759,7 +780,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <TrainerReview
           key={review.attempt.id}
           request={review}
+          coached={review.coached}
           onClose={() => setReview(null)}
+          onCubeTurned={dropMovedAttempt}
           onRetry={(a) => {
             setReview(null);
             // The review may hold it differently (a coached solution): the attempt itself again.
@@ -767,6 +790,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           }}
         />
       )}
+      {following && <FollowOnCube {...following} onClose={() => setFollowing(null)} onTurned={dropMovedAttempt} />}
       {showOptions && (
         <TrainerOptions
           def={def}
@@ -851,14 +875,16 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
       </header>
 
+      {!active && <BlockLine running={block?.block?.id ?? null} trainer={def.id} />}
+
       {/* How to hold it, and the next turn. */}
       <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
         <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />
         {genError ? (
           <div role="alert" className="flex flex-wrap items-center gap-4">
-            <p className="text-[22px]">{genError}</p>
-            <button className={SECONDARY} onClick={() => void startNextAttempt()}>
-              Get a case
+            <p className="text-[22px]">No scramble. The solver did not answer in time.</p>
+            <button className={SECONDARY} onClick={() => void startNextAttempt(genError.wanted)}>
+              Try again
             </button>
           </div>
         ) : scrambling ? (
@@ -927,7 +953,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   retryHint={scrambling || covered ? `or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
-                  onCoached={(s) => setReview({ attempt: s.frame ? { ...summary.attempt, frameId: s.frame.id, moveAnalysis: undefined, optimalSolutions: undefined } : summary.attempt, solution: s.alg })}
+                  onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
+                  onFollow={connected && !virtual ? setFollowing : undefined}
                 />
               ) : (
                 !covered && (
@@ -1009,7 +1036,14 @@ const sameCase = (a: Attempt): WantedCase => ({
 /** A new case (or the wanted one), and the way to it from `from`. */
 async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): Promise<Attempt> {
   const solver = cubecoreSolver();
-  const to = async (target: State) => (s.virtual ? [] : ((await solver.solveBetween(from, target)) ?? []));
+  /** Moves shown must lead to the case: a scramble that does not is worse than none. */
+  const checkedWay = (moves: Move[] | null, target: State): Move[] => {
+    if (!moves || !statesEqual(applyMoves(from, moves), target)) throw new Error("No scramble that leads to the case");
+    return moves;
+  };
+  // 21 turns or fewer turn up in milliseconds; on a machine too busy for that, a slightly longer way does.
+  const to = async (target: State) =>
+    s.virtual ? [] : checkedWay((await solver.solveBetween(from, target)) ?? (await solver.solveBetween(from, target, { maxLength: 25 })), target);
   if (wanted) {
     const a = wanted.attempt;
     const def = trainerById(a.type) ?? TRAINERS[0];
@@ -1046,7 +1080,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
       ? await solver.randomScramble({ preset: "f2l", keep: f2lKeep(s.slots, variant === "free"), frame, from })
       : await solver.stageScramble({ stage: def.stage(variant, s.slots)!, length: level!, frame, from });
   if (!r) throw new Error(`No ${def.label} case at ${level} moves`);
-  return { ...base, caseState: r.state, scramble: s.virtual ? [] : r.moves };
+  return { ...base, caseState: r.state, scramble: s.virtual ? [] : checkedWay(r.moves, r.state) };
 }
 
 /** One way to do the step; `frame` when it wants to be held differently. */

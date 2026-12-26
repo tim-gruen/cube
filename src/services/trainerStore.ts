@@ -1,44 +1,27 @@
 /**
- * Persistent storage for Case Trainer attempts. localStorage only, same
- * conventions as solveStore. PURE FUNCTIONS — no React hooks.
+ * Trainer attempts: a synchronous view of the record database (services/db),
+ * same conventions as solveStore. Saving never throws: a failed write is
+ * tried again and shown by StorageNotice, and the training goes on.
+ * PURE FUNCTIONS — no React hooks.
  */
 
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
+import { attemptRecords } from "./db";
 
-const ATTEMPTS_KEY = "nact_trainer_attempts";
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson<T>(key: string, value: T): void {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
+/** Every attempt, oldest first. The list is the caller's; the records in it are shared and frozen. */
 export function getTrainerAttempts(): TrainerAttempt[] {
-  return readJson<TrainerAttempt[]>(ATTEMPTS_KEY, []);
+  return attemptRecords.all();
 }
 
 /** Attempts for one difficulty class — (type, targetLength) is what defines comparable stats. */
 export function getTrainerAttemptsFor(type: TrainerType, targetLength: number): TrainerAttempt[] {
-  return getTrainerAttempts().filter((a) => a.type === type && a.targetLength === targetLength);
+  return attemptRecords.filter((a) => a.type === type && a.targetLength === targetLength);
 }
 
 export function saveTrainerAttempt(attempt: TrainerAttempt): void {
-  const attempts = getTrainerAttempts();
-  attempts.push(attempt);
-  writeJson(ATTEMPTS_KEY, attempts);
+  attemptRecords.add(attempt);
 }
 
 export function deleteTrainerAttempt(id: string): void {
-  writeJson(
-    ATTEMPTS_KEY,
-    getTrainerAttempts().filter((a) => a.id !== id)
-  );
+  attemptRecords.delete([id]);
 }

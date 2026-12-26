@@ -10,10 +10,10 @@ import { type Frame, FRAMES, decodeState } from "@wodzik/cubecore/core";
 import type { TrainerAttempt } from "../../types/trainer";
 import { type CoachedSolution, coachCross, compareWithCoached } from "../../services/crossCoach";
 import { HoldPicture } from "./HoldLabel";
-import { QUIET } from "./ui";
+import { PRIMARY, QUIET } from "./ui";
 
 /** A solution in large letters, with the hold it is lettered for when that is another one. */
-export function Way({ tokens, frame, front, quietFirst = 0, onStep }: { tokens: readonly string[]; frame?: Frame; front?: string; quietFirst?: number; onStep?: () => void }) {
+export function Way({ tokens, frame, front, quietFirst = 0, onStep, onFollow }: { tokens: readonly string[]; frame?: Frame; front?: string; quietFirst?: number; onStep?: () => void; onFollow?: () => void }) {
   return (
     <div className="mt-1">
       {frame && front && (
@@ -35,22 +35,30 @@ export function Way({ tokens, frame, front, quietFirst = 0, onStep }: { tokens: 
           </button>
         )}
       </div>
+      {onFollow && (
+        <button className={`${PRIMARY} mt-3`} onClick={onFollow}>
+          Follow it on my cube
+        </button>
+      )}
     </div>
   );
 }
 
-type Found = { advice: string | null; solution: CoachedSolution | null } | "none" | null;
+type Found = { advice: string | null; solution: CoachedSolution | null; all: CoachedSolution[] } | "none" | null;
 
 interface Props {
   attempt: TrainerAttempt;
   /** Say what to change. Off when the verdict already gave the one thing to do. */
   withAdvice: boolean;
-  onStep?: (solution: CoachedSolution) => void;
+  onStep?: (solutions: CoachedSolution[]) => void;
+  onFollow?: (solution: CoachedSolution) => void;
+  /** Whether there is one to follow, once that is known. */
+  onFound: (better: boolean) => void;
   /** When the coach has nothing (it failed, or could not read the case). */
   fallback: ReactNode;
 }
 
-export function CoachedWay({ attempt: a, withAdvice, onStep, fallback }: Props) {
+export function CoachedWay({ attempt: a, withAdvice, onStep, onFollow, onFound, fallback }: Props) {
   const [found, setFound] = useState<Found>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -63,8 +71,9 @@ export function CoachedWay({ attempt: a, withAdvice, onStep, fallback }: Props) 
         const c = compareWithCoached(state, frame, a.moves.map((m) => m.move), solutions);
         if (!c) return setFound("none");
         // "Yours works; … should be easier" would only say the solution twice.
-        const said = c.better !== null && c.divergedAt === null;
-        setFound({ advice: said ? null : c.advice, solution: c.better === null ? null : solutions[c.better] });
+        const same = !c.right && c.divergedAt === null;
+        setFound({ advice: same ? null : c.advice, solution: c.right ? null : solutions[same ? 0 : c.closest], all: solutions });
+        onFound(!c.right);
       })
       .catch((err) => {
         if (abort.signal.aborted) return;
@@ -87,7 +96,7 @@ export function CoachedWay({ attempt: a, withAdvice, onStep, fallback }: Props) 
       {s && (
         <>
           {!advice && <p className="text-[15px] text-gray-400">An easier way: {s.reasons.length ? s.reasons.join(", ") : `${s.moves} moves`}</p>}
-          <Way tokens={s.tokens} frame={s.frame} front={s.front} onStep={onStep && (() => onStep(s))} />
+          <Way tokens={s.tokens} frame={s.frame} front={s.front} onStep={onStep && (() => onStep(found.all))} onFollow={onFollow && (() => onFollow(s))} />
         </>
       )}
     </div>

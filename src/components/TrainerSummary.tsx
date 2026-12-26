@@ -9,11 +9,15 @@
 
 import { useMemo, useState } from "react";
 import { Check, Play, X } from "lucide-react";
+import { type Frame, buildMask } from "@wodzik/cubecore/core";
+import { reviewContext } from "../logic/trainerReview";
+import type { SolutionStep } from "../services/crossCoach";
+import type { FollowOnCubeProps } from "./player/FollowOnCube";
 import { SolveLine } from "./SolveLine";
 import { stageGroupShades } from "./stageGroups";
 import { StillClock } from "./crossTraining/Clocks";
 import { CoachedWay, Way } from "./crossTraining/CoachedWay";
-import { PRIMARY, QUIET } from "./crossTraining/ui";
+import { PRIMARY, QUIET, SECONDARY } from "./crossTraining/ui";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
@@ -31,6 +35,9 @@ const LINE_MS = 4000;
 /** Free mode has no pass mark; a pause from here on is worth its number. */
 const FREE_LABEL_MS = 600;
 
+/** What FollowOnCube needs. */
+export type FollowRequest = Pick<FollowOnCubeProps, "caseState" | "frame" | "tokens" | "steps" | "mask" | "turnsSinceCase">;
+
 interface TrainerSummaryProps {
   attempt: TrainerAttempt;
   mark: PassMark;
@@ -41,13 +48,15 @@ interface TrainerSummaryProps {
   /** How to do the same with the cube. */
   retryHint?: string;
   onReplay?: (solution?: string, moveIndex?: number) => void;
-  /** The coach's solution, lettered for its own `frame` if it has one. */
-  onCoached?: (solution: CoachedSolution) => void;
+  /** Look at the coach's solutions. */
+  onCoached?: (solutions: CoachedSolution[]) => void;
+  /** A solution on the cube, turn by turn. Left out: no cube to do it on. */
+  onFollow?: (request: FollowRequest) => void;
   /** Said at the end: a new level, a failed save. */
   note?: string | null;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, note }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
@@ -69,11 +78,24 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
     a.caseName && `This was ${a.caseName}.`,
     plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
+  /** The better way is the thing to do next, when there is one. */
+  const [coachHasWay, setCoachHasWay] = useState(false);
+  const follow = useMemo(() => {
+    if (!onFollow) return undefined;
+    try {
+      const c = reviewContext(a);
+      return (tokens: string[], frame: Frame = c.frame, steps?: SolutionStep[]) =>
+        onFollow({ caseState: c.state, frame, tokens, steps, mask: buildMask(c.def.mask(c.variant, c.slots), frame), turnsSinceCase: a.moves.map((m) => m.move) });
+    } catch {
+      return undefined; // a case that can't be read
+    }
+  }, [a, onFollow]);
+  const followable = !!follow && (coach ? coachHasWay : !!better);
   const Mark = v.passed ? Check : X;
   const shortest = better && (
     <div>
       <p className="text-[15px] text-gray-400">{better.shared > 0 ? `${better.tokens.length} moves, starting like yours` : `A way in ${better.tokens.length} moves`}</p>
-      <Way tokens={better.tokens} quietFirst={better.shared} onStep={onReplay && (() => onReplay(better.alg))} />
+      <Way tokens={better.tokens} quietFirst={better.shared} onStep={onReplay && (() => onReplay(better.alg))} onFollow={follow && (() => follow(better.tokens))} />
     </div>
   );
 
@@ -99,11 +121,11 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         />
       )}
 
-      {coach ? <CoachedWay attempt={a} withAdvice={!tip} onStep={onCoached} fallback={shortest} /> : shortest}
+      {coach ? <CoachedWay attempt={a} withAdvice={!tip} onStep={onCoached} onFollow={follow && ((s) => follow(s.tokens, s.frame, s.steps))} onFound={setCoachHasWay} fallback={shortest} /> : shortest}
 
       {onRetry && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button onClick={onRetry} className={PRIMARY}>
+          <button onClick={onRetry} className={followable ? SECONDARY : PRIMARY}>
             Try this case again
           </button>
           {retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
@@ -131,7 +153,8 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
                       key={i}
                       onClick={() => onReplay?.(undefined, i)}
                       disabled={!onReplay}
-                      aria-label={`Move ${i + 1}, ${m.move}${m.wasted ? ", no closer" : ""}`}
+                      aria-label={`Move ${i + 1}, ${m.move}${m.wasted ? ", no closer" : ""}. Show the shortest way from here`}
+                      title="Show the shortest way from here"
                       className={`h-10 min-w-10 px-2 rounded-lg text-[18px] font-medium tabular-nums text-gray-200 hover:bg-white/[0.08] ${m.wasted ? "underline decoration-2 underline-offset-4" : ""}`}
                       style={m.wasted ? { textDecorationColor: "var(--insight-slow)" } : undefined}
                     >
@@ -140,7 +163,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
                   ))}
                   {onReplay && (
                     <button className={QUIET} onClick={() => onReplay()}>
-                      <Play size={16} /> Replay mine
+                      <Play size={16} /> Look at this attempt
                     </button>
                   )}
                 </div>

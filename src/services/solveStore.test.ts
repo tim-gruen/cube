@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "bun:test";
 import "../testSetup";
 import { getSolves, saveSolve, deleteSolve, patchSolve, getSolvesForSession, ensureDefaultSession, getSessions } from "./solveStore";
+import { recordDb } from "./db";
 import type { SolveRecord } from "../types/solve";
 
 function makeSolve(overrides: Partial<SolveRecord> = {}): SolveRecord {
@@ -62,37 +63,28 @@ describe("solveStore", () => {
     expect(healed.timeMs).toBe(solve.timeMs); // untouched fields preserved
   });
 
-  it("saveSolve evicts oldest solves and retries instead of throwing when localStorage quota is exceeded", () => {
+  it("a full localStorage drops no old solve: the new one stays in memory, is reported, and stored with the next save", () => {
     for (let i = 0; i < 5; i++) saveSolve(makeSolve({ id: `old-${i}` }));
-    expect(getSolves()).toHaveLength(5);
-
     const realSetItem = localStorage.setItem.bind(localStorage);
-    const originalWarn = console.warn;
-    console.warn = () => {};
-    // Simulate real browser quota behavior: any write of the full 6-record
-    // array is rejected, forcing saveSolve's fallback to drop old records
-    // and retry with a smaller array until one fits.
     localStorage.setItem = (key: string, value: string) => {
-      if (key === "nact_solves" && JSON.parse(value).length > 3) {
-        throw new DOMException("quota exceeded", "QuotaExceededError");
-      }
+      if (key === "nact_solves" && JSON.parse(value).length > 5) throw new DOMException("quota exceeded", "QuotaExceededError");
       realSetItem(key, value);
     };
-
     try {
-      const newSolve = makeSolve({ id: "new" });
-      expect(() => saveSolve(newSolve)).not.toThrow();
+      expect(() => saveSolve(makeSolve({ id: "new" }))).not.toThrow();
     } finally {
       localStorage.setItem = realSetItem;
-      console.warn = originalWarn;
     }
+    expect(JSON.parse(localStorage.getItem("nact_solves")!)).toHaveLength(5);
+    expect(getSolves().map((s) => s.id)).toEqual(["old-0", "old-1", "old-2", "old-3", "old-4", "new"]);
+    expect(recordDb.problem()?.kind).toBe("write");
 
-    const solves = getSolves();
-    expect(solves.length).toBeLessThanOrEqual(3);
-    expect(solves[solves.length - 1]?.id).toBe("new"); // the just-completed solve is never the one dropped
+    saveSolve(makeSolve({ id: "newer" }));
+    expect(recordDb.problem()).toBeNull();
+    expect(JSON.parse(localStorage.getItem("nact_solves")!).map((s: SolveRecord) => s.id)).toEqual(["old-0", "old-1", "old-2", "old-3", "old-4", "new", "newer"]);
   });
 
-  it("saveSolve clears the insight cache before it drops any solve when the quota is hit (code review M1)", () => {
+  it("saveSolve clears the insight cache when the quota is hit (code review M1)", () => {
     for (let i = 0; i < 5; i++) saveSolve(makeSolve({ id: `old-${i}` }));
     localStorage.setItem("nact_solve_insights", "x".repeat(1000));
     const realSetItem = localStorage.setItem.bind(localStorage);
@@ -141,48 +133,27 @@ describe("solveStore", () => {
     ]);
   });
 
-  it("self-heals solves saved by an older build (full shape on disk) into the compact shape, on the very next read", () => {
-    const legacy = {
-      ...makeSolve({
-        timerStartedAt: 0,
-        moves: [{ move: "R", timestamp: 100, relativeMs: 100, phase: "active" }],
-      }),
-    };
+  it("reads solves saved by an older build (full shape on disk); the next write stores them compact", () => {
+    const legacy = makeSolve({ timerStartedAt: 0, moves: [{ move: "R", timestamp: 100, relativeMs: 100, phase: "active" }] });
     localStorage.setItem("nact_solves", JSON.stringify([legacy]));
 
     const [hydrated] = getSolves();
     expect(hydrated.reducedMoves).toEqual(["R"]);
     expect(hydrated.moves).toEqual([{ move: "R", relativeMs: 100, timestamp: 100, phase: "active" }]);
 
-    // The self-heal write-back already shrank what's on disk — no need to wait for a future save/delete/patch.
+    patchSolve(legacy.id, { isDNF: true });
     const raw = JSON.parse(localStorage.getItem("nact_solves")!);
     expect(raw[0].reducedMoves).toBeUndefined();
-    expect(raw[0].scrambleMoves).toBeUndefined();
     expect(raw[0].moves[0]).toEqual({ move: "R", relativeMs: 100 });
   });
 
-  it("saveSolve gives up quietly (never throws) when even the newest solve alone can't fit — origin quota is exhausted, not just this array", () => {
-    const realSetItem = localStorage.setItem.bind(localStorage);
-    const originalError = console.error;
-    let loggedError = false;
-    console.error = () => {
-      loggedError = true;
-    };
-    // Every write to nact_solves fails, no matter how small — simulates the
-    // total-origin-quota-exhausted case (other keys, not this array, are
-    // what's actually full).
-    localStorage.setItem = (key: string, value: string) => {
-      if (key === "nact_solves") throw new DOMException("quota exceeded", "QuotaExceededError");
-      realSetItem(key, value);
-    };
-
-    try {
-      expect(() => saveSolve(makeSolve({ id: "only" }))).not.toThrow();
-    } finally {
-      localStorage.setItem = realSetItem;
-      console.error = originalError;
-    }
-    expect(loggedError).toBe(true);
+  it("callers get their own list, and can't change the records kept in memory", () => {
+    saveSolve(makeSolve({ id: "a", moves: [{ move: "R", timestamp: 100, relativeMs: 100, phase: "active" }] }));
+    getSolves().length = 0;
+    const [a] = getSolves();
+    expect(() => (a.timeMs = 1)).toThrow();
+    expect(() => (a.moves[0].move = "U")).toThrow();
+    expect(getSolves()[0]).toBe(a); // not read again
   });
 
   it("deletes a solve by id", () => {

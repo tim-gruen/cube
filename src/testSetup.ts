@@ -1,6 +1,6 @@
 /**
  * Minimal localStorage polyfill for bun:test (Node/Bun test runtime has no
- * DOM). Only what services/*.ts actually use: getItem/setItem/removeItem/clear.
+ * DOM). Only what services/*.ts actually use: getItem/setItem/removeItem/clear/key/length.
  * Import for side effects in any test that touches localStorage.
  */
 
@@ -17,6 +17,14 @@ class MemoryStorage {
 
   removeItem(key: string): void {
     this.store.delete(key);
+  }
+
+  get length(): number {
+    return this.store.size;
+  }
+
+  key(i: number): string | null {
+    return [...this.store.keys()][i] ?? null;
   }
 
   clear(): void {

@@ -5,6 +5,7 @@ import { randomScramble, seededRandom, stageSolver } from "@wodzik/cubecore/solv
 import type { TrainerAttempt } from "../../types/trainer";
 import { heldAlg } from "../frameView";
 import { BOTTOM_COLOURS, frameForBottom, trainerById } from "../trainerCatalog";
+import { forBlock } from "./block";
 import { unchecked } from "./doneWatch";
 import { lineParts, longestPause, moveSpans, timing } from "./execution";
 import { gripMatters, holdFrame, holdText, regrip } from "./grip";
@@ -252,6 +253,22 @@ describe("which turn finished it", () => {
       unchecked({ def, frame, variant: "BL", slots: [], caseState }, moves.map((move) => ({ move })), 0).map((x) => x.done);
     expect(done([side, `${frame.face.U}'`, `${side}'`])).toEqual([false, false, true]);
     expect(done([`${frame.face.U}`])).toEqual([false]); // the cross alone is there all along
+  });
+});
+
+describe("a coach block", () => {
+  const cross = trainerById("cross")!;
+  const request = { type: "cross" as const, level: 6, bottom: "D" as const, virtual: false, caseState: solvedState(), block: { id: "b", cross: { maxPauseMs: 400, maxMoves: 8 } } };
+  test("runs at its own length and by its own mark, whatever the user has set", () => {
+    const own = { ...DEFAULT_SETTINGS, trainMode: "free" as const, virtual: true, planSeconds: 5, difficulty: { cross: "mixed" as const } };
+    const s = forBlock(request, own);
+    expect([trainModeOf(cross, s), difficultyOf(cross, s), currentLevel(cross, s), planLimit(cross, s), s.virtual, s.bottom.cross]).toEqual(["plan", "fixed", 6, 0, false, "D"]);
+    expect(s.passMark).toEqual({ maxOver: 2, maxPauseMs: 400 }); // 8 moves at most
+    expect(own.difficulty.cross).toBe("mixed");
+  });
+  test("a block without a mark of its own leaves the user's", () => {
+    const s = forBlock({ ...request, type: "f2l", level: undefined, slots: ["BL"], block: { id: "b" } }, DEFAULT_SETTINGS);
+    expect([s.type, s.slots, s.passMark]).toEqual(["f2l", ["BL"], DEFAULT_PASS_MARK]);
   });
 });
 

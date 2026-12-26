@@ -37,8 +37,8 @@
  */
 
 import { groupOf, idleSample, idleValue, median, stat } from "./baselines";
-import { type Level, LEVEL_TARGETS, autoLevel } from "./levels";
-import { BASELINE_WINDOW, type DrillTarget, MIN_SAMPLES, SITTING_GAP_MS, type SolveFacts, type Stat, TURN_ALLOWANCE_MS } from "./types";
+import { type Level, LEVEL_PARTS, autoLevel } from "./levels";
+import { BASELINE_WINDOW, type DrillTarget, MIN_SAMPLES, SITTING_GAP_MS, type SolveFacts, type Stat } from "./types";
 
 /** Solves in the rolling window (an ao12, by stage). */
 export const TREND_WINDOW = 12;
@@ -75,7 +75,6 @@ interface LeverDef {
   target: (l: Level) => number | null;
 }
 
-const look = (gap: number) => Math.max(0, gap - TURN_ALLOWANCE_MS);
 const sum = (f: SolveFacts, group: string, pick: (u: SolveFacts["units"][number]) => number) => f.units.filter((u) => u.group === group).reduce((a, u) => a + pick(u), 0);
 /** A pause category: from solves with rotation data, regrips not counted (gyro), else with them, from all. */
 const pause = (c: "cross_pause" | "f2l_between" | "f2l_inside") => (f: SolveFacts, gyro: boolean) =>
@@ -91,7 +90,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["stage:cross", "cross_pause", "turn:cross"],
     value: (f) => (ok(f, "cross") ? sum(f, "cross", (u) => u.totalMs - u.mistakeMs) : null),
-    target: (l) => LEVEL_TARGETS[l].cross,
+    target: (l) => LEVEL_PARTS[l].cross,
   },
   {
     id: "f2l_between",
@@ -101,7 +100,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["f2l_between"],
     value: pause("f2l_between"),
-    target: (l) => look(LEVEL_TARGETS[l].pairGap) * 4,
+    target: (l) => LEVEL_PARTS[l].f2lBetween,
   },
   {
     id: "f2l_inside",
@@ -111,7 +110,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["f2l_inside"],
     value: pause("f2l_inside"),
-    target: () => 0,
+    target: (l) => LEVEL_PARTS[l].f2lInside,
   },
   {
     id: "f2l_turn",
@@ -121,7 +120,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["stage:f2l", "turn:f2l"],
     value: (f) => (ok(f, "f2l") ? sum(f, "f2l", (u) => u.turnMs) : null),
-    target: (l) => LEVEL_TARGETS[l].f2l - look(LEVEL_TARGETS[l].pairGap) * 4,
+    target: (l) => LEVEL_PARTS[l].f2lTurn,
   },
   {
     id: "oll_recog",
@@ -131,7 +130,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["oll_recog"],
     value: (f) => (idleSample(f, "oll_recog") ? idleValue(f, "oll_recog") : null),
-    target: (l) => look(LEVEL_TARGETS[l].ollGap),
+    target: (l) => LEVEL_PARTS[l].ollRecog,
   },
   {
     id: "oll_exec",
@@ -141,7 +140,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["stage:oll", "turn:oll"],
     value: (f) => (ok(f, "oll") ? sum(f, "oll", (u) => u.turnMs + u.pauseMs) : null),
-    target: (l) => LEVEL_TARGETS[l].oll - look(LEVEL_TARGETS[l].ollGap),
+    target: (l) => LEVEL_PARTS[l].ollExec,
   },
   {
     id: "pll_recog",
@@ -151,7 +150,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["pll_recog"],
     value: (f) => (idleSample(f, "pll_recog") ? idleValue(f, "pll_recog") : null),
-    target: (l) => look(LEVEL_TARGETS[l].pllGap),
+    target: (l) => LEVEL_PARTS[l].pllRecog,
   },
   {
     id: "pll_exec",
@@ -161,7 +160,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["stage:pll", "turn:pll"],
     value: (f) => (ok(f, "pll") ? sum(f, "pll", (u) => u.turnMs + u.pauseMs) : null),
-    target: (l) => LEVEL_TARGETS[l].pll - look(LEVEL_TARGETS[l].pllGap),
+    target: (l) => LEVEL_PARTS[l].pllExec,
   },
   {
     id: "auf",
@@ -171,7 +170,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "median",
     verdictIds: ["auf", "mistake:auf"],
     value: (f) => (idleSample(f, "auf") ? idleValue(f, "auf") : null),
-    target: () => 0,
+    target: (l) => LEVEL_PARTS[l].auf,
   },
   {
     id: "mistakes",
@@ -181,7 +180,7 @@ export const LEVERS: readonly LeverDef[] = [
     agg: "mean",
     verdictIds: ["mistake:undo", "mistake:pair", "mistake:alg", "mistake:broken"],
     value: (f) => f.budget.mistakesMs,
-    target: () => 0,
+    target: (l) => LEVEL_PARTS[l].mistakes,
   },
   {
     id: "rotation",

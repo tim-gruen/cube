@@ -27,8 +27,13 @@
  *
  * Snapping (logic/turnSnap.ts): a click or drag on the bar lands right after
  * a move — the thumb jumps to the nearest turn, never inside a turn or a
- * pause; hovering marks the turn it would land on with its move. ←/→ (the
- * player's own keys) step one move.
+ * pause; hovering marks the turn it would land on with its move.
+ *
+ * Stepping, as in the StepPlayer (components/player): it opens at the start and
+ * stands still — only its play button, Space or a "Show me" plays it. ←/→ step
+ * one move, Home goes to the start, without clicking the replay first. While
+ * stepping (and in a compare, while it stands still) the move due has its
+ * arrow on the cube.
  *
  * Compare (`compareOpen`…, the step compare beside it — analysis/StepCompare):
  * the replay is held to one step's moves — parked at its start, the step's
@@ -59,7 +64,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import "@wodzik/cubecore/element";
 import type { CubePlayer, Marker } from "@wodzik/cubecore/element";
-import { type Frame, type Move, parseAlg } from "@wodzik/cubecore/core";
+import { type Frame, type Move, parseAlg, turnArrow } from "@wodzik/cubecore/core";
 import type { Segment } from "@wodzik/cubecore/timeline";
 import type { SolveRecord } from "../types/solve";
 import type { StageTiming } from "../logic/stageDetection/stageTiming";
@@ -74,7 +79,9 @@ import { crossDownFrame, crossFaceOf, heldLetter } from "../logic/insights/held"
 import { type TurnStop, nearestTurn, turnStops } from "../logic/turnSnap";
 import { type Quat, type StepFocus, qAxis, qMul, turnedView } from "../logic/stepFocus";
 import { type TrackSample, orientationAt } from "../logic/orientationTrack";
+import { useTurnArrows } from "../hooks/useTurnArrows";
 import { guardDragSurface, holdDrag } from "./dragGuard";
+import { usePlayerKeys } from "./player/usePlayerKeys";
 
 const IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const sameQuat = (a: Quat, b: Quat) => a.x === b.x && a.y === b.y && a.z === b.z && a.w === b.w;
@@ -308,6 +315,38 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       pinRef.current = null;
       parkRef.current = null;
     };
+    /** Stepped by hand since it last played: the move due is drawn on the cube. */
+    const steppingRef = useRef(false);
+    const arrowRef = useRef(-1);
+    const arrowShapeRef = useRef<"box" | "circle">("circle");
+    arrowShapeRef.current = useTurnArrows().shape;
+    const refreshArrow = () => {
+      const p = player.current;
+      if (!p) return;
+      const c = compareRef.current;
+      const on = c ? !c.playing && p.applied >= c.startApplied && p.applied < c.endApplied : steppingRef.current && !p.playing;
+      const at = on && p.applied < p.moves.length ? p.applied : -1;
+      if (at === arrowRef.current) return;
+      arrowRef.current = at;
+      p.showTurnArrows(at < 0 ? null : [turnArrow(p.moves[at])], { shape: arrowShapeRef.current }, host);
+    };
+    /** Step by hand (not in a compare: its own transport has the keys). */
+    const byHand = (run: (p: CubePlayer) => void) => {
+      const p = player.current;
+      if (!p || compareRef.current) return;
+      steppingRef.current = true;
+      run(p);
+      refreshArrow();
+    };
+    usePlayerKeys(
+      {
+        next: () => byHand((p) => p.stepForward()),
+        back: () => byHand((p) => p.stepBack()),
+        start: () => byHand((p) => p.toStart()),
+        toggle: () => !compareRef.current && player.current?.toggle(),
+      },
+      host
+    );
     const { skin } = useCubeLook();
     const reading = useMoveReading();
 
@@ -338,6 +377,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       if (was && p?.playing) p.pause(); // only our own playing: a "Show me" started meanwhile keeps going
       if (atEnd && p) p.seekToMove(c.endApplied);
       if (was && atEnd) c.onEnd?.();
+      refreshArrow();
     };
 
     useEffect(() => {
@@ -396,6 +436,12 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       // after the loop's handler: a loop ended by hand has let go of the pin's hold
       p.addEventListener("timeupdate", onFocusTime);
       p.addEventListener("pause", onPause);
+      const onPlay = () => {
+        steppingRef.current = false;
+        refreshArrow();
+      };
+      p.addEventListener("play", onPlay);
+      p.addEventListener("timeupdate", refreshArrow);
       // Free rotation: a drag on the cube (not the controls) turns the cube, about the
       // screen's vertical and horizontal axes; the renderer's camera orbit never sees it.
       const onCanvas = (e: Event) => e.composedPath()[0] instanceof HTMLCanvasElement;
@@ -521,6 +567,8 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         compareRef.current = null;
         p.removeEventListener("timeupdate", onFocusTime);
         p.removeEventListener("pause", onPause);
+        p.removeEventListener("play", onPlay);
+        p.removeEventListener("timeupdate", refreshArrow);
         loopRef.current = null;
         p.remove();
         player.current = null;
@@ -579,6 +627,9 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
       const keepMs = same ? p.currentTime : 0;
       const wasPlaying = same && p.playing;
       p.recording = { scramble, moves, totalMs: Math.max(record.timeMs, moves.at(-1)?.t ?? 0) };
+      arrowRef.current = -1; // other moves: drawn anew
+      p.showTurnArrows(null, {}, host);
+      if (!same) steppingRef.current = false;
       if (keepMs > 0) p.seek(keepMs);
       if (wasPlaying && !p.playing) p.play();
       // Held as solved: the cross colour down (the recorded grip when rotations were recorded; gyro: the track's).
@@ -695,6 +746,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         parkRef.current = null;
         p.seekToMove(startApplied);
         refreshFocus();
+        refreshArrow();
       },
       compareClose: () => {
         if (!compareRef.current) return;
@@ -702,6 +754,8 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         compareRef.current = null;
         player.current?.removeAttribute("controls");
         player.current?.setAttribute("progress", "");
+        steppingRef.current = false;
+        refreshArrow();
         parkRef.current = player.current?.currentTime ?? null;
       },
       comparePlay: (tempo, onEnd) => {
@@ -712,6 +766,7 @@ export const SolveReplay = forwardRef<SolveReplayRef, SolveReplayProps>(
         c.onEnd = onEnd;
         if (p.applied >= c.endApplied || p.applied < c.startApplied) p.seekToMove(c.startApplied);
         c.playing = true;
+        refreshArrow();
         if (tempo === null) {
           p.play(); // at the player's own speed (its speed button)
           return;
