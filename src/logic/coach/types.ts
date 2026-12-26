@@ -8,6 +8,7 @@
 
 import type { Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
+import type { TrainerType } from "../../types/trainer";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
 export const ROW_VERSION = 1;
@@ -152,6 +153,8 @@ export type PlanMinutes = (typeof PLAN_MINUTES)[number];
 /** The contract with the timer and the trainers. */
 export interface PracticeBlock {
   id: string;
+  /** The step trainer it is practised in, if it is one. */
+  trainer?: TrainerType;
   title: string;
   why: string;
   /** What is counted, and the pass mark in words. */

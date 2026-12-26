@@ -1,177 +1,194 @@
 /**
- * TrainerSummary — inline verdict for the trainer attempt that JUST
- * finished, shown in the stats column (same slot/pattern as SolveSummary):
- * your move count vs the scramble's known optimal, a per-move wasted-move
- * strip from the exact-distance analysis, and the optimal solutions on
- * demand. Dismissed by the first move of the next scramble (see
- * TrainersPage's effect).
+ * TrainerSummary — what there is to learn from the attempt that just ended:
+ * passed or not and why, the attempt drawn as time (a pause is a gap), one
+ * better way to look at, and the way back to the same case. Everything else is
+ * under "Details".
+ *
+ * It stays while the next scramble is turned, and goes when that case starts.
  */
 
-import { cubeLabel } from "../services/cubeRegistry";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Repeat2, Play } from "lucide-react";
-import type { TrainerAttempt } from "../types/trainer";
-import { formatTimeMs } from "../logic/statistics";
+import { Check, Play, X } from "lucide-react";
+import { type Frame, buildMask } from "@wodzik/cubecore/core";
+import { reviewContext } from "../logic/trainerReview";
+import type { SolutionStep } from "../services/crossCoach";
+import type { FollowOnCubeProps } from "./player/FollowOnCube";
+import { SolveLine } from "./SolveLine";
+import { stageGroupShades } from "./stageGroups";
+import { StillClock } from "./crossTraining/Clocks";
+import { CoachedWay, Way } from "./crossTraining/CoachedWay";
+import { PRIMARY, QUIET, SECONDARY } from "./crossTraining/ui";
+import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
+import { lineParts } from "../logic/crossTraining/execution";
+import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
+import { suggest } from "../logic/crossTraining/suggestion";
+import { type CoachedSolution, canCoach } from "../services/crossCoach";
 
 /** One of the solver's moves in the verdict: the step's distance before and after it. */
-export interface CrossMoveAnalysis {
-  move: string;
-  distBefore: number;
-  distAfter: number;
-  /** True when this move did not bring the step closer to done. */
-  wasted: boolean;
-}
+export type CrossMoveAnalysis = TrainerMoveAnalysis;
+
+const STAGE: Partial<Record<TrainerType, string>> = {
+  pair: "F2L", f2l: "F2L", oll: "OLL", pll: "PLL", fs: "FB", fb: "FB", fbdr: "FB", ss: "SB", "sb-ls": "SB", cmll: "CMLL", eolr: "LSE", lse: "LSE",
+};
+/** Every line is at least this long, so one attempt compares with the next. */
+const LINE_MS = 4000;
+/** Free mode has no pass mark; a pause from here on is worth its number. */
+const FREE_LABEL_MS = 600;
+
+/** What FollowOnCube needs. */
+export type FollowRequest = Pick<FollowOnCubeProps, "caseState" | "frame" | "tokens" | "steps" | "mask" | "turnsSinceCase">;
 
 interface TrainerSummaryProps {
   attempt: TrainerAttempt;
+  mark: PassMark;
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
-  /** Re-drill this exact case — omitted when the record lacks retry data. */
   onRetry?: () => void;
+  /** How to do the same with the cube. */
+  retryHint?: string;
   onReplay?: (solution?: string, moveIndex?: number) => void;
+  /** Look at the coach's solutions. */
+  onCoached?: (solutions: CoachedSolution[]) => void;
+  /** A solution on the cube, turn by turn. Left out: no cube to do it on. */
+  onFollow?: (request: FollowRequest) => void;
+  /** Said at the end: a new level, a failed save. */
+  note?: string | null;
 }
 
-export function TrainerSummary({ attempt, analysis, optimalSolutions, onRetry, onReplay }: TrainerSummaryProps) {
-  const [showSolutions, setShowSolutions] = useState(false);
-  // Random cases without a computed optimum (F2L of 3+ slots, CMLL): plain move count, no verdict.
-  const hasOptimal = attempt.optimalLength > 0;
-  const isOptimal = attempt.overhead <= 0;
-
-  // Non-optimal solve with a full solution list (cross — signalled by a
-  // non-empty analysis; WASM types only carry one example solution and no
-  // analysis): the optimal that shares the longest prefix with what the
-  // user actually did — "here's where your line and the best line diverged".
-  const closest = useMemo(() => {
-    if (isOptimal || analysis.length === 0 || optimalSolutions.length === 0) return null;
-    const userMoves = analysis.map((a) => a.move);
-    let best: { solution: string; sharedMoves: number } | null = null;
-    for (const solution of optimalSolutions) {
-      const tokens = solution.split(" ");
-      let shared = 0;
-      while (shared < tokens.length && shared < userMoves.length && tokens[shared] === userMoves[shared]) shared++;
-      if (!best || shared > best.sharedMoves) best = { solution, sharedMoves: shared };
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, onFollow, note }: TrainerSummaryProps) {
+  const [details, setDetails] = useState(false);
+  const plan = a.trainMode === "plan";
+  const v = verdict(a, mark);
+  const coach = canCoach(a.type);
+  const missed = plan ? misses(a, mark) : [];
+  // Too many moves and nothing else: the coach's sentence says what to change, so no general one.
+  const tip = coach && missed[0] === "moves" ? null : advice(a, mark);
+  const wait = pauseText(a);
+  const parts = useMemo(() => {
+    const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
+    return lineParts(a.moves, plan ? mark.maxPauseMs + 0.001 : FREE_LABEL_MS).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
+  }, [a, plan, mark.maxPauseMs]);
+  // Only when there was a better way.
+  const better = useMemo(() => (a.overhead > 0 && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, analysis, optimalSolutions]);
+  const facts = [
+    plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
+    !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
+    plan && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
+    a.caseName && `This was ${a.caseName}.`,
+    plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
+  ].filter(Boolean);
+  /** The better way is the thing to do next, when there is one. */
+  const [coachHasWay, setCoachHasWay] = useState(false);
+  const follow = useMemo(() => {
+    if (!onFollow) return undefined;
+    try {
+      const c = reviewContext(a);
+      return (tokens: string[], frame: Frame = c.frame, steps?: SolutionStep[]) =>
+        onFollow({ caseState: c.state, frame, tokens, steps, mask: buildMask(c.def.mask(c.variant, c.slots), frame), turnsSinceCase: a.moves.map((m) => m.move) });
+    } catch {
+      return undefined; // a case that can't be read
     }
-    return best;
-  }, [isOptimal, analysis, optimalSolutions]);
+  }, [a, onFollow]);
+  const followable = !!follow && (coach ? coachHasWay : !!better);
+  const Mark = v.passed ? Check : X;
+  const shortest = better && (
+    <div>
+      <p className="text-[15px] text-gray-400">{better.shared > 0 ? `${better.tokens.length} moves, starting like yours` : `A way in ${better.tokens.length} moves`}</p>
+      <Way tokens={better.tokens} quietFirst={better.shared} onStep={onReplay && (() => onReplay(better.alg))} onFollow={follow && (() => follow(better.tokens))} />
+    </div>
+  );
 
   return (
-    <div className="panel p-5 h-full flex flex-col gap-3">
+    <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Last attempt</p>
-        <p className="text-4xl font-mono tabular-nums font-bold text-white mt-1">{formatTimeMs(attempt.timeMs)}</p>
-        <p className="text-sm text-gray-400 mt-1">
-          {attempt.moveCount} moves{hasOptimal && ` · optimal ${attempt.optimalLength}`}
-          {cubeLabel(attempt.cube) && ` · ${cubeLabel(attempt.cube)}`}
-        </p>
-        <p className="text-sm text-gray-400">
-          {attempt.caseName && <span className="text-gray-200 font-semibold">{attempt.caseName}</span>}
-          {attempt.caseName && attempt.recognitionMs !== undefined && " · "}
-          {attempt.recognitionMs !== undefined && <>recognised in {(attempt.recognitionMs / 1000).toFixed(2)} s</>}
+        <StillClock ms={a.timeMs} />
+        <h2 className="flex items-center gap-2 text-[28px] font-semibold text-white mt-5 leading-tight" data-testid="verdict">
+          {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
+          {v.head}
+        </h2>
+        <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
+          {v.why} {tip}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {onReplay && <button onClick={() => onReplay()} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20"><Play size={12} /> Replay mine</button>}
-        {hasOptimal && (
-          <div
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold tracking-wide ${
-              isOptimal ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"
-            }`}
-          >
-            {isOptimal ? "Optimal!" : `+${attempt.overhead} ${attempt.overhead === 1 ? "move" : "moves"} over optimal`}
-          </div>
-        )}
-        {attempt.hintUsed && (
-          <div className="px-2.5 py-1 rounded-lg text-xs font-bold tracking-wide bg-sky-500/15 text-sky-300">hint used</div>
-        )}
-        {onRetry && (
-          <button
-            onClick={onRetry}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold tracking-wide text-gray-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
-            title="Practice this exact case again (fresh scramble, same target state)"
-          >
-            <Repeat2 size={12} /> Retry case
+      {a.moves.length > 1 && (
+        <SolveLine
+          parts={parts}
+          scaleMs={Math.max(LINE_MS, (parts.at(-1)?.to ?? 0) * 1.02)}
+          height={28}
+          description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.`}
+        />
+      )}
+
+      {coach ? <CoachedWay attempt={a} withAdvice={!tip} onStep={onCoached} onFollow={follow && ((s) => follow(s.tokens, s.frame, s.steps))} onFound={setCoachHasWay} fallback={shortest} /> : shortest}
+
+      {onRetry && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button onClick={onRetry} className={followable ? SECONDARY : PRIMARY}>
+            Try this case again
           </button>
+          {retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
+        </div>
+      )}
+      {note && (
+        <p role="status" className="text-[18px] text-gray-200">
+          {note}
+        </p>
+      )}
+
+      <div>
+        <button className={`${QUIET} -ml-3`} aria-expanded={details} onClick={() => setDetails(!details)}>
+          {details ? "Hide details" : "Details"}
+        </button>
+        {details && (
+          <div className="mt-2 flex flex-col gap-5">
+            {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
+            {analysis.length > 0 && (
+              <div>
+                <p className="text-[15px] text-gray-400">Your moves{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
+                <div className="flex flex-wrap items-center -ml-2">
+                  {analysis.map((m, i) => (
+                    <button
+                      key={i}
+                      onClick={() => onReplay?.(undefined, i)}
+                      disabled={!onReplay}
+                      aria-label={`Move ${i + 1}, ${m.move}${m.wasted ? ", no closer" : ""}. Show the shortest way from here`}
+                      title="Show the shortest way from here"
+                      className={`h-10 min-w-10 px-2 rounded-lg text-[18px] font-medium tabular-nums text-gray-200 hover:bg-white/[0.08] ${m.wasted ? "underline decoration-2 underline-offset-4" : ""}`}
+                      style={m.wasted ? { textDecorationColor: "var(--insight-slow)" } : undefined}
+                    >
+                      {m.move}
+                    </button>
+                  ))}
+                  {onReplay && (
+                    <button className={QUIET} onClick={() => onReplay()}>
+                      <Play size={16} /> Look at this attempt
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {optimalSolutions.length > 0 && (
+              <div>
+                <p className="text-[15px] text-gray-400">{a.optimalLength ? `Ways in ${a.optimalLength} ${a.optimalLength === 1 ? "move" : "moves"}` : "The algorithm"}</p>
+                <ul>
+                  {optimalSolutions.map((sol) => (
+                    <li key={sol} className="flex items-center gap-1 text-[18px] tabular-nums text-gray-200">
+                      <span className="min-w-0">{sol}</span>
+                      {onReplay && (
+                        <button className={`${QUIET} px-2.5!`} aria-label={`Step through ${sol}`} title="Step through it" onClick={() => onReplay(sol)}>
+                          <Play size={16} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         )}
       </div>
-
-      {analysis.length > 0 && (
-        <div>
-          <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">Your solution</p>
-          <div className="flex flex-wrap gap-1">
-            {analysis.map((a, i) => (
-              <button
-                key={i}
-                onClick={() => onReplay?.(undefined, i)}
-                disabled={!onReplay}
-                aria-label={`Inspect move ${i + 1}: ${a.move}`}
-                title={
-                  a.wasted
-                    ? `Didn't bring the step closer (distance ${a.distBefore} → ${a.distAfter})`
-                    : `Distance ${a.distBefore} → ${a.distAfter}`
-                }
-                className={`px-1.5 py-0.5 rounded-md text-xs font-mono ${
-                  a.wasted ? "bg-amber-500/15 text-amber-300" : "bg-white/[0.05] text-gray-300"
-                }`}
-              >
-                {a.move}
-              </button>
-            ))}
-          </div>
-          {(attempt.wastedMoveCount ?? 0) > 0 && (
-            <p className="text-[11px] text-gray-500 mt-1.5">
-              {attempt.wastedMoveCount} {attempt.wastedMoveCount === 1 ? "move" : "moves"} didn't bring the step
-              closer
-            </p>
-          )}
-        </div>
-      )}
-
-      {closest && (
-        <div>
-          <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5">
-            Closest optimal · shares your first {closest.sharedMoves} moves
-            {onReplay && <button className="ml-2 text-sky-300" aria-label="Play closest optimal solution" onClick={() => onReplay(closest.solution)}><Play size={12} /></button>}
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {closest.solution.split(" ").map((move, i) => (
-              <span
-                key={i}
-                className={`px-1.5 py-0.5 rounded-md text-xs font-mono ${
-                  i < closest.sharedMoves
-                    ? "bg-white/[0.05] text-gray-400"
-                    : "bg-emerald-500/15 text-emerald-300 font-bold"
-                }`}
-              >
-                {move}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {optimalSolutions.length > 0 && (
-        <div className="mt-auto">
-          <button
-            onClick={() => setShowSolutions((v) => !v)}
-            className="flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-white transition-colors"
-          >
-            {showSolutions ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            Optimal solutions ({optimalSolutions.length})
-          </button>
-          {showSolutions && (
-            <ul className="mt-1.5 space-y-1 max-h-40 overflow-y-auto pr-1">
-              {optimalSolutions.map((sol) => (
-                <li key={sol} className="flex items-center gap-2 text-xs font-mono text-gray-300 bg-white/[0.03] rounded-md px-2 py-1">
-                  <span className="flex-1">{sol}</span>
-                  {onReplay && <button className="p-1 text-sky-300 hover:text-sky-100" aria-label={`Play solution ${sol}`} onClick={() => onReplay(sol)}><Play size={13} /></button>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
