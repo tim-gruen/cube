@@ -69,110 +69,110 @@ export function CaseLibrary({ group, meta, hold, subgroup, cases, ticked, onGoTo
   };
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="case-library">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 min-h-12">
-        <h1 className="text-[28px] font-semibold leading-tight">{choosingFolder ? "Choose a folder" : "Choose what to practise"}</h1>
-        {!choosingFolder && (
-          <button className={`${PRIMARY} sm:ml-auto`} onClick={onStart} disabled={ticked === 0}>
-            {ticked === 0 ? "No case ticked yet" : `Practise ${ticked === 1 ? "one case" : `${ticked} cases`}`}
-          </button>
-        )}
-      </header>
-      {!choosingFolder && <p className="mt-1 text-[15px] text-gray-400 max-w-[60ch]">The ticked cases come one after another. Press a picture to practise that case right away.</p>}
+    <PaintedFor hold={hold}>
+      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="case-library">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-3 min-h-12">
+          <h1 className="text-[28px] font-semibold leading-tight">{choosingFolder ? "Choose a folder" : "Choose what to practise"}</h1>
+          {!choosingFolder && (
+            <button className={`${PRIMARY} sm:ml-auto`} onClick={onStart} disabled={ticked === 0}>
+              {ticked === 0 ? "No case ticked yet" : `Practise ${ticked === 1 ? "one case" : `${ticked} cases`}`}
+            </button>
+          )}
+        </header>
+        {!choosingFolder && <p className="mt-1 text-[15px] text-gray-400 max-w-[60ch]">The ticked cases come one after another. Press a picture to practise that case right away.</p>}
 
-      <PaintedFor hold={hold}>
-        <div className="mt-6 overflow-x-auto pb-2">
-          <GroupTabs activeId={group} onSelect={(g) => g !== group && onGoTo(g, null)} managementEnabled />
-          {meta?.hasSubgroups && subgroup && (
-            <div className="mt-2 flex items-center gap-1">
-              <button className={QUIET} onClick={() => onGoTo(group, null)}>
-                <ChevronLeft size={16} /> Folders
-              </button>
-              {meta.subgroups?.map((s) => (
-                <button key={s.id} aria-pressed={s.id === folder} onClick={() => onGoTo(group, s.id)} className={`${QUIET} shrink-0 ${s.id === folder ? "bg-white/[0.08] text-white" : ""}`}>
-                  {s.name}
+          <div className="mt-6 overflow-x-auto pb-2">
+            <GroupTabs activeId={group} onSelect={(g) => g !== group && onGoTo(g, null)} managementEnabled />
+            {meta?.hasSubgroups && subgroup && (
+              <div className="mt-2 flex items-center gap-1">
+                <button className={QUIET} onClick={() => onGoTo(group, null)}>
+                  <ChevronLeft size={16} /> Folders
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="mt-4 -mx-4 sm:-mx-6">
-          {choosingFolder ? (
-            <SubgroupGrid groupId={group} groupDisplayConfig={resolveDisplayConfig(meta)} subgroups={meta?.subgroups ?? []} onOpen={(id) => onGoTo(group, id)} onChange={onChanged} />
-          ) : (
-            <AlgorithmListView
-              group={group}
-              cases={listed}
-              hiddenCount={hiddenCount}
-              showingHidden={showHidden}
-              onToggleHidden={() => setShowHidden((v) => !v)}
-              displayConfigOverride={subgroup?.displayConfig}
-              onStatusChange={(name, variantId, status) => {
-                if (folder) setSubgroupLearningStatus(group, folder, name, variantId, status);
-                else setLearningStatus(group, name, variantId, status);
-                onChanged();
-              }}
-              onSelectedChange={(name, selected) => {
-                if (folder) setSubgroupCaseSelected(group, folder, name, selected);
-                else setCaseSelected(group, name, selected);
-                onChanged();
-              }}
-              onSelectAll={(selected, names) => {
-                if (folder) setSubgroupSelectedBatch(group, folder, selected, names);
-                else setSelectedBatch(group, selected, names);
-                onChanged();
-              }}
-              onEdit={setEditing}
-              onPractice={(c) => onPractise(c.name)}
-              onAddCase={builtIn ? undefined : () => setAdding(true)}
-            />
-          )}
-        </div>
-      </PaintedFor>
+                {meta.subgroups?.map((s) => (
+                  <button key={s.id} aria-pressed={s.id === folder} onClick={() => onGoTo(group, s.id)} className={`${QUIET} shrink-0 ${s.id === folder ? "bg-white/[0.08] text-white" : ""}`}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="mt-4 -mx-4 sm:-mx-6">
+            {choosingFolder ? (
+              <SubgroupGrid groupId={group} groupDisplayConfig={resolveDisplayConfig(meta)} subgroups={meta?.subgroups ?? []} onOpen={(id) => onGoTo(group, id)} onChange={onChanged} />
+            ) : (
+              <AlgorithmListView
+                group={group}
+                cases={listed}
+                hiddenCount={hiddenCount}
+                showingHidden={showHidden}
+                onToggleHidden={() => setShowHidden((v) => !v)}
+                displayConfigOverride={subgroup?.displayConfig}
+                onStatusChange={(name, variantId, status) => {
+                  if (folder) setSubgroupLearningStatus(group, folder, name, variantId, status);
+                  else setLearningStatus(group, name, variantId, status);
+                  onChanged();
+                }}
+                onSelectedChange={(name, selected) => {
+                  if (folder) setSubgroupCaseSelected(group, folder, name, selected);
+                  else setCaseSelected(group, name, selected);
+                  onChanged();
+                }}
+                onSelectAll={(selected, names) => {
+                  if (folder) setSubgroupSelectedBatch(group, folder, selected, names);
+                  else setSelectedBatch(group, selected, names);
+                  onChanged();
+                }}
+                onEdit={setEditing}
+                onPractice={(c) => onPractise(c.name)}
+                onAddCase={builtIn ? undefined : () => setAdding(true)}
+              />
+            )}
+          </div>
 
-      {adding && (
-        <CaseAddModal
-          groupId={group}
-          existingCategories={Array.from(new Set(cases.map((c) => c.category)))}
-          onSave={(c) => {
-            if (!(folder ? addSubgroupCase(group, folder, c) : addCase(group, c))) return;
-            onChanged();
-            setAdding(false);
-            setEditing(c);
-          }}
-          onClose={() => setAdding(false)}
-        />
-      )}
-      {editing && (
-        <CaseEdit
-          // its draft is taken from the case once: another case, another editor
-          key={editing.name}
-          case_={editing}
-          group={group}
-          groupDisplayConfig={resolveDisplayConfig(meta, subgroup?.displayConfig)}
-          onSave={(c) => {
-            save(c);
-            setEditing(null);
-          }}
-          onAutoSave={save}
-          onClose={() => setEditing(null)}
-          onDelete={() => {
-            if (folder) deleteSubgroupCase(group, folder, editing.name);
-            else deleteCase(group, editing.name);
-            setEditing(null);
-            onChanged();
-          }}
-          onShow={() => {
-            if (folder) setSubgroupCaseHidden(group, folder, editing.name, false);
-            else setCaseHidden(group, editing.name, false);
-            setEditing(null);
-            onChanged();
-          }}
-          position={at >= 0 ? { index: at, total: listed.length } : undefined}
-          onPrev={at > 0 ? () => setEditing(listed[at - 1]) : undefined}
-          onNext={at >= 0 && at < listed.length - 1 ? () => setEditing(listed[at + 1]) : undefined}
-        />
-      )}
-    </div>
+        {adding && (
+          <CaseAddModal
+            groupId={group}
+            existingCategories={Array.from(new Set(cases.map((c) => c.category)))}
+            onSave={(c) => {
+              if (!(folder ? addSubgroupCase(group, folder, c) : addCase(group, c))) return;
+              onChanged();
+              setAdding(false);
+              setEditing(c);
+            }}
+            onClose={() => setAdding(false)}
+          />
+        )}
+        {editing && (
+          <CaseEdit
+            // its draft is taken from the case once: another case, another editor
+            key={editing.name}
+            case_={editing}
+            group={group}
+            groupDisplayConfig={resolveDisplayConfig(meta, subgroup?.displayConfig)}
+            onSave={(c) => {
+              save(c);
+              setEditing(null);
+            }}
+            onAutoSave={save}
+            onClose={() => setEditing(null)}
+            onDelete={() => {
+              if (folder) deleteSubgroupCase(group, folder, editing.name);
+              else deleteCase(group, editing.name);
+              setEditing(null);
+              onChanged();
+            }}
+            onShow={() => {
+              if (folder) setSubgroupCaseHidden(group, folder, editing.name, false);
+              else setCaseHidden(group, editing.name, false);
+              setEditing(null);
+              onChanged();
+            }}
+            position={at >= 0 ? { index: at, total: listed.length } : undefined}
+            onPrev={at > 0 ? () => setEditing(listed[at - 1]) : undefined}
+            onNext={at >= 0 && at < listed.length - 1 ? () => setEditing(listed[at + 1]) : undefined}
+          />
+        )}
+      </div>
+    </PaintedFor>
   );
 }

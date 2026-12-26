@@ -409,7 +409,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           </div>
         </div>
 
-        <div className={`w-full max-w-[27rem] mx-auto`} data-testid="cube">
+        {/* on a phone the case comes first: it is the question */}
+        <div className="w-full max-w-[18rem] sm:max-w-[27rem] mx-auto max-lg:order-first" data-testid="cube">
           <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}

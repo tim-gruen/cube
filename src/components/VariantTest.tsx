@@ -12,15 +12,24 @@
  * modal is open — otherwise test moves would also drive the drill running
  * underneath (see TrainingPage/AttackPage).
  *
+ * The cube may be held any way round, as on the algorithm page: the turns are
+ * lettered as held and the drawn cube is painted for it (logic/algDrill/hold).
+ *
  * Attempts here are deliberately NOT recorded to the variant's stats —
  * it's a scratch space for deciding, not practice.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import type { Frame } from "@wodzik/cubecore/core";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
-import { buildCaseSetupAlg } from "../logic/moveParser";
+import { buildCaseSetupAlg, identityOrientation } from "../logic/moveParser";
+import { followHold, heldMove, skinAsHeld } from "../logic/algDrill/hold";
+import { sequenceProgress, sequenceTarget } from "../logic/cubecoreSequence";
+import { frameForBottom } from "../logic/trainerCatalog";
+import { bottomColour } from "../services/holdColour";
+import { useCubeLook } from "../hooks/useCubeLook";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
 import { formatTimeMs } from "../logic/statistics";
 import { useSmartCube } from "../hooks/useSmartCube";
@@ -58,28 +67,52 @@ export function VariantTest(props: VariantTestProps) {
 }
 
 function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }: VariantTestProps) {
-  const { state, submitCubeMove, setTarget, targetProgress, reset } = useSession();
+  const { state, submitCubeMove, setTarget, reset } = useSession();
   const cubeRef = useRef<CubeVisualisationRef>(null);
   const [attemptsMs, setAttemptsMs] = useState<number[]>([]);
   const moveBuffer = usePendingMoveBuffer(state.phase);
 
-  const loadTarget = () => {
+  const [hold, setHoldState] = useState<Frame>(() => frameForBottom(bottomColour("ll")));
+  const holdRef = useRef(hold);
+  const { skin, unpainted = skin } = useCubeLook();
+  const painted = useMemo(() => skinAsHeld(unpainted, hold), [unpainted, hold]);
+  /** This attempt's turns as the cube reports them. */
+  const turns = useRef<{ move: string; at: number }[]>([]);
+
+  const arm = () => {
     reset();
     setTarget(alg);
     cubeRef.current?.reset();
     const setupAlg = buildCaseSetupAlg(alg);
     if (setupAlg) cubeRef.current?.setSetupAlgorithm(setupAlg, "");
+  };
+  /** One turn of the cube into the attempt. True: it was the last one. */
+  const feed = (move: string, at: number): boolean => {
+    turns.current.push({ move, at });
+    const orientation = identityOrientation();
+    const moves = turns.current.map((m) => m.move);
+    const next = followHold({ notation: alg, orientation, moves, current: holdRef.current, proved: false, likely: [] });
+    const submit = (m: { move: string; at: number }) => {
+      submitCubeMove(heldMove(m.move, next), m.at);
+      cubeRef.current?.addMove(heldMove(m.move, next));
+    };
+    if (next.id === holdRef.current.id) submit({ move, at });
+    else {
+      holdRef.current = next;
+      setHoldState(next);
+      arm();
+      turns.current.forEach(submit);
+    }
+    return sequenceProgress(alg, sequenceTarget(null, orientation), moves.map((m) => heldMove(m, next)))?.complete ?? false;
+  };
+  const loadTarget = () => {
+    turns.current = [];
+    arm();
     // Replay moves made while the previous attempt was wrapping up — lets
     // the variant be executed several times back-to-back without waiting
     // for the reset delay. Stop at completion; any tail waits for the next
     // reload.
-    const delivered: string[] = [];
-    moveBuffer.flush((move, timestamp) => {
-      submitCubeMove(move, timestamp);
-      cubeRef.current?.addMove(move);
-      delivered.push(move);
-      return !targetProgress(delivered)?.complete;
-    });
+    moveBuffer.flush((move, timestamp) => !feed(move, timestamp));
   };
 
   // Depend on `alg` only — reset/setTarget get a NEW identity from
@@ -95,8 +128,7 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
   const cube = useSmartCube({
     onMove: (move, timestamp) => {
       if (moveBuffer.capture(move, timestamp)) return;
-      submitCubeMove(move, timestamp);
-      cubeRef.current?.addMove(move);
+      feed(move, timestamp);
     },
   });
 
@@ -132,11 +164,11 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
   const timerState: "idle" | "solving" | "solved" =
     state.phase === "active" ? "solving" : state.phase === "done" ? "solved" : "idle";
   const hintText = !cube.connected
-    ? "Connect your cube to try this variant"
+    ? "Connect your cube to try this algorithm"
     : state.phase === "setup"
-      ? "Make a move on the cube to start"
+      ? "Your first turn starts the time"
       : state.phase === "done"
-        ? "Nice — resetting for another go…"
+        ? "Ready for another go in a moment"
         : null;
 
   return (
@@ -144,9 +176,9 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
       <div className="bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 w-full max-w-3xl max-h-full flex flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.06]">
           <div>
-            <h2 className="text-white font-semibold text-base">Test variant — {variantName}</h2>
-            <p className="text-gray-500 text-xs mt-0.5">
-              {caseName} · attempts here are not saved to its stats
+            <h2 className="text-white font-semibold text-base">Try {variantName}</h2>
+            <p className="text-gray-400 text-[15px] mt-0.5">
+              {caseName}. Tries here are not saved.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -158,7 +190,7 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
         </div>
 
         <div className="p-5 border-b border-white/[0.06]">
-          <MoveSequenceDisplay moves={tokens} progress={progress} tracking={selectTracking(state)} kind="alg" completeText="Variant complete!" />
+          <MoveSequenceDisplay moves={tokens} progress={progress} tracking={selectTracking(state)} kind="alg" completeText="" />
         </div>
 
         <div className="flex flex-col sm:flex-row flex-1 overflow-y-auto">
@@ -171,6 +203,7 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
                 cameraLongitude={displayConfig.cameraLongitude}
                 {...resolveStickeringProps(displayConfig.stickering)}
                 setupAlg=""
+                skin={painted}
                 className="size-full"
               />
             </div>
@@ -178,12 +211,12 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
 
           <div className="flex-1 p-5 flex flex-col items-center justify-center gap-3">
             <TimerDisplay timeMs={displaySec * 1000} state={timerState} className="text-5xl font-extrabold" />
-            {hintText && <p className="text-gray-500 text-sm tracking-wide animate-pulse text-center">{hintText}</p>}
+            {hintText && <p className="text-gray-300 text-[18px] text-center">{hintText}</p>}
 
             {attemptsMs.length > 0 && (
               <div className="w-full mt-2">
-                <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest mb-1.5 text-center">
-                  Attempts {bestMs !== null && <>· best <span className="text-emerald-400">{formatTimeMs(bestMs)}</span></>}
+                <p className="text-[15px] text-gray-400 mb-1.5 text-center">
+                  Tries{bestMs !== null && <>, best <span className="text-emerald-400">{formatTimeMs(bestMs)}</span></>}
                 </p>
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {attemptsMs.map((ms, i) => (
