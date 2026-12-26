@@ -29,6 +29,8 @@ export interface CrossComparison {
   moves: number;
   /** Did the user's moves finish the cross? */
   solved: boolean;
+  /** Solved, and about as easily as the best one: nothing to do otherwise. */
+  right: boolean;
   /** One plain sentence. */
   advice: string;
 }
@@ -93,22 +95,24 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
   const closest = solutions[near.i];
   const same = near.shared === near.theirs.length;
   const divergedAt = same ? null : near.shared < own.length ? own[near.shared].raw : moves.length;
+  const best = solutions[0];
+  // Which front the user held is not known here: give them the benefit of the closest solution's.
+  const inFront = (s: CoachedSolution) => joined(heldMoves(physical, s.frame ?? frame).map(moveIndex)).map((t) => t.move);
+  const effort = Math.min(effortOf(ownMoves).effort, effortOf(inFront(closest)).effort);
+  const right = solved && effort - best.effort < NOTICEABLE;
   return {
     closest: near.i,
     divergedAt,
     solutionFrom: near.shared,
     moves: count,
     solved,
+    right,
     advice: advise(),
   };
 
   function advise(): string {
-    const best = solutions[0];
     const front = (s: CoachedSolution) => (s.front ? ` with ${s.front} in front` : "");
-    // Which front the user held is not known here: give them the benefit of the closest solution's.
-    const inFront = (s: CoachedSolution) => joined(heldMoves(physical, s.frame ?? frame).map(moveIndex)).map((t) => t.move);
-    const effort = Math.min(effortOf(ownMoves).effort, effortOf(inFront(closest)).effort);
-    if (solved && effort - best.effort < NOTICEABLE) {
+    if (right) {
       if (count > ownMoves.length) return `Your way was right; turned without the extra moves it is ${countOf(ownMoves.length, "move")}.`;
       return near.i === 0 && same ? "You turned the easiest solution: nothing to change." : "Your solution is about as easy as the best one: keep it.";
     }

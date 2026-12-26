@@ -4,8 +4,9 @@
  *
  * Taken before anything else on the page sees them — under a dialog, Space is
  * also "start the timer". With several players on the page the one opened last
- * has the keys. Space on a button that isn't the player's own (`within`) stays
- * that button's click, and typing is left alone.
+ * has the keys. Typing is left alone, and Space on a button reached with Tab is
+ * that button's click — unless it's the player's own (`within`), or under the
+ * dialog the player is in (the row that opened it still has the focus).
  */
 
 import { useEffect, useRef, type RefObject } from "react";
@@ -35,7 +36,9 @@ export function usePlayerKeys(keys: PlayerKeys, within: RefObject<HTMLElement | 
       if (other instanceof Node && !within.current?.contains(other)) return;
       const run = { ArrowRight: ref.current.next, ArrowLeft: ref.current.back, " ": ref.current.toggle, Home: ref.current.start }[e.key];
       if (!run) return;
-      if (e.key === " " && t?.closest?.("button, summary, a") && !within.current?.contains(t)) return;
+      const button = t?.closest?.("button, summary, a");
+      const overlay = within.current?.closest(".fixed");
+      if (e.key === " " && button?.matches(":focus-visible") && !within.current?.contains(button) && (!overlay || overlay.contains(button))) return;
       e.preventDefault();
       e.stopPropagation();
       // held down: ← / → go on, Space must not flicker

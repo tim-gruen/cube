@@ -9,16 +9,9 @@
  * PURE FUNCTIONS — the clock and the cube are the component's.
  */
 
-/**
- * A chunk of a solution, tokens [from, to). The coach engine's SolutionStep
- * (docs/coach/00-roadmap.md) — written out here so the player has no
- * dependency on the engine; the two are the same shape.
- */
-export interface SolutionStep {
-  from: number;
-  to: number;
-  label: string;
-}
+import type { SolutionStep } from "./crossCoach/types";
+
+export type { SolutionStep };
 
 /** A chunk as shown; `label` null: moves no step speaks for. */
 export interface Chunk {

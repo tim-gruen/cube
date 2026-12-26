@@ -4,9 +4,15 @@
  *
  * It answers one question: what should I have done instead, and where did mine
  * go another way? The verdict says it in a sentence, "Your moves" marks the
- * move, and the player below stands at the start of the answer — your own
- * moves for as long as they were right, then the best way on. Click any other
- * of your moves for the best way on from there. Nothing plays by itself.
+ * move, and the player below stands at the start of the answer. For the cross
+ * that is the coach's (services/crossCoach): the solution the user's way was
+ * closest to, or the easiest. For the rest: your own moves for as long as they
+ * were right, then the shortest way on. Click any of your moves for the
+ * shortest way on from there. Nothing plays by itself.
+ *
+ * The coach can take seconds on a busy machine. After COACH_WAIT_MS the review
+ * goes ahead with what is known, and his solution is offered, not swapped in
+ * under the user's eyes, when it comes.
  *
  * One main button: "Follow on my cube" (FollowOnCube). Everything else (the
  * attempt as it was turned, the other solutions, the case again) is in the
@@ -18,10 +24,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyMoves, buildMask, parseAlg, transformMoves, view } from "@wodzik/cubecore/core";
+import { type Frame, applyMoves, buildMask, parseAlg, transformMoves, view } from "@wodzik/cubecore/core";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import { heldAlg } from "../logic/frameView";
-import { type CoachedSolution, type ReviewSolution, continued, divergence, reviewContext, reviewSolutions, reviewSpans, reviewVerdict } from "../logic/trainerReview";
+import { type ReviewSolution, continued, divergence, reviewContext, reviewSolutions, reviewSpans, reviewVerdict, solutionKey } from "../logic/trainerReview";
+import { type CoachedSolution, canCoach, coachCross, compareWithCoached } from "../services/crossCoach";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import type { TrainerAttempt, TrainerMoveAnalysis } from "../types/trainer";
 import { OverlayModal } from "./OverlayModal";
@@ -39,17 +46,25 @@ export interface TrainerReviewRequest {
   preview?: boolean;
 }
 
+const sentence = (reasons: readonly string[]) => {
+  const s = reasons.join(", ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** How long the coach may keep the review waiting. */
+const COACH_WAIT_MS = 1200;
+
 interface TrainerReviewProps {
   request: TrainerReviewRequest;
   onClose: () => void;
   onRetry: (a: TrainerAttempt) => void;
-  /** The coach's solutions for this case (services/crossCoach), easiest to turn first. Without them: the shortest ones. */
+  /** The coach's solutions for this case, if the page has them already (else asked for here, where there is a coach). */
   coached?: CoachedSolution[];
   /** Called on closing when the cube was turned in here: an attempt running underneath no longer matches it. */
   onCubeTurned?: () => void;
 }
 
-export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned }: TrainerReviewProps) {
+export function TrainerReview({ request, onClose, onRetry, coached: given, onCubeTurned }: TrainerReviewProps) {
   const { attempt, preview = false } = request;
   const context = useMemo(() => {
     try {
@@ -105,15 +120,16 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
   const judged = !preview && !c?.def.stm && analysis.length === own.length ? analysis : [];
   const left = divergence(judged);
 
-  /** The best way on from the position before your move `index` (null: none found). */
+  /** The best way on from the position before your move `index`, lettered as `held` (left out: as the attempt; null: none found). */
   const solveFrom = useCallback(
-    async (index: number): Promise<ReviewSolution | null> => {
+    async (index: number, held?: Pick<ReviewSolution, "frame" | "front">): Promise<ReviewSolution | null> => {
       if (!c?.stage) return null;
+      const frame = held?.frame ?? c.frame;
       const state = applyMoves(c.state, attempt.moves.slice(0, spans[index].first).map((m) => m.move).join(" "));
-      const [best] = await cubecoreSolver().stageSolve(c.stage, state, { frame: c.frame, limit: 1 });
-      return best ? continued(own, index, heldAlg(best, c.frame)) : null;
+      const [best] = await cubecoreSolver().stageSolve(c.stage, state, { frame, limit: 1 });
+      return best ? { ...continued(spans.map((s) => heldAlg(parseAlg(s.move), frame)), index, heldAlg(best, frame)), frame: held?.frame, front: held?.front } : null;
     },
-    [attempt, c, own, spans]
+    [attempt, c, spans]
   );
 
   /** Yours, put right where it left the shortest way. */
@@ -130,12 +146,41 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
     };
   }, [left, solveFrom]);
 
-  const solutions = useMemo(() => reviewSolutions({ coached, repaired, optimal }), [coached, repaired, optimal]);
+  // The coach (cross only). late: the review went ahead without him.
+  const [coached, setCoached] = useState<CoachedSolution[] | null>(given ?? null);
+  const [coach, setCoach] = useState<"asked" | "used" | "late" | "none">(given ? "used" : c && canCoach(c.def.id) ? "asked" : "none");
+  useEffect(() => {
+    if (given || !c || !canCoach(c.def.id)) return;
+    const abort = new AbortController();
+    const late = setTimeout(() => setCoach((was) => (was === "asked" ? "late" : was)), COACH_WAIT_MS);
+    coachCross(c.state, c.frame, { signal: abort.signal })
+      .then((list) => {
+        if (abort.signal.aborted) return;
+        setCoached(list);
+        setCoach((was) => (!list.length ? "none" : was === "asked" ? "used" : was));
+      })
+      .catch(() => !abort.signal.aborted && setCoach("none"));
+    return () => {
+      clearTimeout(late);
+      abort.abort();
+    };
+  }, [given, c]);
+  const comparison = useMemo(
+    () => (coached?.length && c && !preview ? compareWithCoached(c.state, c.frame, attempt.moves.map((m) => m.move), coached) : null),
+    [coached, c, preview, attempt]
+  );
+
+  const known = useMemo(() => reviewSolutions({ repaired, optimal }), [repaired, optimal]);
+  const advised = useMemo(() => (coached?.length ? reviewSolutions({ coached, comparison, optimal: [] }) : []), [coached, comparison]);
+  const solutions = coach === "used" ? advised : known;
+  // "Instead of L (blue in front)": your moves are lettered as the sentence about them is, or L would be marked as an R.
+  const told = coach === "used" && comparison && !comparison.right && comparison.divergedAt !== null ? advised[0] : undefined;
+  const mineAsTold = useMemo(() => (told?.frame ? spans.map((s) => heldAlg(parseAlg(s.move), told.frame!)) : own), [told, spans, own]);
   /** Chosen by hand (null: the best answer there is). */
   const [picked, setPicked] = useState<ReviewSolution | null>(() => (request.solution ? { tokens: request.solution.split(/\s+/).filter(Boolean) } : null));
   const [pickedMove, setPickedMove] = useState<number | null>(null);
   // Not another solution first and this one a moment later: the player would change under one's eyes.
-  const wait = picked === null && !coached?.length && (loading || (left !== null && !repaired && !unrepaired && !!c?.stage));
+  const wait = picked === null && coach !== "used" && (coach === "asked" || loading || (left !== null && !repaired && !unrepaired && !!c?.stage));
   const shown = picked ?? solutions[0] ?? null;
   const [mine, setMine] = useState(false);
   const [following, setFollowing] = useState(false);
@@ -146,7 +191,7 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
     setPickedMove(index);
     setError(null);
     try {
-      const s = await solveFrom(index);
+      const s = await solveFrom(index, told);
       if (seq !== asked.current) return;
       if (!s) throw new Error();
       setMine(false);
@@ -209,17 +254,19 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
     };
   }, []);
 
-  const setup = useMemo(() => (c ? view(c.state, c.frame) : null), [c]);
-  const mask = useMemo(() => (c ? buildMask(c.def.mask(c.variant, c.slots), c.frame) : null), [c]);
+  // A solution may want another side in front: it is shown, lettered and followed held like that.
+  const frame: Frame | null = shown?.frame ?? c?.frame ?? null;
+  const setup = useMemo(() => (c && frame ? view(c.state, frame) : null), [c, frame]);
+  const mask = useMemo(() => (c && frame ? buildMask(c.def.mask(c.variant, c.slots), frame) : null), [c, frame]);
 
-  if (following && c && shown) {
+  if (following && c && shown && frame) {
     // Asked "and from here?": on the cube, too, it starts there and not with the moves that led astray.
     const at = shown.startAt ?? 0;
-    const lead = applyMoves(c.state, transformMoves(parseAlg(shown.tokens.slice(0, at).join(" ")), c.frame));
+    const lead = applyMoves(c.state, transformMoves(parseAlg(shown.tokens.slice(0, at).join(" ")), frame));
     return (
       <FollowOnCube
         caseState={lead}
-        frame={c.frame}
+        frame={frame}
         tokens={shown.tokens.slice(at)}
         steps={shown.steps?.filter((s) => s.to > at).map((s) => ({ ...s, from: Math.max(0, s.from - at), to: s.to - at }))}
         mask={mask}
@@ -230,8 +277,8 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
     );
   }
 
-  const verdict = reviewVerdict({ made: attempt.moveCount, fewest: preview ? (optimal[0]?.split(/\s+/).length ?? 0) * (attempt.optimalLength ? 1 : 0) : attempt.optimalLength, analysis: judged, preview });
-  const others = solutions.filter((s) => s !== shown && s.tokens.join(" ") !== shown?.tokens.join(" "));
+  const verdict = reviewVerdict({ made: attempt.moveCount, fewest: preview ? (optimal[0]?.split(/\s+/).length ?? 0) * (attempt.optimalLength ? 1 : 0) : attempt.optimalLength, analysis: judged, spans, comparison: coach === "used" ? comparison : null, preview });
+  const others = [...(coach === "used" ? [] : advised), ...solutions].filter((s, i, all) => (!shown || solutionKey(s) !== solutionKey(shown)) && all.findIndex((o) => solutionKey(o) === solutionKey(s)) === i);
   const primary = "h-14 rounded-xl bg-gray-100 px-7 text-[18px] font-semibold text-gray-950 hover:bg-white disabled:opacity-35";
   const row = "-ml-2 block min-h-10 rounded-lg px-2 text-left hover:bg-white/[0.08]";
   const retry = (
@@ -259,10 +306,10 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
           <p className="text-gray-400">Other solutions</p>
           <ul className="max-h-52 overflow-y-auto">
             {others.map((o) => (
-              <li key={o.tokens.join(" ")} className="pl-2">
+              <li key={solutionKey(o)} className="pl-2">
                 <button type="button" className={`${row} text-[18px]`} onClick={() => pick(o)}>
                   {o.tokens.join(" ")}
-                  {!!o.reasons?.length && <span className="block text-[15px] text-gray-400">{o.reasons.join(", ")}</span>}
+                  {(o.front || !!o.reasons?.length) && <span className="block text-[15px] text-gray-400">{o.reasons?.length ? sentence(o.reasons) : `Hold ${o.front} in front`}</span>}
                 </button>
               </li>
             ))}
@@ -273,61 +320,77 @@ export function TrainerReview({ request, onClose, onRetry, coached, onCubeTurned
   );
 
   return (
-    <OverlayModal onClose={onClose} header={<h2 className="text-[22px] font-semibold leading-tight text-gray-100">{verdict.title}</h2>} className="w-[min(97vw,72rem)] h-full sm:h-auto" bodyClassName="overflow-y-auto px-5 pb-5">
-      <div ref={body} tabIndex={-1} role="dialog" aria-modal="true" aria-label={preview ? "Solution" : "Review this attempt"} className="space-y-5 text-gray-200 outline-none">
-        {!preview && own.length > 0 && (
-          <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-            {verdict.detail && <p className="text-[18px] text-gray-300">{verdict.detail}</p>}
-            <div className="-ml-2 flex flex-wrap text-[22px]" role="group" aria-label="Your moves">
-              {own.map((m, i) => {
-                const bad = !!judged[i]?.wasted;
-                const cls = `min-h-10 min-w-10 rounded-lg px-2 text-center ${bad ? "font-bold underline decoration-2 underline-offset-[6px]" : "text-gray-300"} ${pickedMove === i ? "bg-white/[0.12]" : ""}`;
-                const style = bad ? { color: "var(--insight-slow)" } : undefined;
-                return c?.stage ? (
-                  <button key={i} type="button" className={`${cls} hover:bg-white/[0.08]`} style={style} aria-pressed={pickedMove === i} title={bad ? "Brought it no closer. Show a better way from here" : "Show the best way from here"} aria-label={`Your move ${i + 1}, ${m}${bad ? ", brought it no closer" : ""}. Show the best way from here`} onClick={() => void fromMove(i)}>
-                    {m}
-                  </button>
-                ) : (
-                  <span key={i} className={`${cls} py-1`} style={style}>
-                    {m}
-                  </span>
-                );
-              })}
+    <OverlayModal onClose={onClose} header={<h2 className="text-[22px] font-semibold leading-tight text-gray-100">{verdict.title}</h2>} className="w-[min(97vw,72rem)] h-full sm:h-auto" bodyClassName="flex flex-col">
+      <div ref={body} tabIndex={-1} role="dialog" aria-modal="true" aria-label={preview ? "Solution" : "Review this attempt"} className="flex min-h-0 flex-1 flex-col text-gray-200 outline-none">
+        {/* only this part scrolls: the main button stays in reach on a phone */}
+        <div className="min-h-0 space-y-5 overflow-y-auto px-5 pb-1">
+          {!preview && own.length > 0 && (
+            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+              {verdict.detail && <p className="text-[18px] text-gray-300">{verdict.detail}</p>}
+              <div className="-ml-2 flex flex-wrap text-[22px]" role="group" aria-label="Your moves">
+                {mineAsTold.map((m, i) => {
+                  const bad = verdict.at === i;
+                  const cls = `min-h-10 min-w-10 rounded-lg px-2 text-center ${bad ? "font-bold underline decoration-2 underline-offset-[6px]" : "text-gray-300"} ${pickedMove === i ? "bg-white/[0.12]" : ""}`;
+                  const style = bad ? { color: "var(--insight-slow)" } : undefined;
+                  return c?.stage ? (
+                    <button key={i} type="button" className={`${cls} hover:bg-white/[0.08]`} style={style} aria-pressed={pickedMove === i} title={bad ? "Here you went another way. Show the shortest way from here" : "Show the shortest way from here"} aria-label={`Your move ${i + 1}, ${m}${bad ? ", here you went another way" : ""}. Show the shortest way from here`} onClick={() => void fromMove(i)}>
+                      {m}
+                    </button>
+                  ) : (
+                    <span key={i} className={`${cls} py-1`} style={style}>
+                      {m}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
-        {error && (
-          <p role="status" className="text-[15px]" style={{ color: "var(--insight-slow)" }}>
-            {error}
-          </p>
-        )}
-        {mine && c ? (
-          <AttemptReplay attempt={attempt} mask={mask} />
-        ) : wait ? (
-          <p role="status" className="py-24 text-[18px] text-gray-400">
-            Working out the solution
-          </p>
-        ) : shown && setup ? (
-          <div className="space-y-2">
-            {!!shown.reasons?.length && <p className="text-[15px] text-gray-300">{shown.reasons.join(", ")}</p>}
-            <StepPlayer setup={setup} tokens={shown.tokens} steps={shown.steps} mask={mask} startAt={shown.startAt} options={options} />
-          </div>
-        ) : (
-          c && <AttemptReplay attempt={attempt} mask={mask} />
-        )}
-        {mine ? (
-          <button type="button" className={primary} onClick={() => setMine(false)}>
-            Back to the solution
-          </button>
-        ) : shown || wait ? (
-          cube?.session && (
-            <button type="button" className={primary} disabled={wait} onClick={() => setFollowing(true)}>
-              Follow on my cube
+          )}
+          {error && (
+            <p role="status" className="text-[15px]" style={{ color: "var(--insight-slow)" }}>
+              {error}
+            </p>
+          )}
+          {mine && c ? (
+            <AttemptReplay attempt={attempt} mask={mask} />
+          ) : wait ? (
+            <p role="status" className="py-24 text-[18px] text-gray-400">
+              Working out the solution
+            </p>
+          ) : shown && setup ? (
+            <div className="space-y-2">
+              {shown.front && <p className="text-[22px] text-gray-100">Turn the whole cube first: {shown.front} in front.</p>}
+              {/* the verdict has said why already, unless another one was picked */}
+              {(picked || !verdict.detail) && !!shown.reasons?.length && <p className="text-[15px] text-gray-300">{sentence(shown.reasons)}</p>}
+              <StepPlayer setup={setup} tokens={shown.tokens} steps={shown.steps} mask={mask} startAt={shown.startAt} options={options} />
+              {coach === "late" && advised.length > 0 && !picked && (
+                <button
+                  type="button"
+                  className="-ml-2 min-h-10 rounded-lg px-2 text-[18px] font-semibold text-gray-100 underline underline-offset-4 hover:bg-white/[0.08]"
+                  onClick={() => setCoach("used")}
+                >
+                  Show the easiest solution
+                </button>
+              )}
+            </div>
+          ) : (
+            c && <AttemptReplay attempt={attempt} mask={mask} />
+          )}
+        </div>
+        <div className="mt-auto shrink-0 px-5 pb-5 pt-4 empty:pt-0">
+          {mine ? (
+            <button type="button" className={primary} onClick={() => setMine(false)}>
+              Back to the solution
             </button>
-          )
-        ) : (
-          c && retry
-        )}
+          ) : shown || wait ? (
+            cube?.session && (
+              <button type="button" className={primary} disabled={wait} onClick={() => setFollowing(true)}>
+                Follow on my cube
+              </button>
+            )
+          ) : (
+            c && retry
+          )}
+        </div>
       </div>
     </OverlayModal>
   );
