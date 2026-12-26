@@ -106,7 +106,7 @@ export function DelayPanel() {
         </button>
         {start("Measure again", SECOND)}
       </div>
-      <p className="text-[15px] text-gray-400">It holds the kind of cube, your browser and the times below. No name, no address, no solves.</p>
+      <p className="text-[15px] text-gray-400">It holds the kind of cube, your browser, whether it uses the graphics card, and the times below. No name, no address, no solves.</p>
       <pre className="max-w-full overflow-x-auto whitespace-pre-wrap rounded-xl bg-white/[0.04] p-4 font-mono text-[15px] leading-relaxed text-gray-300">{text}</pre>
     </Panel>
   );

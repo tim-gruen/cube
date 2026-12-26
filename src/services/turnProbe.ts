@@ -6,6 +6,7 @@
  */
 
 import type { Measurement, TurnSample } from "../logic/turnReport";
+import { graphics } from "./graphics";
 
 const MAX_TURNS = 3000;
 const NO_CHANGE_MS = 400;
@@ -18,7 +19,7 @@ interface CubeMessage {
 }
 
 class TurnProbe {
-  readonly data: Measurement = { turns: [], gyro: 0, corrected: 0, filledIn: 0, disconnects: 0, busy: [], frame: null, forMs: 0 };
+  readonly data: Measurement = { turns: [], gyro: 0, corrected: 0, filledIn: 0, disconnects: 0, busy: [], frame: null, forMs: 0, software: graphics().software };
   private readonly started = performance.now();
   private readonly long: PerformanceObserver | null = null;
   /** Turns taken in and not on the screen yet. */

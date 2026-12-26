@@ -13,7 +13,7 @@ function measured({ scrambles = 8, wake = 0, paint = 20, firstPaint = 20, drift 
       turns.push({ arrived, cube: clock ? at * (1 + drift) + 987_654 : null, handled: arrived + 2, painted: arrived + (i ? paint : firstPaint), again: false });
     }
   }
-  return { turns, gyro: 3000, corrected: 0, filledIn: 0, disconnects: 0, busy: [], frame: 16.7, forMs: at };
+  return { turns, gyro: 3000, corrected: 0, filledIn: 0, disconnects: 0, busy: [], frame: 16.7, forMs: at, software: false };
 }
 
 describe("turnReport", () => {
@@ -42,6 +42,16 @@ describe("turnReport", () => {
 
   it("the app is slow", () => {
     expect(verdict(measured({ firstPaint: 140 }))).toBe("The app is slow here: 140 ms from the cube's message to the picture.");
+  });
+
+  it("drawn without the graphics card: the cause only if it is slow", () => {
+    for (const slow of [{ firstPaint: 300 }, { paint: 300 }]) {
+      expect(verdict({ ...measured(slow), software: true })).toMatch(/^Your browser draws without the graphics card: .* 300 ms .*Chrome.*Edge/);
+      expect(verdict({ ...measured(slow), software: null })).not.toContain("graphics card");
+    }
+    expect(verdict({ ...measured(), software: true })).toStartWith("Nothing is slow");
+    const line = (software: boolean | null) => reportText({ ...measured(), software }, { cube: "x", battery: null, browser: "x", version: "x" }).match(/Graphics card: .*/)![0];
+    expect([true, false, null].map(line)).toEqual(["Graphics card: no", "Graphics card: yes", "Graphics card: not told"]);
   });
 
   it("the computer is busy now and then", () => {

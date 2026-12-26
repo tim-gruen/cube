@@ -40,6 +40,8 @@ export interface Measurement {
   /** ms from one frame to the next, the usual. */
   frame: number | null;
   forMs: number;
+  /** The browser draws without the graphics card (services/graphics); null: it does not say. */
+  software: boolean | null;
 }
 
 /** The hands were still for this long before a turn: the first of a new scramble. */
@@ -155,6 +157,10 @@ export function turnReport(m: Measurement): TurnReport {
   };
 }
 
+/** From the cube's message to the picture: more is seen as late. */
+const SLOW_MS = 60;
+const TURN_ON_GRAPHICS =
+  'In Chrome open Settings, then System, in Edge Settings, then System and performance. Turn on "Use graphics acceleration when available" and restart the browser. If it is on already, update the graphics driver.';
 /** One or two messages lost in a few scrambles happen with any cube. */
 const MANY_LOST = 3;
 /** Fewer say nothing: some first turns after a pause, and some others. */
@@ -165,9 +171,12 @@ const enough = (r: TurnReport) => (r.first.shown?.n ?? 0) >= ENOUGH.first && (r.
 export function verdict(m: Measurement, r = turnReport(m)): string {
   if (!enough(r)) return `Not enough turns yet. ${ENOUGH.first} pauses of a few seconds are needed, with ${ENOUGH.later} turns between them.`;
   const app = r.first.shown!.median;
+  const drawing = Math.max(app, r.later.shown!.median);
+  if (m.software && drawing > SLOW_MS)
+    return `Your browser draws without the graphics card: a turn is on the screen ${Math.round(drawing)} ms after the cube's message. ${TURN_ON_GRAPHICS}`;
   // One long wait in between is not how this cube wakes: here too some pauses are needed.
   const air = r.first.air && r.later.air && r.first.air.n >= ENOUGH.first ? r.first.air.median - r.later.air.median : 0;
-  if (app > 60) return `The app is slow here: ${Math.round(app)} ms from the cube's message to the picture.`;
+  if (app > SLOW_MS) return `The app is slow here: ${Math.round(app)} ms from the cube's message to the picture.`;
   if (air > 60) return `The cube is slow to wake: after a pause its first message comes ${Math.round(air)} ms later than the others. The app then shows it within ${Math.round(app)} ms.`;
   // A turn taken from the cube's report is often sent again as well: that is one lost, not two.
   const lost = Math.max(r.again, m.filledIn) + r.together + m.corrected;
@@ -186,6 +195,7 @@ export function reportText(m: Measurement, about: { cube: string; battery: numbe
     `App: ${about.version}`,
     `Cube: ${about.cube}, battery ${about.battery === null ? "not known" : `${about.battery} %`}`,
     `Browser: ${about.browser}`,
+    `Graphics card: ${m.software === null ? "not told" : m.software ? "no" : "yes"}`,
     `Measured: ${Math.round(m.forMs / 1000)} s, ${r.turns} turns`,
     "",
     verdict(m, r),
