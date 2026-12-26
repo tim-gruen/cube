@@ -1,13 +1,12 @@
 /**
  * Solves' orientation tracks (logic/orientationTrack: the gyro's calibrated
  * orientation through a solve, recorded when counting rotations is on) —
- * kept in IndexedDB, keyed by solve id, NOT in the solves' localStorage
- * blob (nact_solves is near its quota; a track is a few KB a solve).
+ * kept in an IndexedDB of their own, keyed by solve id, not in the solve
+ * records (a track is a few KB, and most views never need one).
  *
  * - The solve record carries `hasOrientationTrack: true`; the track is the
  *   base64 string encodeTrack made (version byte first).
- * - Deleting solves deletes their tracks (solveStore — also the oldest
- *   ones its quota fallback drops); "Clear all solve history" clears them;
+ * - Deleting solves deletes their tracks (solveStore); "Clear all solve history" clears them;
  *   an import prunes the tracks of solves the imported history lacks.
  * - Backups (Settings → Export / Import) carry them under BACKUP_KEY as
  *   { [solveId]: track } — an older build ignores the key, an older backup
@@ -78,11 +77,14 @@ export function clearOrientationTracks(): Promise<void> {
 /** Every track: { [solveId]: track }. */
 export async function allOrientationTracks(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const [keys, values] = await Promise.all([
-    withStore<IDBValidKey[]>("readonly", (s) => s.getAllKeys()),
-    withStore<unknown[]>("readonly", (s) => s.getAll()),
-  ]);
-  if (!keys || !values || keys.length !== values.length) return out;
+  // One transaction: a track saved in between must not make the two lists differ.
+  let all: IDBRequest<unknown[]> | undefined;
+  const keys = await withStore<IDBValidKey[]>("readonly", (s) => {
+    all = s.getAll();
+    return s.getAllKeys();
+  });
+  const values = all?.result;
+  if (!keys || !values) return out;
   keys.forEach((k, i) => {
     if (typeof k === "string" && typeof values[i] === "string") out[k] = values[i] as string;
   });

@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import "../testSetup";
+import { attemptRecords, recordDb, solveRecords } from "./db";
+import { buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
+import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
+import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
+import type { SolveRecord, StoredSession } from "../types/solve";
+import type { TrainerAttempt } from "../types/trainer";
+
+// The app's own database, here without IndexedDB (dbRecords.test.ts has the same calls with it).
+
+const T = 1_796_000_000_000;
+const moves = [{ move: "R", timestamp: 1100, relativeMs: 100, phase: "active" as const }];
+const solve = (id: string, over: Partial<SolveRecord> = {}) =>
+  ({ id, sessionId: "main", endedAt: T, timerStartedAt: 1000, timeMs: 9000, scramble: "R U", scrambleMoves: ["R", "U"], moves, reducedMoves: ["R"], cfop: [], roux: [], lbl: [], isDNF: false, ...over }) as unknown as SolveRecord;
+const attempt = (id: string) => ({ id, type: "cross", endedAt: T, timeMs: 900, scramble: "", moves, targetLength: 3 }) as unknown as TrainerAttempt;
+const session = (id: string, name: string) =>
+  ({ id, name, inspectionMode: "wca", inputMethod: "cube", startingStage: "scratch", solveMethod: "CFOP", customInspectionSeconds: 15, moveCountOnly: false }) as StoredSession;
+
+/** The previous build's import, export and read, as far as they touch the history. */
+const previous = {
+  import(text: string) {
+    localStorage.clear();
+    for (const [k, v] of Object.entries(JSON.parse(text))) if (["nact_solves", "nact_sessions", "nact_trainer_attempts"].some((p) => k.startsWith(p))) localStorage.setItem(k, JSON.stringify(v));
+  },
+  solves: (): SolveRecord[] =>
+    (JSON.parse(localStorage.getItem("nact_solves") ?? "[]") as SolveRecord[]).map((s) => ({
+      ...s,
+      moves: s.moves.map(({ move, relativeMs }) => ({ move, relativeMs, timestamp: s.timerStartedAt + relativeMs, phase: "active" as const })),
+      scrambleMoves: s.scramble.trim().split(/\s+/).filter(Boolean),
+      reducedMoves: ["R"],
+    })),
+  attempts: () => JSON.parse(localStorage.getItem("nact_trainer_attempts") ?? "[]") as TrainerAttempt[],
+};
+
+beforeEach(() => localStorage.clear());
+afterEach(() => localStorage.clear());
+
+describe("backup", () => {
+  const fill = () => {
+    saveSession(session("main", "Main"));
+    saveSolve(solve("a"));
+    saveSolve(solve("b", { endedAt: T + 1 }));
+    saveTrainerAttempt(attempt("x"));
+  };
+
+  it("round trip", async () => {
+    fill();
+    const text = JSON.stringify(await buildBackup());
+    localStorage.clear();
+    saveSolve(solve("other"));
+    expect(await importBackup(text)).toEqual({ invalid: 0 });
+    expect(getSolves()).toEqual([solve("a"), solve("b", { endedAt: T + 1 })]);
+    expect(getTrainerAttempts()).toEqual([attempt("x")]);
+    expect(getSessions()).toHaveLength(1);
+  });
+
+  it("the previous build can import it", async () => {
+    fill();
+    previous.import(JSON.stringify(await buildBackup()));
+    expect(previous.solves()).toEqual([solve("a"), solve("b", { endedAt: T + 1 })]);
+    expect(previous.attempts()).toEqual([attempt("x")]);
+  });
+
+  it("an old backup (full records) imports; keys it lacks stay", async () => {
+    saveTrainerAttempt(attempt("x"));
+    await importBackup(JSON.stringify({ nact_solves: [solve("a"), { id: "bad" }], nact_sessions: [session("main", "Main")] }));
+    expect(getSolves()).toEqual([solve("a")]);
+    expect(getTrainerAttempts()).toHaveLength(1);
+  });
+
+  it("a file that is no backup changes nothing", async () => {
+    fill();
+    for (const text of ["nope", "[]", '{"nact_solves":{}}', '{"nact_solves":[{"id":1}]}']) expect(importBackup(text)).rejects.toThrow(SyntaxError);
+    await Promise.resolve();
+    expect(getSolves()).toHaveLength(2);
+  });
+
+  it("merge adds solves and attempts, into the session of the same name", async () => {
+    fill();
+    const r = await mergeBackupFile(
+      JSON.stringify({ nact_solves: [solve("a"), solve("c", { sessionId: "there", endedAt: T - 1 })], nact_sessions: [session("there", "Main")], nact_trainer_attempts: [attempt("x"), attempt("y"), null] })
+    );
+    expect(r).toEqual({ added: 1, skipped: 1, invalid: 0, sessionsAdded: 0, attemptsAdded: 1 });
+    expect(getSolves().map((s) => [s.id, s.sessionId])).toEqual([["c", "main"], ["a", "main"], ["b", "main"]]);
+    expect(getTrainerAttempts().map((a) => a.id)).toEqual(["x", "y"]);
+  });
+
+  it("a merge that does not fit changes nothing", async () => {
+    fill();
+    const before = [localStorage.getItem("nact_solves"), localStorage.getItem("nact_sessions")];
+    const real = localStorage.setItem;
+    localStorage.setItem = (k: string, v: string) => {
+      if (k === "nact_solves") throw new DOMException("full", "QuotaExceededError");
+      real.call(localStorage, k, v);
+    };
+    try {
+      const p = mergeBackupFile(JSON.stringify({ nact_solves: [solve("c", { sessionId: "new" })], nact_sessions: [session("new", "New")] }));
+      await expect(p).rejects.toThrow();
+    } finally {
+      localStorage.setItem = real;
+    }
+    expect([localStorage.getItem("nact_solves"), localStorage.getItem("nact_sessions")]).toEqual(before);
+  });
+
+  it("clearing: solves and sessions, trainer attempts apart", async () => {
+    fill();
+    await clearSolveHistory();
+    expect([getSolves().length, getSessions().length, getTrainerAttempts().length]).toEqual([0, 0, 1]);
+    await clearTrainerHistory();
+    expect(getTrainerAttempts()).toEqual([]);
+    expect(recordDb.mode).toBe("local");
+    expect(solveRecords.size + attemptRecords.size).toBe(0);
+  });
+});
