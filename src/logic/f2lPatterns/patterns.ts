@@ -1,0 +1,522 @@
+/**
+ * What many F2Ls show that one cannot: which pairs are not found in time, when
+ * looking ahead breaks down, which cases have no good solution yet, and how
+ * many turns too many it all takes.
+ *
+ * "Broke" is one thing throughout: before or at this pair there was a stop, or
+ * turns that achieved nothing (read.ts). It never says why: cubes show turns
+ * and gaps.
+ *
+ * A statement is made only when all of these hold (as logic/coach/findings):
+ *
+ *   1. enough of its own (MIN_GROUP), and enough F2Ls at all (MIN_F2LS);
+ *   2. after Holm's correction over every question of its family, less than
+ *      ALPHA chance that any of them is luck;
+ *   3. an amount that matters (MIN_MORE, MIN_EXCESS), not just "more than none";
+ *   4. the newest F2Ls still show at least half of it.
+ *
+ * Each question about habits compares the solver's pairs with his other pairs
+ * of the same kind of F2L and the same place in the order (Mantel–Haenszel), so
+ * that a slot always taken last is not blamed for coming last. Of findings
+ * that are the same pairs said twice (the back left slot, pieces at the back
+ * left), only the one that explains more is kept: the others are asked again
+ * among pairs alike in it.
+ *
+ * Cases ask about turns, which the beat does not change, so tries and solves
+ * count together there; turns lost by getting lost are left out of them.
+ *
+ * `cost` is turns an F2L, a wait counted as the turns it had room for: so a
+ * slot, a case and a beat rank against each other.
+ *
+ * Too little for a statement is no reason for silence: `slots` are plain
+ * counts, and `more` says how many tries are missing.
+ *
+ * Pure. Measured in patterns.test.ts.
+ */
+
+import { type Change, change, holm, mean, tTail, winsor } from "../coach/stats";
+import type { PairSlot } from "../lookahead/turns";
+import { GOAL, PASSES, SET, type WeaknessKey } from "./howTo";
+import type { LostKind } from "./read";
+import type { F2lRow, PairRow, Source } from "./rows";
+
+/** The newest F2Ls looked at, of each source. Longer ago is another solver. */
+export const WINDOW: Record<Source, number> = { drill: 120, solve: 250 };
+/** From here on there is something to show: 40 pairs. */
+export const MIN_F2LS = 10;
+export const ALPHA = { habits: 0.03, cases: 0.02, waste: 0.01 };
+/** Pairs of the kind asked about, and others to compare with. */
+export const MIN_GROUP = 8;
+const MIN_REST = 12;
+/** It has to break this much more often. */
+export const MIN_MORE = 0.12;
+/** The beat: from one on, this much more often. */
+const MIN_PACE_MORE = 0.2;
+/** Turns over a good solution before a case is worth a word: an own way may be one longer. */
+export const MIN_EXCESS = 2;
+/** With a piece stuck the way out is improvised: more is allowed. */
+const MIN_STUCK_EXCESS = 3;
+/** Tries of one case. */
+export const MIN_CASE = 4;
+/** A case that broke this much more often than the others is lost, whatever its turns. */
+const MIN_CASE_MORE = 0.25;
+/** A pair before it this long is a long one. */
+export const LONG = 10;
+const ALL_SLOTS: readonly PairSlot[] = ["BL", "BR", "FL", "FR"];
+
+export type HabitKind = "slot" | "back" | "hidden" | "stuck" | "order" | "long" | "after-back" | "turned";
+export interface Habit {
+  kind: HabitKind;
+  /** As held (as at the start of an F2L where no gyroscope knew). */
+  slot?: PairSlot;
+  /** 1 … 4. */
+  order?: number;
+  /** Pairs of the kind, and how many broke. */
+  n: number;
+  broke: number;
+  /** The others. */
+  restN: number;
+  restBroke: number;
+  p: number;
+  cost: number;
+}
+export interface PaceLimit {
+  /** The fastest beat it held at, the slowest it broke at. */
+  holds: number;
+  breaks: number;
+  below: { n: number; broke: number };
+  above: { n: number; broke: number };
+  p: number;
+  cost: number;
+}
+export interface WeakCase {
+  caseId: string;
+  /** As held (see Habit): where most of the turns are lost. */
+  slot: PairSlot;
+  n: number;
+  used: number;
+  good: number;
+  broke: number;
+  /** Different ways of solving it in that slot. */
+  ways: number;
+  why: "long" | "lost" | "many";
+  /** Null: seen in every try, not tested ("many"). */
+  p: number | null;
+  cost: number;
+  /** The example is how it is mostly done; false: one of several ways, or of the tries that went wrong. */
+  usual: boolean;
+  /** A try of it that took too many turns: the F2L's id and the slot by its colours. */
+  example: { id: string; src: Source; slot: PairSlot };
+}
+/** Pairs with a piece stuck in another slot, taken out the long way. */
+export interface StuckCost {
+  n: number;
+  used: number;
+  good: number;
+  p: number;
+  cost: number;
+  example: { id: string; src: Source; slot: PairSlot };
+}
+/** How often an F2L had turns that achieved nothing, or a pair put in wrong. */
+export interface Waste {
+  key: "f2l-filler" | "f2l-wrong";
+  /** F2Ls with it, of how many. */
+  n: number;
+  f2ls: number;
+  /** Turns each time. */
+  turns: number;
+  p: number;
+  cost: number;
+}
+export interface SlotCount {
+  slot: PairSlot;
+  n: number;
+  stops: number;
+  lost: number;
+  /** One or the other. */
+  broke: number;
+}
+export interface Efficiency {
+  f2ls: number;
+  used: number;
+  good: number;
+  /** Turns over good solutions: the newer half against the older one; null: too few to say. */
+  trend: Change | null;
+}
+export type Statement = { type: "habit"; habit: Habit } | { type: "pace"; pace: PaceLimit } | { type: "case"; weak: WeakCase } | { type: "stuck"; stuck: StuckCost } | { type: "waste"; waste: Waste };
+
+export interface Report {
+  f2ls: Record<Source, number>;
+  /** At least MIN_F2LS. */
+  enough: boolean;
+  /** F2Ls missing until then. */
+  more: number;
+  /** At most three, by cost. */
+  statements: Statement[];
+  /** Every weak case, by cost (at most eight). */
+  weak: WeakCase[];
+  slots: Record<Source, SlotCount[]>;
+  /** Slots as held (gyroscope); false: as at the start of an F2L. */
+  held: Record<Source, boolean>;
+  /** How often each place in the order broke, by source. */
+  order: Record<Source, { n: number; broke: number }[]>;
+  efficiency: Record<Source, Efficiency | null>;
+}
+
+const costOf = (s: Statement) => (s.type === "habit" ? s.habit.cost : s.type === "pace" ? s.pace.cost : s.type === "case" ? s.weak.cost : s.type === "stuck" ? s.stuck.cost : s.waste.cost);
+
+/** A pair that could have been looked for, with what came before it. */
+interface Asked {
+  p: PairRow;
+  row: F2lRow;
+  prev: PairRow | null;
+  /** As held where the source knows it, else the cross frame's; null: not known just here. */
+  slot: PairSlot | null;
+  broke: boolean;
+  /** Of the newest third. */
+  recent: boolean;
+  stratum: string;
+}
+
+const brokeAt = (p: PairRow) => p.stop || p.lost > 0;
+/** Turns the solver would have had for it; one very long stop is not ten. */
+const lostTurns = (p: PairRow) => p.lost + (p.stop ? Math.min(12, p.wait ?? 0) : 0);
+
+/** Upper tail of the normal distribution (many degrees of freedom of the t). */
+const zTail = (z: number) => tTail(z, 1e4);
+
+/** Does `is` break more often than the rest, in strata alike in everything else? One-sided, with the continuity correction. */
+function moreOften(xs: readonly Asked[], is: (a: Asked) => boolean, stratum: (a: Asked) => string): { p: number; more: number } {
+  const strata = new Map<string, { a: number; n1: number; b: number; n0: number }>();
+  for (const x of xs) {
+    const k = stratum(x);
+    let s = strata.get(k);
+    if (!s) strata.set(k, (s = { a: 0, n1: 0, b: 0, n0: 0 }));
+    if (is(x)) {
+      s.n1++;
+      if (x.broke) s.a++;
+    } else {
+      s.n0++;
+      if (x.broke) s.b++;
+    }
+  }
+  let diff = 0;
+  let variance = 0;
+  let weight = 0;
+  let more = 0;
+  for (const { a, n1, b, n0 } of strata.values()) {
+    const n = n1 + n0;
+    if (!n1 || !n0) continue;
+    const m = a + b;
+    diff += a - (n1 * m) / n;
+    variance += (n1 * n0 * m * (n - m)) / (n * n * (n - 1));
+    const w = (n1 * n0) / n;
+    weight += w;
+    more += w * (a / n1 - b / n0);
+  }
+  if (!weight || variance <= 0) return { p: 1, more: 0 };
+  return { p: zTail((diff - 0.5) / Math.sqrt(variance)), more: more / weight };
+}
+
+const count = (xs: readonly Asked[]) => ({ n: xs.length, broke: xs.filter((x) => x.broke).length });
+
+interface Question {
+  habit: Pick<Habit, "kind" | "slot" | "order">;
+  is: (a: Asked) => boolean;
+  /** Left out of the comparison: nothing is known of it. */
+  known?: (a: Asked) => boolean;
+  /** The order itself is asked about: not a stratum then. */
+  order?: true;
+}
+
+const QUESTIONS: readonly Question[] = [
+    ...ALL_SLOTS.map((slot): Question => ({ habit: { kind: "slot", slot }, is: (a) => a.slot === slot, known: (a) => a.slot !== null })),
+    { habit: { kind: "back" }, is: (a) => a.p.held?.[0] === "B", known: (a) => a.p.held !== null },
+    { habit: { kind: "hidden" }, is: (a) => a.p.hidden === true, known: (a) => a.p.hidden !== null },
+    { habit: { kind: "after-back" }, is: (a) => a.prev?.into?.[0] === "B", known: (a) => a.prev !== null && a.prev.into !== null },
+    { habit: { kind: "stuck" }, is: (a) => a.p.corner === "other" || a.p.edge === "other" },
+    ...[1, 2, 3, 4].map((order): Question => ({ habit: { kind: "order", order }, is: (a) => a.p.n === order, order: true, known: (a) => order === 1 || a.p.n > 1 })),
+    { habit: { kind: "long" }, is: (a) => a.prev!.used >= LONG, known: (a) => a.prev !== null },
+    { habit: { kind: "turned" }, is: (a) => a.p.turned, known: (a) => a.prev !== null },
+];
+
+function habits(xs: readonly Asked[], f2ls: number): Habit[] {
+  const out: Habit[] = [];
+  const chosen: Question[] = [];
+  // the strongest first; then the others among pairs alike in it
+  for (let round = 0; round < 3; round++) {
+    const open = QUESTIONS.filter((q) => !chosen.includes(q)).flatMap((q) => {
+      const pool = q.known ? xs.filter(q.known) : xs;
+      const mine = pool.filter(q.is);
+      const rest = pool.filter((a) => !q.is(a));
+      if (mine.length < MIN_GROUP || rest.length < MIN_REST) return [];
+      const stratum = (a: Asked) => `${a.row.src}${q.order ? "" : a.stratum}${chosen.map((c) => +c.is(a)).join("")}`;
+      return [{ q, pool, mine, rest, stratum, ...moreOften(pool, q.is, stratum) }];
+    });
+    const ps = holm(open.map((o) => o.p));
+    const found = open
+      .map((o, i) => ({ ...o, p: ps[i] }))
+      .filter((o) => {
+        if (o.p >= ALPHA.habits || o.more < MIN_MORE) return false;
+        const newest = o.pool.filter((a) => a.recent);
+        return newest.filter(o.q.is).length < MIN_GROUP || moreOften(newest, o.q.is, o.stratum).more >= o.more / 2;
+      })
+      .map((o) => {
+        const broken = o.mine.filter((a) => a.broke);
+        return { ...o, cost: ((o.more * o.mine.length) / f2ls) * mean(broken.map((a) => lostTurns(a.p))) };
+      })
+      .sort((a, b) => a.p - b.p || b.cost - a.cost)[0];
+    if (!found) break;
+    chosen.push(found.q);
+    const [m, r] = [count(found.mine), count(found.rest)];
+    out.push({ ...found.q.habit, n: m.n, broke: m.broke, restN: r.n, restBroke: r.broke, p: found.p, cost: found.cost });
+  }
+  return out;
+}
+
+/** The beat from which on it breaks down. The drill's own pairs only: a timed solve has no beat. */
+function paceLimit(xs: readonly Asked[], f2ls: number): PaceLimit | null {
+  const drill = xs.filter((a) => a.row.pace !== null);
+  const paces = [...new Set(drill.map((a) => a.row.pace!))].sort((a, b) => a - b);
+  const cuts = paces.slice(1).flatMap((breaks, i) => {
+    const above = drill.filter((a) => a.row.pace! >= breaks);
+    const below = drill.filter((a) => a.row.pace! < breaks);
+    if (above.length < MIN_REST || below.length < MIN_REST) return [];
+    return [{ holds: paces[i], breaks, above, below, ...moreOften(drill, (a) => a.row.pace! >= breaks, (a) => a.stratum) }];
+  });
+  const best = cuts.sort((a, b) => a.p - b.p)[0];
+  if (!best) return null;
+  const p = Math.min(1, best.p * cuts.length);
+  if (p >= ALPHA.habits || best.more < MIN_PACE_MORE) return null;
+  // got past it since: no limit any more
+  const rate = (xs: readonly Asked[]) => xs.filter((a) => a.broke).length / xs.length;
+  const now = best.above.filter((a) => a.recent);
+  if (now.length >= MIN_GROUP && rate(now) - rate(best.below) < best.more / 2) return null;
+  const broken = best.above.filter((a) => a.broke);
+  return { holds: best.holds, breaks: best.breaks, below: count(best.below), above: count(best.above), p, cost: ((best.more * best.above.length) / f2ls) * mean(broken.map((a) => lostTurns(a.p))) };
+}
+
+/** Kinds of lost moments, and the share of F2Ls that may have one before it is a habit. */
+const WASTE: Record<Waste["key"], { kinds: readonly LostKind[]; usual: number }> = {
+  "f2l-filler": { kinds: ["to-and-fro", "undone", "detour"], usual: 0.35 },
+  "f2l-wrong": { kinds: ["wrong"], usual: 0.2 },
+};
+const wasted = (r: F2lRow, key: Waste["key"]) => r.pairs.filter((p) => p.kinds.some((k) => WASTE[key].kinds.includes(k)));
+function wastes(rows: readonly F2lRow[]): Waste[] {
+  const keys = Object.keys(WASTE) as Waste["key"][];
+  const all = keys.map((key): Waste & { still: boolean } => {
+    const has = rows.filter((r) => wasted(r, key).length > 0);
+    const turns = has.reduce((a, r) => a + wasted(r, key).reduce((b, p) => b + p.lost, 0), 0);
+    const newest = rows.slice(0, Math.max(MIN_F2LS, Math.ceil(rows.length / 3)));
+    const still = newest.filter((r) => wasted(r, key).length > 0).length / newest.length >= WASTE[key].usual;
+    return { key, n: has.length, f2ls: rows.length, turns: turns / Math.max(1, has.length), p: binomialTail(has.length, rows.length, WASTE[key].usual), cost: turns / rows.length, still };
+  });
+  const ps = holm(all.map((w) => w.p));
+  return all.flatMap(({ still, ...w }, i) => (still && ps[i] < ALPHA.waste ? [{ ...w, p: ps[i] }] : []));
+}
+
+interface Try {
+  p: PairRow;
+  row: F2lRow;
+  /** Turns over a good solution, those that achieved nothing left out. */
+  over: number;
+  slot: PairSlot;
+}
+const groupBy = <T>(xs: readonly T[], key: (x: T) => string) => {
+  const out = new Map<string, T[]>();
+  for (const x of xs) {
+    const k = key(x);
+    const l = out.get(k);
+    if (l) l.push(x);
+    else out.set(k, [x]);
+  }
+  return out;
+};
+/** The newest try of the way used most in a slot. */
+function usualTry(ts: readonly Try[]): { t: Try; usual: boolean; share: number; ways: number } {
+  const ways = [...groupBy(ts, (t) => t.p.way).values()].sort((a, b) => b.length - a.length);
+  const long = ts.filter((t) => t.p.used > t.p.good!).sort((a, b) => a.p.used - b.p.used);
+  // no usual way, or one that is good: a middling one of those that were not
+  const usual = ways[0].length > 1 && ways[0][0].p.used > ways[0][0].p.good!;
+  return { t: usual ? ways[0][0] : (long[Math.floor(long.length / 2)] ?? ways[0][0]), usual, share: ways[0].length / ts.length, ways: ways.length };
+}
+
+function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: StuckCost | null } {
+  const tries = rows.flatMap((row) => row.pairs.flatMap((p): Try[] => (p.good === null || !p.way ? [] : [{ p, row, over: p.used - p.lost - p.good, slot: p.into ?? p.slot }])));
+  if (rows.length < MIN_F2LS) return { weak: [], stuck: null };
+  const cases = tries.filter((t) => t.p.caseId !== null);
+  const trapped = tries.filter((t) => t.p.caseId === null);
+  // one spread for all cases: four tries of one cannot tell theirs
+  const groups = [...groupBy(cases, (t) => t.p.caseId!)].filter(([, ts]) => ts.length >= MIN_CASE);
+  const spread = (gs: readonly (readonly Try[])[]) => {
+    let ss = 0;
+    let df = 0;
+    for (const ts of gs) {
+      const xs = winsor(ts.map((t) => t.over));
+      const m = mean(xs);
+      ss += xs.reduce((a, x) => a + (x - m) ** 2, 0);
+      df += xs.length - 1;
+    }
+    // never less than a turn: a history without any noise proves nothing either
+    return { sd: Math.max(1, Math.sqrt(ss / Math.max(1, df))), df: Math.max(1, df) };
+  };
+  const s = spread(groups.map(([, ts]) => ts));
+  const rate = (ts: readonly Try[]) => ts.filter((t) => brokeAt(t.p)).length / Math.max(1, ts.length);
+  const asked = groups.flatMap(([caseId, ts]) => {
+    const m = mean(winsor(ts.map((t) => t.over)));
+    const newest = ts.slice(0, Math.max(3, Math.ceil(ts.length / 3)));
+    const others = cases.filter((t) => t.p.caseId !== caseId);
+    const base = Math.max(0.02, rate(others));
+    const r = rate(ts);
+    const se = Math.sqrt((base * (1 - base)) / ts.length);
+    return [
+      { caseId, ts, why: "long" as const, p: tTail((m - MIN_EXCESS) / (s.sd / Math.sqrt(ts.length)), s.df), ok: m > MIN_EXCESS && mean(newest.map((t) => t.over)) >= m / 2 },
+      // the normal curve is no guide to a handful of tries
+      ...(ts.length >= 6 && base < 0.75 ? [{ caseId, ts, why: "lost" as const, p: binomialTail(ts.filter((t) => brokeAt(t.p)).length, ts.length, base), ok: r - base >= Math.max(MIN_CASE_MORE, se) && rate(newest) >= r / 2 }] : []),
+    ];
+  });
+  const stuckP = trapped.length >= MIN_REST ? tTail((mean(winsor(trapped.map((t) => t.over))) - MIN_STUCK_EXCESS) / (spread([trapped]).sd / Math.sqrt(trapped.length)), trapped.length - 1) : 1;
+  const ps = holm([...asked.map((a) => a.p), stuckP]);
+
+  const describe = (caseId: string, ts: readonly Try[], why: WeakCase["why"], p: number | null): WeakCase => {
+    const bySlot = [...groupBy(ts, (t) => t.slot).values()].sort((a, b) => b.reduce((x, t) => x + t.over + lostTurns(t.p), 0) - a.reduce((x, t) => x + t.over + lostTurns(t.p), 0));
+    const u = usualTry(bySlot[0]);
+    const over = why === "lost" ? mean(ts.map((t) => lostTurns(t.p))) : mean(ts.map((t) => t.over));
+    return {
+      caseId,
+      slot: bySlot[0][0].slot,
+      n: ts.length,
+      used: mean(ts.map((t) => t.p.used - (why === "long" ? t.p.lost : 0))),
+      good: mean(ts.map((t) => t.p.good!)),
+      broke: ts.filter((t) => brokeAt(t.p)).length,
+      ways: u.ways,
+      usual: u.usual,
+      why,
+      p,
+      cost: (Math.max(0, over) * ts.length) / rows.length,
+      example: { id: u.t.row.id, src: u.t.row.src, slot: u.t.p.slot },
+    };
+  };
+  const weak = new Map<string, WeakCase>();
+  asked.forEach((a, i) => {
+    if (ps[i] < ALPHA.cases && a.ok && !weak.has(a.caseId)) weak.set(a.caseId, describe(a.caseId, a.ts, a.why, ps[i]));
+  });
+  // many ways, none of them usual: seen, not inferred, so no test; listed only where they cost turns
+  for (const [caseId, ts] of groups)
+    if (!weak.has(caseId))
+      for (const own of groupBy(ts, (t) => t.slot).values()) {
+        const u = usualTry(own);
+        if (own.length >= MIN_CASE && u.ways >= 3 && u.share <= 0.5 && mean(own.map((t) => t.over)) >= MIN_EXCESS) {
+          weak.set(caseId, describe(caseId, own, "many", null));
+          break;
+        }
+      }
+  const stuckOver = mean(trapped.map((t) => t.over));
+  const typical = [...trapped].sort((a, b) => a.over - b.over)[Math.floor(trapped.length / 2)];
+  return {
+    weak: [...weak.values()].sort((a, b) => b.cost - a.cost).slice(0, 8),
+    stuck:
+      ps.at(-1)! < ALPHA.cases && stuckOver > MIN_STUCK_EXCESS
+        ? { n: trapped.length, used: mean(trapped.map((t) => t.p.used - t.p.lost)), good: mean(trapped.map((t) => t.p.good!)), p: ps.at(-1)!, cost: (stuckOver * trapped.length) / rows.length, example: { id: typical.row.id, src: typical.row.src, slot: typical.p.slot } }
+        : null,
+  };
+}
+/** P(at least k of n) when each has chance q. */
+function binomialTail(k: number, n: number, q: number): number {
+  let p = 0;
+  let c = (1 - q) ** n;
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) p += c;
+    c *= ((n - i) / (i + 1)) * (q / (1 - q));
+  }
+  return Math.min(1, p);
+}
+
+function efficiency(rows: readonly F2lRow[]): Efficiency | null {
+  const known = rows.filter((r) => r.good !== null && r.pairs.length >= 3);
+  if (!known.length) return null;
+  const over = known.map((r) => r.used - r.good!);
+  const half = Math.floor(known.length / 2);
+  return { f2ls: known.length, used: mean(known.map((r) => r.used)), good: mean(known.map((r) => r.good!)), trend: half >= 8 ? change(over.slice(half), over.slice(0, half)) : null };
+}
+
+const knowsGrip = (rows: readonly F2lRow[]) => {
+  const ps = rows.flatMap((r) => r.pairs);
+  return ps.length > 0 && ps.filter((p) => p.held !== null).length >= ps.length * 0.6;
+};
+/** The pairs of one source, newest F2L first, that could have been looked for. */
+const askedOf = (rows: readonly F2lRow[], held: boolean): Asked[] =>
+  rows.flatMap((row, i) =>
+    row.pairs.flatMap((p, k): Asked[] => (p.wait === null ? [] : [{ p, row, prev: k ? row.pairs[k - 1] : null, slot: held ? p.held : p.slot, broke: brokeAt(p), recent: i < Math.max(MIN_F2LS, rows.length / 3), stratum: String(p.n) }]))
+  );
+
+/** What a set of the drill is counted by: the pattern it was started from. */
+export interface Goal {
+  key: WeaknessKey;
+  habit?: Pick<Habit, "kind" | "slot" | "order">;
+  /** The beat to stay at ("f2l-pace"). */
+  holds?: number;
+}
+export interface SetResult {
+  /** Pairs in question that came in time; without a `habit`: tries that were as they should be. */
+  good: number;
+  n: number;
+  done: boolean;
+}
+/** `rows`: the set's; `passed`: how many of it passed. */
+export function setResult(goal: Goal, rows: readonly F2lRow[], passed: number): SetResult {
+  if (goal.habit) {
+    const { kind, slot, order } = goal.habit;
+    const q = QUESTIONS.find((x) => x.habit.kind === kind && x.habit.slot === slot && x.habit.order === order);
+    const mine = q ? askedOf(rows, knowsGrip(rows)).filter((a) => (!q.known || q.known(a)) && q.is(a)) : [];
+    const good = mine.filter((a) => !a.broke).length;
+    return { good, n: mine.length, done: mine.length > 0 && good / mine.length >= GOAL };
+  }
+  if (goal.key === "f2l-filler" || goal.key === "f2l-wrong") {
+    const key = goal.key;
+    const good = rows.filter((r) => !wasted(r, key).length).length;
+    return { good, n: rows.length, done: good >= rows.length - (key === "f2l-filler" ? 2 : 1) };
+  }
+  return { good: passed, n: rows.length, done: passed >= (PASSES / SET) * rows.length };
+}
+
+/** `rows` in any order. */
+export function patterns(all: readonly F2lRow[]): Report {
+  const newest = [...all].sort((a, b) => b.at - a.at);
+  const of = (src: Source) => newest.filter((r) => r.src === src).slice(0, WINDOW[src]);
+  const by: Record<Source, F2lRow[]> = { drill: of("drill"), solve: of("solve") };
+  const rows = [...by.drill, ...by.solve].sort((a, b) => b.at - a.at);
+  const f2ls = { drill: by.drill.length, solve: by.solve.length };
+  const enough = rows.length >= MIN_F2LS;
+  const held = { drill: knowsGrip(by.drill), solve: knowsGrip(by.solve) };
+
+  const asked = [...askedOf(by.drill, held.drill), ...askedOf(by.solve, held.solve)];
+  const slots = (src: Source): SlotCount[] =>
+    ALL_SLOTS.map((slot) => {
+      const mine = asked.filter((a) => a.row.src === src && a.slot === slot);
+      return { slot, n: mine.length, stops: mine.filter((a) => a.p.stop).length, lost: mine.filter((a) => a.p.lost > 0).length, broke: count(mine).broke };
+    });
+  const order = (src: Source) => [1, 2, 3, 4].map((n) => count(asked.filter((a) => a.row.src === src && a.p.n === n)));
+
+  const { weak, stuck } = turnsFindings(rows);
+  const pace = enough ? paceLimit(asked, Math.max(1, f2ls.drill)) : null;
+  const statements: Statement[] = [
+    ...(enough ? habits(asked, rows.length) : []).map((habit): Statement => ({ type: "habit", habit })),
+    ...(pace ? [{ type: "pace", pace } as const] : []),
+    ...(enough ? wastes(rows) : []).map((waste): Statement => ({ type: "waste", waste })),
+    ...(stuck ? [{ type: "stuck", stuck } as const] : []),
+    // one case may stand among the three; the list has the others
+    ...weak.filter((w) => w.p !== null).slice(0, 1).map((w): Statement => ({ type: "case", weak: w })),
+  ];
+  return {
+    f2ls,
+    enough,
+    more: Math.max(0, MIN_F2LS - rows.length),
+    statements: statements.sort((a, b) => costOf(b) - costOf(a)).slice(0, 3),
+    weak,
+    slots: { drill: slots("drill"), solve: slots("solve") },
+    held,
+    order: { drill: order("drill"), solve: order("solve") },
+    efficiency: { drill: efficiency(by.drill), solve: efficiency(by.solve) },
+  };
+}

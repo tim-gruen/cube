@@ -3,7 +3,7 @@ import { applyMoves, formatAlg, frameFor, invert, parseAlg, solvedState, transfo
 import type { CoachRow } from "../coach/types";
 import { type TryInput, hiddenPieces, judge, turnsOf } from "./judge";
 import { MAX_PACE, MIN_PACE, beatMs, nextPace, usualOf } from "./pace";
-import { headline, lineParts, reason } from "./words";
+import { fact, headline, lineParts } from "./words";
 
 const FRAME = frameFor("U", "F");
 /** Four pairs, as held (yellow up): front right, front left, back right, back left. */
@@ -41,7 +41,8 @@ describe("the judge", () => {
     expect(v).toMatchObject({ passed: true, why: null, turns: 16, inside: [] });
     expect(v.pairs.map((p) => p.slots)).toEqual([["FR"], ["FL"], ["BR"], ["BL"]]);
     expect(v.gaps.map((g) => [g.pair, g.stop])).toEqual([[2, false], [3, false], [4, false]]);
-    expect(headline(v, 16)).toStartWith("Passed");
+    expect(headline(v)).toBe("Passed");
+    expect(fact(v)).toBe(`16 turns, about ${v.needed} needed.`);
   });
   test("a stop between pairs fails it, whatever the speed around it", () => {
     for (const every of [500, 250]) {
@@ -51,7 +52,7 @@ describe("the judge", () => {
     }
     // fast enough to be well inside the time: still a stop
     expect(judge(play({ every: 200, waits: { 8: 1200 } })).timeMs).toBeLessThan(judge(play()).timeMs);
-    expect(headline(judge(play({ waits: { 8: 1200 } })), 16)).toBe("Not passed, you stopped 1.2\u00a0s before the third pair");
+    expect(fact(judge(play({ waits: { 8: 1200 } })))).toBe("You stopped 1.2\u00a0s before the third pair.");
   });
   test("slow and even: no stop, and not passed", () => {
     const v = judge(play({ every: 720 }));
@@ -72,7 +73,6 @@ describe("the judge", () => {
     expect(judge(play({ waits: { 4: 600 } })).passed).toBe(false);
     const v = turned(500, 1500);
     expect(v).toMatchObject({ passed: false, worst: { pair: 2, waitMs: 1000, rotationMs: 500 } });
-    expect(reason(v)).toContain("0.5\u00a0s");
     // a grip that settles seconds later does not excuse the whole gap
     expect(turned(2500, 2500).passed).toBe(false);
   });
@@ -81,10 +81,25 @@ describe("the judge", () => {
     // after its first side turn it is inside the pair: costs time, no stop
     expect(judge(play({ waits: { 11: 1000 } }))).toMatchObject({ passed: true, inside: [{ waitMs: 1000 }] });
   });
-  test("turning the top to and fro while searching costs time", () => {
-    const fiddle = "U U' ".repeat(8).trim();
-    const v = judge(play({ pairs: [PAIRS[0], `${fiddle} ${PAIRS[1]}`, PAIRS[2], PAIRS[3]] }));
-    expect(v).toMatchObject({ passed: false, why: "turns" });
+  test("turning on without seeing the next pair is the same as stopping", () => {
+    const at = (k: number, extra: string) => judge(play({ pairs: PAIRS.map((p, i) => (i === k ? `${extra} ${p}` : p)) }));
+    const fiddle = at(2, "U U'");
+    expect(fiddle).toMatchObject({ passed: false, why: "lost", lost: [{ kind: "to-and-fro", pair: 3, turns: 2, before: true }] });
+    expect(fact(fiddle)).toBe("You turned the top back and forth before the third pair.");
+    expect(lineParts(fiddle, ["a", "b"]).filter((p) => p.label).map((p) => p.label)).toEqual(["2 turns for nothing"]);
+    const back = at(1, "L' U L L' U' L");
+    expect(back).toMatchObject({ passed: false, why: "lost", lost: [{ kind: "undone", pair: 2 }] });
+    // the same turned by mistake and taken back at once is a slip
+    const slip = play({ pairs: [PAIRS[0], PAIRS[1], `U U' ${PAIRS[2]}`, PAIRS[3]] });
+    slip.moves = slip.moves.map((m, i) => (i < 10 ? m : { ...m, relativeMs: m.relativeMs - 300 }));
+    expect(judge(slip).lost).toEqual([]);
+  });
+  test("it names the slot when the cube says how it was held", () => {
+    const v = judge(play({ pairs: [PAIRS[0], PAIRS[1], PAIRS[2], `U U' ${PAIRS[3]}`] }, { gripAt: () => FRAME }));
+    expect(fact(v)).toBe("You turned the top back and forth before the back left pair.");
+  });
+  test("more turns than the F2L usually takes cost time", () => {
+    expect(judge(play({}, { usualTurns: 4 }))).toMatchObject({ passed: false, why: "turns" });
   });
   test("a pair that was in from the start is not one of the four", () => {
     const start = applyMoves(START, physical(PAIRS[0]).join(" "));
@@ -92,9 +107,9 @@ describe("the judge", () => {
     expect(v.gaps.map((g) => g.pair)).toEqual([2, 3]);
     expect(v.passed).toBe(true);
   });
-  test("why: only pieces out of sight in the grip the gyroscope saw", () => {
+  test("pieces out of sight, in the grip the gyroscope saw", () => {
     const grip = FRAME;
-    expect(reason(judge(play({ waits: { 8: 1200 } }, { gripAt: () => null })))).toBeNull();
+    expect(judge(play({ waits: { 8: 1200 } }, { gripAt: () => null })).worst!.hidden).toBeNull();
     // solved: the back left pair is out of sight, the others show a side
     expect((["FR", "FL", "BR", "BL"] as const).map((s) => hiddenPieces(solvedState(), s, FRAME, grip))).toEqual([null, null, null, "both"]);
     // held with the back left slot in front, it is the opposite one

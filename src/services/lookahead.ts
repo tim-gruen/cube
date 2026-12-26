@@ -4,12 +4,15 @@
  * solver's own solves, and how the coach opens it.
  */
 
-import type { Face } from "@wodzik/cubecore/core";
+import { type Face, type Frame, type Move, type State, unreframe } from "@wodzik/cubecore/core";
 import type { CoachRow } from "../logic/coach/types";
 import { mostFace } from "../logic/coach/plan";
 import { mainRows } from "../logic/coach/rows";
+import { type Focus, f2lFor } from "../logic/f2lPatterns/focus";
+import type { Goal } from "../logic/f2lPatterns/patterns";
 import { type Usual, clampPace, usualOf } from "../logic/lookahead/pace";
 import { coachSolves, rowOfSolve } from "./coachData";
+import { cubecoreSolver } from "./cubecoreSolver";
 import { openTab } from "./tabNav";
 
 const KEY = "nact_lookahead";
@@ -67,15 +70,37 @@ export async function readUsual(): Promise<FromSolves> {
   return { ...usualOf(main), bottom: mostFace(main) as Face };
 }
 
-let asked = false;
-/** Opened by "Start" in the coach's plan: that click has already started it. */
-export function openLookahead(): void {
-  asked = true;
+/** What the drill is opened for: `focus`: F2Ls that hold more of it (logic/f2lPatterns/focus); `pace`: at this beat, not the one it has got to. */
+export interface LookaheadRequest {
+  focus?: Focus | null;
+  pace?: number | null;
+  /** What the set is counted by. */
+  goal?: Goal;
+}
+let asked: LookaheadRequest | null = null;
+/** Opened by "Start" in the coach's plan, or by a pattern: that click has already started it. */
+export function openLookahead(request: LookaheadRequest = {}): void {
+  asked = request;
   openTab("lookahead");
 }
-/** Whether it was opened that way, once. */
-export function wasAsked(): boolean {
-  const a = asked;
-  asked = false;
-  return a;
+/** What it was opened for that way; null: by its tab. Until the page has begun it (`askedDone`): a render may be thrown away. */
+export const whatWasAsked = (): LookaheadRequest | null => asked;
+export function askedDone(): void {
+  asked = null;
+}
+
+/** Longest stretch of looking for an F2L between two frames. */
+const SLICE_MS = 8;
+/** The turns from the cube as it is to an F2L that holds what `focus` asks for. */
+export async function focusScramble(focus: Focus, frame: Frame, from: State): Promise<{ state: State; moves: Move[] } | null> {
+  const search = f2lFor(focus);
+  let r = search.next();
+  while (!r.done) {
+    const until = performance.now() + SLICE_MS;
+    while (!r.done && performance.now() < until) r = search.next();
+    if (!r.done) await new Promise((ok) => setTimeout(ok, 0));
+  }
+  const state = unreframe(r.value, frame);
+  const moves = await cubecoreSolver().solveBetween(from, state);
+  return moves && { state, moves };
 }
