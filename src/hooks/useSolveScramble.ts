@@ -28,6 +28,8 @@ export interface UseSolveScrambleReturn {
   use: (scramble: string) => Promise<void>;
   /** The same scramble again, from wherever the cube is now. */
   rearm: () => Promise<void>;
+  /** The cube is where the official scramble leads. */
+  isScrambled: () => boolean;
   /** The official scramble for the state the cube is in now — call once scrambling is done. */
   settle: (performed: string) => Promise<void>;
   /** No scramble to follow: the cube is set up by hand (a non-scratch starting stage). */
@@ -131,6 +133,11 @@ export function useSolveScramble(): UseSolveScrambleReturn {
     setTarget("");
   }, [setTarget]);
 
+  const isScrambled = useCallback(() => {
+    const now = cubeRef.current?.session?.state;
+    return !!now && !!officialRef.current && statesEqual(officialRef.current.state, now);
+  }, []);
+
   const settle = useCallback(async (performed: string) => {
     const now = cubeRef.current?.session?.state;
     if (!now) {
@@ -143,6 +150,6 @@ export function useSolveScramble(): UseSolveScrambleReturn {
     setOfficialScramble(solution ? { moves: formatAlg(invert(solution)), state: now } : null);
   }, []);
 
-  return { generate, use, rearm, settle, manual, official, isGenerating, error };
+  return { generate, use, rearm, isScrambled, settle, manual, official, isGenerating, error };
 }
 

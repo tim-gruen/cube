@@ -102,7 +102,24 @@ export function wayBetween(a: State, b: State): Move[] | null {
   return best;
 }
 
+/** Settles with a session's first report of where the cube is. */
+const firstReports = new WeakMap<SmartCubeSession, Promise<void>>();
+const reported = new WeakSet<SmartCubeSession>();
+
+/** Whether the cube itself has said where it is, on this connection (`guardTurns` was called on it). */
+export const stateReported = (session: SmartCubeSession): boolean => reported.has(session);
+
+/** Waits until it has, no longer than `ms`. */
+export async function awaitReport(session: SmartCubeSession, ms = 1500): Promise<void> {
+  if (!session.info.capabilities.facelets) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([firstReports.get(session), new Promise((ok) => (timer = setTimeout(ok, ms)))]);
+  clearTimeout(timer);
+}
+
 export function guardTurns(session: SmartCubeSession): SmartCubeSession {
+  let said = () => {};
+  firstReports.set(session, new Promise((ok) => (said = ok)));
   const inner = session as unknown as { onEvent: (e: CubeEvent) => void };
   const pass = inner.onEvent.bind(session);
   const keepsBack = session.info.protocol.id.startsWith("gan");
@@ -202,7 +219,9 @@ export function guardTurns(session: SmartCubeSession): SmartCubeSession {
       }
       drop();
       at = state;
-      return pass(e);
+      pass(e);
+      reported.add(session);
+      return said();
     }
     if (e.type === "DISCONNECT") drop();
     pass(e);

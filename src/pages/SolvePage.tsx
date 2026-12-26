@@ -221,7 +221,7 @@ function SolvePageInner({
   const { state, submitCubeMove, startInspection, setTarget, confirmManualSetup } = useSession();
   const { cubeRef, flatCubeRef, view } = useCubeViewRefs();
   const viewPrefs = useCaseViewPrefs(false, "solve");
-  const { generate, use: armScramble, rearm, settle, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
+  const { generate, use: armScramble, rearm, isScrambled, settle, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
 
   // Custom scramble entry — paste/type your own instead of a random one.
   const [isPasteOpen, setIsPasteOpen] = useState(false);
@@ -354,12 +354,14 @@ function SolvePageInner({
   }, [cube.connected, state.phase, startNextAttempt]);
 
   // "Mark as solved" (or the state a cube reports after connecting): the
-  // scramble in progress is planned again from the cube's new state.
+  // scramble in progress is planned again from the cube's new state. Also when
+  // it was done already: turned while the connection was gone, the solve would
+  // be timed from its middle.
   const resyncs = cube.resyncs;
   const firstResyncRef = useRef(resyncs);
   useEffect(() => {
     if (resyncs === firstResyncRef.current) return;
-    if (state.phase === "setup" || state.phase === "idle") void rearm();
+    if (state.phase === "setup" || state.phase === "idle" || ((state.phase === "ready" || state.phase === "inspecting") && !isScrambled())) void rearm();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resyncs]);
 

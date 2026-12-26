@@ -30,8 +30,10 @@
  * (services/cubeLink). If no clock was running, the pages are not told: they
  * keep their scramble, case and settings with the old session, `link` is
  * "held" and the app's shell says what is going on (components/CubeBar). Back
- * again, the new session goes on from the state the cube was left in: unturned,
- * nothing has happened; turned meanwhile, it is a resync like any other. With
+ * again, the cube is asked where it is before a page gets a turn from it:
+ * unturned, nothing has happened; turned meanwhile, it is a resync like any
+ * other. Turns handed on before that would start a clock in the middle of a
+ * solve. With
  * the clock running the attempt can't be saved, so `connected` goes false at
  * once ("lost") and the pages drop it as they always did.
  *
@@ -57,7 +59,7 @@ import { SKINS } from "@wodzik/cubecore/skin";
 import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
 import { applyAxes, gripRecorder } from "../services/gyroOrientation";
-import { guardTurns } from "../services/turnGuard";
+import { awaitReport, guardTurns, stateReported } from "../services/turnGuard";
 import { attemptRunning, noteTurn } from "../services/attemptState";
 import { GIVE_UP_MS, GREET_MS, connectError, lastDevice, pickDevice, rememberDevice, retryWait, withDevice } from "../services/cubeLink";
 import { INITIAL_DEVICE_CONNECTION } from "../types/hardware";
@@ -270,11 +272,13 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     const heldOne = connectionRef.current;
     lostRef.current = null;
     againRef.current = null;
-    if (lost && device && lost.device.id === device.id && conn.moveCount === 0) {
-      // It goes on from where it was left. Its own report, on the way, corrects that if it was turned.
+    if (lost && device && lost.device.id === device.id && conn.moveCount === 0 && !stateReported(conn)) {
+      // It has not said where it is: from where it was left. A later report corrects that if it was turned.
       // (`_state` is private: cubecore starts every session from solved and has no option for this.)
       (conn as unknown as { _state: State })._state = lost.state;
-    } else if (heldOne) setResyncs((n) => n + 1); // another cube, while the pages still count on the old one
+    }
+    // Turned meanwhile, or another cube, while the pages still count on where the old one was.
+    if (heldOne && !statesEqual(conn.state, heldOne.state)) setResyncs((n) => n + 1);
     if (device) rememberDevice(device.id);
     setLink("on");
     connectionRef.current = conn;
@@ -352,6 +356,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
           if (stopped.signal.aborted) return;
           try {
             const conn = await withDevice(cube.device, () => openCubeSession({ mac: cube.mac, signal: stopped.signal }));
+            await awaitReport(conn);
             if (stopped.signal.aborted) return void (await conn.disconnect().catch(() => undefined));
             return use(conn, cube.device);
           } catch {
@@ -391,6 +396,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
         // The last try by itself lets go of the cube first: it would cut the new connection off.
         await Promise.race([again?.done, new Promise((ok) => setTimeout(ok, 3000))]);
       });
+      if (lost) await awaitReport(conn);
       use(conn, device);
     } catch (err) {
       console.warn("Cube:", err);
