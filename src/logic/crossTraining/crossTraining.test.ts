@@ -13,7 +13,7 @@ import { LENGTHS, pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from "./passMark";
 import { planClock } from "./planning";
 import { stepChange, stepIndex, stepResults, stepText, stepsFor } from "./progression";
-import { createRetryGesture } from "./retryGesture";
+import { aroundGesture, createRetryGesture } from "./retryGesture";
 import { DEFAULT_SETTINGS, autoState, currentLevel, difficultyOf, drawLevel, pairWait, secondWait, planLimit, readSettings, trainModeOf } from "./settings";
 import { suggest } from "./suggestion";
 import { trend } from "./trends";
@@ -229,6 +229,16 @@ describe("retry gesture", () => {
     expect(run("D D D D")).toBe(false);
     expect(run("U U U U", 1000)).toBe(false);
     expect(run("U U U U", 200, (g) => g.disarm())).toBe(false);
+  });
+  test("a turn that comes in together with the last of the four is no part of what was turned before", () => {
+    const split = (moves: string, times: number[], endedAt: number) => {
+      const { turned, after } = aroundGesture(at(moves, times), endedAt);
+      return [turned.map((m) => m.move).join(" "), after.map((m) => m.move).join(" ")];
+    };
+    expect(split("U U U U", [0, 1, 2, 3], 3)).toEqual(["", ""]);
+    expect(split("U U U U R", [0, 1, 2, 3, 4], 3)).toEqual(["", "R"]);
+    expect(split("R F U U U U B", [0, 1, 2, 3, 4, 5, 6], 5)).toEqual(["R F", "B"]);
+    expect(split("R U U U U B", [7, 7, 7, 7, 7, 7], 7)).toEqual(["R", "B"]);
   });
   test("no scramble sets it off, even right after an attempt that ended on that face", () => {
     const random = seededRandom(3);

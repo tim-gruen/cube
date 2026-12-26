@@ -23,6 +23,7 @@ import type { MoveRecord } from "../../types/session";
 import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
 import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
 import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/algDrill/alikes";
+import { isRepeat, strayed } from "../../logic/algDrill/round";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
 import { trend } from "../../logic/crossTraining/trends";
 import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
@@ -166,15 +167,17 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   };
   /** Counts the requests for a next case: a scramble found for an older one is thrown away. */
   const asking = useRef(0);
-  const next = async (again?: LastLayerCase, uncovered = false) => {
+  /** `again`: this case, a repeat unless it says it is none (not seen yet, only a new way to it). */
+  const next = async (again?: LastLayerCase & { retry?: boolean }, uncovered = false) => {
     const ticket = ++asking.current;
     setFailed(false);
+    const retry = isRepeat(again);
     let c: LastLayerCase = again ?? draw();
     // not the same case twice in a row, unless that is all there is
     for (let i = 0; !again && i < 6 && c.name === currentRef.current?.name; i++) c = draw();
-    if (!onCube) return begin({ ...c, retry: !!again, scramble: null }, uncovered ? "case" : "covered");
+    if (!onCube) return begin({ ...c, retry, scramble: null }, uncovered ? "case" : "covered");
     const from = connection?.session?.state;
-    if (!from) return;
+    if (!from) return setPhase("covered");
     setPhase("scramble");
     setCurrent(null);
     currentRef.current = null;
@@ -182,9 +185,9 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     if (ticket !== asking.current) return;
     // turned meanwhile: from where it is now
     const now = connection?.session?.state;
-    if (now && !statesEqual(now, from)) return void next(c);
+    if (now && !statesEqual(now, from)) return void next({ ...c, retry });
     if (!way || !statesEqual(applyMoves(from, way), c.state)) return setFailed(true);
-    begin({ ...c, retry: !!again, scramble: { text: formatAlg(way), from } }, "scramble");
+    begin({ ...c, retry, scramble: { text: formatAlg(way), from } }, "scramble");
   };
   const draw = (): LastLayerCase => (lastTurn ? pllWithLastTurn(frame) : alikeCase(kind, set.names, frame));
 
@@ -199,7 +202,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
     // the exercise goes on whatever happens to the record
     setResult({ name: c.name, passed, lastTurn: turn, did });
-    void next(outcome === "other" ? c : undefined);
+    void next(outcome === "other" ? { ...c, retry: true } : undefined);
     saveTrainerAttempt({
       id: crypto.randomUUID(),
       endedAt: Date.now(),
@@ -300,6 +303,23 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercise, kind, key, frame, onCube, onCube && cube.connected]);
+
+  // On the screen only: the turns of an attempt end with the connection, so it is the same case once more. Till the cube is back nobody could turn: no looking.
+  useEffect(() => {
+    if (onCube) return;
+    if (!cube.connected && phaseRef.current === "turning") again();
+    if (cube.connected && phaseRef.current === "case") shownAt.current = performance.now();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.connected]);
+  // On the cube: it is somewhere else than its turns say (one got lost, "Mark as solved", turned under the options). What was shown leads nowhere then.
+  useEffect(() => {
+    const c = currentRef.current;
+    const now = connection?.session?.state;
+    if (!c?.scramble || !now || showOptions) return;
+    const scrambling = phaseRef.current === "scramble";
+    if (strayed(now, scrambling ? c.scramble.from : c.state, movesRef.current)) void next({ ...c, retry: c.retry || !scrambling }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.resyncs, showOptions]);
 
   // ─── on screen ───
 
