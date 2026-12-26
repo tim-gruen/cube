@@ -551,7 +551,7 @@ function BackupSection({ say }: { say: (text: string, reload?: boolean) => void 
       try {
         const r = await mergeBackupFile(await file.text());
         const parts = [
-          `${count(r.added, "solve")} added`,
+          ...(r.added || !r.attemptsAdded ? [`${count(r.added, "solve")} added`] : []),
           ...(r.attemptsAdded ? [`${count(r.attemptsAdded, "trainer attempt")} added`] : []),
           ...(r.skipped ? [`${r.skipped} already here`] : []),
           ...(r.invalid ? [`${r.invalid} unreadable`] : []),
@@ -563,7 +563,7 @@ function BackupSection({ say }: { say: (text: string, reload?: boolean) => void 
     });
   const replace = (file: File) =>
     run(async () => {
-      if (solves + attempts > 0 && !confirm(`Replace the ${count(solves, "solve")} and ${count(attempts, "trainer attempt")} here with the ones in "${file.name}"? What is only here is lost.`)) return;
+      if (solves + attempts > 0 && !confirm(`Replace the ${count(solves, "solve")} and ${count(attempts, "trainer attempt")} here with the ones in "${file.name}"? Anything not in that file is lost.`)) return;
       try {
         const { invalid } = await importBackup(await file.text());
         say(`Backup restored.${invalid ? ` ${count(invalid, "unreadable record")} left out.` : ""} Reload to see all of it.`, true);

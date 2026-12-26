@@ -14,15 +14,16 @@ No backend, no accounts — everything is stored locally in your browser.
 | Page | What it does |
 |---|---|
 | **Solve** | Timed speedsolves: random-state scrambles (one is always ready), live scramble tracking with wrong-move repair and turn arrows, automatic start / stop, CFOP / Roux / LBL stage detection, a per-stage recognition / execution breakdown with a 3D replay — the **case** each stage started from (F2L pair, OLL, PLL, CMLL), one click from its algorithms, and your cross against the optimal one — one click from practising that exact cross. Sessions, statistics, share links. |
-| **Practice → Algorithms** | Algorithm sets (F2L, OLL, PLL, CMLL, COLL, ZBLL, VLS, … and your own): execute cases on the cube, times per algorithm, learning status. Built-in sets are fixed — add your own algorithms to their cases, pick the default, hide cases you don't use, or duplicate a set as your own (fully editable). |
-| **Practice → Steps** | Step trainers with **known-optimal scrambles** (below), scrambled on your cube or shown on the screen only (*Options*; the time to your first turn is measured). |
-| **Practice → Blindfolded** | Old Pochmann blindfolded: letter schemes (Speffz, ruwix), memo from the cube, execution followed letter by letter, letters read aloud. |
-| **Practice → Time Attack** | Every case of a set in one timed run. |
-| **Versus** | Two smart cubes, one scramble, 3-2-1 and race. |
-| **Analyze → Analyze a scramble** | A scramble through CFOP, Roux and ZZ, step by step (optimal cross / blocks, pairs, last-layer cases), each playable on the 3D cube — also opened from any of your solves. |
-| **Analyze → Stats** | Per case: how often it came up in your solves and how fast you solved it, your drill times, your recognition times. Each case opens its algorithms with their stats — ⚡ the fastest, 🏆 the most consistent — and a Drill button. |
-| **Academy** | Guides to learn solving, from the first layer to F2L. |
-| **Settings** | Cube look (skins, stickers, finish, a logo of your own), your smart cubes each with its own settings, turn arrows, backup (export / import). |
+| **More → Algorithms** | Algorithm sets (F2L, OLL, PLL, CMLL, COLL, ZBLL, VLS, … and your own): execute cases on the cube, times per algorithm, learning status. Built-in sets are fixed — add your own algorithms to their cases, pick the default, hide cases you don't use, or duplicate a set as your own (fully editable). |
+| **Cross** and **More → Other steps** | Step trainers with **known-optimal scrambles** (below), scrambled on your cube or shown on the screen only (*Options*; the time to your first turn is measured). |
+| **More → Blindfolded** | Old Pochmann blindfolded: letter schemes (Speffz, ruwix), memo from the cube, execution followed letter by letter, letters read aloud. |
+| **More → Time attack** | Every case of a set in one timed run. |
+| **More → Versus** | Two smart cubes, one scramble, 3-2-1 and race. |
+| **More → Analyze a scramble** | A scramble through CFOP, Roux and ZZ, step by step (optimal cross / blocks, pairs, last-layer cases), each playable on the 3D cube — also opened from any of your solves. |
+| **More → Case times** | Per case: how often it came up in your solves and how fast you solved it, your drill times, your recognition times. Each case opens its algorithms with their stats — ⚡ the fastest, 🏆 the most consistent — and a Drill button. |
+| **More → Academy** | Guides to learn solving, from the first layer to F2L. |
+| **Settings** (gear) | Backup (save, add, restore), cube look (skins, stickers, finish, a logo of your own), your smart cubes each with its own settings, turn arrows. |
+| **Check the cube** (gear) | Measures where a late turn comes from: the cube, the radio or the app. Also the raw turns and the gyroscope. |
 
 ### Steps — the step trainers
 

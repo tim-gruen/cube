@@ -67,7 +67,7 @@ export const BLD_BASICS_GUIDE: Guide = {
             ["D (yellow)", "U V W X", "F at the top"],
           ],
         },
-        { kind: "callout", tone: "tip", title: "Learn them on a cube", text: ["Practice → Blindfolded shows the letters on the stickers (Cube: Letters). Hold white on top, green in front — the letters are always read that way."] },
+        { kind: "callout", tone: "tip", title: "Learn them on a cube", text: ["More, Blindfolded shows the letters on the stickers (Cube: Letters). Hold white on top, green in front — the letters are always read that way."] },
       ],
     },
     {
@@ -97,7 +97,7 @@ export const BLD_BASICS_GUIDE: Guide = {
           ],
         },
         { kind: "p", text: "Memorise edges and corners separately. Group the letters in **pairs** — \"QU SR NX IV\" — and turn each pair into a word or an image: two letters are much easier to hold than one." },
-        { kind: "callout", tone: "tip", text: ["The full-solve trainer does the memo for you and follows every letter on a smart cube: Practice → Blindfolded."] },
+        { kind: "callout", tone: "tip", text: ["The full-solve trainer does the memo for you and follows every letter on a smart cube: More, Blindfolded."] },
       ],
     },
     {
@@ -177,7 +177,7 @@ export const BLD_OP_GUIDE: Guide = {
       title: "Practise",
       blocks: [
         { kind: "practice", lessonId: "blindfolded", stepId: "op-edges", label: "Drill the swaps in the Academy" },
-        { kind: "p", text: "Every swap and every letter (setup, swap, undo) is also a set in **Practice → Algorithms → Blind** — with times per letter, your own setups as variants, and hiding the ones you don't use." },
+        { kind: "p", text: "Every swap and every letter (setup, swap, undo) is also a set in **More, Algorithms, Blind** — with times per letter, your own setups as variants, and hiding the ones you don't use." },
         { kind: "bldTrainer", method: "op-edges", mode: "setups", label: "Setups: edges", text: "A letter, only its setup (any that works counts), undo — until the setups are a reflex." },
         { kind: "bldTrainer", method: "op-corners", mode: "setups", label: "Setups: corners", text: "The same for the corners." },
         { kind: "bldTrainer", method: "op-edges", label: "Letter pairs: edges", text: "Two letters at a time — setup, T-perm, undo — checked on a smart cube." },

@@ -424,7 +424,7 @@ export const F2L_METHOD: AcademyLesson = {
  * Blindfolded — the swap algorithms of Old Pochmann and M2 (data/bld.ts is
  * the source: the guides, the letter-pair trainer and this drill use the
  * same algorithms). The drill sets up the case (the inverse) and you solve
- * it; the letters and their setups are drilled in Practice → Blindfolded →
+ * it; the letters and their setups are drilled in More, Blindfolded →
  * Letter pairs.
  */
 export const BLINDFOLDED: AcademyLesson = {

@@ -35,6 +35,7 @@ export function DelayPanel() {
 
   if (running) {
     const r = turnReport(running.result());
+    const ready = !verdict(running.result(), r).startsWith("Not enough");
     const pauses = Math.min(ENOUGH.first, r.first.shown?.n ?? 0);
     return (
       <Panel title="Measuring">
@@ -43,11 +44,11 @@ export function DelayPanel() {
           {r.turns} turns so far, {pauses} of {ENOUGH.first} pauses.
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
-          <button className={MAIN} onClick={() => openTab("solve")}>
+          <button className={ready ? SECOND : MAIN} onClick={() => openTab("solve")}>
             Go to Solve
           </button>
           <button
-            className={SECOND}
+            className={ready ? MAIN : SECOND}
             onClick={() => {
               stopMeasuring();
               setCopied(false);

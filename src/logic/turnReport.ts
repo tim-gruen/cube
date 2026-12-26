@@ -50,14 +50,15 @@ const TURNS_APART_MS = 30;
 export interface Spread {
   n: number;
   median: number;
-  max: number;
+  /** Nine in ten are no slower. Not the worst one: the last turn of a scramble has nothing left to change and waits for the next. */
+  most: number;
 }
 
 export function spread(values: readonly number[]): Spread | null {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
   const mid = s.length >> 1;
-  return { n: s.length, median: s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2, max: s[s.length - 1] };
+  return { n: s.length, median: s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2, most: s[Math.ceil(s.length * 0.9) - 1] };
 }
 
 /** ms the cube's clock gains per ms of the page's (0.001: 0.1 % fast); null: too short to say. */
@@ -128,13 +129,15 @@ export function verdict(m: Measurement, r = turnReport(m)): string {
   if (app > 60) return `The app is slow here: ${Math.round(app)} ms from the cube's message to the picture.`;
   if (air > 60) return `The cube is slow to wake: after a pause its first message comes ${Math.round(air)} ms later than the others. The app then shows it within ${Math.round(app)} ms.`;
   if (r.again + r.together + m.corrected + m.filledIn > m.turns.length / 50) return "Some of the cube's messages get lost or come late. That is the radio: bring the cube closer, or plug the Bluetooth adapter in elsewhere.";
+  if (m.busy.length >= 5 && r.first.shown!.most > 100)
+    return `The app is quick, but the computer was busy ${m.busy.length} times, for up to ${Math.round(Math.max(...m.busy))} ms. Turns made then show up late. Close what else is running.`;
   return `Nothing is slow: the first turn after a pause is on the screen ${Math.round(app)} ms after the cube's message, like the others.`;
 }
 
 /** `cube`, `browser`: what they are, without a name or address. */
 export function reportText(m: Measurement, about: { cube: string; battery: number | null; browser: string; version: string }): string {
   const r = turnReport(m);
-  const ms = (s: Spread | null) => (s ? `median ${s.median.toFixed(0)} ms, worst ${s.max.toFixed(0)} ms (${s.n})` : "not known");
+  const ms = (s: Spread | null) => (s ? `median ${s.median.toFixed(0)} ms, 9 in 10 within ${s.most.toFixed(0)} ms (${s.n} turns)` : "not known");
   return [
     "Cube check",
     `App: ${about.version}`,

@@ -19,13 +19,14 @@ function measured({ scrambles = 8, wake = 0, paint = 20, firstPaint = 20, drift 
 describe("turnReport", () => {
   it("spread", () => {
     expect(spread([])).toBeNull();
-    expect(spread([3, 1, 2, 10])).toEqual({ n: 4, median: 2.5, max: 10 });
+    expect(spread([3, 1, 2, 10])).toEqual({ n: 4, median: 2.5, most: 10 });
+    expect(spread([1, 2, 3, 4, 5, 6, 7, 8, 9, 400])!.most).toBe(9);
   });
 
   it("nothing slow", () => {
     const r = turnReport(measured());
-    expect(r.first.shown).toEqual({ n: 8, median: 20, max: 20 });
-    expect(r.later.air!.max).toBeCloseTo(2, 5);
+    expect(r.first.shown).toEqual({ n: 8, median: 20, most: 20 });
+    expect(r.later.air!.most).toBeCloseTo(2, 5);
     expect(verdict(measured())).toStartWith("Nothing is slow");
   });
 
@@ -41,6 +42,13 @@ describe("turnReport", () => {
 
   it("the app is slow", () => {
     expect(verdict(measured({ firstPaint: 140 }))).toBe("The app is slow here: 140 ms from the cube's message to the picture.");
+  });
+
+  it("the computer is busy now and then", () => {
+    const m = measured();
+    m.turns[0].painted = m.turns[0].arrived + 300;
+    expect(verdict(m)).toStartWith("Nothing is slow");
+    expect(verdict({ ...m, busy: [60, 60, 60, 60, 350] })).toStartWith("The app is quick, but the computer was busy 5 times, for up to 350 ms.");
   });
 
   it("messages lost or kept back", () => {
