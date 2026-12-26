@@ -10,7 +10,7 @@ export type TrainerEntry = "cross" | "steps";
 
 const KEY = "nact_trainers";
 /** The "cross" family of logic/trainerCatalog, which is too big for the app's shell (trainerEntry.test compares). */
-export const CROSS_TYPES: readonly TrainerType[] = ["cross", "cross-pair", "xcross", "xxcross", "pair"];
+export const CROSS_TYPES: readonly TrainerType[] = ["cross", "cross-pair", "cross-pairs", "xcross", "xxcross", "pair"];
 
 export const entryOf = (type: TrainerType): TrainerEntry => (CROSS_TYPES.includes(type) ? "cross" : "steps");
 
