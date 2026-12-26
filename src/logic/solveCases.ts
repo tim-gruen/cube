@@ -275,11 +275,29 @@ const heldLetter = (frame: Frame, move: string) => {
   return canonical ? canonical + move.slice(1) : move;
 };
 
+type VariantMatcher = AlgMatcher<{ id: string; index: number; name: string; alg: string }>;
+/**
+ * The matchers, one per case and algorithm list. Building one works out the
+ * effect of every algorithm (tens of ms a case) — by far the most expensive
+ * part of a solve's facts, and the same for every solve: kept, so a long
+ * history can be read in seconds. An edited list has another key.
+ */
+const matchers = new Map<string, VariantMatcher>();
+function matcherOf(kind: CaseKind, kase: AlgorithmCase): VariantMatcher {
+  const key = `${kind}|${kase.name}|${kase.algList.map((v) => `${v.id}=${v.alg}`).join("|")}`;
+  let m = matchers.get(key);
+  if (!m) {
+    m = new AlgMatcher();
+    for (const [index, v] of kase.algList.entries()) m.add(v.alg, { id: v.id, index, name: v.name, alg: v.alg });
+    matchers.set(key, m);
+  }
+  return m;
+}
+
 function execution(record: SolveRecord, frame: Frame, c: StageCase, from: number, to: number): CaseExecution | null {
   const kase = algorithmsOf(c);
   if (!kase) return null;
-  const matcher = new AlgMatcher<{ id: string; index: number; name: string; alg: string }>();
-  kase.algList.forEach((v, index) => matcher.add(v.alg, { id: v.id, index, name: v.name, alg: v.alg }));
+  const matcher = matcherOf(c.kind, kase);
   const moves = record.moves.slice(from, to).map((m) => heldLetter(frame, m.move));
   let found: ReturnType<typeof matcher.matchSuffix> = null;
   try {
