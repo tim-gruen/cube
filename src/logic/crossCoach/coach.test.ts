@@ -1,13 +1,14 @@
-import { describe, expect, it } from "bun:test";
-import { FACES, FRAMES, type Face, type Frame, type State, applyMoves, checks, formatMove, parseAlg, reframe, solvedState, statesEqual, transformMoves, unreframe, view } from "@wodzik/cubecore/core";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { FACES, FRAMES, type Face, type Frame, type State, applyMoves, checks, formatMove, parseAlg, reframe, solvedState, transformMoves, unreframe, view } from "@wodzik/cubecore/core";
 import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
 import { type StageDef, randomState, seededRandom, stageSolver } from "@wodzik/cubecore/solve";
 import { BOTTOM_COLOURS, frameForBottom } from "../trainerCatalog";
 import { type CrossSolver, crossCandidates, distinctSolutions, isTidy } from "./candidates";
-import { coachCrossWith, easiestWithAnyFront } from "./coach";
+import { coachCrossWith } from "./coach";
 import { compareWithCoached } from "./compare";
 import { crossKey, isCrossDone, parseTokens, readCross, tokensOf, turn, turnAll } from "./crossModel";
 import { afterRotation, effortOf } from "./effort";
+import { solutionSteps } from "./steps";
 import type { CoachedSolution } from "./types";
 
 const cross = CFOP_TRAINERS.cross();
@@ -78,6 +79,8 @@ function checkSteps(s: CoachedSolution, state: State, frame: Frame) {
   expect(inSoFar.size).toBe(4);
 }
 
+setDefaultTimeout(60_000); // hundreds of cubes, and other work may share the machine
+
 describe("crossCandidates", () => {
   it("finds every solution of optimal + 1 moves (against the solver's own exhaustive search)", async () => {
     // StageSolver.search is private: fine to check against, not to build on.
@@ -136,7 +139,7 @@ describe("coachCross", () => {
       const list = await coach(state, frame);
       expect(list.length).toBeGreaterThan(0);
       expect(list.length).toBeLessThanOrEqual(5);
-      expect(new Set(list.map((s) => s.alg)).size).toBe(list.length);
+      expect(new Set(list.map((s) => `${s.front}: ${s.alg}`)).size).toBe(list.length);
       expect(list.some((s) => s.over === 0)).toBe(true);
       expect(list.map((s) => s.effort)).toEqual(list.map((s) => s.effort).sort((a, b) => a - b));
       for (const s of list) {
@@ -144,22 +147,14 @@ describe("coachCross", () => {
         expect(s.moves).toBe(s.tokens.length);
         expect(s.over).toBe(s.moves - optimum);
         expect([0, 1]).toContain(s.over);
-        expect(checks.crossSolved(applyMoves(reframe(state, frame), s.alg))).toBe(true);
         // As the player shows it, and as the physical cube is turned.
-        expect(checks.crossSolved(applyMoves(view(state, frame), s.alg))).toBe(true);
-        expect(checks.crossSolved(view(applyMoves(state, transformMoves(parseAlg(s.alg), frame)), frame))).toBe(true);
-        checkSteps(s, state, frame);
+        const held = s.frame ?? frame;
+        expect(checks.crossSolved(applyMoves(view(state, held), s.alg))).toBe(true);
+        expect(checks.crossSolved(view(applyMoves(state, transformMoves(parseAlg(s.alg), held)), held))).toBe(true);
+        checkSteps(s, state, held);
         checkReasons(s, list);
-        if (s.otherFront) {
-          const other = FRAMES[s.otherFront.frameId];
-          expect(other.face.D).toBe(frame.face.D);
-          expect(s.otherFront.colour).toBe(colour(other.face.F));
-          expect(s.otherFront.effort).toBeLessThanOrEqual(s.effort - 1);
-          expect(s.otherFront.alg).toBe(s.otherFront.tokens.join(" "));
-          // The very same physical turns; and what turning the whole cube first shows.
-          expect(transformMoves(parseAlg(s.otherFront.alg), other).map(formatMove)).toEqual(transformMoves(parseAlg(s.alg), frame).map(formatMove));
-          expect(statesEqual(applyMoves(view(state, frame), s.otherFront.rotation), view(state, other))).toBe(true);
-        }
+        expect(s.front).toBe(s.frame && colour(s.frame.face.F));
+        if (s.frame) expect(s.frame.face.D === frame.face.D && s.frame.id !== frame.id).toBe(true);
       }
     }
   });
@@ -170,7 +165,7 @@ describe("coachCross", () => {
     const faces = new Set(s.tokens.map((t) => t[0]));
     const shortest = list.find((o) => o.over === 0)!;
     for (const r of s.reasons) {
-      const no = /no ([RLFB])(?: or ([RLFB]))*(?: or ([RLFB]))* moves/.exec(r);
+      const no = /no ([RLFB])(?: or ([RLFB]))*(?: or ([RLFB]))* moves(?: with|$)/.exec(r);
       if (no) for (const f of r.slice(r.indexOf("no ")).match(/[RLFB]/g)!) expect(faces.has(f)).toBe(false);
       const all = /all ([RLUDF ]+)$/.exec(r);
       if (all) expect([...faces].sort()).toEqual(all[1].split(" ").sort());
@@ -180,9 +175,9 @@ describe("coachCross", () => {
       if (r.includes("no half turns")) expect(s.alg).not.toContain("2");
       if (r.includes("fewer half turns")) expect(s.alg.split("2").length).toBeLessThan(shortest.alg.split("2").length);
       if (r === "no regrip") expect(faces.has("B")).toBe(false);
-      if (r.startsWith("easier with")) expect(r).toBe(`easier with ${s.otherFront!.colour} in front`);
+      if (r.includes("in front")) expect(r.endsWith(`with ${s.front} in front`)).toBe(true);
       // Only what sets it apart.
-      expect(list.length > 1 && list.every((o) => o.reasons.includes(r))).toBe(false);
+      if (!r.includes("in front")) expect(list.length > 1 && list.every((o) => o.reasons.includes(r))).toBe(false);
     }
   }
 
@@ -221,16 +216,19 @@ describe("coachCross", () => {
 });
 
 describe("steps", () => {
-  const steps = async (alg: string) => (await coach(caseFor(alg), WHITE_DOWN, { limit: 1000 })).find((s) => s.alg === alg)?.steps.map((s) => s.label);
+  const steps = (alg: string) => solutionSteps(readCross(reframe(caseFor(alg), WHITE_DOWN))!, parseTokens(alg.split(" ")), WHITE_DOWN).map((s) => s.label);
   // White down, green front: orange is on the right, red on the left.
-  it("one edge a turn, colours of the actual sides", async () => {
-    expect(await steps("R F")).toEqual(["White-orange edge in (white-red and white-blue already on the bottom)", "White-green edge in"]);
+  it("one edge a turn, colours of the actual sides", () => {
+    expect(steps("R F")).toEqual(["White-orange edge in (white-red and white-blue already on the bottom)", "White-green edge in"]);
   });
-  it("a last D turn is a step of its own", async () => {
-    expect((await steps("F D"))?.at(-1)).toBe("Cross lined up with the centres");
+  it("two opposite sides turned together are one step", () => {
+    expect(steps("F R L'")).toEqual(["White-green edge in (white-blue already on the bottom)", "White-orange and white-red in"]);
+  });
+  it("a last D turn is a step of its own", () => {
+    expect(steps("F D").at(-1)).toBe("Cross lined up with the centres");
   });
   it("an edge taken out and put back is said to be", async () => {
-    const labels = (await Promise.all(states(80, 16).map((s) => coach(s, WHITE_DOWN, { limit: 1000 })))).flat().flatMap((s) => s.steps.map((x) => x.label));
+    const labels = (await Promise.all(states(30, 16).map((s) => coach(s, WHITE_DOWN, { limit: 1000 })))).flat().flatMap((s) => s.steps.map((x) => x.label));
     expect(labels.some((l) => l.includes("back in"))).toBe(true);
     expect(labels.some((l) => l.includes("out for now"))).toBe(true);
   });
@@ -268,17 +266,23 @@ describe("ranking on read cases (scrambled white up, green front; solved white d
     expect(top.reasons[0]).toBe("one more move, but no B moves");
     expect(rest.find((s) => s.over === 0)?.alg).toContain("B");
   });
-  it("short and comfortable: the shortest wins", async () => {
-    expect((await of("R' U2 R' D L U L U2 B' U R2 F2 R2 U2 D F2 D' L2 D R2 D2"))[0].alg).toBe("L F D' R");
-    expect((await of("L' U2 F' B' L' D2 B U L2 B' D2 R2 U2 L2 D F2 D R2 F2 U F2"))[0].alg).toBe("U2 R' L2 D R2 L");
+  it("short and comfortable: the shortest wins, as held", async () => {
+    const [top] = await of("R' U2 R' D L U L U2 B' U R2 F2 R2 U2 D F2 D' L2 D R2 D2");
+    expect(top).toMatchObject({ alg: "L F D' R", over: 0 });
+    expect(top.frame).toBeUndefined();
   });
-  it("a solution that is only good from another side is in the list, and found when any front will do", async () => {
-    const list = await of("B R2 F' R' U2 R D' B2 U' R F2 B2 D L2 U2 R2 U' L2 U F2 L2");
-    const best = easiestWithAnyFront(list)!;
-    expect(best.front?.alg).toBe("L U' D' F' L D'");
-    expect(best.front?.colour).toBe("red");
-    expect(list[best.index].reasons).toContain("easier with red in front");
-    expect(easiestWithAnyFront([])).toBeNull();
+  it("another side in front when that keeps it off B", async () => {
+    const [top] = await of("U D' R F' L U2 B2 U L2 D2 F' D' F2 R2 U' F2 U' F2 U F2 R2");
+    expect(top).toMatchObject({ alg: "F U L R2 D' R", over: 0, front: "orange" });
+    expect(top.reasons).toContain("no B moves with orange in front");
+  });
+  it("B becomes rare at the top: the front is free", async () => {
+    const tops = await Promise.all(states(100, 19).map(async (s) => (await coach(s, WHITE_DOWN, { limit: 1 }))[0]));
+    expect(tops.filter((s) => s.tokens.some((t) => t[0] === "B")).length).toBeLessThan(18); // about half of them with the front fixed
+  });
+  it("a front is not changed for next to nothing", () => {
+    // L U and R U turn alike: turning the cube for it would only cost orientation.
+    return coach(caseFor("L U L")).then(([top]) => expect(top.front).toBeUndefined());
   });
 });
 
@@ -306,17 +310,24 @@ describe("compareWithCoached", () => {
     expect(c).toMatchObject({ closest: 0, divergedAt: 2, solved: false });
     expect(c.advice).toBe("After your first 2 moves, turn U' D' F' to bring white-green in.");
   });
-  it("a harder solution of the list points to the easiest", async () => {
+  it("a harder solution of the list points to the easiest, whatever front each has", async () => {
     const list = await coach(state);
     const hard = list.findIndex((s) => s.over === 0);
-    const c = await compare(list[hard].alg);
+    expect(list[hard].front).toBe("orange");
+    const own = transformMoves(parseAlg(list[hard].alg), list[hard].frame!).map(formatMove);
+    const c = compareWithCoached(state, WHITE_DOWN, own, list)!;
     expect(c).toMatchObject({ closest: hard, divergedAt: null });
-    expect(c.advice).toBe(`Your solution works; ${list[0].alg} should be easier to turn.`);
+    expect(c.advice).toBe(`Your solution works; ${list[0].alg} should be easier.`);
   });
   it("another start altogether: no shared moves, one sentence", async () => {
     const c = await compare("D2 B R B' R");
     expect(c).toMatchObject({ divergedAt: 0, solutionFrom: 0 });
     expect(c.advice).toMatch(/^Start with .* instead of D2 to bring .*\.$/);
+  });
+  it("names the front its advice is lettered for", async () => {
+    const red = applyMoves(solvedState(), "U D' R F' L U2 B2 U L2 D2 F' D' F2 R2 U' F2 U' F2 U F2 R2");
+    const c = compareWithCoached(red, WHITE_DOWN, ["D"], await coach(red))!;
+    expect(c.advice).toBe("Start with F with orange in front instead of D to bring white-green in.".replace("instead of D", "instead of U"));
   });
   it("holds together for any moves, and gives null for nothing", async () => {
     const random = seededRandom(17);

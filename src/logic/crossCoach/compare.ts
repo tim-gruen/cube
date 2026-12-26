@@ -7,16 +7,13 @@
  * count as leaving it, but does count as a move.
  */
 
-import { type Frame, type State, parseAlg, reframe } from "@wodzik/cubecore/core";
+import { type Frame, type State, parseAlg, reframe, transformMoves } from "@wodzik/cubecore/core";
 import { heldMoves } from "../frameView";
 import { collapseIdenticalMoves } from "../moveReduction";
-import { type CrossState, TOKENS, crossKey, faceOf, isCrossDone, moveIndex, parseTokens, readCross, tokensOf, turn } from "./crossModel";
-import { effortOf } from "./effort";
+import { type CrossState, TOKENS, crossKey, faceOf, isCrossDone, moveIndex, readCross, turn } from "./crossModel";
+import { NOTICEABLE, effortOf } from "./effort";
 import { type EdgeStep, edgeNames, edgeSteps, listed } from "./steps";
 import type { CoachedSolution } from "./types";
-
-/** Effort differences below this mean nothing (effort.ts). */
-const NOTICEABLE = 0.5;
 
 export interface CrossComparison {
   /** Index in the coached solutions of the one closest to the user's way. */
@@ -75,7 +72,8 @@ const countOf = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`
 export function compareWithCoached(state: State, frame: Frame, moves: readonly string[], solutions: readonly CoachedSolution[]): CrossComparison | null {
   const start = readCross(reframe(state, frame));
   if (!start || !moves.length || !solutions.length) return null;
-  const own = joined(heldMoves(parseAlg(moves.join(" ")), frame).map(moveIndex));
+  const physical = parseAlg(moves.join(" "));
+  const own = joined(heldMoves(physical, frame).map(moveIndex));
   const ownMoves = own.map((t) => t.move);
   const ownPath = path(start, ownMoves);
   const ownSteps = edgeSteps(start, ownMoves);
@@ -84,7 +82,8 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
 
   // The longest way together; then the most edges brought in the same order; then the easier one.
   const rated = solutions.map((s, i) => {
-    const theirs = parseTokens(s.tokens);
+    // A solution may be lettered for another front: compare in the letters of `frame`.
+    const theirs = heldMoves(transformMoves(parseAlg(s.alg), s.frame ?? frame), frame).map(moveIndex);
     const theirPath = path(start, theirs);
     let shared = Math.min(theirs.length, ownMoves.length);
     while (theirPath[shared] !== ownPath[shared]) shared--;
@@ -105,20 +104,24 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
 
   function advise(): string {
     const best = solutions[0];
-    const easier = effortOf(ownMoves).effort - best.effort >= NOTICEABLE;
-    if (solved && !easier) {
-      if (count > best.moves) return `Your way was right; turned without the extra moves it is ${countOf(ownMoves.length, "move")}.`;
-      return near.i === 0 && same ? "You turned the easiest solution: nothing to change." : "Your solution turns about as easily as the best one: keep it.";
+    const front = (s: CoachedSolution) => (s.front ? ` with ${s.front} in front` : "");
+    // Which front the user held is not known here: give them the benefit of the closest solution's.
+    const inFront = (s: CoachedSolution) => joined(heldMoves(physical, s.frame ?? frame).map(moveIndex)).map((t) => t.move);
+    const effort = Math.min(effortOf(ownMoves).effort, effortOf(inFront(closest)).effort);
+    if (solved && effort - best.effort < NOTICEABLE) {
+      if (count > ownMoves.length) return `Your way was right; turned without the extra moves it is ${countOf(ownMoves.length, "move")}.`;
+      return near.i === 0 && same ? "You turned the easiest solution: nothing to change." : "Your solution is about as easy as the best one: keep it.";
     }
-    if (same) return `Your solution works; ${best.alg} should be easier to turn.`;
+    if (same) return `Your solution works; ${best.alg}${front(best)} should be easier.`;
 
     const step = edgeSteps(start!, near.theirs).find((s) => near.shared < s.to)!;
-    const turns = tokensOf(near.theirs.slice(near.shared, step.to)).join(" ");
+    const turns = closest.tokens.slice(near.shared, step.to).join(" ");
+    const instead = near.shared < own.length ? ` instead of ${TOKENS[inFront(closest)[near.shared]]}` : "";
     const names = edgeNames(frame);
     const goal = step.arrive.length ? `to bring ${listed(step.arrive.map((e) => names[e]))} in` : "to line the cross up";
     const saved = count - closest.moves;
-    const gain = !solved ? "" : saved > 0 ? `: ${countOf(saved, "move")} fewer in all` : effortOf(ownMoves).effort - closest.effort >= NOTICEABLE ? ": easier to turn in all" : "";
-    const instead = near.shared < own.length ? ` instead of ${TOKENS[ownMoves[near.shared]]}` : "";
-    return near.shared === 0 ? `Start with ${turns}${instead} ${goal}${gain}.` : `After your first ${near.shared === 1 ? "move" : `${near.shared} moves`}, turn ${turns}${instead} ${goal}${gain}.`;
+    const gain = !solved ? "" : saved > 0 ? `: ${countOf(saved, "move")} fewer in all` : effort - closest.effort >= NOTICEABLE ? ": easier in all" : "";
+    if (near.shared === 0) return `Start with ${turns}${front(closest)}${instead} ${goal}${gain}.`;
+    return `After your first ${near.shared === 1 ? "move" : `${near.shared} moves`}, turn ${turns}${instead}${closest.front ? ` (${closest.front} in front)` : ""} ${goal}${gain}.`;
   }
 }

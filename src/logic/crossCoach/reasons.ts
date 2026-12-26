@@ -1,20 +1,22 @@
 /**
  * Why this solution and not another: short facts that hold for it and not for
  * all the others beside it. A fact every listed solution shares says nothing,
- * so it is left out; a solution with nothing special gets no reason.
+ * so it is left out; a solution with nothing special gets no reason. Only
+ * another front is always named: it is the first thing to do.
  */
 
 import { B, D, F, FACE_ORDER, L, R, U, faceOf, isHalf } from "./crossModel";
 import { type EdgeStep, listed } from "./steps";
 
 export interface Judged {
+  /** As lettered in the front it is held with. */
   moves: readonly number[];
   over: number;
   effort: number;
   regrips: number;
   steps: readonly EdgeStep[];
-  /** Colour in front that makes it clearly easier, if one does. */
-  betterFront?: string;
+  /** Another front than asked for: its colour, and whether it is what keeps B out. */
+  front: { colour: string; avoidsB: boolean } | null;
 }
 
 const MAX = 3;
@@ -29,7 +31,7 @@ function only({ moves }: Judged): string | null {
 }
 /** Edges that were right and had to be moved out and brought back. */
 const disturbs = (j: Judged) => j.steps.some((s) => s.returned.length > 0);
-/** Edges a single turn brings in together, for the first time. */
+/** Edges that go in at once, by two opposite turns, for the first time. */
 const together = (j: Judged) => j.steps.find((s) => s.arrive.length > 1 && !s.returned.length)?.arrive ?? null;
 
 /** What `a` has over `b`, the most telling first. */
@@ -60,13 +62,13 @@ export function reasonsFor(one: Judged, list: readonly Judged[], shortest: Judge
     reasons.push(first ? `one more move, but ${first}` : "one more move", ...more);
   } else if (others.some((o) => o.over > 0)) reasons.push("as short as possible");
 
-  if (one.betterFront && special((j) => !!j.betterFront)) reasons.splice(1, Infinity, `easier with ${one.betterFront} in front`);
-
   const says = (text: string) => reasons.some((r) => r.includes(text));
+  if (one.front) reasons.splice(1, 0, one.front.avoidsB && !says("no B") ? `no B moves with ${one.front.colour} in front` : `easier with ${one.front.colour} in front`);
+
   const own = only(one);
   if (own) {
     if (!says("all ") && special((j) => only(j) !== null)) reasons.push(own);
-  } else if (!says(" no ") && !says("fewer B")) {
+  } else if (!says("no B") && !says("but no") && !says("fewer B")) {
     const avoided = [B, L].filter((f) => special((j) => !count(j.moves, f)));
     if (avoided.length) reasons.push(`no ${letters(avoided).join(" or ")} moves`);
   }

@@ -8,13 +8,14 @@
  * stands at its own centre yet: that is how people build a cross. A D turn
  * left at the end is a step of its own.
  *
- * Edges finished by the same turn share a step. An edge that was already
+ * One turn fills one place, but two opposite sides turned together (R L')
+ * are one action, so edges they bring in share a step. An edge that was already
  * right, is moved out of the way and returns is said to come "back in".
  */
 
 import type { Frame } from "@wodzik/cubecore/core";
 import { BOTTOM_COLOURS } from "../trainerCatalog";
-import { CROSS_SIDES, type CrossState, D, EDGES, bottomOffset, faceOf, turn } from "./crossModel";
+import { CROSS_SIDES, type CrossState, D, EDGES, bottomOffset, faceOf, isOpposite, turn } from "./crossModel";
 import type { SolutionStep } from "./types";
 
 export const colourName = (face: string): string => BOTTOM_COLOURS.find(([f]) => f === face)![1].toLowerCase();
@@ -24,7 +25,7 @@ export const edgeNames = (frame: Frame): string[] => CROSS_SIDES.map((side) => `
 export interface EdgeStep {
   from: number;
   to: number;
-  /** Edges in for good with this step's last move (empty: the final alignment, or a tail that gets nothing in). */
+  /** Edges in for good with this step's last move or two opposite ones (empty: the final alignment, or a tail that gets nothing in). */
   arrive: number[];
   /** Those of `arrive` that had been right before and were moved out on the way. */
   returned: number[];
@@ -58,7 +59,8 @@ export function edgeSteps(start: CrossState, moves: readonly number[]): EdgeStep
   };
   const placedAt = (i: number) => EDGES.map((e) => bottomOffset(states[i], e) === (lineAt(i) ?? 0));
 
-  const ends = [...new Set(inAfter.filter((i) => i > 0 && i !== Infinity))].sort((a, b) => a - b);
+  const arrivals = [...new Set(inAfter.filter((i) => i > 0 && i !== Infinity))].sort((a, b) => a - b);
+  const ends = arrivals.filter((i) => !(arrivals.includes(i + 1) && isOpposite(moves[i - 1], moves[i])));
   if (ends[ends.length - 1] !== moves.length) ends.push(moves.length);
   const wasPlaced = [false, false, false, false];
   return ends.map((to, k) => {
@@ -66,7 +68,7 @@ export function edgeSteps(start: CrossState, moves: readonly number[]): EdgeStep
     const before = placedAt(from);
     const after = placedAt(to);
     before.forEach((p, e) => (wasPlaced[e] ||= p));
-    const arrive = EDGES.filter((e) => inAfter[e] === to);
+    const arrive = EDGES.filter((e) => inAfter[e] > from && inAfter[e] <= to);
     return {
       from,
       to,

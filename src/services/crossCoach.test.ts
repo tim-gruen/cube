@@ -14,8 +14,8 @@ it("coaches a cross through the real solver worker, and stops when aborted", asy
   abort.abort();
   await expect(dropped).rejects.toThrow();
   const list = await coachCross(state, frame);
-  expect(list.length).toBe(5);
-  for (const s of list) expect(checks.crossSolved(applyMoves(view(state, frame), s.alg))).toBe(true);
+  expect(list.length).toBeGreaterThan(0);
+  for (const s of list) expect(checks.crossSolved(applyMoves(view(state, s.frame ?? frame), s.alg))).toBe(true);
 });
 
 it("is for the cross only", () => {

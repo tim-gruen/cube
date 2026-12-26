@@ -11,19 +11,20 @@ import { coachCrossWith } from "../logic/crossCoach/coach";
 import type { CoachOptions, CoachedSolution } from "../logic/crossCoach/types";
 import { cubecoreSolver } from "./cubecoreSolver";
 
-export { easiestWithAnyFront } from "../logic/crossCoach/coach";
 export { compareWithCoached } from "../logic/crossCoach/compare";
 export type { CrossComparison } from "../logic/crossCoach/compare";
-export type { CoachOptions, CoachedSolution, OtherFront, SolutionStep } from "../logic/crossCoach/types";
+export type { CoachOptions, CoachedSolution, SolutionStep } from "../logic/crossCoach/types";
 
 /** Is there a coach for this trainer (TrainerDef id)? */
 export const canCoach = (trainer: string): boolean => trainer === "cross";
 
 /**
- * The easiest to turn first. Includes solutions up to `slack` (default 1)
- * moves over the optimum. `state` is the physical cube, `frame` how it is
- * held; [] when the cross is already solved. Rejects with the signal's reason
- * when aborted.
+ * The easiest first, with the best of the four fronts for each. Includes
+ * solutions up to `slack` (default 1) moves over the optimum. `state` is the
+ * physical cube, `frame` how it is held; a solution that wants another side in
+ * front brings its own `frame`, and its tokens are lettered for that one. []
+ * when the cross is already solved. Rejects with the signal's reason when
+ * aborted.
  */
 export function coachCross(state: State, frame: Frame, options?: CoachOptions): Promise<CoachedSolution[]> {
   return coachCrossWith(cubecoreSolver(), state, frame, options);

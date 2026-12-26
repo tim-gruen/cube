@@ -6,7 +6,7 @@
  *   bun scripts/cross-coach-samples.ts [count = 20] [seed = 1]
  */
 
-import { FRAMES, formatAlg, frameFor, solvedState } from "@wodzik/cubecore/core";
+import { formatAlg, frameFor, solvedState } from "@wodzik/cubecore/core";
 import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
 import { cubecoreSolver } from "../src/services/cubecoreSolver";
 import { coachCross } from "../src/services/crossCoach";
@@ -28,9 +28,8 @@ for (let i = 0; i < count; i++) {
   times.push(performance.now() - t);
   console.log(`#${i + 1}  ${formatAlg(moves)}   (white top, green front; solve with white down, green front)`);
   for (const s of solutions) {
-    console.log(`  ${s.effort.toFixed(2).padStart(5)}  +${s.over}  ${s.alg.padEnd(26)} ${s.reasons.join("; ")}`);
+    console.log(`  ${s.effort.toFixed(2).padStart(5)}  +${s.over}  ${(s.front ?? "").padEnd(6)} ${s.alg.padEnd(24)} ${s.reasons.join("; ")}`);
     if (s === solutions[0]) for (const step of s.steps) console.log(`              ${s.tokens.slice(step.from, step.to).join(" ").padEnd(14)} ${step.label}`);
-    if (s.otherFront) console.log(`              ${s.otherFront.rotation} (${s.otherFront.colour} front, ${FRAMES[s.otherFront.frameId].face.F}): ${s.otherFront.alg}  ${s.otherFront.effort.toFixed(2)}`);
   }
   console.log();
 }
