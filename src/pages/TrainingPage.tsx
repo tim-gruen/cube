@@ -20,6 +20,8 @@
  */
 
 import { activeCubeId } from "../services/cubeRegistry";
+import { coachProgressChanged, drillBlockOf } from "../services/coachPlan";
+import { BlockLine } from "../components/crossTraining/BlockLine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Video, ChevronLeft, ListChecks, RotateCcw, Compass } from "lucide-react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -400,6 +402,8 @@ function TrainingPageInner({ request }: { request: DrillRequest | null }) {
   // objects avoids the spurious re-run.
   const currentCaseName = currentCase?.name;
   const variantId = variant?.id;
+  /** Opened from the coach's plan: how far that block is, and the way back. */
+  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
 
   // Guard by the attempt's IDENTITY (its endTime), not a boolean armed by a
   // pass through a non-"done" phase: when a buffered replay completes a
@@ -422,6 +426,7 @@ function TrainingPageInner({ request }: { request: DrillRequest | null }) {
     };
     if (activeSubgroupId) recordSubgroupAttempt(group, activeSubgroupId, currentCase.name, variant.id, attempt);
     else recordAttempt(group, currentCase.name, variant.id, attempt);
+    coachProgressChanged();
     reload();
 
     // Carry the just-completed algorithm's OWN net hardware-frame shift
@@ -644,6 +649,7 @@ function TrainingPageInner({ request }: { request: DrillRequest | null }) {
         loadingText={!currentCase ? "No case selected" : undefined}
         sequenceTop={
           focusCase ? (
+            <>
             <div className="mb-2 px-1 flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Only {focusCase} — this case alone</p>
               <button
@@ -659,6 +665,12 @@ function TrainingPageInner({ request }: { request: DrillRequest | null }) {
                 Back to my selection →
               </button>
             </div>
+            {coachBlock && (
+              <div className="mb-3 px-1">
+                <BlockLine running={coachBlock} />
+              </div>
+            )}
+            </>
           ) : undefined
         }
         completeText="Algorithm complete!"
