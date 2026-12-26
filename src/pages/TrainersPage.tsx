@@ -311,6 +311,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const hintUsedRef = useRef(false);
   /** How much help this case has given: 1 the first move, 2 a solution. */
   const helpShown = useRef(0);
+  /** The case more help was asked for while the first was still on its way. */
+  const moreHelp = useRef<Attempt | null>(null);
   const viewPrefs = useCaseViewPrefs(def.family === "f2l", "trainer");
 
   const phaseRef = useRef(state.phase);
@@ -902,7 +904,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   const nowState = (a: Attempt) => (state.phase === "active" ? applyMoves(a.caseState, state.moveLog.map((m) => m.move).join(" ")) : a.caseState);
   const help = async (whole: boolean) => {
-    if (!current || helping) return;
+    if (!current) return;
+    if (helping) return void (moreHelp.current = current);
     setHelping(true);
     const from = nowState(current);
     try {
@@ -925,6 +928,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       setHelping(false);
     }
   };
+  // Asked again (the four turns, twice in a row) while the first move was still worked out: now the solution.
+  useEffect(() => {
+    const asked = moreHelp.current;
+    if (helping || !asked) return;
+    moreHelp.current = null;
+    if (asked === currentRef.current && phaseRef.current === "ready") void help(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [helping]);
   // A hint is for the state it was asked in — the next move makes it stale.
   useEffect(() => {
     if (state.phase === "active") setHint(null);
