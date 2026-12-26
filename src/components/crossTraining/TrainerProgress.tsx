@@ -111,6 +111,8 @@ function Marks({ results }: { results: readonly boolean[] }) {
 interface Props {
   /** The attempts that compare (same step, mode, length…), oldest first. */
   attempts: readonly TrainerAttempt[];
+  /** For the list: this step's in this mode, whatever their length. */
+  all: readonly TrainerAttempt[];
   plan: boolean;
   mark: PassMark;
   /** "Adapts to you": the step, what counts on it, and the ones beside it, in words. */
@@ -122,10 +124,10 @@ interface Props {
   onDelete: (id: string) => void;
 }
 
-export function TrainerProgress({ attempts, plan, mark, auto, hasPass, onReview, onRetry, onDelete }: Props) {
+export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, onReview, onRetry, onDelete }: Props) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
-  if (!attempts.length && !auto) return null;
+  if (!all.length && !auto) return null;
   const fresh = attempts.filter((a) => !a.retry);
   const recent = fresh.slice(-RECENT).map((a) => countsAsPass(a, mark));
   const passed = recent.filter(Boolean).length;
@@ -161,19 +163,19 @@ export function TrainerProgress({ attempts, plan, mark, auto, hasPass, onReview,
           Do {missing} more to see whether it is getting better.
         </p>
       )}
-      {attempts.length > 0 && (
+      {all.length > 0 && (
         <div>
           <button className={`${QUIET} -ml-3`} aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? "Hide attempts" : "Show attempts"}
           </button>
           {open && (
             <ul className="mt-2">
-              {[...attempts]
+              {[...all]
                 .reverse()
                 .slice(0, 30)
                 .map((a) => (
                   <li key={a.id} className="flex items-center gap-1 sm:gap-3 text-[15px] tabular-nums text-gray-300">
-                    <span className="w-14 shrink-0 text-gray-500 hidden sm:block">{new Date(a.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="w-20 shrink-0 whitespace-nowrap text-gray-500 hidden sm:block">{new Date(a.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                     <span className="w-14 shrink-0 text-white font-medium">{formatTimeMs(a.timeMs)}</span>
                     <span className="flex-1 min-w-0 truncate">
                       {[

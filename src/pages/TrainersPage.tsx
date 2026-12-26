@@ -31,7 +31,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bluetooth, Play, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Bluetooth, RefreshCw, SlidersHorizontal } from "lucide-react";
 import {
   type Frame,
   type Move,
@@ -58,6 +58,7 @@ import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors
 import type { TrainerRequest } from "../services/trainerNav";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
+import { canCoach, coachCross } from "../services/crossCoach";
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
@@ -92,6 +93,7 @@ import { CubeVisualisation, type CubeVisualisationRef } from "../components/Cube
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { type CrossMoveAnalysis, TrainerSummary } from "../components/TrainerSummary";
+import { Way } from "../components/crossTraining/CoachedWay";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
@@ -221,8 +223,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [review, setReview] = useState<TrainerReviewRequest | null>(null);
   const [showOptions, setShowOptions] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState<TrainerAttempt | null>(null);
+  const [hint, setHint] = useState<WayIn | null>(null);
+  const [revealed, setRevealed] = useState<(WayIn & { attempt: TrainerAttempt }) | null>(null);
   const [helping, setHelping] = useState(false);
   /** Why this case and not a new one. */
   const [info, setInfo] = useState<string | null>(null);
@@ -392,7 +394,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         hintUsedRef.current = false;
         setIsGenerating(false);
         shownAtRef.current = performance.now();
-        const hide = next.virtual && trainModeOf(next.def, settingsRef.current) === "plan";
+        // A case someone asked for is wanted now.
+        const hide = !wanted && next.virtual && trainModeOf(next.def, settingsRef.current) === "plan";
         cover(hide);
         if (hide) setTargetRef.current("");
         // Already there (the same case asked for twice): nothing to scramble.
@@ -650,18 +653,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setHelping(true);
     const from = nowState(current);
     try {
-      const sols = await solutionsFrom(current, from, whole ? OPTIMAL_SOLUTIONS_SHOWN : 1);
-      if (!sols.length || currentRef.current !== current) return;
+      const way = await wayIn(current, from);
+      if (!way || currentRef.current !== current) return;
       hintUsedRef.current = true;
-      if (!whole) return setHint(sols[0].split(" ")[0]);
-      setRevealed({
+      if (!whole) return setHint(way);
+      setRevealed({ ...way, attempt: {
         id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.id,
         face: current.frame.face.D as TrainerAttempt["face"], slot: current.variant || undefined, slots: current.slots,
         targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
-        optimalLength: byAlgorithm(current.def.id) ? 0 : sols[0].split(/\s+/).length,
+        optimalLength: byAlgorithm(current.def.id) ? 0 : way.tokens.length,
         overhead: 0, isDNF: false, caseState: encodeState(from) ?? undefined,
-        frameId: current.frame.id, moveAnalysis: [], optimalSolutions: sols,
-      });
+        frameId: (way.frame ?? current.frame).id, moveAnalysis: [], optimalSolutions: [way.tokens.join(" ")],
+      } });
     } catch (err) {
       console.error("Trainer: help", err);
     } finally {
@@ -673,21 +676,28 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   // ─── progress ───
 
-  const scope = useMemo(() => {
+  const inMode = useMemo(() => {
     const slots = [...settings.slots].sort().join();
     const s = { type: def.id, variant, virtual: settings.virtual, trainMode };
     return attempts.filter(
       (a) =>
         inScope(def.id === "f2l" && !a.slot ? { ...a, slot: "solved" } : a, s) &&
-        (def.id !== "f2l" || [...(a.slots ?? [])].sort().join() === slots) &&
-        // Lengths don't compare with each other; mixed ones do, as a whole.
-        (!def.levels || (level === null ? a.difficulty === "mixed" || (difficulty === "auto" && a.difficulty === "auto") : a.targetLength === level))
+        (def.id !== "f2l" || [...(a.slots ?? [])].sort().join() === slots)
     );
-  }, [attempts, def, difficulty, level, settings.slots, settings.virtual, trainMode, variant]);
+  }, [attempts, def, settings.slots, settings.virtual, trainMode, variant]);
+  const scope = useMemo(
+    () =>
+      inMode.filter(
+        // Lengths don't compare with each other; mixed ones do, as a whole.
+        (a) => !def.levels || (level === null ? a.difficulty === "mixed" || (difficulty === "auto" && a.difficulty === "auto") : a.targetLength === level)
+      ),
+    [inMode, def, difficulty, level]
+  );
   const autoProgress = useMemo(() => {
     if (!auto) return null;
     const plan = trainMode === "plan";
-    const text = (i: number) => (auto.steps[i] ? stepText(auto.steps[i], plan) : null);
+    // The time only where it changes.
+    const text = (i: number) => (auto.steps[i] ? stepText(auto.steps[i], plan && (i === auto.index || auto.steps[i].limit !== auto.steps[auto.index].limit)) : null);
     return {
       now: text(auto.index)!,
       next: text(auto.index + 1),
@@ -752,7 +762,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           onClose={() => setReview(null)}
           onRetry={(a) => {
             setReview(null);
-            retryAttempt(a);
+            // The review may hold it differently (a coached solution): the attempt itself again.
+            retryAttempt(attemptsRef.current.find((x) => x.id === a.id) ?? a);
           }}
         />
       )}
@@ -841,7 +852,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </header>
 
       {/* How to hold it, and the next turn. */}
-      <div className={`mt-6 min-h-[8.5rem] sm:min-h-[7.5rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
+      <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
         <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />
         {genError ? (
           <div role="alert" className="flex flex-wrap items-center gap-4">
@@ -851,7 +862,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </button>
           </div>
         ) : scrambling ? (
-          <div className="[&_.act-sequence::part(moves)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence]:[--cc-seq-font:inherit]!">
+          <div className="sm:w-fit max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence]:[--cc-seq-font:Archivo,system-ui,sans-serif]! [&_.act-sequence]:[--cc-seq-todo:var(--color-gray-300)]! [&_.act-sequence]:[--cc-seq-done:var(--color-gray-600)]! [&_.act-sequence::part(undo-label)]:normal-case!">
             <MoveSequenceDisplay
               displayFrame={hold}
               moves={tokens}
@@ -893,7 +904,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               )}
               <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
                 {info && `${info}. `}
-                {planning && "Plan all of it. "}Your first turn starts the time.
+                {planning && `${current?.variant ? `${goal} ` : ""}Plan all of it. `}Your first turn starts the time.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-1">{helpButtons}</div>
             </>
@@ -916,10 +927,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   retryHint={scrambling || covered ? `or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
+                  onCoached={(s) => setReview({ attempt: s.frame ? { ...summary.attempt, frameId: s.frame.id, moveAnalysis: undefined, optimalSolutions: undefined } : summary.attempt, solution: s.alg })}
                 />
               ) : (
                 !covered && (
-                  <p className="text-[22px] max-w-[36ch] text-gray-200">
+                  <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200">
                     {info ? `${info}. ` : ""}
                     {planning ? "Do the scramble. Then plan all of it before you turn." : "Do the scramble."}
                   </p>
@@ -927,22 +939,16 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               )}
             </>
           )}
-          {(ready || active) && hint && (
+          {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]">
-              Start with <strong className="font-semibold tabular-nums">{hint}</strong>
+              Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
+              {hint.front && `, with ${hint.front} in front`}
             </p>
           )}
           {(ready || active) && revealed && (
-            <ul className="mt-4 max-h-60 overflow-y-auto">
-              {revealed.optimalSolutions!.map((sol) => (
-                <li key={sol} className="flex items-center gap-1 text-[22px] tabular-nums">
-                  {sol}
-                  <button className={`${QUIET} px-2.5!`} aria-label={`Step through ${sol}`} title="Step through it" onClick={() => setReview({ attempt: revealed, solution: sol, preview: true })}>
-                    <Play size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-4">
+              <Way tokens={revealed.tokens} frame={revealed.frame} front={revealed.front} onStep={() => setReview({ attempt: revealed.attempt, solution: revealed.tokens.join(" "), preview: true })} />
+            </div>
           )}
         </div>
 
@@ -973,6 +979,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <TrainerProgress
           key={`${choiceKey}|${trainMode}`}
           attempts={scope}
+          all={inMode}
           plan={trainMode === "plan"}
           mark={settings.passMark}
           auto={autoProgress}
@@ -1040,6 +1047,23 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
       : await solver.stageScramble({ stage: def.stage(variant, s.slots)!, length: level!, frame, from });
   if (!r) throw new Error(`No ${def.label} case at ${level} moves`);
   return { ...base, caseState: r.state, scramble: s.virtual ? [] : r.moves };
+}
+
+/** One way to do the step; `frame` when it wants to be held differently. */
+interface WayIn {
+  tokens: string[];
+  frame?: Frame;
+  front?: string;
+}
+
+/** The way to show when asked for help: the coach's easiest, else the shortest. */
+async function wayIn(a: Attempt, from: State): Promise<WayIn | null> {
+  if (canCoach(a.def.id)) {
+    const [easiest] = await coachCross(from, a.frame, { limit: 1 });
+    if (easiest) return easiest;
+  }
+  const [alg] = await solutionsFrom(a, from, 1);
+  return alg ? { tokens: alg.split(/\s+/) } : null;
 }
 
 /** Ways to do the step from `from`, as held. */

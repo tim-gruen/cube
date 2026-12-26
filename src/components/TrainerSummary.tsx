@@ -7,16 +7,18 @@
  * It stays while the next scramble is turned, and goes when that case starts.
  */
 
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Play, X } from "lucide-react";
 import { SolveLine } from "./SolveLine";
 import { stageGroupShades } from "./stageGroups";
 import { StillClock } from "./crossTraining/Clocks";
+import { CoachedWay, Way } from "./crossTraining/CoachedWay";
 import { PRIMARY, QUIET } from "./crossTraining/ui";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
-import { type PassMark, advice, pauseText, verdict } from "../logic/crossTraining/passMark";
+import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
 import { suggest } from "../logic/crossTraining/suggestion";
+import { type CoachedSolution, canCoach } from "../services/crossCoach";
 
 /** One of the solver's moves in the verdict: the step's distance before and after it. */
 export type CrossMoveAnalysis = TrainerMoveAnalysis;
@@ -35,21 +37,24 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
-  /** Wave 2: a coached solution (services/crossCoach) in place of the shortest one. */
-  coached?: ReactNode;
   onRetry?: () => void;
   /** How to do the same with the cube. */
   retryHint?: string;
   onReplay?: (solution?: string, moveIndex?: number) => void;
+  /** The coach's solution, lettered for its own `frame` if it has one. */
+  onCoached?: (solution: CoachedSolution) => void;
   /** Said at the end: a new level, a failed save. */
   note?: string | null;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, coached, onRetry, retryHint, onReplay, note }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, retryHint, onReplay, onCoached, note }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
-  const tip = advice(a, mark);
+  const coach = canCoach(a.type);
+  const missed = plan ? misses(a, mark) : [];
+  // Too many moves and nothing else: the coach's sentence says what to change, so no general one.
+  const tip = coach && missed[0] === "moves" ? null : advice(a, mark);
   const wait = pauseText(a);
   const parts = useMemo(() => {
     const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
@@ -65,6 +70,12 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, c
     plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
   const Mark = v.passed ? Check : X;
+  const shortest = better && (
+    <div>
+      <p className="text-[15px] text-gray-400">{better.shared > 0 ? `${better.tokens.length} moves, starting like yours` : `A way in ${better.tokens.length} moves`}</p>
+      <Way tokens={better.tokens} quietFirst={better.shared} onStep={onReplay && (() => onReplay(better.alg))} />
+    </div>
+  );
 
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
@@ -88,26 +99,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, c
         />
       )}
 
-      {coached ??
-        (better && (
-          <div>
-            <p className="text-[15px] text-gray-400">{better.shared > 0 ? `${better.tokens.length} moves, starting like yours` : `A way in ${better.tokens.length} moves`}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
-              <p className="text-[22px] font-semibold tabular-nums flex flex-wrap gap-x-2.5" data-testid="better">
-                {better.tokens.map((t, i) => (
-                  <span key={i} className={i < better.shared ? "text-gray-500" : "text-white"}>
-                    {t}
-                  </span>
-                ))}
-              </p>
-              {onReplay && (
-                <button className={QUIET} onClick={() => onReplay(better.alg)}>
-                  <Play size={16} /> Step through it
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
+      {coach ? <CoachedWay attempt={a} withAdvice={!tip} onStep={onCoached} fallback={shortest} /> : shortest}
 
       {onRetry && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

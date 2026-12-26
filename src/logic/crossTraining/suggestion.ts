@@ -1,9 +1,7 @@
 /**
  * One better way to look at after an attempt: the shortest solution that
  * starts like yours, so it shows where the ways part.
- *
- * (Wave 2: services/crossCoach picks the one that is easiest to turn and says
- * why. TrainerSummary takes that as `coached`, in this one's place.)
+ * For the steps the solution coach (services/crossCoach) does not know.
  */
 
 export interface Suggestion {
