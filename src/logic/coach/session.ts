@@ -29,8 +29,9 @@ import { exerciseName, midSentence } from "./names";
 import { cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
 import { IN_OF } from "./kept";
+import type { Step } from "../lookahead/steps";
 import type { StoredBlock, StoredPlan } from "./types";
-import { type SkillId, isSmall, isSolves } from "./types";
+import { type SkillId, isSlowSet, isSmall, isSolves } from "./types";
 import { isDone, isPassed } from "./progress";
 
 export const isWarmUp = (b: Pick<StoredBlock, "skill">) => b.skill === "solves:warm-up";
@@ -108,8 +109,6 @@ export function leftInRound(pair: readonly [StoredBlock, StoredBlock], b: Stored
   for (let done = b.done; done < b.target; done++, n++) if (roundNow([pair[0].id === b.id ? { ...b, done } : pair[0], pair[1].id === b.id ? { ...b, done } : pair[1]])?.id !== b.id) break;
   return n;
 }
-/** Slow on purpose: there is no time to show. */
-export const isSlowSet = (b: Pick<StoredBlock, "spec" | "title">) => b.spec.type === "solves" && b.spec.mark === "f2l_inside" && / slow solves$/.test(b.title);
 const isSecondDrill = (plan: StoredPlan, k: number) => !isSolves(plan.blocks[k].skill) && plan.blocks.slice(0, k).some((b) => isSolves(b.skill) && !isWarmUp(b));
 
 /** Asked to rest: a longer gap than this is a break, not practice. */
@@ -198,8 +197,7 @@ function tried(b: StoredBlock): string {
 export function reachedText(b: StoredBlock): string {
   if (isWarmUp(b)) return "Your hands are warm.";
   if (b.spec.type === "solves" && b.spec.mark === "any") return `${b.done} solves done.`;
-  const done = b.done - (b.changed?.done ?? 0);
-  const passed = b.passed - (b.changed?.passed ?? 0);
+  const { done, passed } = part(b);
   return `${passed} of ${done} ${tried(b)}.`;
 }
 /** The one thing to think of in this block. */
@@ -239,32 +237,45 @@ function doneText(plan: StoredPlan, ms: number): string {
   const min = Math.round(ms / MINUTE);
   return `You did ${list(did)}${min >= 5 ? ` in ${min} minutes` : ""}.`;
 }
-/** Fewer tries say nothing worth taking home. */
+/** Fewer tries say nothing worth taking home, but for a set that is shorter. */
 const ENOUGH = 8;
+const enough = (b: StoredBlock) => b.done >= Math.min(ENOUGH, b.target);
+/** What counts of a block: the part after a change of its mark. Asked for as a share, so that a block stopped early is judged by what was done. */
+function part(b: StoredBlock): { done: number; passed: number; well: boolean } {
+  const c = b.changed && b.changed.done < b.done ? b.changed : { done: 0, passed: 0 };
+  const [done, passed] = [b.done - c.done, b.passed - c.passed];
+  return { done, passed, well: passed * (b.target - c.done) >= (b.need - c.passed) * done };
+}
 function learnedText(plan: StoredPlan): string {
   const drill = drillOf(plan);
-  if (!drill || drill.done < ENOUGH) return "";
+  if (!drill || !enough(drill)) return "";
   const k = plan.blocks.indexOf(drill);
-  const solves = plan.blocks.slice(k + 1).find((b) => b.spec.type === "solves" && b.spec.mark !== "any" && b.done >= ENOUGH);
-  if (!solves) return isPassed(drill) ? `The drill works now: ${lower(reachedText(drill))}` : `The drill is still hard: ${lower(reachedText(drill))}`;
-  if (isPassed(solves)) return `${isPassed(drill) ? "It showed in your solves too" : "The drill is still hard, but in your solves it worked"}: ${lower(reachedText(solves))}`;
-  return isPassed(drill) ? `In the drill it works, in a solve not yet: ${lower(reachedText(solves))}` : `Neither the drill nor the solves are there yet: ${lower(reachedText(solves))}`;
+  // the last of them: at full speed, where there were slow ones first
+  const solves = plan.blocks.slice(k + 1).filter((b) => b.spec.type === "solves" && b.spec.mark !== "any" && enough(b)).at(-1);
+  const works = part(drill).well;
+  const easier = !!drill.changed && !drill.changed.harder && drill.changed.done < drill.done;
+  if (!solves) return `${works ? `The drill works now${easier ? ", one step easier" : ""}` : "The drill is still hard"}: ${lower(reachedText(drill))}`;
+  const drillSays = easier ? "One step easier the drill works" : "In the drill it works";
+  const [a, b] = works ? [`${drillSays}, and in your solves too`, `${drillSays}, in a solve not yet`] : ["The drill is still hard, your solves were fine", "Neither the drill nor the solves are there yet"];
+  return `${part(solves).well ? a : b}: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
+const NEXT_STEP: Record<Step, string> = { find: "finding the next pair first, as before", two: "two pairs in one go", beat: "F2Ls to the beat" };
+function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string): string {
   const main = next && (drillOf(next) ?? next.blocks[0]);
   if (!main) return "";
   const now = drillOf(today);
   if (now?.done && now.skill === main.skill && !!now.how?.easier === !!main.how?.easier) {
     const [a, b] = [now.spec, main.spec];
+    if (a.type === "lookahead" && b.type === "lookahead" && a.step !== b.step) return `Next time: ${NEXT_STEP[b.step ?? "beat"]}.`;
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
     // from the pair to the corner before it, or back up: another exercise, so by its title
     if (a.type !== b.type) return `Next time, one step ${isPassed(now) ? "harder" : "easier"}: ${shortTitle(main)}.`;
     const asked = (x: StoredBlock) => x.goal.split(IN_OF)[0].replace(/, $/, "");
-    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
+    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
   return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
 }
-/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText. */
-export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan)].filter(Boolean);
+/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText; `step`: what it takes to move on. */
+export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = "", step = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan, step)].filter(Boolean);

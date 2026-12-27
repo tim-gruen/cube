@@ -43,6 +43,44 @@ It reports when a turn is finished, nothing else. So:
 
 It **cannot** tell a bad fingertrick from a sequence the model is wrong about. A finding says so in "What this is based on". For the same reason none of this changes which solution is recommended.
 
+### Regrips: what is visible, and what never will be
+
+A regrip is a hand on the outside of the cube. The cube reports the end of each turn and its own direction in space. So a regrip is never *seen*, only a delay that one may have caused.
+
+| Regrip | In our data | Why |
+|---|---|---|
+| The whole cube is turned (y) | **visible** with a gyroscope, with its time; an approach to it is a pause | counted already (`insights/rotations`). S3 counts each as two regrips: at 14 to 18 s that is **about half of its 20 regrips a solve** |
+| Inside a known algorithm, and it stops the hands | **visible as a delay**, at the same turn each time. Not as a regrip: a slow finger or a doubt looks the same | `algDrill/slowTurn`, the drill |
+| The same, but short, under about 0.1 s | hidden in our 12 newest tries, could be found in many more | see below; not worth it |
+| In the same short sequence in many places (R' F, U' R …) | **visible as a delay** | `turnSpeed` |
+| Between two pairs, or before OLL and PLL | **not separable in a solve**: searching and gripping happen at the same time | only a solve known by heart takes the searching out: that is part 2 of the check-up (08), as one sum for all of F2L |
+| While the other hand turns | **invisible in principle** | it costs no time, so no turn is late |
+| A tight grip, the wrong finger at the same speed, a thumb in the wrong place | **invisible in principle** | same turns, same times |
+| Which finger, which hand, *that* it was a regrip | **invisible in principle** | the sensors are inside |
+
+**The useful places and the visible places are not the same.** Most time is in F2L, and there a regrip hides behind looking. In algorithms it can be seen, but a delay of 0.1 s in one PLL that comes up in one solve of 18 costs 0.006 s a solve.
+
+**Gyro wobble: no.** The cube reports its direction about 10 times a second (our own note in `orientationTrack.ts`, not measured again), and a turn at speed takes 0.12 to 0.15 s: one or two readings a turn. Every R and L also moves the whole cube in the hands. A thumb that slides leaves nothing that would stand out from that. Our tilts begin at 20 degrees for this reason. This is our judgement; nobody has tested it with film beside it.
+
+**The same turn late, over many tries: yes, and we do it.** With piano scales, timing was split into *always late at this note* and *different each time* (T14) [B: about 33 music students, about 30 scales each]. They behave differently, and both together explain the unevenness. The drill says the same two things: "You wait before …" and "Uneven, but not clearly at one turn". That study also warns us: the peak in the second one was **not** the thumb passing under, but where one learned chunk ends and the next begins. So a late or shaky turn may be memory, not grip.
+
+**What others do with a smart cube.** No study and no measured data on thumb regrips was found.
+
+- One open Roux trainer draws the median time of every move of an algorithm and points at the slow one, "usually where a regrip is needed" (T15) [D: said, not shown]. That is our `slowTurn`. It does not trust the gyroscope: "hands shake during a fast solve".
+- An open project named Regrip (T16) finds x, y and z turns of the cube. No thumbs.
+- A 2026 model trained on 3,522 smart-cube solves of one person, with times (T17), predicts how long each *stage* takes and shares it equally among the turns.
+
+**How small a delay is found** (made-up tries, 12 of one algorithm, turns of 0.15 s, 2000 runs):
+
+| Delay at one turn | Turns vary by 20 % | by 30 % |
+|---|---|---|
+| 0.08 s | 1 % | 2 % |
+| 0.10 s | 22 % | 16 % |
+| 0.12 s | 83 % | 59 % |
+| 0.15 s | 100 % | 98 % |
+
+No other turn was named. More sensitive limits would find 0.05 s, worth 0.003 s a solve in one PLL. Leave them.
+
 ## The analysis (`logic/turnSpeed`)
 
 Only turning, never thinking: inside OLL and PLL algorithms and within a pair, without the first gap; a stop ends a run. Each stretch is compared with its own middle, so fast and slow days cancel out. A finding needs 25 solves or drills, 12 last layers, 20 % slower (30 % for four or five turns), 4.5 standard errors, both halves of the history, three different neighbourhoods, and 30 ms a solve. Turns that arrive in one Bluetooth packet have no times and are left out. All limits [P].
@@ -67,6 +105,26 @@ Somebody who looks at another page goes on where they were, for half an hour.
 
 It is drawn as the solve line: turning solid, waiting an empty gap. The cube does not report when a turn *begins*, so a turn is drawn as long as it should take beside the others, and the rest is the gap. A gap is drawn only where the repetition is judged late, so picture and sentence agree.
 
+## The one thing to improve
+
+**Judge the drill by the turns it trained.** Not a better detector, no gyroscope, no new exercise.
+
+After "R' F" was practised, `coach/review.ts` (`measureOf`, `turns:`) compares the turning of the *whole* solve before and after. That number is far too coarse. Made-up solvers with one sequence 60 % too slow, who then lose the fault **completely**, 20 histories each (200 solves before, a plain two-sided 5 % test):
+
+| Sequence | Won a solve | Whole turning shows it, 30 / 60 solves after | The sequence itself, 30 / 60 |
+|---|---|---|---|
+| U' R | 0.08 s | 3 / 6 of 20 | 20 / 20 of 20 |
+| U R' | 0.12 s | 7 / 8 | 20 / 20 |
+| R' F | 0.07 s | 2 / 6 | 20 / 20 |
+
+With nothing changed, the whole turning "showed" a gain in 1 and 3 of 20. The spread of the whole turning in these solvers is 0.85 s from solve to solve; real hands may differ, and a real gain is smaller than all of it.
+
+So today a drill that worked is mostly told "no clear change", and after 4 days and 60 solves counts as stuck. The finding itself also stays for long: it reads the 500 newest solves, and its newer half (250) has to be mostly good before it falls silent, well over 100 solves later (from the code, not run).
+
+- **Change:** for `turns:`, compare that sequence's time *against the other turns of the same algorithm*, before and after, as `turnSpeed` already measures it. One sentence: "R' F took 0.31 s before, 0.22 s now. That is like your other turns." Better: stop the drill. No change after four days: say "Try another finger", once, then leave it alone.
+- **Take away for it:** the whole-turning comparison for this drill, and "stuck" from it.
+- **What to expect:** about 0.1 s a solve, for users who have such a sequence at all. It is worth doing because it is small and ends a wrong verdict, not because it wins seconds. It should wait behind everything in F2L.
+
 ## Sources
 
 | Id | Source | Read | Strength |
@@ -84,3 +142,7 @@ It is drawn as the solve line: turning solid, waiting an empty gap. The cube doe
 | T11 | Ostry 1983, [typing](https://www.psych.mcgill.ca/labs/mcl/pdf/typing1983.pdf) | extract | B |
 | T12 | Verwey and others on chunking, [PMC3372854](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3372854/) | extract | B |
 | T13 | Caramiaux et al. 2018, [variability in piano practice](https://pmc.ncbi.nlm.nih.gov/articles/PMC5832267/) | page | B |
+| T14 | van Vugt, Jabusch, Altenmüller 2012, [Fingers phrase music differently](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2012.00495/full) | method and main results | B |
+| T15 | [speedcube-trainer](https://github.com/dadadadas111/speedcube-trainer), its description | parts | D |
+| T16 | [Regrip](https://github.com/wstein/regrip), its description | parts | D |
+| T17 | Azad, Bilen 2026, [Mimicking human solving techniques](https://arxiv.org/pdf/2612.06477) | parts | B |

@@ -6,7 +6,6 @@
 
 import { type Gap, type StageGap, shown } from "../../logic/coach/goal";
 import { PART_LABEL } from "../../logic/coach/types";
-import { TURN_ALLOWANCE_MS } from "../../logic/insights/types";
 import { SolveLine, type SolveLinePart } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
 import { More } from "./parts";
@@ -25,12 +24,9 @@ export function GoalLine({ gap }: { gap: Gap }) {
   const scale = Math.max(gap.averageMs, goalMs) * 1.04;
   const parts: SolveLinePart[] = [];
   let at = 0;
-  let longest = -1;
   for (const s of gap.strip) {
     if (s.waitMs > 0) {
       parts.push({ from: at, to: at + s.waitMs });
-      // the one gap that carries its length, counted from turn to turn as everywhere
-      if (s.stage === "f2l" && (longest < 0 || s.waitMs > parts[longest].to - parts[longest].from)) longest = parts.length - 1;
       at += s.waitMs;
     }
     if (s.turnMs > 0) {
@@ -39,17 +35,11 @@ export function GoalLine({ gap }: { gap: Gap }) {
       at += s.turnMs;
     }
   }
-  if (longest >= 0) parts[longest].label = s1(parts[longest].to - parts[longest].from + TURN_ALLOWANCE_MS);
 
   // as shown: the stages add up to the average, what is over adds up to the distance in the heading
   const now = shown(gap.stages.map((s) => s.nowMs), 100);
   const goal = shown(gap.stages.map((s) => s.goalMs), 100);
-  let start = 0;
-  const stages = gap.stages.map((s, i) => {
-    const from = start;
-    start += s.nowMs;
-    return { id: s.id, from, nowMs: now[i], overMs: now[i] - goal[i] };
-  });
+  const stages = gap.stages.map((s, i) => ({ id: s.id, share: s.nowMs, nowMs: now[i], overMs: now[i] - goal[i] }));
   const worst = [...stages].sort((a, b) => b.overMs - a.overMs)[0];
   return (
     <div>
@@ -60,10 +50,10 @@ export function GoalLine({ gap }: { gap: Gap }) {
         height={44}
         description={`Your average solve, ${s2(gap.averageMs)} s, against ${gap.level}.00 s. ${stages.map((s) => `${LABEL[s.id]} ${s1(s.nowMs)} s, ${overText(s.overMs)}`).join(". ")}.`}
       />
-      <div className="relative mt-3 h-11 text-[15px] leading-snug tabular-nums" aria-hidden>
-        {stages.map((s, i) => (
-          // a short cross on a narrow screen: its label still ends before the next one
-          <div key={s.id} className="absolute top-0 whitespace-nowrap" style={{ left: i === 1 ? `max(${(s.from / scale) * 100}%, 3.25rem)` : `${(s.from / scale) * 100}%` }}>
+      {/* as wide as its stage, and never narrower than its words: a short cross pushes the next label on, not under it */}
+      <div className="mt-3 flex text-[15px] leading-snug tabular-nums" style={{ width: `${(gap.averageMs / scale) * 100}%` }} aria-hidden>
+        {stages.map((s) => (
+          <div key={s.id} className="min-w-max shrink basis-0 pr-2 whitespace-nowrap" style={{ flexGrow: s.share }}>
             <div className="text-gray-300">
               {LABEL[s.id]} <span className="hidden sm:inline">{s1(s.nowMs)} s</span>
             </div>

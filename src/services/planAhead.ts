@@ -29,31 +29,42 @@ function prepare(): void {
   setPlanPending(true);
   let between = false;
   let made = false;
-  // it has no pause: closed and opened again, it goes on with what it has read
+  // closed and opened again they go on with what they have read; a page that has them open itself is not held up
   let closeTurning: (() => void) | null = null;
+  let closeF2l: (() => void) | null = null;
   const look = () => {
     if (made || !between) return;
     if (!f2lPatternsRead() || !turningSnapshot().ready) return;
     const data = coachSnapshot();
     if (!data.ready || data.done < data.total) return;
     made = true;
-    ensurePlan(data.rows, progressOf(data.times).averageMs);
-    // it is told to everyone in a microtask, and only then is nothing pending any more
-    setTimeout(finish, 0);
+    // The averages of thousands of solves and the plan, each in a turn of its own: together they hold the page up.
+    setTimeout(() => {
+      const { averageMs } = progressOf(data.times);
+      setTimeout(() => {
+        // somebody has begun to solve, or it was called off: the next time it is quiet
+        if (!between || !going) return void (made = false);
+        ensurePlan(data.rows, averageMs);
+        // it is told to everyone in a microtask, and only then is nothing pending any more
+        setTimeout(finish, 0);
+      }, 0);
+    }, 0);
   };
   const close = [
     openCoachData(() => practised(storedPlans(), []).map((p) => p.since)),
-    openF2lPatterns(),
     onCoachData(look),
     onF2lPatterns(look),
     onTurning(look),
     watchBetweenAttempts((b) => {
       between = b;
       pauseCoachData(!b);
-      if (b) closeTurning ??= openTurning();
-      else {
+      if (b) {
+        closeTurning ??= openTurning();
+        closeF2l ??= openF2lPatterns();
+      } else {
         closeTurning?.();
-        closeTurning = null;
+        closeF2l?.();
+        closeTurning = closeF2l = null;
       }
       look();
     }),
@@ -63,7 +74,8 @@ function prepare(): void {
     going = null;
     for (const c of close) c();
     closeTurning?.();
-    closeTurning = null;
+    closeF2l?.();
+    closeTurning = closeF2l = null;
     pauseCoachData(false);
     setPlanPending(false);
   };

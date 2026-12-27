@@ -120,8 +120,9 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(end[0]).toBe("You did 12 F2Ls and 15 timed solves in 28 minutes.");
   expect(end[1]).toBe("In the drill it works, in a solve not yet: 5 of 15 solves without a wait over 1.0 s before a pair.");
   expect(end[2]).toBe("Next time: the same once more.");
-  // the drill missed, the solves passed: nothing "too"
-  expect(endText(plan([did(drill, 2), did(solves, 15)]), 28 * MIN, null)[1]).toBe("The drill is still hard, but in your solves it worked: 15 of 15 solves without a wait over 1.0 s before a pair.");
+  // what it takes to move on is said only where it stays the same
+  expect(endText(p, 28 * MIN, plan([drill, solves]), "", "One more day like this.")[2]).toBe("Next time: the same once more. One more day like this.");
+  expect(endText(p, 28 * MIN, plan([second, solves]), "", "One more day like this.")[2]).not.toContain("One more day");
   expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: Seeing the last layer, then solves with one task.");
   const pair: StoredBlock = { ...drill, skill: "first-pair", title: "15 crosses with the first pair", spec: { type: "cross-pair", level: 4, bottom: "U", maxPauseMs: 500, maxWaitMs: 1500 } };
   const edge: StoredBlock = { ...pair, title: "15 crosses with one corner and its edge", goal: "You know where it is after the cross, in 9 of 15", spec: { type: "cross-edge", level: 3, bottom: "U" } };
@@ -179,4 +180,24 @@ test("the subject is shown before its first try, once, and again after a week", 
   expect(lessonDue(drill, today, [at("2026-12-20", "lookahead")])).toBe(true);
   // another subject in between does not matter
   expect(lessonDue(drill, today, [at("2026-12-26", "cross")])).toBe(true);
+});
+
+test("the end says only what happened, whichever of drill and solves passed", () => {
+  const say = (d: number, s: number, x: Partial<StoredBlock> = {}) => endText(plan([did(drill, d), { ...did(solves, s), ...x }]), 28 * MIN, null)[1];
+  expect(say(8, 12)).toStartWith("In the drill it works, and in your solves too: 12 of 15 solves");
+  expect(say(8, 5)).toStartWith("In the drill it works, in a solve not yet: 5 of 15");
+  expect(say(2, 12)).toStartWith("The drill is still hard, your solves were fine: 12 of 15");
+  expect(say(2, 5)).toStartWith("Neither the drill nor the solves are there yet: 5 of 15");
+  // stopped early: by the share of what was done, not as failed
+  expect(say(8, 8, { done: 8 })).toStartWith("In the drill it works, and in your solves too: 8 of 8");
+  // made easier in the middle
+  expect(endText(plan([{ ...did(drill, 8), changed: { at: 1, done: 4, passed: 0, harder: false, said: "" } }, did(solves, 5)]), 28 * MIN, null)[1]).toStartWith("One step easier the drill works, in a solve not yet");
+  // slow ones first: those at full speed are what counts
+  const inside = { type: "solves", mark: "f2l_inside", maxMs: 0 } as const;
+  const slow = { ...solves, title: "4 slow solves", target: 4, need: 3, spec: inside };
+  const full = { ...slow, id: "full", title: "4 timed solves", need: 2 };
+  const end = (d: number, a: StoredBlock, b: StoredBlock) => endText(plan([did(drill, d), a, b]), 28 * MIN, null)[1];
+  expect(end(8, did(slow, 4), did(full, 1))).toBe("In the drill it works, in a solve not yet: 1 of 4 solves without a stop inside a pair.");
+  expect(end(2, did(slow, 4), did(full, 2))).toBe("The drill is still hard, your solves were fine: 2 of 4 solves without a stop inside a pair.");
+  expect(end(8, did(slow, 4), full)).toBe("In the drill it works, and in your solves too: 4 of 4 slow solves without a stop inside a pair.");
 });
