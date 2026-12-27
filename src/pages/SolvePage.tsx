@@ -847,7 +847,7 @@ function SolvePageInner({
           )}
         </div>
 
-        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} />}
+        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
         <div className={averagesBeside ? "xl:hidden" : ""}>
           <SessionAverages values={averages} level={level} />
         </div>
