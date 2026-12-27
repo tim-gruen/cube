@@ -8,7 +8,7 @@ import { FRAMES, type State } from "@wodzik/cubecore/core";
 import { type StageDef, stageSolver } from "@wodzik/cubecore/solve";
 import type { CrossSolver } from "../crossCoach/candidates";
 import { coachCrossWith } from "../crossCoach/coach";
-import { solveExample } from "./solve";
+import { pairsInOrder, solveExample } from "./solve";
 import type { CrossWay, ExampleSolve, LastLayerAlgs } from "./types";
 
 /** Crosses gone on from. A person compares a few, not eight. */
@@ -30,6 +30,14 @@ export interface ExampleFound {
   cross: CrossWay | null;
   solve: ExampleSolve | null;
 }
+/** Only the pairs of an F2L, the cross being done. */
+export interface PairsAsked {
+  state: State;
+  /** How it is held. */
+  pairsIn: number;
+}
+export const workOutPairs = ({ state, pairsIn }: PairsAsked) => pairsInOrder(state, pairsIn);
+
 export async function workOut({ state, frameId, algs }: ExampleAsked): Promise<ExampleFound> {
   const found = await coachCrossWith(solver, state, FRAMES[frameId], { limit: CROSSES });
   const crosses = found.map((c): CrossWay => ({ tokens: c.tokens, frameId: (c.frame ?? FRAMES[frameId]).id, effort: c.effort, reasons: c.reasons }));
