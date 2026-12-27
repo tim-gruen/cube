@@ -31,10 +31,13 @@
  * solves show slow turning, and only once the pauses are gone or the average
  * is under FAST_MS: before that it teaches fast turns with a stop after them.
  *
- * Which marks: what 6 in 10 of your own tries reach today, and the block asks
- * for 7 in 10: within reach, not free. Passed on two days: the mark moves on.
- * Not half of it: it comes back. In between: again. With too few tries to go
- * by, half as much again as the goal.
+ * Which marks: a step from your own average towards the goal, a fifth of the
+ * way, and 6 in 10 of the tries. Never at the average the page names beside
+ * it, or solving as always would pass (`firstMark`; both are gaps as a cuber
+ * counts them). An algorithm alone is measured against itself: the first five
+ * tries set its mark, in a solve it takes far longer. Passed on two days: the
+ * mark moves on. Not half of it: it comes back. In between: again. With too
+ * few solves to go by, half as much again as the goal.
  *
  * Staying with it: the weakness stays for up to two weeks while it is worth at
  * least 60 % of the largest reach. The second subject changes from day to day.
@@ -49,12 +52,12 @@ import { blockTitle, markTarget } from "../focusSet/focusSet";
 import { goalById } from "../focusSet/goals";
 import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
-import { type Gap, dayOf, targetParts } from "./goal";
+import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
-import { mean } from "./stats";
+import { mean, winsor } from "./stats";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillText, efficiencyText } from "../f2lPatterns/words";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
@@ -68,9 +71,12 @@ export const FOCUS_DAYS = 14;
 const STAY = 0.6;
 /** How much of a finding's cost counts as within reach. */
 const PROVEN = 0.8;
-/** Of the tries: what a block asks for, and what its first mark lets through today. */
-const NEED = 0.7;
+/** Of the tries: what a block asks for. */
+const NEED = 0.6;
+/** …and a mark so many pass anyway is none. */
 const REACHED = 0.6;
+/** The first mark: so much of the way from the average to the goal. */
+const STEP = 0.2;
 /** A proven weakness worth this much a solve goes before the default. */
 const PROVEN_MS = 150;
 /** From this average on, faster turning in F2L is worth a day although there are pauses. */
@@ -113,6 +119,8 @@ export interface Subject {
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** Waiting is stored over the turn allowance; a cuber counts the whole gap between two turns, and so does every sentence. */
+const gapOfWait = (ms: number) => ms + TURN_ALLOWANCE_MS;
 const quantile = (xs: readonly number[], q: number) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0;
@@ -129,7 +137,8 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const found = (...ids: string[]) => findings.find((f) => ids.some((id) => f.id.startsWith(id)));
   const reach = (over: number, own: number, stage: string) => Math.max(0, Math.min(over, Math.max(own, over / 3))) * (near(stage) ? 0.5 : 1);
   const lift = (ms: number, f: Finding | undefined) => (f ? Math.max(ms, f.effectMs * PROVEN) : ms);
-  const against = (id: PartId) => `${PART_PHRASE[id][0].toUpperCase()}${PART_PHRASE[id].slice(1)} takes you ${s1(part(id).nowMs)}. Sub-${level} has ${s1(part(id).goalMs)}.`;
+  const asGap = (id: PartId, ms: number) => (id.endsWith("_recog") ? gapOfWait(ms) : ms);
+  const against = (id: PartId) => `${PART_PHRASE[id][0].toUpperCase()}${PART_PHRASE[id].slice(1)} takes you ${s1(asGap(id, part(id).nowMs))}. Sub-${level} has ${s1(asGap(id, part(id).goalMs))}.`;
   const out: Subject[] = [];
   /** `how` of the finding, where it is trained by the same drill; else what the skill stands for. */
   const add = (s: Omit<Subject, "how" | "proven">, f?: Finding) => out.push({ ...s, proven: !!f, how: f?.how && f.skill === s.skill ? f.how : refOf(s.skill) });
@@ -210,7 +219,9 @@ function lastMark(mine: (b: StoredBlock) => boolean, history: readonly StoredPla
     .flatMap((p) => p.blocks.filter((b) => mine(b) && b.startedAt !== null && b.done >= b.target / 2).map((b) => ({ day: p.day, b })));
   if (!all.length) return null;
   const { b } = all[0];
-  const same = all.filter((x) => JSON.stringify(x.b.spec) === JSON.stringify(b.spec));
+  // how the mark was found makes no other exercise of it
+  const plain = (x: BlockSpec) => JSON.stringify({ ...x, first: undefined });
+  const same = all.filter((x) => plain(x.b.spec) === plain(b.spec));
   const passedDays = new Set(same.filter((x) => isPassed(x.b)).map((x) => x.day)).size;
   // under half of the passes asked, on a block taken seriously
   const poor = b.passed < (b.need * b.done) / b.target / 2;
@@ -219,15 +230,24 @@ function lastMark(mine: (b: StoredBlock) => boolean, history: readonly StoredPla
 
 /** The solver's own number × the move of the mark; never easier than now, never past the goal. */
 function mark(last: ReturnType<typeof lastMark>, prev: number | undefined, fresh: number, goal: number): number {
-  if (!last || prev === undefined) return tenth(Math.max(goal, fresh));
+  if (!last || prev === undefined) return tenth(fresh);
   const next = last.move === "on" ? prev * 0.93 : last.move === "back" ? prev * 1.1 : prev;
   // a stored tenth has to move by at least one
   const moved = last.move === "on" ? Math.min(prev - 100, Math.floor(next / 100) * 100) : last.move === "back" ? Math.max(prev + 100, tenth(next)) : prev;
   return Math.max(Math.min(goal, prev), moved);
 }
 
-/** What REACHED of these get to; too few: half as much again as the goal. */
-const own = (xs: readonly number[], goal: number) => (xs.length >= FEWEST ? quantile(xs, REACHED) : goal * 1.5);
+/**
+ * The mark of somebody who averages `avg`: a step towards the goal, in tenths,
+ * and at least a tenth under the average as it is shown. There already: a
+ * tenth under it.
+ */
+export function firstMark(avg: number, goal: number): number {
+  const shown = Math.round(avg / 100) * 100;
+  return Math.max(0, Math.min(shown - 100, Math.round((avg - Math.max(0, avg - goal) * STEP) / 100) * 100));
+}
+/** The same from single tries; too few: half as much again as the goal. */
+const own = (xs: readonly number[], goal: number) => (xs.length >= FEWEST ? firstMark(mean(winsor(xs)), goal) : tenth(goal * 1.5));
 
 /** Two things to make harder, one at a time: first the time comes down to its goal, then the crosses get longer. Back the other way round. */
 function ladder(last: ReturnType<typeof lastMark>, prev: { max: number; level: number } | null, fresh: number, goal: number, levels: { first: number; min: number; max: number }): { max: number; level: number } {
@@ -241,12 +261,28 @@ const SLOTS_IN_WORDS: Record<string, string> = { "BR+BL": "both back slots", FR:
 
 type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "done" | "passed">;
 
+/** Tries that set the mark of an algorithm. */
+const TUNE = 5;
+/** Its mark once TUNE of them were right: under their average. Null: not yet, or it has one. `tries`: so far, oldest first. */
+export function tuned(b: Pick<StoredBlock, "spec" | "need" | "target">, tries: readonly { ms: number; wrong: boolean }[]): { spec: BlockSpec; goal: string } | null {
+  if (b.spec.type !== "drill" || !b.spec.first || b.spec.maxMs < ANY_SPEED_MS) return null;
+  const right = tries.filter((t) => !t.wrong).map((t) => t.ms);
+  if (right.length < TUNE) return null;
+  const avg = mean(right);
+  const maxMs = firstMark(avg, avg * 0.8);
+  return { spec: { ...b.spec, maxMs, first: tries.length }, goal: `Your first ${TUNE}: ${s1(avg)}. Now under ${s1(maxMs)} without a mistake, in ${b.need} of ${b.target}` };
+}
+
 type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts">;
 
 /** The drill for a skill, with its mark. `long`: from half an hour on. `how`: what the lookahead drill is set up for. */
 export function draftBlock(skill: SkillId, input: DraftInput, long = false, how: PracticeRef | null = null): Draft {
   const { level, history } = input;
   const rows = input.rows.slice(0, 50);
+  /** The solves the page's averages are made of. */
+  const kept = currentRows(input.rows);
+  /** The average wait before a pair, as shown; too few solves: half as much again as the goal. */
+  const waitMark = (k: number, goal: number) => (kept.length >= FEWEST ? firstMark(gapOfWait(waitBefore(kept, k)), goal) : tenth(goal * 1.5));
   const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed && !a.isDNF).sort((a, b) => b.endedAt - a.endedAt);
   const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
   const bottom = mostFace(rows);
@@ -262,17 +298,16 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   if (skill === "cross") {
     const prev = last?.spec.type === "cross" ? { max: last.spec.maxPauseMs, level: last.spec.level } : null;
     // all of a cross's waiting is mostly one stop
-    const stops = rows.flatMap((r) => (r.cross.ok ? [r.cross.pause + TURN_ALLOWANCE_MS] : []));
+    const stops = rows.flatMap((r) => (r.cross.ok ? [gapOfWait(r.cross.pause)] : []));
     const { max, level: moves } = ladder(last, prev, Math.min(800, own(stops, 400)), 400, { first: 5, min: 3, max: 7 });
-    const x = n([15, 8], [20, 11], 0.8);
+    const x = n([15, 8], [20, 11]);
     return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most 8 moves, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 } };
   }
   if (skill === "first-pair") {
     const prev = last?.spec.type === "cross-pair" ? { max: last.spec.maxWaitMs, level: last.spec.level } : null;
     const here = attempts.flatMap((a) => (a.type === "cross-pair" && a.firstPair?.waitMs != null ? [a.firstPair.waitMs] : [])).slice(0, 30);
-    const solves = rows.flatMap((r) => (r.pairs[0]?.ok ? [r.pairs[0].look + TURN_ALLOWANCE_MS] : []));
     const goal = GAP_TARGETS[level].first;
-    const { max, level: moves } = ladder(last, prev, Math.min(2000, own(here.length >= FEWEST ? here : solves, goal)), goal, { first: 3, min: 2, max: 7 });
+    const { max, level: moves } = ladder(last, prev, Math.min(2000, here.length >= FEWEST ? Math.min(own(here, goal), waitMark(0, goal)) : waitMark(0, goal)), goal, { first: 3, min: 2, max: 7 });
     const x = n([10, 8], [15, 12]);
     return { title: `${x.target} crosses with the first pair`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(max)} of it, ${inOf(x)}`, ...x, spec: { type: "cross-pair", level: moves, bottom, maxPauseMs: 500, maxWaitMs: max } };
   }
@@ -281,7 +316,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const here = attempts.filter((a) => a.type === "cross-pairs").slice(0, 30);
     const waits = (k: 0 | 1, goal: number) => {
       const tried = here.flatMap((a) => (k ? a.secondPair : a.firstPair)?.waitMs ?? []);
-      return Math.min(2000, own(tried.length >= FEWEST ? tried : rows.flatMap((r) => (r.pairs[k]?.ok ? [r.pairs[k].look + TURN_ALLOWANCE_MS] : [])), goal));
+      return Math.min(2000, tried.length >= FEWEST ? own(tried, goal) : waitMark(k, goal));
     };
     const { first, pair } = GAP_TARGETS[level];
     const { max, level: moves } = ladder(last, prev, waits(1, pair), tenth(pair), { first: 2, min: 1, max: 6 });
@@ -303,8 +338,8 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const x = whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
     if (what === "moves") {
       const goal = LEVEL_MOVES[level].f2l;
-      const now = own(rows.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)), goal);
-      const max = Math.round(prev === undefined ? Math.max(goal, now) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
+      const now = kept.length >= FEWEST ? mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0))) : goal * 1.5;
+      const max = Math.round(prev === undefined ? Math.min(Math.round(now) - 1, now - Math.max(0, now - goal) * STEP) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
       return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
@@ -312,7 +347,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const mine = pairs.filter((p) => slots.includes(slotOf(p) as Slot));
     const look = mean(mine.map((p) => p.look));
     const goal = ((P.f2l_turn + P.f2l_wait) / 4) * slots.length;
-    const fresh = same.length >= FEWEST ? own(same, goal) : mine.length >= FEWEST ? own(mine.map((p) => p.pause + p.turn), 0) * slots.length + look * (slots.length - 1) : goal * 1.5;
+    const fresh = same.length >= FEWEST ? own(same, goal) : mine.length >= FEWEST ? firstMark(mean(winsor(mine.map((p) => p.pause + p.turn))) * slots.length + look * (slots.length - 1), goal) : goal * 1.5;
     const max = mark(last, prev, fresh, tenth(goal));
     if (whole) return { title: `${x.target} fast F2Ls`, goal: `Cross to last pair in less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
     return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, goal: `In less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
@@ -320,10 +355,10 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";
     const prev = last?.spec.type === "recog" ? last.spec.maxMs : undefined;
-    const goal = tenth(P[`${kind}_recog`]);
+    const goal = tenth(gapOfWait(P[`${kind}_recog`]));
     const here = attempts.filter((a) => a.type === kind && a.virtual && a.recognitionMs !== undefined).slice(0, 40).map((a) => a.recognitionMs!);
-    // from a picture, without the last pair to look ahead in: a little more than in a solve
-    const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : own(rows.flatMap((r) => (r[kind].ok ? [r[kind].look] : [])), goal) + 400, goal);
+    const solves = kept.length >= FEWEST ? firstMark(gapOfWait(mean(kept.map((r) => r.parts[`${kind}_recog`]))), goal) : tenth(goal * 1.5);
+    const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : solves, goal);
     const x = n([25, 6], [40, 10]);
     return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `First turn within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
   }
@@ -331,12 +366,12 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
     const name = rest.join(":");
     const prev = last?.spec.type === "drill" ? last.spec.maxMs : undefined;
-    const seenIn = input.rows.slice(0, 500);
-    const seen = kind === "f2l" ? seenIn.flatMap((r) => r.pairs.filter((p) => p.ok && p.case === `f2l:${name}`).map((p) => p.pause + p.turn)) : seenIn.flatMap((r) => (r[kind].ok && r[kind].case === name ? [r[kind].exec] : []));
     const goal = kind === "f2l" ? (LEVEL_PARTS[level].f2lTurn + LEVEL_PARTS[level].f2lInside) / 4 : P[`${kind}_exec`];
-    // a case comes up rarely: a few times have to do
-    const maxMs = mark(last, prev, seen.length >= 3 ? quantile(seen, REACHED) : goal * 1.3, tenth(goal * 0.8));
     const x = n([20, 7], [30, 10]);
+    // alone it goes far faster than in a solve: the first tries of today say how fast
+    if (prev === undefined || prev >= ANY_SPEED_MS)
+      return { title: `${x.target} times ${caseName(kind, name)}`, goal: `The first ${TUNE} show how fast you are, then faster than that without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, first: TUNE } };
+    const maxMs = mark(last, prev, prev, tenth(goal * 0.8));
     return { title: `${x.target} times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs } };
   }
   if (skill.startsWith("fix:")) {
@@ -393,7 +428,10 @@ function solvesAfter(focus: Subject, input: DraftInput, count: number): Draft & 
     const prev = last?.spec.type === "solves" ? last.spec.maxMs : undefined;
     // there already: a mark everybody passes is none
     if (now.length < FEWEST || quantile(now, REACHED) > target) {
-      const spec: SolveSpec = { type: "solves", mark: what, maxMs: mark(last, prev, own(now, target), target) };
+      // the mark is shown as a gap, and stored over the turn allowance where the row is
+      const over = goal.target(input.level) - target;
+      const fresh = now.length < FEWEST ? target * 1.5 : Math.max(target, firstMark(mean(winsor(now)) + over, target + over) - over);
+      const spec: SolveSpec = { type: "solves", mark: what, maxMs: mark(last, prev, fresh, target) };
       const need = Math.ceil(count * NEED - 1e-9);
       return { skill: `solves:${what}`, title: `${count} timed solves`, goal: `${blockTitle(spec)}, in ${need} of ${count}`, target: count, need, minutes, spec, why: cue };
     }

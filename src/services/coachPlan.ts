@@ -18,7 +18,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
-import { type PlanInput, draftBlock, makePlan, replan } from "../logic/coach/plan";
+import { type PlanInput, draftBlock, makePlan, replan, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
@@ -208,6 +208,8 @@ function recount(): boolean {
   const attempts = shareAttempts(plan.blocks, getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[]);
   let changed = false;
   for (const b of open) {
+    const t = tuned(b, b.spec.type === "drill" ? drillTries(b) : []);
+    if (t) Object.assign(b, t);
     const c = countBlock(b, { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
     if (c.done === b.done && c.passed === b.passed) continue;
     b.done = c.done;
