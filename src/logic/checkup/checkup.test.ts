@@ -5,7 +5,7 @@ import { rng } from "../../testing/syntheticHistory";
 import { casesOf, meanLength } from "../coach/cases";
 import { frameForBottom } from "../trainerCatalog";
 import { knownCross, measure } from "./measure";
-import { CROSSES, PER_KIND, REPS, SETS, TURNS_OFF, USUAL_TURNS, drawF2l, drawLastLayer, f2lTurns, minutesLeft, nextOf, resumed } from "./tasks";
+import { CROSSES, PER_KIND, REPS, SETS, TURNS_OFF, USUAL_TURNS, drawF2l, drawLastLayer, f2lTurns, leftText, minutesLeft, nextOf, resumed } from "./tasks";
 import type { Limit, Run, Trial } from "./types";
 import { checkupOf, comparedWith, limitOf } from "./verdict";
 import { because, changeText, headline, reason } from "./words";
@@ -99,6 +99,7 @@ describe("the attempts", () => {
     expect(seen.length).toBe(CROSSES + SETS * REPS + PER_KIND * 4);
     expect(seen.slice(0, CROSSES)).toEqual(Array(CROSSES).fill("cross"));
     expect(seen.slice(CROSSES, CROSSES + REPS)).toEqual(Array(REPS).fill("f2l 0"));
+    expect(leftText({ ...r, trials: r.trials.slice(0, -1) })).toBe("1 minute is left");
     expect(minutesLeft(null)).toBeGreaterThan(minutesLeft({ ...r, trials: r.trials.slice(0, 20) }));
   });
 

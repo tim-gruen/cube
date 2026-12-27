@@ -1,7 +1,7 @@
 /** The check-up on the Coach page: one line. Offered when there is none or the last is old, else what it found. */
 
 import { useSyncExternalStore } from "react";
-import { minutesLeft } from "../../logic/checkup/tasks";
+import { leftText, minutesLeft } from "../../logic/checkup/tasks";
 import { headline } from "../../logic/checkup/words";
 import { checkupDue, checkupVersion, latestCheckup, onCheckup, runningCheckup } from "../../services/checkup";
 import { openTab } from "../../services/tabNav";
@@ -12,7 +12,7 @@ export function CheckupLine() {
   const run = runningCheckup();
   const last = latestCheckup();
   const [text, button] = run?.trials.length
-    ? [`Your check-up is begun, about ${minutesLeft(run)} minutes are left.`, "Go on with it"]
+    ? [`Your check-up is begun, about ${leftText(run)}.`, "Go on with it"]
     : last && !checkupDue()
       ? [`Your last check-up: ${headline(last)}.`, "See it"]
       : [last ? "Your last check-up is over two weeks old. Has practice changed anything?" : "Is it your hands or your eyes that hold you back?", `Do the check-up, ${minutesLeft(null)} min`];

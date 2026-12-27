@@ -104,6 +104,8 @@ export function resumed(run: Run, now: number): Run {
 
 /** Seconds each attempt takes, scramble and thinking included: for "about 6 minutes left". A script that turns every 170 ms and hardly thinks takes 12, 13 and 4; the rest is planning and reading, estimated. */
 export const SECONDS: Record<TaskId, number> = { cross: 27, f2l: 21, ll: 6 };
+/** "1 minute is left", "7 minutes are left". */
+export const leftText = (run: Pick<Run, "trials" | "ll">): string => ((n) => (n === 1 ? "1 minute is left" : `${n} minutes are left`))(minutesLeft(run));
 export function minutesLeft(run: Pick<Run, "trials" | "ll"> | null): number {
   const n = (task: TaskId) => (run ? of(run, task).length : 0);
   const cases = run ? run.ll.length : PER_KIND * 2;

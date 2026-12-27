@@ -10,7 +10,7 @@ import { Outcome } from "../components/checkup/Outcome";
 import { PRIMARY, QUIET } from "../components/coach/parts";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { MIN_SOLVES } from "../logic/checkup/measure";
-import { minutesLeft, nextOf, resumed } from "../logic/checkup/tasks";
+import { leftText, minutesLeft, nextOf, resumed } from "../logic/checkup/tasks";
 import { mean } from "../logic/coach/stats";
 import { beginCheckup, checkupDue, checkupVersion, checkups, enoughSolves, finishCheckup, onCheckup, runningCheckup, saveRun, withTrials } from "../services/checkup";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../services/coachData";
@@ -65,7 +65,7 @@ export default function CheckupPage() {
     <Page title={half ? "Go on with your check-up" : "Is it your hands or your eyes?"}>
       <p className="max-w-prose text-[22px] leading-snug text-gray-200">
         {half
-          ? `About ${minutesLeft(run)} minutes are left. What you have done is kept.`
+          ? `About ${leftText(run)}. What you have done is kept.`
           : `The check-up takes about ${minutesLeft(null)} minutes. It measures how fast you are when nothing is left to find, and compares that with your solves.`}
       </p>
       {!half && (
