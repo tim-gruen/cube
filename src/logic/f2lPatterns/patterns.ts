@@ -39,7 +39,9 @@
 import { type Change, binomialTail, change, holm, mean, tTail, winsor } from "../coach/stats";
 import { type ChoiceHabit, choiceHabit } from "../example/choiceHabit";
 import type { PairSlot } from "../lookahead/turns";
+import { NORMAL_FILLER } from "../insights/normal";
 import type { LostKind } from "./read";
+import { type Halts, haltsOf } from "./halts";
 import type { F2lRow, PairRow, Source } from "./rows";
 
 /** The newest F2Ls looked at, of each source. Longer ago is another solver. */
@@ -186,6 +188,8 @@ export interface Report {
   /** How often each place in the order broke, by source. */
   order: Record<Source, { n: number; broke: number }[]>;
   efficiency: Record<Source, Efficiency | null>;
+  /** Where the stops inside the pairs are (timed solves); null: too few pairs. */
+  halts: Halts | null;
 }
 
 /** Turns an F2L. */
@@ -333,7 +337,7 @@ function paceLimit(xs: readonly Asked[], f2ls: number): PaceLimit | null {
 
 /** Kinds of lost moments, and the share of F2Ls that may have one before it is a habit. */
 const WASTE: Record<Waste["key"], { kinds: readonly LostKind[]; usual: number }> = {
-  filler: { kinds: ["to-and-fro", "undone", "detour"], usual: 0.35 },
+  filler: { kinds: ["to-and-fro", "undone", "detour"], usual: NORMAL_FILLER },
   wrong: { kinds: ["wrong"], usual: 0.2 },
 };
 const wasted = (r: F2lRow, key: Waste["key"]) => r.pairs.filter((p) => p.kinds.some((k) => WASTE[key].kinds.includes(k)));
@@ -587,5 +591,6 @@ export function patterns(all: readonly F2lRow[]): Report {
     held,
     order: { drill: order("drill"), solve: order("solve") },
     efficiency: { drill: efficiency(by.drill), solve: efficiency(by.solve) },
+    halts: haltsOf(by.solve),
   };
 }

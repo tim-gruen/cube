@@ -12,7 +12,8 @@
  *
  * After a dozen solves, or when the page is opened on another day, the
  * session's summary stands above the step (services/solveFeedback), and the
- * goal offered is the one that trains what it names. Where no set does (a
+ * goal offered is the one that trains what it names: the coach's subject
+ * (services/coachSubject), the same here and on the Coach page. Where no set does (a
  * weak F2L case, a slot), its own exercise is offered instead.
  *
  * The goal offered first is the one with the most to win for this user now
@@ -38,15 +39,16 @@ import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
 import { blockHow, changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
-import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
+import { onSubject, subjectNow } from "../../services/coachSubject";
+import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
 import { startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
 
-// where F2L breaks down is for the patterns to say (services/f2lPatterns)
-standsOutFrom(topF2lFinding);
+// what matters most is for the coach's ranking to say (services/coachSubject)
+standsOutFrom(subjectNow);
 
 const PRIMARY = "min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white active:scale-[0.98]";
 const QUIET = "min-h-12 px-2 text-[15px] text-gray-400 underline decoration-gray-600 underline-offset-4 hover:text-white";
@@ -274,6 +276,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
   const trains = useSyncExternalStore(onSessionSummary, saidTrains, saidTrains);
   const f2lRead = useSyncExternalStore(onF2lPatterns, f2lPatternsRead);
+  useSyncExternalStore(onSubject, subjectNow, subjectNow);
   useEffect(() => openF2lPatterns(), []);
   // a solve more, once the older ones are read
   useEffect(() => {

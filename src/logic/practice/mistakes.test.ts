@@ -54,7 +54,7 @@ describe("what the mistakes were", () => {
         [{ step: "pll", at: 6 }, "alg-wrong", "drill"],
       ];
       for (const [mistakeIn, id, drill] of cases) {
-        const rows = history({ mistakeShare: 0.6, mistakeMs: 2600, mistakeIn });
+        const rows = history({ mistakeShare: 0.6, mistakeMs: 3400, mistakeIn });
         expect(mistakeCause(rows).how.id).toBe(id as "undo-start");
         const findings = findingsOf(rows, 12);
         expect(findings.find((f) => f.id === "mistakes")?.how?.id).toBe(id as "undo-start");

@@ -125,9 +125,11 @@ export function standing(facts: readonly SolveFacts[], known: readonly string[] 
 
 /**
  * `facts`: newest first, one kind of solving, no DNFs; `n`: the newest ones
- * the summary is about. `finding`: what stands out, if anything does.
+ * the summary is about. `finding`: what stands out, if anything does. `ranked`:
+ * the coach's ranking is known. Then a part that got slower is told, but what to
+ * do is not made up from it: a dozen solves do not change what matters most.
  */
-export function summarise(facts: readonly SolveFacts[], n: number, finding: Finding | null, reopened: boolean): SessionSummary {
+export function summarise(facts: readonly SolveFacts[], n: number, finding: Finding | null, reopened: boolean, ranked = false): SessionSummary {
   const now = facts.slice(0, n);
   const average = (trimmed(now, (f) => f.timeMs).average / 1000).toFixed(2);
   const lead = reopened ? `Last time: ${n} solves, average ${average}.` : `Your last ${n} solves average ${average}.`;
@@ -140,6 +142,7 @@ export function summarise(facts: readonly SolveFacts[], n: number, finding: Find
     const p = PARTS.find((x) => x.id === c.part)!;
     const words = p.words(`${(Math.abs(c.diffMs) / 1000).toFixed(1)} s`, c.diffMs < 0);
     if (c.diffMs > 0) {
+      if (ranked) return { ...base, what: `Against the ${before} before, ${words}.`, next: finding?.what ?? null, goal: finding?.goal ?? null, how: finding?.how ?? null, why: finding?.what ?? null, finding: finding?.id ?? null };
       const advice = p.weakness && adviceFor(p.weakness);
       const what = `Against the ${before} before, ${words}.`;
       return { ...base, what, next: advice ? cueOf(advice.how) : "No single part of the solve explains it.", goal: advice?.set ?? null, how: advice?.how ?? null, why: advice ? what : null, finding: null };

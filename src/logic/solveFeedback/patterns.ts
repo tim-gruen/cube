@@ -77,7 +77,8 @@ export const TOPICS: readonly Topic[] = [
     id: "cross_wait",
     costs: ["cross_wait"],
     value: (f) => unit(f, "cross")?.pauseMs ?? null,
-    mark: (t) => Math.max(600, 0.4 * t.cross),
+    // twice what is usual (insights/normal), as a share of the cross
+    mark: (t) => Math.max(600, 0.57 * t.cross),
     base: 0.1,
     did: "You waited over {mark} inside the cross",
     name: "Waiting inside the cross",

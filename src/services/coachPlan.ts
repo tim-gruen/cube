@@ -26,7 +26,7 @@ import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
-import { practised } from "../logic/coach/review";
+import { lookBack } from "../logic/coach/review";
 import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
@@ -134,16 +134,11 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
   return 12;
 }
 
-/** What got better with practice and worse again without it, and what got better without the solves following, what did not move. */
-const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
-  const all = coachSnapshot().all;
-  const past = practised(plans, all.length >= rows.length ? all : rows);
-  return { stuck: past.flatMap((p) => (p.stuck ? [p.skill] : [])), slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
-};
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
+  const { all } = coachSnapshot();
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */

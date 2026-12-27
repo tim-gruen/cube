@@ -221,6 +221,12 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
     });
 }
 
+/** For the plan: what did not move, what got better with practice and worse again without it, what got better without the solves following. */
+export function lookBack(plans: readonly StoredPlan[], rows: readonly CoachRow[], now = Date.now()) {
+  const past = practised(plans, rows, now);
+  return { stuck: past.flatMap((p) => (p.stuck ? [p.skill] : [])), slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
+}
+
 /** What it was about, and what is timed, for the middle of a sentence. */
 const ABOUT: Record<string, [topic: string, what: string]> = {
   cross: ["the cross", "it"],

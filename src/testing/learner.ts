@@ -22,7 +22,7 @@ import { FLOW_MS } from "../logic/algDrill/lastTurn";
 import { casesOf } from "../logic/coach/cases";
 import type { CoachAttempt, DrillTry } from "../logic/coach/progress";
 import { type SkillId, type SolveMark, type StoredBlock } from "../logic/coach/types";
-import { type HumanSkills, gapFor, humanAt, weightOf } from "./human";
+import { type HumanSkills, type Nature, gapFor, humanAt, weightOf } from "./human";
 import { SLOTS, type Rng } from "./madeSolve";
 
 export interface Rates {
@@ -70,6 +70,10 @@ export function reaches(skill: SkillId): Record<string, number> {
   if (a === "alike") return Object.fromEntries(c.join(":").split("+").filter(Boolean).flatMap((n) => [[`wrong:${b}:${n}`, 1], [`see:${b}:${n}`, 1]]));
   if (skill === "last-turn") return { "last-u": 1, auf: 0.4 };
   if (skill === "clean") return { slips: 0.4, big: 0.4 };
+  // drills other branches are building, by the names they have there: ready for the comparison of plans once they are in
+  if (a === "ll-flow") return { "see:oll": 1, ...all("oll", 0.4) };
+  if (a === "first-corner" || a === "first-edge") return { "first-pair": 0.7, "cross-stop": 0.3 };
+  if (a === "turns") return { "turn:f2l": 0.3, "turn:ll": 0.2 };
   return {};
 }
 
@@ -81,12 +85,14 @@ export interface Learner {
   floor: HumanSkills;
   rates: Rates;
   practised: Set<string>;
+  /** How this one waits and turns; none: as human.ts has it. */
+  nature?: Nature;
 }
 
-export function learner(skills: HumanSkills, rates: Rates): Learner {
+export function learner(skills: HumanSkills, rates: Rates, nature?: Nature): Learner {
   const best = humanAt(9_000);
   const floor = Object.fromEntries(Object.entries(skills).map(([k, v]) => [k, best[k] === undefined || k === "tired" || k === "slip-ms" ? (k === "slip-ms" ? v : 0) : Math.min(best[k], v * 0.9)]));
-  return { skills: { ...skills }, settled: { ...skills }, floor, rates, practised: new Set() };
+  return { skills: { ...skills }, settled: { ...skills }, floor, rates, practised: new Set(), nature };
 }
 
 const close = (l: Learner, k: string, dose: number) => {
@@ -127,7 +133,7 @@ export const leftOver = (l: Learner): number => Object.keys(l.skills).reduce((a,
 export const gainOf = (l: Learner, skill: SkillId): number => Object.entries(reaches(skill)).reduce((a, [k, by]) => a + (k in l.skills ? doseOf(l, skill) * by * (l.skills[k] - l.floor[k]) * weightOf(k, l.skills) : 0), 0);
 
 /** Everything there is a drill for: what the oracle and the blind one choose from. */
-export const MENU: SkillId[] = ["cross", "first-pair", "two-pairs", "lookahead", "slots:moves", "slots:all", "slots:BR+BL", ...SLOTS.map((s): SkillId => `slots:${s}`), "recog:oll", "recog:pll", "last-turn", "clean", ...(["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c): SkillId => `drill:${k}:${c.name}`)), ...F2L_CASES.map((c): SkillId => `drill:f2l:${c.id}`)];
+export const MENU: SkillId[] = ["cross", "first-pair", "two-pairs", "lookahead", "slots:moves", "slots:all", "slots:BR+BL", ...SLOTS.map((s): SkillId => `slots:${s}`), "ll-flow", "recog:oll", "recog:pll", "last-turn", "clean", ...(["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c): SkillId => `drill:${k}:${c.name}`)), ...F2L_CASES.map((c): SkillId => `drill:f2l:${c.id}`)];
 
 // ─── tries of a drill, as the app would have saved them ───
 
@@ -162,6 +168,9 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     } else if (spec.type === "recog") {
       const c = r.pick(casesOf(spec.kind));
       attempts.push({ ...base, type: spec.kind, virtual: true, recognitionMs: PICTURE_MS + wait(s[`see:${spec.kind}`] + (s[`see:${spec.kind}:${c.name}`] ?? 0)) });
+    } else if (spec.type === "ll-flow") {
+      const c = r.pick(casesOf("oll"));
+      attempts.push({ ...base, type: "ll-flow", flow: { waitMs: wait(s["see:oll"] + (s[`see:oll:${c.name}`] ?? 0)) } as CoachAttempt["flow"] });
     } else if (spec.type === "last-turn") attempts.push({ ...base, type: "last-turn", passed: r.spread(gapFor(s["last-u"]), WAIT) <= FLOW_MS });
     else if (spec.type === "alike") attempts.push({ ...base, type: "ll-alike", slot: spec.kind, caseName: r.pick(spec.cases.length ? spec.cases : casesOf(spec.kind).map((c) => c.name)), passed: r.next() < 0.85 });
     else if (spec.type === "drill") {
@@ -170,6 +179,9 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
       // a slow one before each that counts
       if (spec.alternate) drill.push({ ms: 9_000, wrong: false });
       drill.push({ ms: Math.round(r.spread(moves * s[spec.kind === "f2l" ? "turn:f2l" : "turn:ll"] * 1.15 + extra, 0.14)), wrong: r.next() < 0.06 + (s[`wrong:${spec.kind}:${spec.name}`] ?? 0) });
+    } else if (spec.type !== "solves") {
+      // a kind of drill this file does not know yet: like the lookahead drill, 7 in 10
+      attempts.push({ ...base, type: (spec as { type: CoachAttempt["type"] }).type, passed: r.next() < 0.7 });
     }
   }
   return { attempts, drill };

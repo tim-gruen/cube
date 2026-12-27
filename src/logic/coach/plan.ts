@@ -241,24 +241,32 @@ function allSubjects(input: SubjectInput): Subject[] {
   // F2L: the largest of the three that the solves prove, else the default
   const wait = part("f2l_wait");
   const turn = part("f2l_turn");
-  const first = found("first-pair");
   const slots = found("slots:");
   // only a check-up measures the hands alone; slow turns in a solve may be a search
   const hands = says?.f2l === "turn";
   const own = turn.nowMs - turn.bestMs;
-  // where the pauses are, before how much they add up to
-  const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
+  // the dearest of what the solves say about pauses (where they are takes the place of how much they add up to: f2lFindings)
+  const late = found("first-pair", "late:", "inside", "part:f2l_wait", "rotations");
+  // slow turning, where nothing dearer about pauses is proven: named, but mostly a search, so the hands are trained only after a check-up
+  const turning = found("f2l-speed");
+  const slow = turning && says?.f2l !== "see" && (wait.overMs <= 0 || turning.effectMs > (late?.effectMs ?? 0)) ? turning : undefined;
   const waiting = reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l");
   const pauses = late ? lift(waiting, late) : 0;
   const extra = found("turns:case", "turns:stuck", "choice", "f2l-moves");
   const moves = extra ? lift(reach(gap.f2l.movesMs, own, "f2l"), extra) : 0;
-  const speed = slots || hands ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? found("f2l-speed")) : 0;
+  const speed = slots || hands ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? slow) : 0;
   if (!late && !extra && !slots && !hands) {
     if (says?.f2l === "see" && wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `Your last check-up says it: ${says.why}` });
+    else if (slow) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: Math.max(waiting, OTHER_MS), why: `${slow.title} Most often that is a search for the next pair, so that is where we start. If it is your hands, the check-up shows it.` });
     else if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
   } else if (late && pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
-    add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);
+    if (!isSmall(late.skill ?? "solves")) add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);
+    else {
+      // stops in a few cases: the dearest has its five minutes, the day is about deciding the whole pair in all of them
+      add({ skill: late.skill!, part: "f2l_wait", stage: "f2l-case", reachMs: late.effectMs * PROVEN, why: late.title }, late);
+      out.push({ skill: "slots:moves", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title, how: { id: "pair-stop" }, proven: true });
+    }
   } else if (slots && speed >= moves) add({ skill: slots.skill!, part: "f2l_turn", stage: "f2l", reachMs: speed, why: slots.title }, slots);
   else if (moves > speed) {
     // a single case has its five minutes, the day is about the turns too many in all of them
@@ -666,9 +674,11 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
  * The mark that asks a timed solve for what a skill is about. Without one of
  * its own (an algorithm, a slot): finding the pairs, where most of the time
  * is won. `step`: of the lookahead drill; before the beat waiting is allowed.
+ * `how`: stops inside the pairs share their exercise with too many turns, not their mark.
  */
-export function markFor(practised: SkillId, step: Step = "beat"): Exclude<SolveMark, "any" | "time"> {
+export function markFor(practised: SkillId, step: Step = "beat", how: PracticeRef | null = null): Exclude<SolveMark, "any" | "time"> {
   const skill = familyOf(practised);
+  if (skill === "slots:moves" && (how?.id === "pair-stop" || how?.id === "pair-end")) return "f2l_inside";
   if (skill === "clean") return "clean";
   if (skill === "cross") return "cross_flow";
   if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return "first_pair";
@@ -681,7 +691,7 @@ const SOLVE_MINUTES = 0.85;
 /** The timed solves after a drill, with its mark. */
 function solvesAfter(focus: { skill: SkillId; part: PartId | null; how: PracticeRef | null }, input: DraftInput, count: number, step?: Step): Draft & { skill: SkillId; why: string } {
   // whatever drill it was for a mistake, what is wanted in the solves is that nothing goes wrong
-  const what = focus.part === "mistakes" ? "clean" : markFor(focus.skill, step);
+  const what = focus.part === "mistakes" ? "clean" : markFor(focus.skill, step, focus.how);
   const slow = what === "f2l_inside" && focus.skill === "lookahead";
   const cue = slow ? "While a pair goes in, look for the next corner." : focus.how ? howTo(focus.how).cue : "";
   const draft = (spec: SolveSpec, x = { target: count, need: Math.ceil(count * NEED - 1e-9), minutes: Math.round(count * SOLVE_MINUTES) }) => ({

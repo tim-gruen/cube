@@ -1,4 +1,4 @@
-/** The made-up learners stay what docs/coach/07-simulated-learners.md says they are. Short: the long runs are scripts/coach-sim.ts. */
+/** The made-up learners stay what docs/coach/07-simulated-learners.md says they are. Short: the long runs are scripts/coach-check.ts. */
 import { describe, expect, test } from "bun:test";
 import "../testSetup";
 import { isSolves } from "../logic/coach/types";

@@ -13,8 +13,8 @@
  *
  * What it is compared with: the solver himself wherever he can be his own
  * measure (his other pairs, his other cases of that length, his other
- * sittings), else what is typical for a solver of his average (levels.ts, a
- * rule of thumb, and the evidence says so).
+ * sittings), else what is normal for solvers of his average (insights/normal, a
+ * rule of thumb, and the evidence says so): more than nineteen in twenty have.
  *
  * Whether something IS a habit is asked of `HABIT_WINDOW` solves. How MUCH it is
  * now is said from the same solves as the average (goal.ts, currentRows)
@@ -27,6 +27,7 @@
 
 import { SITTING_GAP_MS, TURN_ALLOWANCE_MS } from "../insights/types";
 import { typicalAt } from "../insights/levels";
+import { type NormalId, NORMAL_TURN, normalAt } from "../insights/normal";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
@@ -219,7 +220,7 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
   return out;
 }
 
-/** Against what is typical at your average: many moves, slow moves, a stop in the cross, late recognition, … */
+/** Against what is normal at your average: many moves, slow moves, a stop in the cross, late recognition, … */
 function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const avg = trimmed(rows, (r) => r.ms).average;
   const t = typicalAt(avg);
@@ -227,8 +228,10 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const out: Candidate[] = [];
   const kept = currentRows(rows);
   const at = `typical at ${(avg / 1000).toFixed(1)} s`;
-  const add = (id: string, xs: number[], usual: number, slack: number, c: Pick<Candidate, "part" | "title" | "how" | "evidence" | "effectMs"> & { unless?: string[]; of?: string }) => {
-    const h = habit(xs, usual + slack);
+  const normal = `usual at ${(avg / 1000).toFixed(1)} s`;
+  /** `most`: what nearly everybody is under. */
+  const add = (id: string, xs: number[], most: number, c: Pick<Candidate, "part" | "title" | "how" | "evidence" | "effectMs"> & { unless?: string[]; of?: string }) => {
+    const h = habit(xs, most);
     out.push({ of: "solves", ...c, id, n: h.n, p: xs.length >= 30 ? h.p : 1, still: h.still, thumb: true });
   };
   const good = rows.filter(clean);
@@ -236,61 +239,76 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const perMove = good.map((r, i) => r.parts.f2l_turn / Math.max(1, moves[i]));
   const mMoves = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)));
   const mPer = mean(perMove);
-  const usualPer = per.f2l_turn / t.f2lMoves;
-  add("f2l-moves", moves, t.f2lMoves, 3, {
+  const usualPer = (per.f2l_turn / t.f2lMoves) * NORMAL_TURN.usual;
+  add("f2l-moves", moves, t.f2lMoves + 3, {
     part: "f2l_turn",
     title: `Your F2L takes ${mMoves.toFixed(0)} turns, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
     how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
     evidence: [`About ${t.f2lMoves.toFixed(0)} turns are ${at}, and each one takes you ${s2(mPer)}.`],
   });
-  add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
+  add("f2l-speed", perMove, (usualPer / NORMAL_TURN.usual) * NORMAL_TURN.most, {
     part: "f2l_turn",
     title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} turns a second.`,
     how: { id: "f2l-grip" },
     effectMs: (mPer - usualPer) * mMoves,
-    evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each turn, so it does not come from making many of them.`],
+    evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${normal}. This is counted for each turn, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
   const cMoves = cross.map((r) => r.cross.moves);
   const cPause = cross.map((r) => r.cross.pause);
-  const usualStop = t.parts.cross * 0.16;
+  const usualStop = normalAt(avg, "crossStop");
   const stopNow = mean(kept.filter((r) => r.cross.ok).map((r) => r.cross.pause));
-  add("cross-pause", cPause, usualStop, 150, {
+  add("cross-pause", cPause, usualStop.most, {
     part: "cross",
     title: `You stop inside the cross for ${s1(stopNow)}.`,
     how: { id: "cross-stops" },
-    effectMs: stopNow - usualStop,
-    evidence: [`Stops of about ${s1(usualStop)} in all are ${at}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
+    effectMs: stopNow - usualStop.usual,
+    evidence: [`Stops of about ${s1(usualStop.usual)} in all are ${normal}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
   });
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
-  add("cross-moves", cMoves, t.crossMoves, 1, {
+  add("cross-moves", cMoves, t.crossMoves + 1, {
     part: "cross",
     title: `Your cross takes ${mean(cMoves).toFixed(1)} turns.`,
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],
   });
-  const slow = (id: PartId, title: string, how: PracticeRef, unless: string[] = []) => {
-    const ok = rows.filter((r) => (id.startsWith("oll") ? r.oll.ok : id.startsWith("pll") ? r.pll.ok : id === "auf" ? r.oll.ok && r.pll.ok : id === "f2l_wait" ? clean(r) : true));
-    const xs = ok.map((r) => r.parts[id]);
-    const m = mean(kept.map((r) => r.parts[id]));
+  const slow = (id: PartId, what: NormalId, xs: number[], title: string, how: PracticeRef, unless: string[] = [], name = `part:${id}`) => {
+    const { usual, most } = normalAt(avg, what);
+    // as the page shows it: from the solves its averages are made of
+    const now = mean(kept.map((r) => (what === "beforePairs" ? sum(r.pairs, "look") : what === "insidePairs" ? sum(r.pairs, "pause") : r.parts[id])));
     // one wait is said as the gap between two turns, as the drills and the solves measure it
     const gap = id.endsWith("_recog") ? TURN_ALLOWANCE_MS : 0;
-    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m + gap)), how, unless, effectMs: m - per[id], evidence: [`About ${s1(per[id] + gap)} is ${at}, and a sub-${level} solver takes ${s1(targetParts(LEVEL_PARTS[level])[id] + gap)}.`] });
+    const goal = id === "f2l_wait" ? LEVEL_PARTS[level][what === "beforePairs" ? "f2lBetween" : "f2lInside"] : targetParts(LEVEL_PARTS[level])[id];
+    add(name, xs, most, { part: id, title: title.replace("{t}", s1(now + gap)), how, unless, effectMs: now - usual, evidence: [`About ${s1(usual + gap)} is ${normal}, and a sub-${level} solver takes ${s1(goal + gap)}.`] });
   };
-  // waiting for the next pair, or stopping inside one: two things to practise
-  const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
-  const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
-  if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
-  else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
+  const sum = (ps: CoachRow["pairs"], k: "look" | "pause") => ps.reduce((a, p) => a + p[k], 0);
+  // waiting for the next pair, or stopping inside one: two things to practise, so two questions
+  slow("f2l_wait", "beforePairs", good.map((r) => sum(r.pairs, "look")), "The waits before your pairs add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
+  slow("f2l_wait", "insidePairs", good.map((r) => sum(r.pairs, "pause")), "You stop inside your pairs for {t} a solve.", { id: "pair-stop" }, ["rotations"], "inside");
   const enough = (id: PartId) => s1(targetParts(LEVEL_PARTS[level])[id] + TURN_ALLOWANCE_MS);
-  slow("oll_recog", `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-before" }, ["cases:oll"]);
-  slow("pll_recog", `You need {t} to see the PLL. ${enough("pll_recog")} is enough for sub-${level}.`, { id: "pll-see" }, ["cases:pll"]);
+  const oll = rows.filter((r) => r.oll.ok);
+  const pll = rows.filter((r) => r.pll.ok);
+  slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-before" }, ["cases:oll"]);
+  slow("pll_recog", "seePll", pll.map((r) => r.parts.pll_recog), `You need {t} to see the PLL. ${enough("pll_recog")} is enough for sub-${level}.`, { id: "pll-see" }, ["cases:pll"]);
+  // a little late before each is as much as very late before one
+  const both = rows.filter((r) => r.oll.ok && r.pll.ok);
+  const seen = (id: "oll" | "pll") => mean(kept.map((r) => r.parts[`${id}_recog`]));
+  const usualSeen = { oll: normalAt(avg, "seeOll").usual, pll: normalAt(avg, "seePll").usual, both: normalAt(avg, "seeBoth") };
+  const later = seen("oll") - usualSeen.oll >= seen("pll") - usualSeen.pll ? "oll" : "pll";
+  add(`part:${later}_recog:both`, both.map((r) => r.parts.oll_recog + r.parts.pll_recog), usualSeen.both.most, {
+    part: `${later}_recog`,
+    title: `It takes you ${s1(seen("oll") + TURN_ALLOWANCE_MS)} to see which OLL you have, and ${s1(seen("pll") + TURN_ALLOWANCE_MS)} for the PLL.`,
+    how: { id: later === "oll" ? "oll-before" : "pll-see" },
+    effectMs: seen("oll") + seen("pll") - usualSeen.both.usual,
+    evidence: [`About ${s1(usualSeen.oll + TURN_ALLOWANCE_MS)} and ${s1(usualSeen.pll + TURN_ALLOWANCE_MS)} are ${normal}.`],
+    unless: ["part:oll_recog", "part:pll_recog", "cases:oll", "cases:pll"],
+  });
   // where the top goes before an algorithm, or the last turn of the solve
   const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));
-  slow("auf", atEnd ? "Turning the top into place takes you {t} a solve, most of it before the last turn." : "Turning the top into place before OLL and PLL takes you {t} a solve.", { id: atEnd ? "auf-last" : "auf-before" });
+  slow("auf", "auf", both.map((r) => r.parts.auf), atEnd ? "Turning the top into place takes you {t} a solve, most of it before the last turn." : "Turning the top into place before OLL and PLL takes you {t} a solve.", { id: atEnd ? "auf-last" : "auf-before" });
   return out;
 }
 
@@ -440,8 +458,8 @@ function sittings(rows: readonly CoachRow[]): Candidate[] {
 function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
   const out: Candidate[] = [];
   const avg = trimmed(rows, (r) => r.ms).average;
-  const usual = typicalAt(avg).parts.mistakes;
-  const h = habit(rows.map((r) => r.parts.mistakes), usual + 100);
+  const { usual, most } = normalAt(avg, "mistakes");
+  const h = habit(rows.map((r) => r.parts.mistakes), most);
   const now = mean(currentRows(rows).map((r) => r.parts.mistakes));
   const cause = mistakeCause(rows);
   const kinds = mistakesBy(rows).filter((x) => x.ms / rows.length >= 20);
@@ -456,7 +474,7 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
     of: "solves",
     p: h.p,
     still: h.still,
-    evidence: [`They were in ${withOne} of ${rows.length} solves.${kinds.length > 1 ? ` The most time went into ${GROUP_WORDS[kinds[0].id]}, then ${GROUP_WORDS[kinds[1].id]}.` : ""}`, `About ${s1(usual)} a solve is typical at ${(avg / 1000).toFixed(1)} s.`],
+    evidence: [`They were in ${withOne} of ${rows.length} solves.${kinds.length > 1 ? ` The most time went into ${GROUP_WORDS[kinds[0].id]}, then ${GROUP_WORDS[kinds[1].id]}.` : ""}`, `About ${s1(usual)} a solve is usual at ${(avg / 1000).toFixed(1)} s.`],
     thumb: true,
   });
 
@@ -507,7 +525,8 @@ function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
       p: stands(a.by[top]) && stands(b.by[top]) ? 0 : 1,
       still: true,
       evidence: [`The slowest quarter of your solves takes ${s1(both.d)} longer than the fastest, and ${s1(both.d * both.by[top])} of that is there.`],
-      unless: ["mistakes", "disasters", "part:f2l_wait"],
+      // whatever names the part itself says more of it
+      unless: ["mistakes", "disasters", "part:", "inside", "cross-", "f2l-", "first-pair"],
     });
   }
 

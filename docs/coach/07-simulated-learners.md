@@ -6,7 +6,8 @@ We have no solves of real people over time, so nobody could say whether followin
 - `src/testing/learner.ts`: the skills get better with fitting practice, and fade without it
 - `src/testing/coachRun.ts`: solves in, plan out, practise it, repeat, with the app's own code
 - `bun scripts/coach-real.ts`: the solvers next to published numbers
-- `bun scripts/coach-sim.ts neutral | planted | weeks | follow <from seed> <to seed>`: everything below. The same seed gives the same result.
+- `bun scripts/coach-check.ts names | calm | plans [plain | other]`: is a weakness named, what is said without one, does the plan pay. `bun scripts/coach-sim.ts`: does the plan let go. The same seed gives the same result.
+- **What holds now is in "Second round: diagnosis".** "Results" are the numbers of the first round, for comparison. They were made with an older coach and the scripts of commit `7862368`.
 
 ## How real the solver is
 
@@ -44,7 +45,7 @@ About 180 hidden numbers: stops in the cross, its moves, the wait before the fir
 - 1 to 8 % of what is not settled yet is lost in a day without practice.
 - Which drill reaches which skill (`reaches`) is our judgement.
 
-## Results
+## Results of the first round
 
 ### 1. Does it name the weakness?
 
@@ -129,18 +130,160 @@ On 128 days the Solve page named a pattern. On 93 of them the plan was about som
 2. **A drill that did nothing was the plan for ever.** The two-week limit only ended the preference, and the largest weakness was picked again. Now it rests for a week. The gain for the learners is small: 0.06 ± 0.03 s in 19 pairs. (`logic/coach/plan.ts`)
 3. **"Solves without a mistake" asked for 6 in 10**, where 85 % of real solves have a turn taken back. Now it asks for one more than usual. (`logic/coach/plan.ts`)
 
-## Open, too big or not certain enough to change here
+## Open
 
-| Finding | Where | See it |
+| Finding | Where |
+|---|---|
+| One PLL gets a day for what three cost, and the coach drills PLLs far more than pays | `plan.ts` `subjectsOf` |
+| Rare but very long stops in the cross are never named | `coach/stats` `habit` |
+| Marks let 6 in 10 through and ask for 7 or 8 in 10, so most days ended in "not passed" (first round, not measured again) | `plan.ts` `REACHED`, `NEED` |
+| Most normal values rest on one person | `insights/normal.ts` |
+
+## Second round: diagnosis
+
+`bun scripts/coach-check.ts names | calm | plans [plain | other]` asks everything in this part. Each is one command: `plans` took 4 to 7 minutes, `names` 7 to 9, `calm` 2.
+
+### Two solvers
+
+A coach that is right about one made-up solver may only have learned that solver. So there is a second one (`src/testing/otherHuman.ts`). `plain` is the solver above, with which the rules were made. `other` was held back:
+
+| | plain | other |
 |---|---|---|
-| Stops inside pairs are sent to the lookahead drill. Without a proven finding, waiting always means "looking ahead". The table also puts 25 % of F2L waiting inside pairs, where it is about 45 % in the new solver. | `plan.ts` `subjectsOf`, `levels.ts` | `planted 1 1`, "inside pairs" |
-| Late recognition rarely becomes the plan, because the reach of F2L turning (a third of a large gap) hides it. OLL and PLL get 6 % of the days. | `plan.ts` `subjectsOf` | `planted 5 5`, "seeing OLL, PLL" |
-| Typical values are too strict for cross stops and turns taken back. | `levels.ts`, `patterns.ts` `WASTE`, `solveFeedback/patterns.ts` `base` | `neutral 1 24` |
-| Marks let 6 in 10 through and ask for 7 or 8 in 10, so most days end in "not passed". | `plan.ts` `REACHED`, `NEED` | `weeks 1 27` |
-| One PLL is too easy: every block was passed. | `plan.ts` `draftBlock` | `weeks 1 27` |
-| The plan and the Solve page name different weaknesses on 3 of 4 such days. | `solveFeedback/session.ts` `standing` | `weeks 1 27` |
+| How much it waits, and where | from H | from B: more in F2L, less in the cross |
+| How long one wait is | spread around a usual one | 40 % are no wait at all, the others have a long tail |
+| Stops inside the cross or a pair | in 55 % of them, anywhere | in 35 %, longer, mostly in the first half |
+| From solve to solve | turning ± 6 %, waiting ± 20 % | turning ± 4 %, waiting ± 30 % |
+| Next pair | the first it sees | the one of two with fewer turns |
+| Turns taken back, large mishaps | as H | half as many, twice as many |
 
-Before typical values are changed, a second source would be good: H is one person.
+After its first run no number was changed, but a bug in the logic that it showed was: "many of your solves go badly wrong" hid the exact weakness behind it. The numbers below are from after that fix, so `other` is no longer quite unseen.
+
+### Is it given its right name?
+
+One weakness on an otherwise ordinary solver of 12, 15 or 18 s, 6 solvers a line, 300 solves. The table counts how often what the coach says first is the right name, before → **after**. Before is `coach` at `abccc27`, after is `9371a8a`, with the session of the day in it. "Turns taken back" counts as "mistakes" or "turns for nothing".
+
+**plain**
+
+| Weakness | 0.3 s | 0.6 s | 1.2 s | Named instead, at 1.2 s | Solves until named, at 1.2 s |
+|---|---|---|---|---|---|
+| stop in the cross | 6 → **0** | 6 → **3** | 5 → **6** | nothing 1 → – | 50 → 75 |
+| wait, first pair | 5 → **6** | 5 → **6** | 6 → **6** | – → – | 50 → 50 |
+| waits before pairs | 0 → **0** | 0 → **0** | 2 → **4** | cross 1, one slot 1, turns for nothing 2 → one slot 1, nothing 1 | 200 → 150 |
+| one slot late | 5 → **6** | 5 → **6** | 6 → **6** | – → – | 50 → 50 |
+| stops in pairs, anywhere | 0 → **0** | 0 → **0** | 2 → **6** | turns for nothing 3, nothing 1 → – | 200 → 100 |
+| stops in pairs, early | 0 → **0** | 0 → **0** | 0 → **6** | one slot 1, turns for nothing 2, nothing 3 → – | – → 100 |
+| stops in pairs, late | 0 → **0** | 0 → **1** | 2 → **6** | cross 2, turns for nothing 1, nothing 1 → – | 200 → 100 |
+| stops in five cases | 0 → **0** | 0 → **4** | 0 → **6** | cross 1, one slot 1, turns for nothing 1, mistakes 1, nothing 2 → – | – → 75 |
+| slow F2L turning | 0 → **1** | 0 → **2** | 0 → **6** | cross 2, turns for nothing 1, nothing 3 → – | – → 100 |
+| late OLL | 1 → **0** | 4 → **6** | 5 → **6** | cross 1 → – | 50 → 50 |
+| late PLL | 0 → **0** | 4 → **6** | 5 → **6** | cross 1 → – | 50 → 50 |
+| late OLL and PLL | 0 → **0** | 1 → **3** | 4 → **6** | cross 1, turns for nothing 1 → – | 75 → 50 |
+| six slow PLLs | 1 → **0** | 4 → **5** | 6 → **6** | – → – | 75 → 100 |
+| last U turn | 0 → **0** | 3 → **6** | 6 → **6** | – → – | 50 → 50 |
+| turns taken back | 6 → **1** | 6 → **6** | 6 → **6** | – → – | 50 → 50 |
+| All, of 90 | 24 → **14** | 38 → **54** | 55 → **88** | | |
+
+**other**
+
+| Weakness | 0.3 s | 0.6 s | 1.2 s | Named instead, at 1.2 s | Solves until named, at 1.2 s |
+|---|---|---|---|---|---|
+| stop in the cross | 0 → **0** | 0 → **0** | 0 → **0** | nothing 6 → nothing 6 | – → – |
+| wait, first pair | 3 → **3** | 4 → **4** | 6 → **6** | – → – | 75 → 75 |
+| waits before pairs | 2 → **3** | 3 → **6** | 5 → **6** | nothing 1 → – | 100 → 75 |
+| one slot late | 3 → **2** | 5 → **4** | 6 → **6** | – → – | 75 → 75 |
+| stops in pairs, anywhere | 1 → **0** | 1 → **0** | 5 → **2** | nothing 1 → nothing 4 | 100 → 300 |
+| stops in pairs, early | 1 → **0** | 3 → **1** | 3 → **4** | one slot 1, turns for nothing 1, nothing 1 → nothing 2 | 75 → 100 |
+| stops in pairs, late | 0 → **0** | 4 → **0** | 6 → **6** | – → – | 75 → 150 |
+| stops in five cases | 3 → **0** | 3 → **1** | 6 → **4** | – → nothing 2 | 100 → 100 |
+| slow F2L turning | 1 → **2** | 1 → **3** | 0 → **6** | nothing 6 → – | – → 75 |
+| late OLL | 1 → **1** | 4 → **5** | 1 → **6** | nothing 5 → – | 75 → 75 |
+| late PLL | 0 → **1** | 1 → **3** | 1 → **6** | nothing 5 → – | 300 → 75 |
+| late OLL and PLL | 0 → **0** | 1 → **5** | 3 → **6** | nothing 3 → – | 150 → 50 |
+| six slow PLLs | 2 → **1** | 4 → **3** | 6 → **6** | – → – | 75 → 100 |
+| last U turn | 0 → **0** | 0 → **5** | 6 → **6** | – → – | 75 → 50 |
+| turns taken back | 2 → **0** | 6 → **0** | 6 → **6** | – → – | 50 → 50 |
+| All, of 90 | 19 → **13** | 40 → **40** | 60 → **76** | | |
+
+What the solver should practise, for stops inside pairs of 1.2 s (early, late, five cases): the right exercise came for 0 of 18 before and 18 of 18 now with `plain`, 3 and 14 of 18 with `other`.
+
+- **0.3 s a solve** is mostly not named, on purpose. It is inside what is normal for somebody of the same average. Only comparisons of a person with themselves find it: the first pair, one slot, a few algorithms.
+- **A stop in the cross** of `other` is never named. That solver stops in one cross of three, for more than 4 s. The rule cuts off the longest stops, because one disaster is no habit. We left it.
+- **Stops inside pairs** of `other` are named less often than before at 0.6 s (2 of 24 instead of 11). "The pauses in your F2L" used to be one finding for two weaknesses, so it was reached sooner.
+
+### What it says when there is nothing
+
+60 solvers without a weakness, after 300 solves. The target is at most 1 in 20 for each statement.
+
+| Statement | plain, before → after | other, before → after |
+|---|---|---|
+| You often make turns for nothing | 40 % → 0 | 0 → 0 |
+| You stop inside the cross | 33 % → 0 | 0 → 0 |
+| Mistakes cost you … | 10 % → 0 | 0 → 0 |
+| The waits before your pairs (before: the pauses in your F2L) | 0 → 0 | **13 % → 13 %** |
+| Many solves go badly wrong | 0 → 0 | **12 % → 10 %** |
+| You take a harder pair while an easy one is ready | new: 5 % | 0 |
+| Every other statement | at most 3 % | at most 3 % |
+| **Nothing is named** | 27 → **54 of 60** | 50 → **50 of 60** |
+
+The two that miss the target are a matter of opinion for `other`: it does wait longer before its pairs than H, and it does have twice the large mishaps.
+
+Over many looks there are more: the back left slot was named for 7 of 60 at one of 7 looks. In `plain` that slot really is a little later than the others.
+
+### What is normal
+
+`src/logic/insights/normal.ts` keeps two numbers for each part, as shares of the solve: the usual one, and the one that about nineteen in twenty ordinary solvers should stay under. For stops in the cross about one real solver in eight is over it. A finding has to be beyond the second, and its size is counted from the first.
+
+| Part | Usual / most | At 12 s | At 15 s | At 18 s | Rests on |
+|---|---|---|---|---|---|
+| Stops in the cross | 3.7 / 5.5 % | 0.4 / 0.7 s | 0.6 / 0.8 | 0.7 / 1.0 | H and B |
+| Waits before pairs | 6.8 / 10 % | 0.8 / 1.2 | 1.0 / 1.5 | 1.2 / 1.8 | H alone |
+| Stops inside pairs | 5.3 / 7.5 % | 0.6 / 0.9 | 0.8 / 1.1 | 1.0 / 1.4 | H alone |
+| Seeing the OLL | 2.7 / 3.9 % | 0.3 / 0.5 | 0.4 / 0.6 | 0.5 / 0.7 | H alone |
+| Seeing the PLL | 3.1 / 4.3 % | 0.4 / 0.5 | 0.5 / 0.6 | 0.6 / 0.8 | H alone |
+| Turning the top into place | 1 / 2.2 % | 0.1 / 0.3 | 0.2 / 0.3 | 0.2 / 0.4 | H alone, the spread is a guess |
+| Mistakes | 4.8 / 5.8 % | 0.6 / 0.7 | 0.7 / 0.9 | 0.9 / 1.0 | H alone |
+
+**H is one person of 19 s.** That their shares hold for somebody of 12 s is an assumption. B is 69 solves of 16 people, taken from videos. It is the only source we have for how far people differ: pauses in the cross 4.7 ± 4.0 % of the solve, before F2L 6.0 ± 2.4 %, in F2L 23.2 ± 5.4 %, in the last layer 11.7 ± 2.3 %. Those are whole pauses, while the table counts only what is over a normal turn, so the numbers are not the same. "Most" follows how far people differ in B, except for the last two lines, where it is a guess. Findings that compare a person with their own rest of the solve need none of this. They are the only ones that work from 0.3 s a solve on.
+
+### Which stop inside a pair
+
+`src/logic/f2lPatterns/halts.ts` looks at where the longest stop of each pair is.
+
+| Where | What the user hears | Exercise | Basis |
+|---|---|---|---|
+| In a few cases (a third of all the time lost) | "You stop inside some pairs, most of all F2L 9 and F2L 25" | that case alone, `pair-stop` | rule of thumb |
+| After the first turns | "mostly within their first three turns" | find both pieces and decide the whole pair before its first turn, `pair-stop` | rule of thumb |
+| Before the last turns | "mostly before their last three turns" | hold the cube so that no hand lets go, whole pair in one go, `pair-end` | rule of thumb |
+| Anywhere | how long the stops are | as after the first turns | rule of thumb |
+
+A place is named only when it is beyond chance (1 in 100) and makes up half of the stops.
+
+### One ranking for the plan and the Solve page
+
+`logic/coach/plan` `subjectsOf` ranks, once a day, for the plan. `services/planAhead` makes that plan when the site opens. The Solve page asks `services/coachSubject` and has no opinion of its own:
+
+- `subjectNow()`: what today's plan is about. "nothing": the plan is solves alone. Null: no plan yet, or too few solves.
+- `onSubject(fn)`: told when the plan changes.
+
+The page's own patterns may only speak about that subject. About others it says only that something has become better.
+
+### Does following it pay, again
+
+24 learners, 56 days of 30 minutes, seconds won on the mean solve, with everything in `coach` at `75002b2` merged: the session, lookahead, cross and last layer.
+
+| Plan | plain | other |
+|---|---|---|
+| Only timed solves | 1.59 | 1.84 |
+| Always the largest stage gap | 1.68 | 2.42 |
+| A drill drawn at random each day | 2.10 | 2.62 |
+| **The coach** | **2.04** | **2.80** |
+| Oracle | 2.95 | 3.64 |
+| The coach beat the random drill in | 11 of 24 | 18 of 24 |
+
+**The better diagnosis does not show here.** With `plain` the coach won 2.02 s before this round. In this simulation it is as good as a random drill with one solver and a little better with the other. In the first round it was 0.30 s better, with other seeds and an older coach. Two reasons we can see:
+
+- These learners are uneven everywhere. There is no one weakness to find, so variety is worth much.
+- The coach spends 22 to 27 % of its days on one PLL, the oracle 0 to 1 %. `subjectsOf` credits a drill for one case with what the three dearest cases cost. Crediting it with its own case alone gave 2.08 instead of 2.03 s with `plain` before the last merge, which is too little to be sure. Not changed.
 
 ## What this cannot tell
 

@@ -6,7 +6,7 @@ import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { type Finding, MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
-import { type PlanInput, draftBlock, firstMark, makePlan, replan, subjectsOf, tuned } from "./plan";
+import { type PlanInput, draftBlock, firstMark, makePlan, replan, markFor, smallOf, subjectsOf, tuned } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
 import { casesOf } from "./cases";
 import { blockSet } from "../focusSet/focusSet";
@@ -133,7 +133,7 @@ describe("findings", () => {
       expect(ids({ seed: 4, plants: { slots: { FL: 700 } } })).toEqual(["slots:one:FL"]);
       expect(ids({ seed: 5, plants: { detours: true } })).toEqual(["f2l-moves"]);
       expect(ids({ seed: 4, plants: { rotations: { perSolve: 3, ms: 350 } } })).toEqual(["rotations"]);
-      expect(ids({ seed: 4, plants: { crossPauseMs: 600, mistakeShare: 0.6, mistakeMs: 2600 } })).toEqual(["mistakes", "cross-pause"]);
+      expect(ids({ seed: 4, plants: { crossPauseMs: 1000, mistakeShare: 0.6, mistakeMs: 3200 } })).toEqual(["mistakes", "cross-pause"]);
       expect(ids({ seed: 5, plants: { planning: 100 } })).toContain("planning");
       // trained away: history, not advice
       expect(ids({ seed: 6, plants: { firstPairMs: 700 }, later: { from: 0.8, plants: {} } })).toEqual([]);
@@ -600,6 +600,12 @@ test("what a check-up is sure of decides between two exercises", () => {
   expect([f2l(null)?.skill, f2l("see")?.skill, f2l("turn")?.skill]).toEqual(["lookahead", "lookahead", "slots:all"]);
   // slow turning in the solves alone is no reason to turn faster
   expect(subjectsOf({ ...i, findings: [{ id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: null, how: { id: "f2l-grip" } } as unknown as Finding] }).some((s) => s.skill === "slots:all")).toBe(false);
+  expect(subjectsOf({ ...i, findings: [{ id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: null, how: { id: "f2l-grip" } } as unknown as Finding] }).find((s) => s.stage === "f2l")).toMatchObject({ skill: "lookahead", proven: false, why: expect.stringContaining("Slow. Most often that is a search") });
+  // stops in a few cases: the dearest one is small, the day is about whole pairs
+  const inCases = { ...i, findings: [{ id: "inside:cases", title: "In some.", effectMs: 900, part: "f2l_wait", skill: "drill:f2l:F2L 4", how: { id: "pair-stop", kind: "f2l", name: "F2L 4" } } as unknown as Finding] };
+  expect(subjectsOf(inCases)[0]).toMatchObject({ skill: "slots:moves", why: "In some.", how: { id: "pair-stop" } });
+  expect(smallOf(inCases).map((s) => s.skill)).toContain("drill:f2l:F2L 4");
+  expect([markFor("slots:moves"), markFor("slots:moves", "beat", { id: "pair-end" })]).toEqual(["f2l_turns", "f2l_inside"]);
   expect(f2l("turn")?.why).toBe("Your last check-up says it: Because.");
   // slow turns and pauses, both in the solves: the hands were measured alone
   const slow = { id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: "slots:all", how: { id: "f2l-speed" } } as unknown as Finding;
