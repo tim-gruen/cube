@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 import "@wodzik/cubecore/element"; // registers <cube-player>
+import "../services/hiddenCubes"; // …and one that is hidden is not drawn
 import type { ArrowTarget, CubePlayer } from "@wodzik/cubecore/element";
 import type { Skin } from "@wodzik/cubecore/render";
 import { useCubeLook } from "../hooks/useCubeLook";
