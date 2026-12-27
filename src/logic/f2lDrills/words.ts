@@ -8,6 +8,7 @@
  */
 
 import type { TrainerAttempt } from "../../types/trainer";
+import { writtenTurns } from "../f2lPatterns/good";
 import { SLOT_WORDS } from "../f2lPatterns/held";
 import type { PairSlot } from "../lookahead/turns";
 import { type CaseItem, type Schedule, itemKey } from "./schedule";
@@ -72,13 +73,13 @@ export function factText(pairs: readonly PairRead[], how: string | null): string
   if (how === "pair-stop") return stop ?? "You did not stop inside a pair.";
   const w = mostWasteful(pairs);
   if (how !== "f2l-moves" && stop) return stop;
-  if (w) return `${name(w)[0].toUpperCase()}${name(w).slice(1)} took ${turnsText(w.used)}. There is a way in ${w.way!.tokens.length}.`;
+  if (w) return `${name(w)[0].toUpperCase()}${name(w).slice(1)} took ${turnsText(w.used)}. There is a way in ${writtenTurns(w.way!.written)}.`;
   return how === "f2l-moves" && pairs.every((p) => p.way) ? "No pair had a clearly shorter way." : null;
 }
 
 /** "Second pair: 16 turns. This does it in 8." */
 export function lessonHead(p: PairRead, of: number): string {
-  const n = p.way!.tokens.length;
+  const n = writtenTurns(p.way!.written);
   return `${pairName(p.n, of)}: ${turnsText(p.used)}. ${p.used === n ? "This takes no more, without turning the whole cube." : `This does it in ${n}.`}`;
 }
 

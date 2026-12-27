@@ -122,3 +122,11 @@ describe("a better way is only shown against a clearly worse one", () => {
     expect(hits / n).toBeGreaterThan(0.85);
   });
 });
+
+test("a turn of the top before a d is one with it", () => {
+  expect(withAuf("U'", "d R' U R")).toBe("y' R' U R");
+  expect(withAuf("U", "d R' U R")).toBe("y' U2 R' U R");
+  expect(withAuf("U2", "d' L U' L'")).toBe("y U L U' L'");
+  expect(withAuf("", "d R' U R")).toBe("d R' U R");
+  for (const auf of ["U", "U2", "U'"]) for (const d of ["d", "d'", "d2"]) expect(faces(withAuf(auf, `${d} R U R'`))).toEqual(faces(`${auf} ${d} R U R'`));
+});

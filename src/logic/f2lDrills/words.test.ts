@@ -29,3 +29,10 @@ test("one fact, about what the block is about", () => {
   expect(factText([pair({})], "slot-slow")).toBeNull();
   expect(lessonHead(pairs[1], 2)).toBe("Last pair: 12 turns. This does it in 3.");
 });
+
+test("a way has as many turns as it is written with: M is one, turning the whole cube none", () => {
+  const m = pair({ n: 2, used: 16, worth: true, own: Array(16).fill("R"), way: { caseId: "F2L 25", written: "R' U M U' R U M'", tokens: Array(9).fill("R") } });
+  expect(lessonHead(m, 4)).toBe("Second pair: 16 turns. This does it in 7.");
+  expect(factText([m], "f2l-moves")).toBe("This pair took 16 turns. There is a way in 7.");
+  expect(lessonHead(pair({ used: 12, way: { caseId: null, written: "y R' U' R", tokens: ["B'", "U'", "B"] } }), 1)).toBe("This pair: 12 turns. This does it in 3.");
+});
