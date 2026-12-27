@@ -1,0 +1,299 @@
+import { type State, applyMoves, reframe } from "@wodzik/cubecore/core";
+import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
+import { stageSolver } from "@wodzik/cubecore/solve";
+import { easyCross, pieceText, placeOf, targetOf } from "../../src/logic/crossTraining/follow";
+import { TOKENS, bottomOffset, crossKey, readCross, turn as turnCross } from "../../src/logic/crossCoach/crossModel";
+import { f2lStage, frameForBottom } from "../../src/logic/trainerCatalog";
+import { state } from "./cube";
+import { fresh, now, open, p, page, quarters, rows, start, turn } from "./drive";
+
+// ─── what matters in which phase ───
+
+const SETUP = ["hold?", "scramble", "cube", "next?"];
+const PLAN = ["cue", "cube", "next"];
+const TURNING = ["time", "cube", "next"];
+const RESULT = ["hold?", "scramble", "cube", "verdict", "why", "todo?", "note?", "next"];
+/** There is a better way: it stands there without a press. */
+const WAY = [...RESULT, "todo", "ways", "play"];
+/** The next scramble is a new one by itself: no button for it. */
+const TWICE = WAY.filter((n) => n !== "next");
+
+let title = "";
+let from = 0;
+const begin = (t: string) => {
+  title = t;
+  from = rows.length;
+  page(t);
+};
+/** Nothing scrolls inside the page, and on a laptop the cube and the scramble stand where they stood in the phase before. (On a phone the cube is lower while there is a result: it is in the same column.) */
+async function still() {
+  const box = await p.run(() => [...document.querySelectorAll<HTMLElement>("#app *")].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)?.className ?? null);
+  if (box !== null) throw new Error(`${title}: scrolls inside the page: ${box.slice(0, 80)}`);
+  for (const size of new Set(rows.map((r) => r.size)))
+    for (const name of size === "390x844" ? ["scramble"] : ["cube", "scramble"]) {
+      const at = rows.slice(from).filter((r) => r.size === size && r.places[name]).map((r) => r.places[name]);
+      const moved = (name === "cube" ? [0, 1, 2] : [0, 1]).map((i) => Math.max(...at.map((x) => x[i])) - Math.min(...at.map((x) => x[i])));
+      // (5 px to the side: a page so short that it has no scrollbar)
+      if (moved[0] > 8 || Math.max(0, ...moved.slice(1)) > 1) throw new Error(`${title}: the ${name} moves between the phases at ${size}, by ${moved.join(", ")} px`);
+    }
+}
+
+// ─── the hands ───
+
+const frame = frameForBottom("U");
+const at = (phase: string) => p.wait(new Function(`return document.querySelector("[data-testid=panel]")?.dataset.phase === "${phase}"`) as () => unknown, phase, 30_000);
+const wanted = () => p.run(() => (window as any).__nactTrainerScramble as string);
+async function scrambled() {
+  await at("setup");
+  await p.wait(() => !!(window as any).__nactTrainerScramble && !!document.querySelector(".act-sequence"), "a scramble", 30_000);
+  await Bun.sleep(300);
+}
+async function scramble() {
+  await scrambled();
+  await turn(quarters(await wanted()), 50);
+  await at("ready");
+  await Bun.sleep(200);
+}
+const physical = (moves: readonly string[]) => moves.flatMap((m) => quarters(frame.face[m[0] as "U"] + m.slice(1)));
+const word = (m: { family: string; amount: number }) => `${m.family}${m.amount === 2 ? "2" : m.amount === -1 ? "'" : ""}`;
+const solved = (stage: any) => stageSolver(stage).solve(state(), { frame })[0]?.map(word) as string[] | undefined;
+const goodCross = () => physical(easyCross(readCross(reframe(state(), frame))!).map((m) => TOKENS[m]));
+/** A cross with turns too many: edge by edge, in the order that takes longest. */
+function longCross() {
+  const orders = (of: number[]): number[][] => (of.length < 2 ? [of] : of.flatMap((x) => orders(of.filter((y) => y !== x)).map((o) => [x, ...o])));
+  return physical(orders([0, 1, 2, 3]).map(byEdges).reduce((a, b) => (b.length > a.length ? b : a)).map((m) => TOKENS[m]));
+}
+function byEdges(order: number[]) {
+  let s = readCross(reframe(state(), frame))!;
+  const way: number[] = [];
+  for (let n = 1; n <= 4; n++) {
+    const good = (v: typeof s) => order.slice(0, n).every((e) => bottomOffset(v, e) === 0);
+    let level: [typeof s, number[]][] = [[s, []]];
+    let hit = level.find((l) => good(l[0]));
+    while (!hit) {
+      const next: typeof level = [];
+      const seen = new Set<number>();
+      for (const [v, w] of level)
+        for (let m = 0; m < 18; m++) {
+          const t = turnCross(v, m);
+          if (!seen.has(crossKey(t))) next.push([t, [...w, m]]);
+          seen.add(crossKey(t));
+        }
+      level = next;
+      hit = level.find((l) => good(l[0]));
+    }
+    s = hit[0];
+    way.push(...hit[1]);
+  }
+  return way;
+}
+const F2L = ["FR", "FL", "BL", "BR"] as const;
+type Slot = (typeof F2L)[number];
+/** The shortest next pair from here. */
+function pair(done: Slot[] = []) {
+  const ways = F2L.filter((x) => !done.includes(x)).map((slot) => ({ slot, way: solved(done.length ? CFOP_TRAINERS.xxcross(done[0], slot) : CFOP_TRAINERS.xcross(slot)) }));
+  const best = ways.filter((x) => x.way).sort((a, b) => a.way!.length - b.way!.length)[0];
+  return { slot: best.slot, way: quarters(best.way!.join(" ")) };
+}
+/** A wrong answer to "Where is it?": one turn of the top beside the right one. */
+async function wrongAnswer() {
+  const q = await p.run(() => document.querySelector<HTMLElement>("[data-testid=follow-question]")!.innerText);
+  const x = F2L.flatMap((slot) => (["corner", "edge"] as const).map((asked) => ({ slot, asked }))).find((c) => q.includes(pieceText(frame, c.slot, c.asked)))! as never;
+  let s: State = state();
+  if (placeOf(s, frame, x)![0] !== "U") return [frame.face.U, frame.face.R];
+  const u: string[] = [frame.face.U];
+  while (placeOf(s, frame, x) !== targetOf(x)) {
+    u.push(frame.face.U);
+    s = applyMoves(s, frame.face.U);
+  }
+  return [...u, frame.face.R];
+}
+/** After a try: the analysis is there, and the coach's way if he has one. */
+const judged = async () => {
+  await Bun.sleep(1500);
+  await scrambled();
+};
+const settings = (type: string, n: number, more: object = {}) => ({ nact_trainers: JSON.stringify({ type, sounds: false, difficulty: { [type]: "fixed" }, levels: { [type]: n }, ...more }) });
+async function practise(keys: Record<string, string>, tab = "Cross", connect = true) {
+  await fresh({ seed: "/none.json", keys, connect });
+  await open(tab);
+}
+
+// ─── the better way on the page's cube ───
+
+const shownTurn = () => p.run(() => [...document.querySelectorAll("[data-testid=better] button")].findIndex((b) => b.hasAttribute("aria-current")));
+/** Played with the gesture where nothing else waits for it, stepped by pressing a turn, ended by turning the cube. */
+async function wayWorks() {
+  await turn(["U", "U", "U", "U"], 120);
+  await Bun.sleep(1100);
+  if ((await shownTurn()) < 0) throw new Error("four turns do not play the better way");
+  await p.press(/^The better way, turn 2/);
+  await Bun.sleep(700);
+  if ((await shownTurn()) !== 1) throw new Error(`turn 2 pressed, turn ${(await shownTurn()) + 1} shown`);
+  const [first] = quarters(await wanted());
+  await turn([first]);
+  if ((await shownTurn()) >= 0) throw new Error("the cube is turned, and the way still plays");
+  await turn([first.endsWith("'") ? first[0] : `${first}'`]);
+  await Bun.sleep(300);
+}
+
+const views = (name: string, keys: Record<string, string>) => async () => {
+  begin(`Cross, ${name}`);
+  await practise({ ...settings("cross", 5), ...keys });
+  await scrambled();
+  await now("scramble", SETUP);
+  await scramble();
+  await turn(longCross());
+  await judged();
+  await now("missed, with the better way", WAY);
+  await still();
+};
+
+export const crossPhases: Record<string, () => Promise<void>> = {
+  cross: async () => {
+    begin("Cross");
+    await practise(settings("cross", 5), "Cross", false);
+    await now("no cube", ["no-cube", "cube"]);
+    await p.run(() => void (window as any).__nactSimulateConnect());
+    await scrambled();
+    await now("scramble", SETUP);
+    await scramble();
+    await now("planning", PLAN);
+    await turn(longCross());
+    await judged();
+    await now("missed, with the better way", WAY);
+    await p.press("Play it");
+    await now("playing the better way", WAY, 1500);
+    await scramble();
+    await now("planning the same scramble again", PLAN);
+    await turn(longCross());
+    await judged();
+    await now("missed twice", TWICE);
+    await wayWorks();
+    await scramble();
+    await turn(goodCross(), 90);
+    await judged();
+    await now("passed", RESULT);
+    await scramble();
+    await turn(longCross().slice(0, 2));
+    await now("turning", TURNING);
+    await p.press("Skip");
+    await judged();
+    await now("given up", WAY);
+    await still();
+  },
+  "cross-help": async () => {
+    begin("Cross, help");
+    await practise(settings("cross", 5));
+    await scramble();
+    await p.press("Help");
+    await now("the first turn", [...PLAN, "hint"], 900);
+    await p.press("Show all of it");
+    await now("all of it", [...PLAN, "ways", "play"], 900);
+    await still();
+  },
+  "cross-follow": async () => {
+    for (const type of ["cross-corner", "cross-edge"]) {
+      begin(type === "cross-edge" ? "Cross + corner and edge" : "Cross + one corner");
+      await practise(settings(type, 3));
+      await scrambled();
+      await now("scramble", SETUP);
+      await scramble();
+      await now("planning", PLAN);
+      const w = goodCross();
+      await turn(w.slice(0, -1));
+      await now("turning", ["piece", "cube", "next"]);
+      await turn(w.slice(-1));
+      await now("the question", ["piece", "cube", "next"]);
+      await turn(await wrongAnswer());
+      await judged();
+      await now("not there", RESULT);
+      await still();
+    }
+  },
+  "cross-pairs": async () => {
+    for (const type of ["cross-pair", "cross-pairs"]) {
+      begin(type === "cross-pairs" ? "Cross + two pairs" : "Cross + first pair");
+      await practise(settings(type, 3, { pairWaitMs: 500, secondWaitMs: 500 }));
+      await scramble();
+      await now("planning", PLAN);
+      for (const late of [true, false]) {
+        if (!late) await scramble();
+        await turn(late ? goodCross() : longCross());
+        if (late) await Bun.sleep(1300);
+        const first = pair();
+        await turn(first.way);
+        if (type === "cross-pairs") await turn(pair([first.slot]).way);
+        await judged();
+        await now(late ? "the pair late" : "the cross too long", late ? RESULT : [...TWICE.filter((n) => n !== "ways" && n !== "play"), "ways?", "play?"]);
+      }
+      await still();
+    }
+  },
+  "cross-level": async () => {
+    begin("Cross");
+    await practise({ nact_trainers: JSON.stringify({ type: "cross", sounds: false, difficulty: { cross: "auto" }, autoSteps: { cross: { length: 2, limit: 0, since: 0 } } }) });
+    for (let i = 0; i < 12; i++) {
+      await scramble();
+      await turn(goodCross(), 90);
+      await Bun.sleep(900);
+      if (await p.run(() => !!document.querySelector("[data-now~=note]"))) break;
+    }
+    await scrambled();
+    await now("level up", [...RESULT, "note"]);
+  },
+  "cross-flat": views("flat view", { nact_view_flat_view_trainer_other: "true" }),
+  "cross-beside": views("the back beside", { nact_view_back_view_trainer_other: "side-by-side" }),
+  "cross-both": views("flat view and the back beside", { nact_view_flat_view_trainer_other: "true", nact_view_back_view_trainer_other: "side-by-side" }),
+  "cross-block": async () => {
+    begin("Session, crosses");
+    await start({ id: "x", skill: "cross", part: "cross", title: "20 crosses", why: "Plan the whole cross before the first turn, then turn it without a stop.", goal: "No stop over 0.5 s, and at most one turn more than needed", target: 20, need: 16, minutes: 11, spec: { type: "cross", level: 5, bottom: "U", maxPauseMs: 500, maxMoves: 6 }, startedAt: null, done: 0, passed: 0 });
+    await scrambled();
+    const count = (names: string[]) => ["count", ...names];
+    await now("scramble", count(SETUP));
+    await scramble();
+    await now("planning", count(PLAN));
+    await still();
+    // what it is about was said in full until here, and is one line from now on
+    from = rows.length;
+    await turn(longCross());
+    await judged();
+    await now("missed, with the better way", count(WAY));
+    await scramble();
+    await turn(longCross());
+    await judged();
+    await now("missed twice", count(TWICE));
+    await still();
+  },
+  steps: async () => {
+    for (const [type, n] of [["xcross", 5], ["pair", 4]] as const) {
+      begin(type === "xcross" ? "XCross" : "Steps, one pair");
+      await practise(settings(type, n), type === "xcross" ? "Cross" : "Steps");
+      await scrambled();
+      await now("scramble", SETUP);
+      await scramble();
+      await now("planning", type === "xcross" ? PLAN : PLAN.filter((n) => n !== "cue"));
+      const w = solved(type === "xcross" ? CFOP_TRAINERS.xcross("FR") : CFOP_TRAINERS.pair("FR"))!;
+      await turn([...physical(["U", "U'", "R", "R'"]), ...quarters(w.join(" "))]);
+      await judged();
+      await now("too long", RESULT);
+      await still();
+    }
+  },
+  "steps-f2l": async () => {
+    begin("Steps, F2L");
+    await practise({ nact_trainers: JSON.stringify({ type: "f2l", sounds: false, slots: ["FR"] }) }, "Steps");
+    await scrambled();
+    await now("scramble", SETUP);
+    await scramble();
+    await now("ready", ["cube", "next"]);
+    // one slot, the others stay
+    const w = quarters(solved(f2lStage(["FR"]))!.join(" "));
+    await turn(w.slice(0, 1));
+    await now("turning", TURNING);
+    await turn(w.slice(1));
+    await judged();
+    await now("result", ["hold?", "scramble", "cube", "result", "verdict", "fact?", "next"]);
+    await still();
+  },
+};
