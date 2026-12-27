@@ -136,14 +136,15 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const showWay = chosen ?? (a.isDNF || (!!costly && v.passed === false));
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
-  const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (idea?.see ?? says?.text ?? advice(a, mark))) : tip;
+  const seen = idea && `${idea.see} Find a shorter way from there.`;
+  const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (seen ?? says?.text ?? advice(a, mark))) : tip;
   const spoken = todo !== null && !enough ? todo : null;
   useEffect(() => {
     if (spoken) onSaid?.(spoken);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spoken]);
   // Beside the sentence that speaks of it, or the open way.
-  const looking = idea && (showWay || todo === idea.see) ? idea : null;
+  const looking = idea && (showWay || todo === seen) ? idea : null;
   useEffect(() => {
     if (!looking) return;
     onPeek?.(looking);
@@ -184,7 +185,8 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
               Try this case again
             </button>
           )}
-          {a.follow && !v.passed && onWatch && (
+          {(repeats || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
+          {a.follow?.place && !v.passed && onWatch && (
             <button onClick={onWatch} className={`${SECONDARY} h-12! px-6!`}>
               Watch where it went
             </button>
@@ -194,22 +196,21 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
               {showWay ? `Hide the ${wayName}` : `Show ${wayName === "better way" ? "a" : "an"} ${wayName}`}
             </button>
           )}
-          {(repeats || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
         </div>
       )}
       {showWay && way && (
         <div data-testid="coach">
           {says?.solution ? (
             <>
+              {says.caption && <p className="text-[15px] text-gray-400">{says.caption}</p>}
+              <Way tokens={says.solution.tokens} frame={says.solution.frame} front={says.solution.front} onStep={onCoached && coached && coached !== "none" ? () => onCoached(coached.all) : undefined} />
               {idea ? (
-                <p className="text-[22px] leading-snug text-gray-200 max-w-[40ch]" data-testid="idea">
-                  {todo === idea.see ? idea.text : `${idea.see} ${idea.text}`}
+                <p className="text-[22px] leading-snug text-gray-200 mt-2 max-w-[40ch]" data-testid="idea">
+                  {todo === seen ? idea.text : `${idea.see} ${idea.text}`}
                 </p>
               ) : (
                 says.text && says.text !== todo && <p className="text-[18px] leading-snug text-gray-200 max-w-[46ch]">{says.text}</p>
               )}
-              {says.caption && <p className="text-[15px] text-gray-400">{says.caption}</p>}
-              <Way tokens={says.solution.tokens} frame={says.solution.frame} front={says.solution.front} onStep={onCoached && coached && coached !== "none" ? () => onCoached(coached.all) : undefined} />
             </>
           ) : (
             shortest && (

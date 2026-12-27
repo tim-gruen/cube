@@ -1411,7 +1411,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               followGyro
               hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}
-              backView={viewPrefs.backView}
+              // What it is about can lie at the back or at the bottom.
+              backView={peek && viewPrefs.backView === "none" ? "top-right" : viewPrefs.backView}
               cameraLatitude={roux ? -25 : undefined}
               cameraLongitude={roux ? -35 : undefined}
             />

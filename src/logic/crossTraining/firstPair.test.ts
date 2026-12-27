@@ -96,7 +96,7 @@ describe("the mark and the words", () => {
     const a = make("F' D R2 D' R:1300 U R'");
     expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["wait"]);
     expect(verdict(a, DEFAULT_PASS_MARK).why).toContain("started 1.3 s after the cross");
-    expect(advice(a, DEFAULT_PASS_MARK)).toBe(`${whereWasThePair(a)} Watch that corner while the cross goes in.`);
+    expect(advice(a, DEFAULT_PASS_MARK)).toMatch(/^After your cross the \w+-\w+-\w+ corner is (on top between \w+ and \w+|in the \w+-\w+ slot)\. Watch it while the cross goes in\.$/);
     expect(whereWasThePair(a)).toMatch(/^When the cross was done, its corner was .* and its edge .*\.$/);
   });
   test("where it was is true for every bottom colour: the pieces with those colours are there", () => {
@@ -168,7 +168,7 @@ describe("cross + two pairs", () => {
     expect(a.secondPair).toMatchObject({ firstTurns: 8, startTurn: 10, waitMs: 1100, slots: ["FL"] });
     expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["second"]);
     expect(verdict(a, DEFAULT_PASS_MARK).why).toMatch(/^The \w+-\w+ pair started 1\.1 s after the first, 0\.6 s is the limit\.$/);
-    expect(advice(a, DEFAULT_PASS_MARK)).toContain("Watch that corner while the first pair goes in.");
+    expect(advice(a, DEFAULT_PASS_MARK)).toMatch(/^After your first pair the .* is on top .*\. Watch it while the first pair goes in\.$/);
     expect(whereWasThePair(a, "second")).toMatch(/^When the first pair was done, its corner was on top/);
     const line = pairLine(a, a.firstPair!, 500);
     expect(line.filter((x) => x.label).map((x) => x.label)).toEqual(["0.7 s", "1.1 s"]);

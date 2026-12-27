@@ -172,8 +172,9 @@ export function pairText(a: Pick<TrainerAttempt, "firstPair" | "secondPair" | "f
 const CORNERS = ["UFR", "UFL", "UBL", "UBR", "FR", "FL", "BL", "BR"];
 const EDGES = ["UR", "UF", "UL", "UB", "DR", "DF", "DL", "DB", "FR", "FL", "BL", "BR"];
 
-/** Where the pair's two pieces were when what came before was done, read from the cube: one sentence; null: can't be told. */
-export function whereWasThePair(a: Pick<TrainerAttempt, "firstPair" | "secondPair" | "frameId" | "caseState" | "moves">, which: Which = "first"): string | null {
+type Placed = Pick<TrainerAttempt, "firstPair" | "secondPair" | "frameId" | "caseState" | "moves">;
+/** Where the pair's two pieces were when what came before was done, read from the cube; null: can't be told. */
+function places(a: Placed, which: Which): { frame: Frame; slot: string; corner: string; edge: string; place: (at: string) => string } | null {
   const frame = frameOf(a);
   const p = which === "first" ? a.firstPair : a.secondPair;
   const turns = which === "first" ? a.firstPair?.crossTurns : a.secondPair?.firstTurns;
@@ -189,7 +190,23 @@ export function whereWasThePair(a: Pick<TrainerAttempt, "firstPair" | "secondPai
     if (at[0] !== "U") return `in the ${slotName(frame, at)} slot`;
     return at.length === 3 ? `on top between ${colourOf(frame, at[1])} and ${colourOf(frame, at[2])}` : `on top on the ${colourOf(frame, at[1])} side`;
   };
-  return `When the ${which === "first" ? "cross" : "first pair"} was done, its corner was ${place(corner)} and its edge ${place(edge)}.`;
+  return { frame, slot, corner, edge, place };
+}
+
+/** That in one sentence. */
+export function whereWasThePair(a: Placed, which: Which = "first"): string | null {
+  const p = places(a, which);
+  return p && `When the ${which === "first" ? "cross" : "first pair"} was done, its corner was ${p.place(p.corner)} and its edge ${p.place(p.edge)}.`;
+}
+
+/** The piece to watch when the same case comes again: the corner, or the edge when the corner is in its slot already. Said so that it stands alone before the first turn. */
+export function watchFor(a: Placed, which: Which = "first"): string | null {
+  const p = places(a, which);
+  if (!p) return null;
+  const edge = p.corner === p.slot;
+  const piece = edge ? `${slotName(p.frame, p.slot)} edge` : `${colourOf(p.frame, "D")}-${slotName(p.frame, p.slot)} corner`;
+  const before = which === "first" ? "cross" : "first pair";
+  return `After your ${before} the ${piece} is ${p.place(edge ? p.edge : p.corner)}. Watch it while the ${before} goes in.`;
 }
 
 // ─── how long it may take ───

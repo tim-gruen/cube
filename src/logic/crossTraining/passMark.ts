@@ -21,7 +21,7 @@ import { FRAMES } from "@wodzik/cubecore/core";
 import { cueFor, howTo, NOW } from "../practice/howTo";
 import { longestPause } from "./execution";
 import { followText } from "./follow";
-import { crossPart, isXCross, pairText, whereWasThePair } from "./firstPair";
+import { crossPart, isXCross, pairText, watchFor } from "./firstPair";
 import type { TrainerAttempt } from "../../types/trainer";
 
 export interface PassMark {
@@ -154,20 +154,14 @@ export function advice(a: TrainerAttempt, mark: PassMark, short = false): string
   const missed = misses(a, mark);
   if (missed.includes("gaveUp")) return NOW.toTheEnd;
   if (missed.includes("hint")) return NOW.planAgain;
-  if (missed.includes("place")) return cueFor({ id: a.type === "cross-edge" ? "first-edge" : "first-corner" });
+  if (missed.includes("place")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
   const p = longestPause(crossPart(a).moves);
   if (missed.includes("pause") && p) {
     if (short) return NOW.lookLonger((a.planMs ?? 0) / 1000);
     return p.beforeMove <= 1 ? NOW.halfSpeed : NOW.goThrough(p.beforeMove, a.firstPair?.crossMoves ?? a.moveCount);
   }
-  if (missed.includes("wait")) {
-    const where = whereWasThePair(a);
-    return where ? `${where} ${NOW.watchCorner}` : cueFor({ id: "first-pair" });
-  }
-  if (missed.includes("second")) {
-    const where = whereWasThePair(a, "second");
-    return where ? `${where} ${NOW.watchSecond}` : cueFor({ id: "second-pair" });
-  }
+  if (missed.includes("wait")) return watchFor(a) ?? cueFor({ id: "first-pair" });
+  if (missed.includes("second")) return watchFor(a, "second") ?? cueFor({ id: "second-pair" });
   if (missed.includes("moves")) return howTo({ id: "cross-moves" }).how[0];
   if (missed.includes("late")) return NOW.halfTime;
   return null;
