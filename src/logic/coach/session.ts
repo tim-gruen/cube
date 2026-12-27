@@ -249,8 +249,10 @@ function learnedText(plan: StoredPlan): string {
   // the last of them: at full speed, where there were slow ones first
   const solves = plan.blocks.slice(k + 1).filter((b) => b.spec.type === "solves" && b.spec.mark !== "any" && enough(b)).at(-1);
   const works = part(drill).well;
-  if (!solves) return `${works ? "The drill works now" : "The drill is still hard"}: ${lower(reachedText(drill))}`;
-  const [a, b] = works ? ["In the drill it works, and in your solves too", "In the drill it works, in a solve not yet"] : ["The drill is still hard, your solves were fine", "Neither the drill nor the solves are there yet"];
+  const easier = !!drill.changed && !drill.changed.harder && drill.changed.done < drill.done;
+  if (!solves) return `${works ? `The drill works now${easier ? ", one step easier" : ""}` : "The drill is still hard"}: ${lower(reachedText(drill))}`;
+  const drillSays = easier ? "One step easier the drill works" : "In the drill it works";
+  const [a, b] = works ? [`${drillSays}, and in your solves too`, `${drillSays}, in a solve not yet`] : ["The drill is still hard, your solves were fine", "Neither the drill nor the solves are there yet"];
   return `${part(solves).well ? a : b}: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);

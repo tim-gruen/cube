@@ -753,7 +753,7 @@ function solvesAfter(focus: { skill: SkillId; part: PartId | null; how: Practice
   });
   if (slow) {
     const spec: SolveSpec = { type: "solves", mark: what, maxMs: 0 };
-    return [{ ...draft(spec, SLOW_SOLVES), title: `${SLOW_SOLVES.target} slow solves` }, { ...draft(spec, FULL_SOLVES), why: `At full speed now. ${cue}` }];
+    return [{ ...draft(spec, SLOW_SOLVES), title: `${SLOW_SOLVES.target} slow solves` }, { ...draft(spec, FULL_SOLVES), why: `At full speed. ${cue}` }];
   }
   const plain = draft({ type: "solves", mark: what, maxMs: 0 });
   if (what === "f2l_inside") return [plain];
