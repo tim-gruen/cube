@@ -1561,7 +1561,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
 
         <div
-          className={`relative w-full self-stretch ${summary ? (backBeside ? (flatToo ? "max-md:h-[5.25rem]" : "max-md:h-[clamp(7.5rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-44rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-38.5rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 ${active && planning && !virtual ? "opacity-25" : ""}`}
+          className={`relative w-full self-stretch ${summary ? (backBeside ? (flatToo ? "max-md:h-[5.25rem]" : "max-md:h-[clamp(7.5rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(8.25rem,calc(100svh-45rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-41rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 ${active && planning && !virtual ? "opacity-25" : ""}`}
           data-testid="cube"
         >
           <div className={`${CUBE_ROOM} flex gap-4 md:flex-col md:items-end`} style={{ "--side": side } as CSSProperties}>

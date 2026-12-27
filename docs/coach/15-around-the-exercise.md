@@ -58,11 +58,16 @@ left of one. More may follow below, and its first line shows at the bottom edge.
 - The page's first part is as high as the window (`SCREEN`, or `SCREEN_AND_MORE` when more follows). One part of it is
   `REST` and gets the height the text leaves; the cube in it (`CUBE_ROOM`, `cubeSide`) is as big as fits. Scramble,
   result and instruction keep their size.
-- A laptop's window is wide and low: what there is to do stands beside the result, not under it.
+- A laptop's window is wide and low: what there is to do stands beside the result, not under it. An exercise with a cube
+  on the screen has the words left and the cube right (`SIDES`); the pictures of a case are at most `CASE_MOST`.
+- On Cross and Steps the cube stands beside the scramble as well, so it is large and the result has the whole height.
+- A better way stands there at once, under the user's own, turn under turn, with a line where they part. One press plays
+  it on the page's cube; a press on a turn shows that turn. In a session as well.
 - Every phase shares the same parts, so nothing moves from one to the next. No scroll box inside the page.
 
 `bun scripts/fits.ts` plays the pages through and measures it in seven sizes. A page marks what matters with
-`data-now="name"`; `scripts/fits/` says which marks a phase needs. A new page or phase gets a line there.
+`data-now="name"`; `scripts/fits/` says which marks a phase needs (or a CSS selector, of which the first match counts).
+A new page or phase gets a line there. Not played: a DNF, because Solve never records one.
 
 ## Four turns of the bottom
 
@@ -76,7 +81,7 @@ both.
 | | before the first turn | Help, then Show all of it, then Skip |
 | | turning | Skip |
 | | asked for the followed piece | Skip, but the line is not shown: one turn of the bottom is an answer there |
-| | after a try | Same scramble again; where it comes by itself, Another scramble; missed twice, nothing |
+| | after a try | Same scramble again; where it comes by itself, Another scramble; missed twice, where a new one comes by itself, Play the better way, if there is one |
 | | the next case is covered | Next case, or Same case again |
 | Pair cases | setting up, turning | Skip or Help, as the button says |
 | Lookahead | first page | Start |

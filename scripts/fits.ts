@@ -12,9 +12,11 @@
 import { writeFileSync } from "node:fs";
 import { crossPhases } from "./fits/cross";
 import { done, p, rows } from "./fits/drive";
+import { exercisePhases } from "./fits/exercises";
+import { pagePhases } from "./fits/pages";
 import { solvePhases } from "./fits/solve";
 
-const all: Record<string, () => Promise<void>> = { ...solvePhases, ...crossPhases };
+const all: Record<string, () => Promise<void>> = { ...solvePhases, ...crossPhases, ...exercisePhases, ...pagePhases };
 const value = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const only = value("only")?.split(",");
 let failed = 0;

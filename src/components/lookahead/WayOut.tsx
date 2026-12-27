@@ -35,8 +35,8 @@ export function WayOut({ help, tokens, state, frame, held }: { help: Help; token
   const letters = heldTokens(tokens, frame, held);
   const name = (s: PairSlot) => heldSlot(s, frame, held);
   return (
-    <section className="grid items-center gap-x-10 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-testid="way-out" data-shown={shown}>
-      <div className="h-[38vh] sm:h-[min(56vh,30rem)]">
+    <section className="grid items-center gap-x-10 gap-y-4 sm:grid-cols-[min(56svh,30rem)_minmax(0,1fr)]" data-testid="way-out" data-shown={shown}>
+      <div className="h-[38vh] sm:h-[min(56svh,30rem)]">
         <CubeVisualisation ref={picture} orientation={held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
       </div>
       <div className="flex min-w-0 flex-col gap-4" aria-live="polite">

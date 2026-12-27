@@ -28,7 +28,7 @@
  * components/turning/TurnDrill.
  */
 
-import { PAGE, SETUP } from "../components/practice/layout";
+import { PAGE, SCREEN, SETUP, SIDES } from "../components/practice/layout";
 import { keep } from "../services/keep";
 import { isWakingTurn } from "../services/wakingTurns";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -638,7 +638,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
 
   return (
-    <div className={`${PAGE} ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
+    <div className={`${PAGE} ${SCREEN} pb-4`} data-testid="algorithm-drill">
       {inBlock ? (
         <SessionLine block={inBlock} turning={active && !blockDone} bottom={bottomSide} />
       ) : (
@@ -704,7 +704,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             </button>
           )}
         </div>
-        <div className={`${inBlock ? "" : "[--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem]"} max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!`} data-testid="algorithm">
+        <div className={`${inBlock ? "" : "[--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem]"} -ml-1.5 max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!`} data-testid="algorithm">
           <MoveSequenceDisplay
             kind="alg"
             moves={tokens}
@@ -725,8 +725,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         )}
       </div>
 
-      <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className={`min-w-0 ${inBlock ? "" : "lg:min-h-[27rem]"} flex flex-col gap-8`} data-testid="panel" data-phase={state.phase}>
+      <div className={`mt-6 ${SIDES}`}>
+        <div className="flex min-w-0 flex-col gap-6" data-testid="panel" data-phase={state.phase}>
           <div>
             {!cube.connected ? (
               <NoCube lost={null} virtual error={cube.error} onConnect={() => void cube.connect()} />

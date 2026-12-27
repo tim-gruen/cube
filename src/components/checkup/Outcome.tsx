@@ -61,14 +61,12 @@ function Skills({ c }: { c: Checkup }) {
 export function Outcome({ c, before, onAgain }: { c: Checkup; before: Checkup | null; onAgain: () => void }) {
   const why = reason(c);
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8" data-testid="outcome" data-limit={String(c.limit)}>
+    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 pt-4 pb-10 sm:px-8" data-testid="outcome" data-limit={String(c.limit)}>
       <div className="flex flex-col gap-3">
         <h1 className="text-[28px] font-semibold leading-tight text-white">{headline(c)}</h1>
         <p className="max-w-prose text-[22px] leading-snug text-gray-200">{because(c)}</p>
         {why && <p className="max-w-prose text-[18px] text-gray-300">{why}</p>}
       </div>
-      <Skills c={c} />
-      {before && <p className="max-w-prose text-[18px] text-gray-200">{changeText(comparedWith(c, before), dateText(before.at))}</p>}
       <div className="flex flex-col items-start gap-3">
         {c.how ? (
           <>
@@ -81,6 +79,8 @@ export function Outcome({ c, before, onAgain }: { c: Checkup; before: Checkup | 
           </button>
         )}
       </div>
+      <Skills c={c} />
+      {before && <p className="max-w-prose text-[18px] text-gray-200">{changeText(comparedWith(c, before), dateText(before.at))}</p>}
       <div className="flex flex-col gap-1">
         <More label="How this was measured">
           <p className="max-w-prose text-[15px] text-gray-300">

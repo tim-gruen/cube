@@ -26,7 +26,7 @@
  * the one being turned, or on the cube the one just done.
  */
 
-import { PAGE, SCRAMBLE, SETUP } from "../practice/layout";
+import { CASE_MOST, CUBE_ROOM, cubeSide, PAGE, REST, SCRAMBLE, SCREEN, SETUP, SIDES } from "../practice/layout";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { type Face, IDENTITY_FRAME, type State, applyMove, applyMoves, buildMask, checks, encodeState, formatAlg, isSolved, parseAlg, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
@@ -457,13 +457,15 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const told = phase === "case" ? null : result;
   const nextText = current?.retry ? `${SAME_CASE}.` : "The next one.";
   const side = cube.connected ? frame.face.D : null;
+  const twice = !see && viewPrefs.backView === "side-by-side" ? 2 : 1;
+  const caseSide = cubeSide(twice, CASE_MOST);
   const button = press();
   /** Nothing of this block was tried yet. */
   const fresh = !block || !todaysBlock(block)?.done;
   const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? FLOW_TYPE[kind] : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
   return (
-    <div className={`${PAGE} ${block ? "pb-4" : "pb-16"}`} data-testid="last-layer-drill">
+    <div className={`${PAGE} ${SCREEN} pb-4`} data-testid="last-layer-drill">
       {block ? (
         <SessionLine block={block} turning={turning} bottom={side} />
       ) : (
@@ -485,7 +487,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       </header>
       )}
 
-      <div className={`mt-6 ${onCube || block ? SETUP : "flex flex-col gap-3"} ${turning ? "invisible" : ""}`}>
+      <div className={`${block ? "mt-6" : "mt-4"} ${onCube || block ? SETUP : "flex flex-col gap-3"} ${turning ? "invisible" : ""}`}>
         {cube.connected ? <HoldLabel frame={frame} title={phase === "scramble" && result && !blockDone ? (current?.retry ? SAME_CASE : "Next case") : undefined} known={!fresh} /> : <NoCube lost={null} virtual={!onCube} error={cube.error} onConnect={() => void cube.connect()} />}
         {cube.connected && failed && (
           <div role="alert" className="flex flex-wrap items-center gap-4">
@@ -510,8 +512,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         )}
       </div>
 
-      <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className={`min-w-0 flex flex-col gap-8 ${block ? "" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={phase}>
+      <div className={`${block ? "mt-6" : "mt-4"} ${SIDES}`}>
+        <div className="flex min-w-0 flex-col gap-6" data-testid="panel" data-phase={phase}>
           {turning ? (
             <div>
               {/* what counts is the look, and that is over */}
@@ -563,7 +565,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               )}
             </>
           )}
-          <div className={`flex flex-col gap-8 ${turning ? "invisible" : ""}`}>
+          <div className={`flex flex-col gap-6 ${turning ? "invisible" : ""}`}>
             {!alike && !started && !block && (
               <ol className="flex list-decimal flex-col gap-1 pl-5 max-w-prose text-[15px] text-gray-300 marker:text-gray-500">
                 {howTo({ id: lastTurn ? "auf-last" : flow ? `${kind}-before` : `${kind}-see` }).how.map((s) => (
@@ -579,8 +581,9 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         </div>
 
         {/* on a phone the case comes first: it is the question. Covered, it would only push the result down */}
-        <div className={`w-full max-w-[18rem] ${block ? "sm:max-w-[min(27rem,calc(100vh-25rem))]" : "sm:max-w-[27rem]"} mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
-          <div className={`relative w-full ${!see && viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
+        <div className={`${REST} ${turning || !covered ? "max-lg:order-first" : "max-lg:hidden"}`} data-testid="cube">
+          <div className={CUBE_ROOM}>
+          <div data-now="cube" className="relative mx-auto lg:mr-0" style={{ height: caseSide, width: `calc(${caseSide} * ${twice})` }}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
@@ -596,6 +599,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               backView={see ? "none" : viewPrefs.backView}
             />
             {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+          </div>
           </div>
         </div>
       </div>
@@ -694,13 +698,14 @@ const whyText = (set: AlikeSet, kind: "oll" | "pll"): string => {
 function SideBySide({ kind, set, frame, attempts }: { kind: "oll" | "pll"; set: AlikeSet; frame: ReturnType<typeof frameForBottom>; attempts: ReturnType<typeof getTrainerAttempts> }) {
   const results = alikeResults(kind, set.names, attempts);
   return (
-    <div className="flex flex-col gap-4" data-testid="side-by-side">
-      <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">{whyText(set, kind)} Find one place where they differ, and look there first.</p>
+    // the pictures beside the words where there is room: both are looked at before the first case
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-2" data-testid="side-by-side">
+      <p className="min-w-[16rem] max-w-[46ch] flex-1 text-[18px] text-gray-300 text-pretty">{whyText(set, kind)} Find one place where they differ, and look there first.</p>
       <PaintedFor hold={frame}>
         <ul className="flex flex-wrap gap-x-8 gap-y-5">
           {results.map((r) => (
             <li key={r.name} className="w-28">
-              <div className="size-28">
+              <div className="size-20 sm:size-28">
                 <AlgCaseVisualisation alg={algOf(kind, r.name)} visualization="experimental-2D-LL" stickering={kind === "oll" ? "OLL" : "PLL"} className="size-full" />
               </div>
               <p className="mt-2 text-[18px] font-semibold">{r.name}</p>

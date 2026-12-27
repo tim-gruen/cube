@@ -91,7 +91,7 @@ export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
           <Voice />
         </div>
       )}
-      <ol className="flex flex-col gap-1.5">
+      <ol data-now="today" className="flex flex-col gap-1.5">
         {names(plan).map(({ name, blocks }) => {
           const done = blocks.length > 0 && blocks.every(isDone);
           return (
@@ -103,11 +103,11 @@ export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
         })}
       </ol>
       {state !== "done" ? (
-        <button className={`${PRIMARY} mt-2 self-start max-sm:self-stretch`} onClick={start} disabled={opening}>
+        <button data-now="go" className={`${PRIMARY} mt-2 self-start max-sm:self-stretch`} onClick={start} disabled={opening}>
           {opening ? "Opening" : state === "new" ? "Start" : "Go on"}
         </button>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg text-gray-200">
+        <div data-now="go" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg text-gray-200">
           {/* reloaded before the end was seen */}
           {plan.session && plan.session.endedAt === undefined ? (
             <button className={PRIMARY} onClick={start} disabled={opening}>

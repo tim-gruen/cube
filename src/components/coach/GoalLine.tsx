@@ -42,7 +42,7 @@ export function GoalLine({ gap }: { gap: Gap }) {
   const stages = gap.stages.map((s, i) => ({ id: s.id, share: s.nowMs, nowMs: now[i], overMs: now[i] - goal[i] }));
   const worst = [...stages].sort((a, b) => b.overMs - a.overMs)[0];
   return (
-    <div>
+    <div data-now="line">
       <SolveLine
         parts={parts}
         goalMs={goalMs}
