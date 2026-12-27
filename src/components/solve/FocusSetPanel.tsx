@@ -47,6 +47,7 @@ import { nextUp, startSession, useCalm } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { PracticeButton } from "../practice/HowTo";
+import { Named } from "../practice/Named";
 
 // what matters most is for the coach's ranking to say (services/coachSubject)
 standsOutFrom(subjectNow);
@@ -84,7 +85,7 @@ function Running({ set }: { set: FocusSet }) {
   };
   return (
     <section aria-label="Focus set" data-now="step" className="flex flex-col items-start gap-3">
-      <p className="text-[22px] font-semibold text-white">{set.title}</p>
+      <p className="text-[22px] font-semibold text-white"><Named>{set.title}</Named></p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Dots set={set} />
         <span className="text-[18px] text-gray-300 tabular-nums">{progressWords(set)}</span>
@@ -93,7 +94,7 @@ function Running({ set }: { set: FocusSet }) {
         </button>
       </div>
       {/* after a miss what to do stands with the solve, and it may be something else */}
-      {judged(set).at(-1)?.pass !== false && <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>}
+      {judged(set).at(-1)?.pass !== false && <p className="max-w-prose text-[18px] text-gray-300"><Named>{set.cue}</Named></p>}
     </section>
   );
 }
@@ -120,7 +121,7 @@ function Ended({ set }: { set: FocusSet }) {
         <p className="text-[22px] font-semibold text-white">{summaryWords(set, !!set.block && !!todaysPlan()?.blocks.some((b) => b.id === set.block!.id && isSlowSet(b)))}</p>
         <Dots set={set} />
       </div>
-      {nextWords(set) && <p className="text-[18px] text-gray-300">{nextWords(set)}</p>}
+      {nextWords(set) && <p className="text-[18px] text-gray-300"><Named>{nextWords(set)}</Named></p>}
       {set.block ? (
         <BackToPlan />
       ) : (
@@ -313,9 +314,9 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   return (
     <div className="flex flex-col items-start gap-5">
       <section aria-label="Your last solves" data-now="summary" className="max-w-[60rem]">
-        <p className="text-[18px] leading-snug text-gray-300 tabular-nums">{summary.lead}</p>
-        {summary.what && <p className="mt-1 text-[22px] leading-snug font-semibold text-pretty text-white tabular-nums">{summary.what}</p>}
-        {summary.next && <p className="mt-1 text-[18px] leading-snug text-pretty text-gray-300 tabular-nums">{summary.next}</p>}
+        <p className="text-[18px] leading-snug text-gray-300 tabular-nums"><Named>{summary.lead}</Named></p>
+        {summary.what && <p className="mt-1 text-[22px] leading-snug font-semibold text-pretty text-white tabular-nums"><Named>{summary.what}</Named></p>}
+        {summary.next && <p className="mt-1 text-[18px] leading-snug text-pretty text-gray-300 tabular-nums"><Named>{summary.next}</Named></p>}
       </section>
       {step}
     </div>

@@ -89,6 +89,7 @@ import { compareJob } from "../logic/insights/stepCompare";
 import { COMPARE_GRID, COMPARE_REPLAY_CELL, type CompareMode, StepCompare } from "./analysis/StepCompare";
 import { useReplayFocus, useReplayGyro } from "../hooks/useReplayFocus";
 import { useSolveTrack } from "../hooks/useSolveTrack";
+import { Named } from "./practice/Named";
 
 interface SolveAnalysisProps {
   record: SolveRecord;
@@ -843,7 +844,7 @@ export function SolveAnalysis({
                     {shownFocus?.caption.split(" · ").map((part, i) => (
                       <span key={i} className={i === 0 ? "font-semibold text-gray-100" : ""}>
                         {i > 0 && ", "}
-                        {part.replace(/ pair → (.*) slot$/, ", $1")}
+                        <Named>{part.replace(/ pair → (.*) slot$/, ", $1")}</Named>
                       </span>
                     ))}
                   </p>
@@ -858,8 +859,8 @@ export function SolveAnalysis({
               <>
                 {what && (
                   <section>
-                    <p data-now="what" className="text-[22px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{what}</p>
-                    {takeaway?.next && <p className="mt-2 text-[18px] leading-snug text-pretty text-gray-300">{takeaway.next}</p>}
+                    <p data-now="what" className="text-[22px] leading-snug font-semibold text-balance text-white sm:text-[28px]"><Named>{what}</Named></p>
+                    {takeaway?.next && <p className="mt-2 text-[18px] leading-snug text-pretty text-gray-300"><Named>{takeaway.next}</Named></p>}
                     {/* the replay stands at the place already; going through the solve begins with it */}
                     <div data-now="do">
                     {span && !together && (

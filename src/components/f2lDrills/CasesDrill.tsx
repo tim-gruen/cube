@@ -22,6 +22,7 @@ import { coachProgressChanged } from "../../services/coachPlan";
 import { NoCube } from "../crossTraining/NoCube";
 import { GoOnLine, SessionLine } from "../practice/SessionLine";
 import { PairRun } from "./PairRun";
+import { Named } from "../practice/Named";
 
 const SLOTS: PairSlot[] = ["FR", "FL", "BR", "BL"];
 const ALL: CaseItem[] = Object.keys(F2L_WAYS.FR).flatMap((caseId) => SLOTS.map((slot) => ({ caseId, slot })));
@@ -93,7 +94,7 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
   const line = (
     <>
       <p className="min-h-8 text-[22px] leading-snug text-gray-200" role="status">
-        {said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}
+        <Named>{said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}</Named>
       </p>
       {now?.again && <p className="mt-1 text-[18px] text-gray-400">You had this one a moment ago.</p>}
     </>

@@ -12,6 +12,7 @@ import { FACES, type Face, type Frame } from "@wodzik/cubecore/core";
 import { useCubeLook } from "../../hooks/useCubeLook";
 import { type Cue, type LastLayer, type View, sidesOf } from "../../logic/recognition/cues";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
+import { Named } from "../practice/Named";
 
 type P2 = [number, number];
 const [TURN, TILT] = [(33 * Math.PI) / 180, (42 * Math.PI) / 180];
@@ -87,7 +88,7 @@ export function CueSays({ says, never, className = "" }: { says: Cue["says"]; ne
     <ul className={`flex flex-col gap-1 ${className}`}>
       {says.map((s) => (
         <li key={s.text}>
-          {s.text}.{says.length > 1 && never?.text === s.text && <span className="text-gray-400"> {never.name} never has this.</span>}
+          <Named>{`${s.text}.`}</Named>{says.length > 1 && never?.text === s.text && <span className="text-gray-400"> {never.name} never has this.</span>}
         </li>
       ))}
     </ul>

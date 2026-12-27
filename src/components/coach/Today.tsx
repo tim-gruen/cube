@@ -21,6 +21,7 @@ import { howOf } from "../../logic/practice/howTo";
 import { HowTo } from "../practice/HowTo";
 import { KindSymbol } from "../practice/KindSymbol";
 import { Fold, PRIMARY, QUIET } from "./parts";
+import { Named } from "../practice/Named";
 
 const FAILED = "That could not be opened. Try once more.";
 /** Before there are solves enough for a plan: solves, and nothing to choose. */
@@ -98,7 +99,7 @@ export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
           return (
             <li key={name} className={`flex items-center gap-2 text-lg leading-snug ${done ? "text-gray-400" : "text-gray-200"}`}>
               <KindSymbol kind={blocks[0] ? exerciseKind(blocks[0]) : "solve"} size={22} className={`mr-1 ${done ? "opacity-45" : ""}`} />
-              {starter ? blocks[0].title : name}
+              <Named>{starter ? blocks[0].title : name}</Named>
               {done && <Check size={18} role="img" aria-label="Done" />}
             </li>
           );
@@ -149,9 +150,9 @@ export function WhyAndHow({ plan }: { plan: StoredPlan }) {
         {left.map((b) => (
           <li key={b.id} className="flex items-start justify-between gap-4">
             <span className="flex min-w-0 max-w-prose flex-col gap-0.5 text-[15px] leading-snug text-gray-400">
-              <span className="text-gray-200">{b.title}</span>
+              <span className="text-gray-200"><Named>{b.title}</Named></span>
               <span>{b.goal}.</span>
-              {b.why && <span>{b.why}</span>}
+              {b.why && <span><Named>{b.why}</Named></span>}
             </span>
             <button onClick={() => only(b.id)} disabled={opening} className={`${QUIET} shrink-0`} aria-label={`Only this: ${b.title}`}>
               Only this

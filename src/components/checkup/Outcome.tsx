@@ -10,6 +10,7 @@ import { howTo } from "../../logic/practice/howTo";
 import { openTab } from "../../services/tabNav";
 import { More, PRIMARY, QUIET } from "../coach/parts";
 import { PracticeButton } from "../practice/HowTo";
+import { Named } from "../practice/Named";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const dateText = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
@@ -63,14 +64,14 @@ export function Outcome({ c, before, onAgain }: { c: Checkup; before: Checkup | 
   return (
     <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 pt-4 pb-10 sm:px-8" data-testid="outcome" data-limit={String(c.limit)}>
       <div className="flex flex-col gap-3">
-        <h1 className="text-[28px] font-semibold leading-tight text-white">{headline(c)}</h1>
-        <p className="max-w-prose text-[22px] leading-snug text-gray-200">{because(c)}</p>
-        {why && <p className="max-w-prose text-[18px] text-gray-300">{why}</p>}
+        <h1 className="text-[28px] font-semibold leading-tight text-white"><Named>{headline(c)}</Named></h1>
+        <p className="max-w-prose text-[22px] leading-snug text-gray-200"><Named>{because(c)}</Named></p>
+        {why && <p className="max-w-prose text-[18px] text-gray-300"><Named>{why}</Named></p>}
       </div>
       <div className="flex flex-col items-start gap-3">
         {c.how ? (
           <>
-            <p className="max-w-prose text-[18px] text-gray-200">{howTo(c.how).cue}</p>
+            <p className="max-w-prose text-[18px] text-gray-200"><Named>{howTo(c.how).cue}</Named></p>
             <PracticeButton how={c.how} why={headline(c)} className={PRIMARY} />
           </>
         ) : (

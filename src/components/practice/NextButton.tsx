@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { PRIMARY, SECONDARY } from "../crossTraining/ui";
+import { TurnRound } from "./FourTimes";
 
 export const sideName = (face: Face | string) => (BOTTOM_COLOURS.find(([f]) => f === face)?.[1] ?? "bottom").toLowerCase();
 
@@ -45,7 +46,12 @@ export function NextButton({ label, onClick, bottom, main = false, disabled, top
         </button>
         {children}
       </div>
-      {bottom && <p className="text-[15px] text-gray-400">Or turn {top ? "the top once, or " : ""}the {sideName(bottom)} side four times.</p>}
+      {bottom && (
+        <p className="text-[15px] text-gray-400">
+          <TurnRound side={bottom} />
+          Or turn {top ? "the top once, or " : ""}the {sideName(bottom)} side four times.
+        </p>
+      )}
     </div>
   );
 }

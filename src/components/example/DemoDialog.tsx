@@ -35,6 +35,7 @@ import { usePlayerKeys } from "../player/usePlayerKeys";
 import { SolveLine } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
 import { useDemoPlayer } from "./useDemoPlayer";
+import { TurnRound } from "../practice/FourTimes";
 
 const SHAPE = "inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl px-7 text-[18px] font-semibold";
 const MAIN = `${SHAPE} bg-gray-100 text-gray-950 hover:bg-white`;
@@ -93,6 +94,7 @@ function Shell({ onClose, children, foot }: { onClose: () => void; children: Rea
 
 const Sign = ({ bottom, what }: { bottom: string; what: string }) => (
   <p className="text-[15px] leading-snug text-gray-400">
+    <TurnRound side={bottom} />
     Or turn the {bottom} side four times {what}.
   </p>
 );
@@ -202,7 +204,7 @@ function Turn({ shown: { raw, demo }, bottomName, onClose, onDone, onWatch, onAs
       <div className="flex flex-col gap-4 pt-6" data-testid="demo-turn">
         <p className="text-[28px] font-semibold leading-tight text-white">Now you. Turn the whole F2L.</p>
         <p className="max-w-prose text-[22px] leading-snug text-gray-200">When a pair only has to go in, look for the next one. Slower is fine.</p>
-        <p className="max-w-prose text-[22px] leading-snug text-gray-400">Lost? Turn the {bottomName} side four times, and you see it once more.</p>
+        <p className="max-w-prose text-[22px] leading-snug text-gray-400">Lost? <TurnRound side={bottomName} size={28} />Turn the {bottomName} side four times, and you see it once more.</p>
       </div>
     </Shell>
   );

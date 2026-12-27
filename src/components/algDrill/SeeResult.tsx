@@ -8,6 +8,7 @@ import { type LastLayer, type View, notThe, recognise } from "../../logic/recogn
 import type { TrainerAttempt } from "../../types/trainer";
 import { StillClock } from "../crossTraining/Clocks";
 import { CueCube, CueSays, WordsMean, topColour } from "./CueCube";
+import { Named } from "../practice/Named";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -42,7 +43,7 @@ export function SeeResult({ name, right, seenMs, mark, did, own, twoSteps, front
     <div data-testid="result" data-passed={passed}>
       <StillClock ms={seenMs} />
       <p className="mt-3 max-w-[46ch] text-pretty text-[22px] text-gray-200">
-        <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> {why}
+        <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> <Named>{why}</Named>
       </p>
     </div>
   );

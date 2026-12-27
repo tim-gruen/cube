@@ -22,6 +22,7 @@ import { usePlayerKeys } from "../player/usePlayerKeys";
 import { type FollowRequest, LineOnCube, type OnCube, StopView, ofStop, requestOf } from "./StopView";
 import { type AnF2l, WithoutStopsButton, useWithoutStops } from "./WithoutStops";
 import { type Chosen, WholeSolve } from "./WholeSolve";
+import { Named } from "../practice/Named";
 
 const nothing = () => undefined;
 const NO_KEYS = { next: nothing, back: nothing, toggle: nothing, start: nothing };
@@ -183,7 +184,7 @@ export function LookDialog({ record, look, onClose }: { record: SolveRecord; loo
               <h3 className="text-[22px] font-semibold leading-snug text-white sm:text-[28px]">
                 {step.name}, {step.turns} {step.turns === 1 ? "turn" : "turns"}
               </h3>
-              {step.reason && <p className="text-[18px] leading-snug text-pretty text-gray-300">{step.reason}</p>}
+              {step.reason && <p className="text-[18px] leading-snug text-pretty text-gray-300"><Named>{step.reason}</Named></p>}
             </div>
             <LineOnCube {...ofStep(step)} />
           </div>

@@ -9,6 +9,7 @@ import { PART_LABEL } from "../../logic/coach/types";
 import { SolveLine, type SolveLinePart } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
 import { More } from "./parts";
+import { Named } from "../practice/Named";
 
 const LABEL: Record<StageGap["id"] | "auf", string> = { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL", auf: "AUF" };
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
@@ -55,7 +56,7 @@ export function GoalLine({ gap }: { gap: Gap }) {
         {stages.map((s) => (
           <div key={s.id} className="min-w-max shrink basis-0 pr-2 whitespace-nowrap" style={{ flexGrow: s.share }}>
             <div className="text-gray-300">
-              {LABEL[s.id]} <span className="hidden sm:inline">{s1(s.nowMs)} s</span>
+              <Named>{LABEL[s.id]}</Named> <span className="hidden sm:inline">{s1(s.nowMs)} s</span>
             </div>
             <div className={s.id === worst.id && s.overMs > 0 ? "font-semibold text-gray-100" : "text-gray-400"}>
               <span className="sm:hidden">{s.overMs === 0 ? "0.0" : `${s.overMs > 0 ? "+" : "−"}${s1(Math.abs(s.overMs))}`}</span>

@@ -10,6 +10,7 @@ import { pairTask } from "../../logic/f2lDrills/run";
 import { type F2lResultText, lessonHead } from "../../logic/f2lDrills/words";
 import { ResultLine } from "./F2lResult";
 import { PairRun } from "./PairRun";
+import { Named } from "../practice/Named";
 
 export interface LessonRequest {
   pair: PairRead;
@@ -27,7 +28,7 @@ export function Lesson({ pair, of, result, onEnd }: LessonRequest & { onEnd: (ri
       <h2 className="mt-5 max-w-[42ch] text-balance text-[28px] font-semibold leading-tight text-white" data-testid="lesson">
         {lessonHead(pair, of)}
       </h2>
-      {why && <p className="mt-1 max-w-[44ch] text-[22px] leading-snug text-gray-200">{why}</p>}
+      {why && <p className="mt-1 max-w-[44ch] text-[22px] leading-snug text-gray-200"><Named>{why}</Named></p>}
     </PairRun>
   );
 }

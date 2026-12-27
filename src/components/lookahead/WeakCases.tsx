@@ -14,6 +14,7 @@ import { f2lSchedule } from "../../services/f2lCases";
 import { More, PRIMARY } from "../coach/parts";
 import { F2lWay } from "../practice/F2lWay";
 import { HowTo, PracticeButton } from "../practice/HowTo";
+import { Named } from "../practice/Named";
 
 const FIRST = 3;
 const HOW = { id: "case-long", kind: "f2l" } as const;
@@ -48,8 +49,8 @@ function Weak({ weak: w, plan }: { weak: WeakCase; plan: Schedule }) {
         weak={w}
         head={
           <div className="flex flex-col gap-0.5">
-            <h3 className="text-[18px] font-semibold text-gray-100">{w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}</h3>
-            <p className="max-w-prose text-[15px] text-gray-200">{weakText(w)}</p>
+            <h3 className="text-[18px] font-semibold text-gray-100"><Named>{w.held ? `${w.caseId}, ${SLOT_WORDS[w.slot]}` : w.caseId}</Named></h3>
+            <p className="max-w-prose text-[15px] text-gray-200"><Named>{weakText(w)}</Named></p>
             <p className="max-w-prose text-[15px] text-gray-400">
               {weakCounts(w)} {next}
             </p>

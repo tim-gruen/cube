@@ -18,6 +18,7 @@ import { F2lWay } from "./F2lWay";
 import { drillCase } from "../../logic/caseStats";
 import type { PartId } from "../../logic/coach/types";
 import { practiceDraft, practiceTitle, startPractice } from "../../services/coachPlan";
+import { Named } from "./Named";
 
 export const PRACTICE_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-white/10 px-4 text-[15px] font-semibold text-gray-100 hover:bg-white/20 disabled:opacity-60";
 
@@ -54,11 +55,11 @@ const usedAlg = (name: string) => {
 };
 
 export function Steps({ how }: { how: readonly string[] }) {
-  if (how.length === 1) return <p>{how[0]}</p>;
+  if (how.length === 1) return <p><Named>{how[0]}</Named></p>;
   return (
     <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-gray-500">
       {how.map((s) => (
-        <li key={s}>{s}</li>
+        <li key={s}><Named>{s}</Named></li>
       ))}
     </ol>
   );
@@ -70,7 +71,7 @@ function Exercise({ how, planned }: { how: PracticeRef; planned: boolean }) {
   const draft = planned ? null : practiceDraft(how);
   return (
     <>
-      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>What counts: {inner(draft.goal)}.</p>}
+      {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: <Named>{h.exercise.offApp}</Named></p> : draft && <p>What counts: <Named>{`${inner(draft.goal)}.`}</Named></p>}
       {h.basis === "thumb" && <p>These steps are a rule of thumb.</p>}
     </>
   );
@@ -80,7 +81,7 @@ function Exercise({ how, planned }: { how: PracticeRef; planned: boolean }) {
 export function HowTo({ how, open = false, planned = false }: { how: PracticeRef; open?: boolean; planned?: boolean }) {
   const [shown, setShown] = useState(open);
   const h = howTo(how);
-  if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300">{h.how[0]}{h.basis === "thumb" && " That is a rule of thumb."}</p>;
+  if (!h.exercise) return <p className="max-w-prose text-[15px] text-gray-300"><Named>{h.how[0]}</Named>{h.basis === "thumb" && " That is a rule of thumb."}</p>;
   const steps = (
     <details open={open} onToggle={(e) => setShown(e.currentTarget.open)}>
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">

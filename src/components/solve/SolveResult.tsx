@@ -36,6 +36,7 @@ import { formatTime } from "../../logic/statistics";
 import type { SolveRecord } from "../../types/solve";
 import { SolveLine } from "../SolveLine";
 import { shadesOf, stageGroupLabel } from "../stageGroups";
+import { Named } from "../practice/Named";
 
 const MISTAKE: CostId[] = ["mistake"];
 
@@ -78,8 +79,8 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   if (slow)
     return (
       <div data-now="words" className="flex w-full max-w-[50rem] flex-col items-start gap-3">
-        <p className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{words?.what ?? "This one could not be read."}</p>
-        {words?.next && <p className="text-[22px] leading-snug text-pretty text-gray-300">{words.next}</p>}
+        <p className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]"><Named>{words?.what ?? "This one could not be read."}</Named></p>
+        {words?.next && <p className="text-[22px] leading-snug text-pretty text-gray-300"><Named>{words.next}</Named></p>}
       </div>
     );
   if (bare)
@@ -88,8 +89,8 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
         <p data-now="result" className={`${HERO} text-white`}>{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
         {words && (
           <div data-now="words" className="max-w-[50rem]">
-            <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
-            {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
+            <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]"><Named>{words.what}</Named></p>
+            {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]"><Named>{words.next}</Named></p>}
           </div>
         )}
         {facts && (
@@ -119,8 +120,8 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
       </div>
       {words && (
         <div data-now="words" className="max-w-[50rem]">
-          <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
-          {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
+          <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]"><Named>{words.what}</Named></p>
+          {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]"><Named>{words.next}</Named></p>}
         </div>
       )}
       {facts && (
@@ -144,7 +145,7 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
                 className="min-h-11 min-w-max shrink-0 pr-2 text-left text-[15px] leading-tight text-gray-400 hover:text-white sm:text-[18px]"
                 style={{ flex: `${Math.max(1, s.ms)} 1 0` }}
               >
-                {stageGroupLabel(s.group)}
+                <Named>{stageGroupLabel(s.group)}</Named>
                 <span className="block font-semibold text-gray-100 tabular-nums">{s.skip ? "skip" : formatTime(s.ms / 1000)}</span>
               </button>
             ))}

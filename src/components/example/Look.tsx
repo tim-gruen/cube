@@ -21,6 +21,7 @@ import { solveTitle } from "../../logic/example/words";
 import { useAsked } from "./useAsked";
 import type { Look, Moment, Weakness } from "../../services/exampleSolve";
 import { QUIET } from "../coach/parts";
+import { Named } from "../practice/Named";
 
 const load = () => import("./LookDialog");
 const LookDialog = lazy(() => load().then((m) => ({ default: m.LookDialog })));
@@ -117,7 +118,7 @@ export function Moments({ moments, className = QUIET }: { moments: readonly Mome
     <div className="flex flex-col gap-3" data-testid="moments">
       <ul className="flex max-w-prose flex-col gap-2 text-[18px] leading-snug text-gray-200">
         {moments.map((m) => (
-          <li key={m.solveId}>{m.title}</li>
+          <li key={m.solveId}><Named>{m.title}</Named></li>
         ))}
       </ul>
       <button className={`${className} self-start ${className === QUIET ? "-ml-3" : ""}`} onClick={() => setOpen(true)}>

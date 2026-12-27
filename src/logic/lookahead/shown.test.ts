@@ -256,7 +256,7 @@ describe("what it proves", () => {
     expect(rowOf(rawOfAttempt(a)!)!.pace).toBeNull();
   });
   test("what stands there is short, how it is done only until it has been", () => {
-    expect(prompt("find", null, true, true)!.line).toBe("Lift the slot of the second one and put it back. Front right is R R'. Then turn.");
+    expect(prompt("find", null, true, true)!.line).toBe("Lift the slot of the second one and put it back. Then turn.");
     expect(prompt("find", 1, true)!.line).toBe("Show it, then turn.");
     expect(prompt("find", null, true)!.line).toBe("Show the second one, then turn.");
     expect(prompt("find", 1, true, true)!.line).toStartWith("Lift the slot of the later one");

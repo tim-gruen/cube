@@ -20,6 +20,7 @@ import type { SolveRecord } from "../../types/solve";
 import { holdDrag } from "../dragGuard";
 import { SolveLine } from "../SolveLine";
 import { shadesOf, stageGroupLabel } from "../stageGroups";
+import { Named } from "../practice/Named";
 
 const HEIGHT = 40;
 
@@ -93,7 +94,7 @@ export function AnalysisLine({ record, facts, level, span, turns, playheadMs, on
           const goal = goals?.[s.group as keyof LevelTargets];
           return (
             <button key={s.group} onClick={() => onStage(s.unit)} title="Take the replay to its start" className="min-h-11 min-w-max shrink-0 pr-3 text-left text-[15px] leading-snug text-gray-400 hover:text-white" style={{ flex: `${Math.max(1, s.ms)} 1 0` }}>
-              {stageGroupLabel(s.group)}
+              <Named>{stageGroupLabel(s.group)}</Named>
               <span className="block text-[18px] font-semibold text-gray-100 tabular-nums">{s.skip ? "skip" : formatTime(s.ms / 1000)}</span>
               {goal && <span className="block tabular-nums">goal {(goal / 1000).toFixed(1)}</span>}
             </button>
