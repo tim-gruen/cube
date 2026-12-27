@@ -111,7 +111,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
   // the parts come first, as in the drill (its own tries carry no date)
-  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t) => !t.wrong && t.ms <= spec.maxMs)] : tries;
+  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t, i) => !t.wrong && (i < (spec.first ?? 0) || t.ms <= spec.maxMs))] : tries;
 }
 
 /**
