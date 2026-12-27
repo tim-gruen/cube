@@ -81,7 +81,7 @@ An easier pair was passed over only when **all** of this is true: both its piece
 
 A habit is named (F2L patterns, Coach) only after 20 such pairs, with at least 8 passed over, more than 25 % of them or one kind clearly more than the others (p < 0.01, corrected for all the questions), at least 0.3 turns an F2L, and still there in the newest F2Ls. Kinds: any, those at the back, the joined ones, the whole cube turned instead.
 
-Planted in made-up F2Ls, found in so many of 8 histories, at 60 / 120 / 250 F2Ls: always front slots first 1 / 5 / 8; never the joined pair 3 / 7 / 8; any pair at random 3 / 3 / 7. Nothing planted, or only a taste: 0 false in 120 histories.
+Planted in made-up F2Ls, found in so many of 8 histories, at 60 / 120 / 250 F2Ls: always front slots first 0 / 1 / 8; never the joined pair 1 / 7 / 7; any pair at random 0 / 0 / 5. Nothing planted, or only a taste: 0 false in 24 histories at each size. (Before every order was tried: 1 / 5 / 8, 3 / 7 / 8, 3 / 3 / 7. It takes longer to say so now, and blames nobody whose choice was as good.)
 
 **Do not expect it often.** In made-up F2Ls an easy pair of this kind is there about every second time; the count in `insights/pairChoice.ts` found 14 of 584 pairs passed over. That is why the reasons in the example matter more than the statistic.
 

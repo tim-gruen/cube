@@ -1,4 +1,4 @@
-/** Found in 8 histories each at 60 / 120 / 250 F2Ls: any pair at random 3 / 3 / 7, front slots first 1 / 5 / 8, never the joined one 3 / 7 / 8. No habit planted, 20 histories each, twice: none in 120. */
+/** Found in 8 histories each at 60 / 120 / 250 F2Ls: any pair at random 0 / 0 / 5, front slots first 0 / 1 / 8, never the joined one 1 / 7 / 7. No habit planted, 12 histories each, two kinds of solver: none. */
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { FRAMES, type State, applyMoves, checks, view } from "@wodzik/cubecore/core";
 import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
