@@ -161,7 +161,7 @@ export function stopsOf(s: SolveParts, about: Wanted | null = null): Stop[] {
         kind: "cross-stop",
         n: 0,
         ms: gap(at) - NORMAL_CROSS_STOP_MS,
-        title: `You stopped ${s1(gap(at))} in the cross, after ${at} of ${turns(crossTurns.length)}.`,
+        title: `You stopped for ${s1(gap(at))} in the cross, at turn ${at + 1} of ${crossTurns.length}.`,
         text: stop.text,
         frameId: crossFrame.id,
         state: s.scrambled,

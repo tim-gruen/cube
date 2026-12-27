@@ -25,7 +25,8 @@
 import type { TrainerAttempt, TrainerType } from "../../types/trainer";
 import { follows } from "./follow";
 import { canMix } from "./mixed";
-import { countsAsPass, type PassMark } from "./passMark";
+import { countsAsPass, misses, type PassMark } from "./passMark";
+import { heldUpByHands } from "./stops";
 import type { TrainMode } from "./planning";
 
 export const WINDOW = 10;
@@ -103,12 +104,19 @@ export function inScope(a: TrainerAttempt, s: LevelScope): boolean {
   return a.type === s.type && (a.slot ?? "") === s.variant && !!a.virtual === s.virtual && (a.trainMode ?? "free") === s.trainMode;
 }
 
+/** Whether a try counts as passed for the steps: also one that was planned and only stopped by the hands, so that nobody is kept on short crosses by their fingers. */
+export function stepPass(attempts: readonly TrainerAttempt[], mark: PassMark): (a: TrainerAttempt) => boolean {
+  const held = heldUpByHands(attempts, mark.maxPauseMs);
+  return (a) => countsAsPass(a, mark) || (held.has(a.id) && misses(a, mark).every((m) => m === "pause"));
+}
+
 /** The passes and misses that count now, oldest first (at most ten). */
 export function stepResults(attempts: readonly TrainerAttempt[], scope: LevelScope, at: AutoStep, mark: PassMark): boolean[] {
+  const passed = stepPass(attempts.filter((a) => inScope(a, scope) && a.endedAt > at.since), mark);
   return attempts
     .filter((a) => inScope(a, scope) && !a.retry && a.difficulty === "auto" && a.endedAt > at.since && (at.length === null || a.targetLength === at.length))
     .slice(-WINDOW)
-    .map((a) => countsAsPass(a, mark));
+    .map(passed);
 }
 
 /** +1: the next step, -1: back one, 0: stay. Back only on a miss: old tries on the lowest step, from before there was one below it, are no reason to leave it right after a pass. */

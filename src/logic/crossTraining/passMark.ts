@@ -20,7 +20,7 @@
 import { FRAMES } from "@wodzik/cubecore/core";
 import { judgedTime, markTime } from "../algDrill/judged";
 import { cueFor, howTo, NOW } from "../practice/howTo";
-import { longestPause } from "./execution";
+import { type StopStory, placeText, stopOf } from "./stops";
 import { followText } from "./follow";
 import { crossPart, isXCross, pairText, watchFor } from "./firstPair";
 import type { TrainerAttempt } from "../../types/trainer";
@@ -83,12 +83,12 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const count = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 
-/** "You paused 0.8 s before move 4". `max`: the longest one still allowed, which the number must not look like. */
-export function pauseText(a: TrainerAttempt, max?: number): string | null {
-  const p = longestPause(crossPart(a).moves);
-  if (!p) return null;
-  const ms = max === undefined ? sec(p.ms) : judgedTime(p.ms, max);
-  return p.inside ? `You paused ${ms} in the middle of turn ${p.beforeMove}` : `You paused ${ms} before turn ${p.beforeMove}`;
+/** "You stopped for 0.8 s at turn 4": where and how long, never why (stops.ts). `max`: the longest one still allowed, which the number must not look like. */
+export function stopText(a: TrainerAttempt, max?: number): string | null {
+  const s = stopOf(a);
+  if (!s) return null;
+  const ms = max === undefined ? sec(s.ms) : judgedTime(s.ms, max);
+  return s.inside ? `Turn ${s.beforeMove}, ${s.turns[s.beforeMove - 1]}, got stuck halfway for ${ms}` : `You stopped for ${ms} at turn ${s.beforeMove}`;
 }
 
 const overText = (over: number) => (over <= 0 ? "the shortest way" : `${count(over)} longer than needed`);
@@ -110,8 +110,8 @@ function startedText(a: TrainerAttempt): string {
   return `${one}, and the second ${second != null ? `${first != null ? "" : "started "}${said(second, a.secondPair.maxWaitMs)} after that` : "went in with it"}`;
 }
 
-/** After an attempt: passed or not, and the one fact that decided it. */
-export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
+/** After an attempt: passed or not, and the one fact that decided it. `story`: of its stop, where these turns were done before. */
+export function verdict(a: TrainerAttempt, mark: PassMark, story: StopStory | null = null): Verdict {
   // CMLL, OLL, PLL and the big F2L drills have no shortest solution to compare with.
   const measured = a.optimalLength > 0;
   if (a.trainMode !== "plan") {
@@ -132,11 +132,11 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
     return { head: a.follow.right ? "Right" : "Not there", why: frame ? followText(a, frame) : "", passed: a.follow.right };
   }
   // The verdict given at the time stands, even if the pass mark was changed since.
-  if (a.passed ?? !missed) return { head: "Passed", why: a.firstPair ? `${startedText(a)}.` : `No pause, ${overText(a.overhead)}.`, passed: true };
+  if (a.passed ?? !missed) return { head: "Passed", why: a.firstPair ? `${startedText(a)}.` : `${story?.kind === "gone" ? "No stop any more" : "No stop"}, ${overText(a.overhead)}.`, passed: true };
   const reasons: Record<Miss, string> = {
     gaveUp: `You gave up after ${count(a.moveCount)}`,
     hint: "You looked at the solution",
-    pause: pauseText(a, mark.maxPauseMs) ?? "",
+    pause: stopText(a, mark.maxPauseMs) ?? "",
     wait: `${capital(pairText(a))} started ${judgedTime(a.firstPair?.waitMs ?? 0, a.firstPair?.maxWaitMs ?? 0)} after the cross, ${markTime(a.firstPair?.maxWaitMs ?? 0)} is the limit`,
     second: `${capital(pairText(a, "second"))} started ${judgedTime(a.secondPair?.waitMs ?? 0, a.secondPair?.maxWaitMs ?? 0)} after the first, ${markTime(a.secondPair?.maxWaitMs ?? 0)} is the limit`,
     moves: `${a.firstPair ? "The cross" : "It"} was ${count(a.overhead)} longer than needed`,
@@ -157,17 +157,19 @@ export function rushed(a: TrainerAttempt, attempts: readonly TrainerAttempt[], m
   return !a.retry && short(a) && tries.filter(short).length >= SHORT_PLANS;
 }
 
-/** What to do with that: one thing for the next attempt. `short`: it is one of several planned too briefly (`rushed`). */
-export function advice(a: TrainerAttempt, mark: PassMark, short = false): string | null {
+/** What to do with that: one thing for the next attempt. `short`: it is one of several planned too briefly (`rushed`). `story`: what is known of its stop. */
+export function advice(a: TrainerAttempt, mark: PassMark, short = false, story: StopStory | null = null): string | null {
   if (a.trainMode !== "plan") return null;
   const missed = misses(a, mark);
   if (missed.includes("gaveUp") && !a.follow?.place) return NOW.toTheEnd;
   if (missed.includes("hint")) return NOW.planAgain;
   if (missed.includes("place") || missed.includes("gaveUp")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
-  const p = longestPause(crossPart(a).moves);
-  if (missed.includes("pause") && p) {
-    if (short) return NOW.lookLonger((a.planMs ?? 0) / 1000);
-    return p.beforeMove <= 1 ? NOW.halfSpeed : NOW.goThrough(p.beforeMove, a.firstPair?.crossMoves ?? a.moveCount);
+  const s = missed.includes("pause") ? stopOf(a) : null;
+  if (s) {
+    if (s.inside) return NOW.halfway;
+    if (story?.kind === "hands") return NOW.hands(placeText(s));
+    if (story?.kind === "again") return NOW.onceMore(s.beforeMove);
+    return short ? NOW.lookLonger((a.planMs ?? 0) / 1000) : NOW.sameTurns;
   }
   if (missed.includes("wait")) return watchFor(a) ?? cueFor({ id: "first-pair" });
   if (missed.includes("second")) return watchFor(a, "second") ?? cueFor({ id: "second-pair" });

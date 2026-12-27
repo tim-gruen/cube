@@ -337,9 +337,9 @@ export function candidates(
         ms: x.lost,
         confidence: "high",
         unit: "cross",
-        title: "Pauses during the cross",
-        evidence: `${sec(f.budget.idle.cross_pause)} s of waiting inside the cross, your usual is ${sec(x.s.median)} s.${span ? ` Longest: ${sec(t[span.move] - span.fromMs)} s before ${nameOf(span.move)}.` : ""}`,
-        phrase: `${sec(x.lost, 1)} s extra pauses in the cross`,
+        title: "Stops in the cross",
+        evidence: `${sec(f.budget.idle.cross_pause)} s of stops inside the cross, your usual is ${sec(x.s.median)} s.${span ? ` Longest: ${sec(t[span.move] - span.fromMs)} s at ${nameOf(span.move)}.` : ""}`,
+        phrase: `${sec(x.lost, 1)} s extra stops in the cross`,
         replay: span ? replayOfSpan(span) : undefined,
         drill: { type: "trainer", trainer: "cross", stage: "cross" },
       });

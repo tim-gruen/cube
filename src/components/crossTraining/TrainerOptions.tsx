@@ -119,7 +119,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
           </Row>
         )}
         {judged && (
-          <Row label="and pauses up to">
+          <Row label="and stops up to">
             <Choices value={s.passMark.maxPauseMs} options={PAUSE_CHOICES.map((n) => [n, `${n / 1000} s`] as const)} onPick={(maxPauseMs) => onChange({ passMark: { ...s.passMark, maxPauseMs } })} />
           </Row>
         )}

@@ -18,8 +18,7 @@
 import type { TrainerAttempt } from "../../types/trainer";
 import { trainerById } from "../trainerCatalog";
 import { CLIMB, climbTo } from "./climb";
-import { countsAsPass } from "./passMark";
-import { WINDOW, stepChange } from "./progression";
+import { WINDOW, stepChange, stepPass } from "./progression";
 import { type TrainerSettings, autoState } from "./settings";
 
 export type ClimbType = "cross-corner" | "cross-edge" | "cross-pair";
@@ -52,6 +51,7 @@ export function climbNow(s: TrainerSettings, attempts: readonly TrainerAttempt[]
   const here = (): ClimbStep => ({ type, length: steps[index].length });
   if (!s.climbs) return here();
   let since = at.since;
+  const passed = stepPass(attempts, s.passMark);
   let results: boolean[] = [];
   const kept: Partial<Record<ClimbType, number>> = {};
   for (const a of [...attempts].sort((x, y) => x.endedAt - y.endedAt)) {
@@ -62,7 +62,7 @@ export function climbNow(s: TrainerSettings, attempts: readonly TrainerAttempt[]
     // the plan makes the pair harder in its own way; only failing at its shortest crosses is for the climb
     const length = pair ? steps[0].length : steps[index].length;
     if (length !== null && a.targetLength !== length) continue;
-    results = [...results, countsAsPass(a, s.passMark)].slice(-WINDOW);
+    results = [...results, passed(a)].slice(-WINDOW);
     const change = stepChange(results);
     if (!change) continue;
     if (pair && change > 0) {

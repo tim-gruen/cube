@@ -255,6 +255,8 @@ For a solver who often plans badly and repeats only the scramble, even three tim
 3. **Gone both times:** say it is gone, not why.
 4. **Many tries, different crosses:** if stops keep coming at the same pair of turns, it is the hands; if they come at the same number of turns whatever the pair, it is the plan. That is the strongest test, and it needs no repeats. `habits` has the second half ("stops late"); `turnSpeed` has the first half, but leaves out the cross. At least 8 stops [P].
 
+**As built** (`crossTraining/stops`): the third try with the same turns comes by itself. After two stops at one turn we say "Again at turn 4. The same turns once more: a third stop there means it is your hands.", because 67 % is not enough to say it. The advice after the first stop is "Your turns again. Does it stop there once more?": where a better way stands beside it, "same turns" would not say whose. Was the cross also too long, the better way comes first. "One pair" in `habits` also needs two different places in the cross, or a plan that always ends at the same turn looks like it.
+
 **For the ladder:** a stop stays a miss, because it costs time either way. When rule 2 says hands, the first try counts as planned, so nobody is held on 6s by their fingers.
 
 **The words**

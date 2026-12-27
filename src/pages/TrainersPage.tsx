@@ -109,6 +109,7 @@ import { canMix } from "../logic/crossTraining/mixed";
 import { advice, passes, rushed, verdict } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
+import { type StopStory, stopStory } from "../logic/crossTraining/stops";
 import { AFTER_CROSS } from "../logic/crossTraining/inSolves";
 import { type ShortOptions, shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
@@ -285,6 +286,8 @@ interface Summary {
   costly: SituationId | null;
   /** One of several planned too briefly. */
   short: boolean;
+  /** What is known of its stop, from the same turns before. */
+  story: StopStory | null;
   /** The same case is up next. */
   repeats: boolean;
 }
@@ -823,9 +826,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const s = settingsRef.current;
     const base = attemptOf(a, moves, trainModeOf(a.def, s), false);
     if (s.sounds && base.trainMode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
-    if (base.trainMode === "plan" && !base.passed) say(`${verdict(base, s.passMark).why} ${advice(base, s.passMark) ?? ""}`);
+    if (base.trainMode === "plan" && !base.passed) say(`${verdict(base, s.passMark).why} ${advice(base, s.passMark, false, storyOf(base)) ?? ""}`);
     settle(a, base);
   };
+
+  const storyOf = (a: TrainerAttempt) => (a.trainMode === "plan" ? stopStory(a, attemptsRef.current, settingsRef.current.passMark.maxPauseMs) : null);
 
   /** Given up after the first turn: not passed. */
   const recordGivenUp = (a: Attempt, moves: MoveRecord[] = moveLogRef.current) => {
@@ -924,10 +929,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const read = a.def.id === "f2l" ? readF2l(base) : null;
     const pair = read?.lesson?.pair;
     if (pair?.way?.caseId) saveCaseTry({ caseId: pair.way.caseId, slot: pair.slot }, pair.hold, pair.way, null, true);
-    const again = !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && !a.retry && !note && a.def.id === s.type;
+    // Two stops at the same turn of the same turns: the third one tells.
+    const story = storyOf(base);
+    const again = !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && (!a.retry || story?.kind === "again") && !note && a.def.id === s.type;
     repeating.current = again;
     setInfo(again ? SAID_SAME : null);
-    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again, pairs: read?.pairs });
+    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), story, repeats: again, pairs: read?.pairs });
     setLesson(read?.lesson ?? null);
     if (base.follow?.crossTurns) {
       const at = applyMoves(a.caseState, base.moves.slice(0, base.follow.crossTurns).map((m) => m.move).join(" "));
@@ -1060,6 +1067,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             costly: was.costly,
             pairs: was.pairs,
             short: was.short,
+            story: was.story,
             repeats: was.repeats,
           }
         : was
@@ -1561,7 +1569,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
 
         <div
-          className={`relative w-full self-stretch ${summary ? (backBeside ? (flatToo ? "max-md:h-[5.25rem]" : "max-md:h-[clamp(7.5rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(8.25rem,calc(100svh-45rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-41rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 ${active && planning && !virtual ? "opacity-25" : ""}`}
+          className={`relative w-full self-stretch ${summary ? (backBeside ? (flatToo ? "max-md:h-[5.25rem]" : "max-md:h-[clamp(7.5rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(7.75rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-41rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 ${active && planning && !virtual ? "opacity-25" : ""}`}
           data-testid="cube"
         >
           <div className={`${CUBE_ROOM} flex gap-4 md:flex-col md:items-end`} style={{ "--side": side } as CSSProperties}>

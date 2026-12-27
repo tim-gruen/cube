@@ -182,6 +182,25 @@ export const crossPhases: Record<string, () => Promise<void>> = {
     await now("given up", WAY);
     await still();
   },
+  "cross-stops": async () => {
+    begin("Cross, a stop");
+    await practise(settings("cross", 5));
+    await scramble();
+    const w = goodCross();
+    // between two turns, not inside a half turn
+    const at = [3, 2, 4, 1].find((i) => w[i] !== w[i - 1])!;
+    for (const [phase, says] of [["once", /Your turns again/], ["twice", /The same turns once more/], ["three times", /That is your hands/]] as const) {
+      if (phase !== "once") await scramble();
+      await turn(w.slice(0, at));
+      await Bun.sleep(900);
+      await turn(w.slice(at));
+      await judged();
+      await now(phase, phase === "three times" ? [...RESULT.filter((n) => n !== "next"), "todo", "hands"] : [...RESULT, "todo"]);
+      const text = await p.run(() => document.querySelector("[data-now~=todo]")?.textContent ?? "");
+      if (!says.test(text)) throw new Error(`a stop ${phase}: it says "${text}"`);
+    }
+    await still();
+  },
   "cross-help": async () => {
     begin("Cross, help");
     await practise(settings("cross", 5));
