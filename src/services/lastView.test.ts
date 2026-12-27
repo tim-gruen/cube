@@ -1,6 +1,8 @@
-import { describe, expect, it, beforeEach } from "bun:test";
+import { describe, expect, it, beforeEach, test } from "bun:test";
 import "../testSetup";
-import { ACADEMY_VIEW_KEY, ATTACK_VIEW_KEY, PRACTICE_VIEW_KEY, loadAcademyView, loadGroupView, saveAcademyView, saveGroupView } from "./lastView";
+import { ACADEMY_VIEW_KEY, ATTACK_VIEW_KEY, PRACTICE_VIEW_KEY, loadAcademyView, loadGroupView, loadSolveSession, saveAcademyView, saveGroupView, saveSolveSession, sessionForCoach } from "./lastView";
+import type { StoredSession } from "../types/solve";
+import { CUSTOM_SCRAMBLES_SESSION_NAME } from "./solveStore";
 
 describe("remembered group view (Drill Algorithms / Time Attack)", () => {
   beforeEach(() => localStorage.clear());
@@ -63,5 +65,33 @@ describe("remembered Academy view", () => {
   it("garbage in storage is ignored", () => {
     localStorage.setItem(ACADEMY_VIEW_KEY, "{oops");
     expect(loadAcademyView()).toBeNull();
+  });
+});
+
+describe("the session solves go to", () => {
+  const session = (id: string, x: Partial<StoredSession> = {}): StoredSession => ({ id, name: id, inspectionMode: "wca", customInspectionSeconds: 15, inputMethod: "cube", startingStage: "scratch", solveMethod: "CFOP", moveCountOnly: false, ...x });
+  const all = [session("pasted", { name: CUSTOM_SCRAMBLES_SESSION_NAME }), session("main"), session("roux", { solveMethod: "Roux" })];
+
+  test("the one chosen last, also after another page", () => {
+    localStorage.clear();
+    expect(loadSolveSession(all, false)).toBe("main");
+    saveSolveSession("roux");
+    expect(loadSolveSession(all, false)).toBe("roux");
+    // deleted since
+    expect(loadSolveSession(all.slice(0, 2), false)).toBe("main");
+  });
+
+  test("never by chance the one for pasted scrambles", () => {
+    saveSolveSession("pasted");
+    expect(loadSolveSession(all, false)).toBe("main");
+  });
+
+  test("the coach's solves go where they count", () => {
+    saveSolveSession("roux");
+    expect(loadSolveSession(all, true)).toBe("main");
+    expect(loadSolveSession([all[2]], true)).toBe("roux");
+    // also with the page open already; one of several that count is left as it is
+    const more = [...all, session("turns", { moveCountOnly: true }), session("second")];
+    expect(["pasted", "roux", "turns", "main", "second"].map((id) => sessionForCoach(more, id))).toEqual(["main", "main", "main", "main", "second"]);
   });
 });

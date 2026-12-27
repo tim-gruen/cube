@@ -18,6 +18,7 @@
  * ask for the very hurry the set is there to take away.
  */
 
+import { HERO } from "../practice/layout";
 import { memo, useEffect, useMemo } from "react";
 import type { FocusTarget } from "../../logic/insights/types";
 import { useFocusSet } from "../../hooks/useFocusSet";
@@ -25,6 +26,7 @@ import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
 import { feedbackOf } from "../../services/solveFeedback";
+import { insideStopOf } from "../../services/f2lPatterns";
 import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
@@ -50,8 +52,10 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   const parts = useMemo(() => (facts ? solveLineParts(record, facts, shadesOf, span, { goalMs, scaleMs }) : []), [record, facts, span, goalMs, scaleMs]);
   const stages = useMemo(() => (facts ? stagesOf(facts.units) : []), [facts]);
 
+  const inside = judged?.pass === false && set!.rules[0].measure === "f2l_inside";
+  const stop = useMemo(() => (inside ? insideStopOf(record) : null), [inside, record]);
   const words = judged
-    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null)
+    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null, stop)
     : feedback?.exception === null
       ? feedback
       : feedback?.exception === "mistake"
@@ -78,7 +82,7 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   if (bare)
     return (
       <div className="flex w-full flex-col items-start justify-between gap-4">
-        <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
+        <p className={`${HERO} text-white`}>{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
         {words && (
           <div className="max-w-[50rem]">
             <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>

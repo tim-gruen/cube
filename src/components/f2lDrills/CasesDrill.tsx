@@ -5,6 +5,7 @@
  * (PairRun). Which case comes when is logic/f2lDrills/schedule's.
  */
 
+import { PAGE } from "../practice/layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
@@ -35,8 +36,7 @@ interface Now {
 /** `first`: the case it was opened for. */
 export function CasesDrill({ block, bottom, first }: { block: string | null; bottom: Face; first: CaseItem | null }) {
   const cube = useSmartCubeConnection();
-  const patterns = useF2lPatterns();
-  const read = patterns.ready && patterns.done >= patterns.total;
+  const read = !useF2lPatterns().reading;
   const [now, setNow] = useState<Now | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const session = useRef<Asked[]>([]);
@@ -73,7 +73,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     if (run.phase !== "done") setSaid("");
     session.current = [...session.current, { ...c.item, ok: o.how === "right" }];
     saveCaseTry(c.item, c.task.frame, c.task.way, o, c.again);
-    coachProgressChanged();
+    // one that went wrong is told when it has been turned right: the coach's session leaves this page with the last of a block
+    if (run.phase === "done") coachProgressChanged();
   }, []);
   const ended = useCallback(
     (run: Run) => {
@@ -83,13 +84,22 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
       // left out: not asked again now
       if (!run.tries) session.current = [...session.current, { ...c.item, ok: true }];
       next();
+      if (!well && run.tries) coachProgressChanged();
     },
     [next]
   );
 
   const connected = !!cube?.connected;
+  const line = (
+    <>
+      <p className="min-h-8 text-[22px] leading-snug text-gray-200" role="status">
+        {said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}
+      </p>
+      {now?.again && <p className="mt-1 text-[18px] text-gray-400">You had this one a moment ago.</p>}
+    </>
+  );
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white" data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
+    <div className={`${PAGE} ${block ? "pb-4" : "pb-16"} text-white`} data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
       {block ? <SessionLine block={block} /> : <GoOnLine trainer="f2l" />}
       <div className="mt-6">
         {!connected ? (
@@ -97,11 +107,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
         ) : !now ? (
           <p className="text-[22px] text-gray-200">{read ? "No case left for today." : "Looking for the cases that need it."}</p>
         ) : (
-          <PairRun key={now.n} task={now.task} test skip="Skip" known={!!block && now.n > 1} onTry={tried} onEnd={ended}>
-            <p className="min-h-8 text-[22px] leading-snug text-gray-200" role="status">
-              {said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}
-            </p>
-            {now.again && <p className="mt-1 text-[18px] text-gray-400">You had this one a moment ago.</p>}
+          <PairRun key={now.n} task={now.task} test skip="Skip" known={!!block && now.n > 1} onTry={tried} onEnd={ended} last={block && line}>
+            {!block && line}
           </PairRun>
         )}
       </div>

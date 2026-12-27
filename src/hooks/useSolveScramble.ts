@@ -11,7 +11,10 @@
  *
  * Scrambled by hand instead (MANUAL_SETUP_DONE, or a non-scratch starting
  * stage)? `settle()` at "ready" finds the official scramble for the state
- * the cube is actually in (inverse of its solution).
+ * the cube is actually in (inverse of its solution). The solver may take
+ * longer than the solve. Until it has answered there is no official scramble,
+ * and `begun()` says what the attempt started from: the scramble shown belongs
+ * to another state.
  */
 
 import { useCallback, useRef, useState } from "react";
@@ -20,6 +23,11 @@ import { useSession } from "../state/sessionContext";
 import { useSmartCubeConnection } from "./useSmartCube";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { takeScramble } from "../services/scrambleQueue";
+
+export interface Begun {
+  state: State;
+  found: Promise<string | null>;
+}
 
 export interface UseSolveScrambleReturn {
   /** A new random scramble. */
@@ -32,6 +40,8 @@ export interface UseSolveScrambleReturn {
   isScrambled: () => boolean;
   /** The official scramble for the state the cube is in now — call once scrambling is done. */
   settle: (performed: string) => Promise<void>;
+  /** An attempt scrambled by hand whose official scramble is not known yet: where the cube was, and the scramble once it is found (null: it was not). Null: `official` is right. */
+  begun: () => Begun | null;
   /** No scramble to follow: the cube is set up by hand (a non-scratch starting stage). */
   manual: () => void;
   /** The official scramble of this attempt ("" until known). */
@@ -49,6 +59,9 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   const [official, setOfficial] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const begunRef = useRef<Begun | null>(null);
+  const begun = useCallback(() => begunRef.current, []);
 
   const setOfficialScramble = (o: { moves: string; state: State } | null) => {
     officialRef.current = o;
@@ -72,6 +85,7 @@ export function useSolveScramble(): UseSolveScrambleReturn {
         if (!wanted() || !now || statesEqual(now, from)) break;
       }
       if (!wanted()) return;
+      begunRef.current = null;
       setOfficialScramble(o);
       setTarget(path);
     },
@@ -82,6 +96,8 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   // and that one replaced the first a moment after it was shown, with the first turns already made.
   const askedRef = useRef(0);
   const newOneRef = useRef(false);
+  /** The cube is set up by hand every time: no scramble is shown. */
+  const manualRef = useRef(false);
   const run = useCallback(async (job: (wanted: () => boolean) => Promise<void>) => {
     const mine = ++askedRef.current;
     const wanted = () => askedRef.current === mine;
@@ -100,6 +116,7 @@ export function useSolveScramble(): UseSolveScrambleReturn {
     () =>
       run(async (wanted) => {
         newOneRef.current = true;
+        manualRef.current = false;
         try {
           // One is usually ready (services/scrambleQueue) — no wait for the solver's tables.
           await arm(await takeScramble(), wanted);
@@ -113,6 +130,7 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   const use = useCallback(
     (scramble: string) => {
       newOneRef.current = false;
+      manualRef.current = false;
       return run((wanted) => arm({ moves: scramble, state: applyMoves(solvedState(), scramble) }, wanted));
     },
     [run, arm]
@@ -121,24 +139,30 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   const rearm = useCallback(async () => {
     // A new one on its way starts from wherever the cube is by then.
     if (newOneRef.current) return;
+    // Scrambled by hand, and it was turned before anybody knew that scramble: there is none to go back to.
+    if (!officialRef.current && begunRef.current && !manualRef.current) return generate();
     if (officialRef.current) await run((wanted) => arm(officialRef.current!, wanted));
     else setTarget("");
-  }, [run, arm, setTarget]);
+  }, [run, arm, setTarget, generate]);
 
   const manual = useCallback(() => {
     askedRef.current++;
     newOneRef.current = false;
+    manualRef.current = true;
     setIsGenerating(false);
+    begunRef.current = null;
     setOfficialScramble(null);
     setTarget("");
   }, [setTarget]);
 
   const isScrambled = useCallback(() => {
     const now = cubeRef.current?.session?.state;
-    return !!now && !!officialRef.current && statesEqual(officialRef.current.state, now);
+    const there = officialRef.current ?? begunRef.current;
+    return !!now && !!there && statesEqual(there.state, now);
   }, []);
 
   const settle = useCallback(async (performed: string) => {
+    begunRef.current = null;
     const now = cubeRef.current?.session?.state;
     if (!now) {
       // No cube: nothing to check — the scramble shown (or done by hand from solved) it is.
@@ -146,10 +170,21 @@ export function useSolveScramble(): UseSolveScrambleReturn {
       return;
     }
     if (officialRef.current && statesEqual(officialRef.current.state, now)) return;
-    const solution = await cubecoreSolver().solve(now);
-    setOfficialScramble(solution ? { moves: formatAlg(invert(solution)), state: now } : null);
+    // What is shown led somewhere else.
+    setOfficialScramble(null);
+    const found = cubecoreSolver()
+      .solve(now)
+      .then((solution) => (solution ? formatAlg(invert(solution)) : null))
+      .catch(() => null);
+    const mine = { state: now, found };
+    begunRef.current = mine;
+    const moves = await found;
+    // The next attempt may be on by now, with a scramble of its own.
+    if (moves === null || begunRef.current !== mine) return;
+    begunRef.current = null;
+    setOfficialScramble({ moves, state: now });
   }, []);
 
-  return { generate, use, rearm, isScrambled, settle, manual, official, isGenerating, error };
+  return { generate, use, rearm, isScrambled, settle, begun, manual, official, isGenerating, error };
 }
 

@@ -2,13 +2,14 @@
  * "Your F2L patterns": what the lookahead drill's tries and the timed solves
  * show together. For any page (the drill's own, Coach, Solve):
  *
- *   openF2lPatterns()      reads what is missing while a page wants it, in
- *                          slices of SLICE_MS; returns the end of it. In React:
+ *   openF2lPatterns()      reads what is missing while a page wants it, in a
+ *                          worker; returns the end of it. In React:
  *                          hooks/useF2lPatterns, which does this and returns
  *                          the snapshot.
  *   refreshF2lPatterns()   after a new try or solve
  *   onF2lPatterns(fn)      told when the snapshot is another one
- *   f2lPatternsSnapshot()  { ready, done, total, report }:
+ *   f2lPatternsSnapshot()  { ready, done, total, report }; until all is read
+ *                          the report is an empty one, and `reading` true:
  *     report.statements    at most three, by cost in turns an F2L. In words,
  *                          with the entry that trains it:
  *                          logic/f2lPatterns/words `statementText(s)`
@@ -18,52 +19,69 @@
  *     report.enough/more   fewer than 10 F2Ls: how many are missing. Never
  *                          read a habit out of the counts yourself: a statement
  *                          is there only when it is more than chance.
- *   pauseF2lPatterns(on)   nothing is read while a solve is running
+ *   pauseF2lPatterns(on)   nothing is read while a solve is running. A
+ *                          session's running clock is seen without it.
  *   caseShown(id, slot)    a case's position, the way to do it, and the own way
  *                          where there is one, as held, for a StepPlayer
  *   knownWays()            every F2L algorithm of the app's sets as text
  *
- * Reading an F2L takes a few ms, so each is read once and kept as a small row
- * (logic/f2lPatterns/rows) in an IndexedDB database of its own. That is a cache:
- * dropped whole when what a row is made from changes, not in backups, safe to
- * delete, in memory only where there is no IndexedDB. Stored tries and solves
- * are only ever read. Nothing runs while no page has it open.
+ * Reading an F2L takes 4 ms, at times 80, so each is read once, in a worker,
+ * and kept as a small row (logic/f2lPatterns/rows) in an IndexedDB database of
+ * its own. That is a cache: a row says what it was made from (`key`) and is
+ * read again when that changes, not in backups, safe to delete, in memory only
+ * where there is no IndexedDB. What is read is saved every NOTIFY_MS, so a
+ * reload half way goes on from there. Stored tries and solves are only ever
+ * read. Nothing runs while no page has it open. Without a worker the page does
+ * it itself, in slices of SLICE_MS. Measured: docs/speed.md.
  *
  * Which solves count: the coach's (coachSolves). Which tries: every finished
  * try of the lookahead drill.
  */
 
-import { type Frame, type State, formatAlg, simplify, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
+import { type Frame, type State, solvedState, view } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
-import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rawOfSolve, rowOf } from "../logic/f2lPatterns/rows";
+import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rowOf } from "../logic/f2lPatterns/rows";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { algEffort } from "../logic/crossCoach/algEffort";
 import { NOTICEABLE } from "../logic/crossCoach/effort";
-import { clearlyBetter, goodSolution, positionOf, solves, turnedBy, withAuf } from "../logic/f2lPatterns/good";
+import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, type WeakCase, patterns, setResult } from "../logic/f2lPatterns/patterns";
+import { type Answer, type Asked, type ToRead, rawOf, reader, turnsOfAlg, waysOf } from "../logic/f2lPatterns/reading";
 import type { GoodWay } from "../logic/f2lDrills/read";
 import { pairText } from "../logic/insights/f2lAlgs";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
 import { frameForBottom } from "../logic/trainerCatalog";
 import type { SolveRecord } from "../types/solve";
+import { type InsideStop, insideStop } from "../logic/lookahead/insideStop";
 import type { TrainerAttempt } from "../types/trainer";
 import { getSubgroupCases } from "./algGroupRegistry";
-import { coachSolves } from "./coachData";
+import { attemptRunning } from "./attemptState";
+import { coachSolves, rowOfSolve } from "./coachData";
 import { algsFingerprint } from "./insightStore";
 import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
 
-const SLICE_MS = 12;
+/** The page's own part of it, at a time. */
+const SLICE_MS = 8;
+/** F2Ls sent at once: what a pause has to wait for. */
+const BATCH = 4;
+/** Someone is solving: looked at again. */
+const LOOK_MS = 500;
+/** Rows of records no longer looked at that may stay. */
+const SPARE_ROWS = 500;
+/** The worker is let go this long after the last page that wanted it. */
+const WORKER_REST_MS = 30_000;
 /** How often a longer reading tells the page. */
 const NOTIFY_MS = 600;
 const DB = "nact_f2l_patterns";
 const STORE = "rows";
-const KEY_ID = "\u0000key";
 
 export interface F2lPatternsSnapshot {
   /** False: nothing is known yet (the first moment). */
   ready: boolean;
+  /** Not all is read yet: `report` is empty, and nothing may be said from it but how far it is. */
+  reading: boolean;
   /** F2Ls read, of those to read. */
   done: number;
   total: number;
@@ -77,11 +95,14 @@ let key = "";
 let loaded: Promise<void> | null = null;
 let items: Item[] = [];
 let queue: Item[] = [];
+/** What all of `items` show; null: not worked out yet. */
+let report: Report | null = null;
+let reportFor = "";
 let unsaved: [string, F2lRow | null][] = [];
 let users = 0;
-let running = false;
 let paused = false;
 let ready = false;
+const EMPTY = patterns([]);
 let snapshot: F2lPatternsSnapshot | null = null;
 const listeners = new Set<() => void>();
 
@@ -96,26 +117,12 @@ export function onF2lPatterns(fn: () => void): () => void {
 
 // ─── the algorithms ───
 
-/** Longer ones are no F2L algorithm but a joke, or a mistyped one. */
-const LONGEST = 14;
-let known: { key: string; ways: Set<string> } | null = null;
-const turnsOfAlg = (alg: string) => formatAlg(simplify(toFaceTurns(alg.replace(/[()]/g, " ")).moves)).split(" ").filter(Boolean);
+let known: { key: string; ways: ReadonlySet<string> } | null = null;
+const allAlgs = (): string[] => Object.values(SLOT_SUBGROUP).flatMap((sub) => getSubgroupCases("f2l", sub).flatMap((c) => c.algList.map((v) => v.alg)));
 export function knownWays(): ReadonlySet<string> {
   const now = algsFingerprint();
-  if (known?.key === now) return known.ways;
-  const ways = new Set<string>();
-  for (const sub of Object.values(SLOT_SUBGROUP))
-    for (const c of getSubgroupCases("f2l", sub))
-      for (const v of c.algList)
-        try {
-          const turns = turnsOfAlg(v.alg);
-          // letters are the cross frame's: held another way round it is the same algorithm
-          if (turns.length <= LONGEST) for (let y = 0; y < 4; y++) ways.add(pairText(turnedBy(turns, y)));
-        } catch {
-          // not an algorithm
-        }
-  known = { key: now, ways };
-  return ways;
+  if (known?.key !== now) known = { key: now, ways: waysOf(allAlgs()) };
+  return known.ways;
 }
 
 // ─── the database ───
@@ -160,71 +167,143 @@ async function write(run: (s: IDBObjectStore) => void): Promise<void> {
     // a cache: read again next time
   }
 }
+interface Kept {
+  key: string;
+  row: F2lRow | null;
+}
 function save(): void {
   if (!unsaved.length) return;
-  const list = unsaved;
+  const [list, madeFrom] = [unsaved, key];
   unsaved = [];
-  void write((s) => list.forEach(([id, r]) => s.put(r, id)));
+  void write((s) => list.forEach(([id, row]) => s.put({ key: madeFrom, row } satisfies Kept, id)));
 }
+const keyNow = () => `${ROW_VERSION}|${algsFingerprint()}`;
 /** What was kept, if it is still made the same way. */
 function load(): Promise<void> {
-  const now = `${ROW_VERSION}|${algsFingerprint()}`;
+  const now = keyNow();
   if (loaded && now === key) return loaded;
+  save();
   key = now;
   rows = new Map();
-  unsaved = [];
   loaded = (async () => {
     const all = await readAll();
     if (key !== now) return;
-    if (all.get(KEY_ID) !== now) {
-      await write((s) => {
-        s.clear();
-        s.put(now, KEY_ID);
-      });
-      return;
-    }
-    all.delete(KEY_ID);
-    for (const [id, r] of all) if (!rows.has(id)) rows.set(id, r as F2lRow | null);
+    // Each by itself: an older version of the site in another tab may have written its own among them.
+    // The others go, with them the key of the versions that had one for all: such a version then reads anew as well.
+    const old: string[] = [];
+    for (const [id, r] of all)
+      if ((r as Kept | null)?.key !== now) old.push(id);
+      else if (!rows.has(id)) rows.set(id, (r as Kept).row);
+    if (old.length) void write((s) => old.forEach((id) => s.delete(id)));
   })();
   return loaded;
 }
 
 // ─── reading ───
 
-const rawOf = (i: Item): RawF2l | null => (i.src === "drill" ? rawOfAttempt(i.record) : rawOfSolve(i.record, currentBoundaries(i.record), rotationSpansOf(i.record)));
-function read(item: Item): void {
-  let row: F2lRow | null = null;
-  try {
-    const raw = rawOf(item);
-    row = raw && rowOf(raw, knownWays());
-  } catch {
-    row = null;
-  }
-  rows.set(item.record.id, row);
-  // read without its rotations (they are still loading): not for good
-  if (item.src === "drill" || rotationSpansOf(item.record) !== undefined) unsaved.push([item.record.id, row]);
+const toRead = (i: Item): ToRead => (i.src === "drill" ? i : { ...i, boundaries: currentBoundaries(i.record), spans: rotationSpansOf(i.record) });
+
+let worker: Worker | null = null;
+/** The worker could not be loaded or broke: the page does it. */
+let alone = typeof Worker === "undefined" || typeof window === "undefined";
+/** The algorithms the reader knows. */
+let told = "";
+let asked = 0;
+/** What is being worked on; an answer to anything else is an old one. */
+let pending: { id: number; key: string; items: Item[]; whole: boolean[] } | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let rest: ReturnType<typeof setTimeout> | undefined;
+const answerHere = reader();
+
+function ask(a: Asked): void {
+  if (!alone && !worker)
+    try {
+      worker = new Worker(new URL("./f2lPatterns.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = (e: MessageEvent<Answer>) => answered(e.data);
+      worker.onerror = (e) => {
+        e.preventDefault();
+        withoutWorker();
+      };
+    } catch {
+      return withoutWorker();
+    }
+  if (worker) worker.postMessage(a);
+  else answered(answerHere(a));
+}
+function withoutWorker(): void {
+  worker?.terminate();
+  worker = null;
+  alone = true;
+  told = "";
+  if (pending) queue = [...pending.items, ...queue];
+  pending = null;
+  schedule();
 }
 
 let lastNotify = 0;
-function slice(): void {
-  running = false;
-  if (!users || paused) return;
-  const until = performance.now() + SLICE_MS;
-  while (queue.length && performance.now() < until) {
-    const next = queue.shift()!;
-    if (!rows.has(next.record.id)) read(next);
-  }
-  if (!queue.length || Date.now() - lastNotify > NOTIFY_MS) {
+function answered(a: Answer): void {
+  if (a.id !== pending?.id) return;
+  const { items: read, whole, key: madeFrom } = pending;
+  pending = null;
+  // the algorithms were changed while it was read: `refreshF2lPatterns` asks anew
+  if (madeFrom !== key) return schedule();
+  if (a.ways && known?.key !== algsFingerprint() && madeFrom === keyNow()) known = { key: algsFingerprint(), ways: new Set(a.ways) };
+  if (a.report) report = a.report;
+  a.rows?.forEach((row, i) => {
+    const id = read[i].record.id;
+    rows.set(id, row);
+    if (whole[i]) unsaved.push([id, row]);
+  });
+  if (a.report || Date.now() - lastNotify > NOTIFY_MS) {
     lastNotify = Date.now();
     save();
     notify();
   }
   schedule();
 }
+
+/** The next question: some F2Ls, or, when all are read, what they show together. */
+function step(): void {
+  timer = undefined;
+  if (pending || !users || !ready || paused) return;
+  if (attemptRunning()) {
+    timer = setTimeout(step, LOOK_MS);
+    return;
+  }
+  const id = ++asked;
+  const batch: ToRead[] = [];
+  const until = performance.now() + SLICE_MS;
+  // alone one at a time: the reading is then the page's work as well
+  while (queue.length && batch.length < (alone ? 1 : BATCH) && performance.now() < until) {
+    const next = queue.shift()!;
+    if (rows.has(next.record.id)) continue;
+    try {
+      batch.push(toRead(next));
+    } catch {
+      rows.set(next.record.id, null);
+    }
+  }
+  if (batch.length) {
+    // read without its rotations (they are still loading): not for good
+    pending = { id, key, items: batch, whole: batch.map((i) => i.src === "drill" || i.spans !== undefined) };
+    const algs = told === key ? undefined : allAlgs();
+    told = key;
+    return ask({ id, ...(algs && { algs }), read: batch });
+  }
+  if (queue.length) return schedule();
+  if (report) return;
+  save();
+  const all = items.flatMap((i) => rows.get(i.record.id) ?? []);
+  if (!all.length) {
+    report = EMPTY;
+    return notify();
+  }
+  pending = { id, key, items: [], whole: [] };
+  ask({ id, report: all });
+}
 function schedule(): void {
-  if (running || paused || !users || !queue.length) return;
-  running = true;
-  setTimeout(slice, 4);
+  if (timer !== undefined || pending || paused || !users || !ready || (!queue.length && report)) return;
+  timer = setTimeout(step, alone ? 4 : 0);
 }
 export function pauseF2lPatterns(on: boolean): void {
   paused = on;
@@ -241,6 +320,15 @@ function wanted(): Item[] {
   return [...drills, ...coachSolves().slice(0, WINDOW.solve).map((record): Item => ({ src: "solve", record }))];
 }
 
+/** Rows of solves long past, or deleted. */
+function forgetOld(): void {
+  if (rows.size <= items.length + SPARE_ROWS) return;
+  const keep = new Set(items.map((i) => i.record.id));
+  const old = [...rows.keys()].filter((id) => !keep.has(id));
+  for (const id of old) rows.delete(id);
+  void write((s) => old.forEach((id) => s.delete(id)));
+}
+
 /** A try or a solve more, an import, a deletion: look again. */
 export function refreshF2lPatterns(): void {
   if (!users) return;
@@ -249,6 +337,12 @@ export function refreshF2lPatterns(): void {
     if (!users) return;
     items = wanted();
     queue = items.filter((i) => !rows.has(i.record.id));
+    const of = [key, ...items.map((i) => i.record.id)].join("|");
+    if (of !== reportFor) report = null;
+    reportFor = of;
+    // (what is being read is asked for once more, its answer dropped)
+    pending = null;
+    forgetOld();
     ready = true;
     notify();
     schedule();
@@ -265,18 +359,31 @@ export function openF2lPatterns(): () => void {
     open = false;
     if (--users) return;
     // half read is not read
-    if (queue.length) ready = false;
+    if (!f2lPatternsRead()) ready = false;
     queue = [];
+    pending = null;
+    clearTimeout(timer);
+    timer = undefined;
     save();
+    clearTimeout(rest);
+    rest = setTimeout(() => {
+      if (users) return;
+      worker?.terminate();
+      worker = null;
+      if (!alone) told = "";
+    }, WORKER_REST_MS);
+    // (a test ends without waiting for it)
+    (rest as { unref?: () => void }).unref?.();
   };
 }
 
 export function f2lPatternsSnapshot(): F2lPatternsSnapshot {
-  return (snapshot ??= { ready, done: items.length - queue.length, total: items.length, report: patterns(items.flatMap((i) => rows.get(i.record.id) ?? [])) });
+  const left = queue.length + (pending?.items.length ?? 0);
+  return (snapshot ??= { ready, reading: !f2lPatternsRead(), done: items.length - left, total: items.length, report: f2lPatternsRead() ? report! : EMPTY });
 }
 
 /** All is read. What is said must not change a moment later, so whoever says something waits for it. */
-export const f2lPatternsRead = (): boolean => ready && !queue.length;
+export const f2lPatternsRead = (): boolean => ready && !queue.length && report !== null;
 export const f2lReport = (): Report | null => (f2lPatternsRead() ? f2lPatternsSnapshot().report : null);
 
 // ─── what they lead to ───
@@ -290,11 +397,27 @@ export function betterWayOf(caseId: string): string | undefined {
 /** The newest tries of the drill against what they were for. */
 export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): SetResult {
   const read = [...attempts].reverse().flatMap((a) => {
+    const kept = rows.get(a.id);
+    if (kept) return kept;
     const raw = rawOfAttempt(a);
     return (raw && rowOf(raw, knownWays())) ?? [];
   });
   return setResult(goal, read);
 }
+
+/** The stop inside a pair a solve was missed for, and what to do about it; null: it cannot be read. */
+export function insideStopOf(record: SolveRecord): InsideStop | null {
+  try {
+    const stops = rowOfSolve(record)?.pairs.map((p) => p.stop ?? 0) ?? [];
+    const ms = Math.max(0, ...stops);
+    const raw = ms > 0 ? rawOf(toRead({ src: "solve", record })) : null;
+    return raw && insideStop(raw, { pair: stops.indexOf(ms) + 1, ms, known: knownWays(), halting: haltingCases() });
+  } catch {
+    return null;
+  }
+}
+/** The cases this solver often stops in, as far as that is known. */
+export const haltingCases = (): string[] => f2lReport()?.halts?.cases.map((c) => c.caseId) ?? [];
 
 /** A case as it is shown: the position, and the way to do it. */
 export interface CaseExample extends Example {
@@ -355,7 +478,7 @@ export function exampleFor(e: { id: string; src: Source; slot: PairSlot }): Case
   const item = items.find((i) => i.record.id === e.id);
   if (!item) return null;
   try {
-    const raw = rawOf(item);
+    const raw = rawOf(toRead(item));
     const ex = raw && exampleOf(raw, e.slot);
     return ex && shown(ex, ex.slot ?? e.slot);
   } catch {

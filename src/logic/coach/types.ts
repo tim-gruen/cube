@@ -271,3 +271,5 @@ export interface PracticeBlock {
   note?: string;
   open: () => void;
 }
+/** Slow on purpose: there is no time to show, and they count for nothing else. */
+export const isSlowSet = (b: Pick<StoredBlock, "spec" | "title">) => b.spec.type === "solves" && b.spec.mark === "f2l_inside" && / slow solves$/.test(b.title);

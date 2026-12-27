@@ -6,7 +6,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { drillCase } from "../logic/caseStats";
-import { recordAttempt } from "./algorithmStore";
+import { clearVariantTimes, recordAttempt } from "./algorithmStore";
 import type { SolveRecord } from "../types/solve";
 import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, startBlockSet } from "./focusSet";
 import type { SolveFacts } from "../logic/insights/types";
@@ -67,6 +67,18 @@ test("a drill counts what is saved after its start, and its case leads back to i
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 3, passed: 1 });
   expect(drillBlockOf("pll", "T")).toBe("t");
+});
+
+test("the algorithm's times cleared in the middle of its drill: the next tries count", () => {
+  const variant = getDefaultVariant(drillCase("pll", "T")!)!.id;
+  const turned = () => (recordAttempt("pll", "T", variant, { time: 1, hadErrors: false, source: "training" }), coachProgressChanged());
+  for (let i = 0; i < 6; i++) turned();
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...cross, id: "t", skill: "drill:pll:T", target: 5, spec: { type: "drill", kind: "pll", name: "T", maxMs: 2000 }, base: { [variant]: 5 } }] });
+  reloadCoach();
+  clearVariantTimes("pll", "T", variant);
+  turned();
+  turned();
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 2, passed: 2 });
 });
 
 test("one plan a day; other minutes or another goal keep what was started; broken storage is an empty start", async () => {

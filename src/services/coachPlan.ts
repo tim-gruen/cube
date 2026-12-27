@@ -20,7 +20,7 @@ import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, isFast, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
-import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { type CoachRow, type PlanMinutes, type PracticeBlock, type SkillId, type StoredBlock, type StoredPlan, isSlowSet } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
@@ -28,9 +28,10 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
+import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
+import { askedOf } from "../logic/lookahead/words";
 import { heldLimit, heldSays } from "./checkup";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } from "./drillNav";
@@ -102,6 +103,19 @@ export function onCoachPlanChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 export const coachPlanVersion = () => version;
+let elsewhere = false;
+/** While listeners are told: the change was made in another tab of the site. */
+export const changedElsewhere = (): boolean => elsewhere;
+/** Another tab stored a change. */
+export function heardFromOtherTab(): void {
+  memory = null;
+  elsewhere = true;
+  try {
+    notify();
+  } finally {
+    elsewhere = false;
+  }
+}
 
 // ─── goal, minutes, plans ───
 
@@ -140,7 +154,7 @@ const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, da
   const history = state().plans.filter((p) => p.day < day);
   const { all } = coachSnapshot();
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, show: lookaheadSettings().show, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */
@@ -275,6 +289,11 @@ function changeStep(b: StoredBlock, level: Level): boolean {
   return true;
 }
 
+/** The times of an algorithm were cleared in the middle of its block: all that is in the list now came after. Counted from the old place, no try would count until the list is as long as before. */
+function fromClearedTimes(b: StoredBlock): void {
+  if (b.base) for (const v of algsOf(b)) if (v.times.length < (b.base[v.id] ?? 0)) b.base[v.id] = 0;
+}
+
 /** What is there before today's practice adds to it. */
 const FIRST_TRIES = 5;
 /** Counts today's started blocks again. True: something changed. */
@@ -291,6 +310,7 @@ function recount(): boolean {
   const tried: [StoredBlock, boolean][] = [];
   let stepped: StoredBlock | null = null;
   for (const b of open) {
+    fromClearedTimes(b);
     const t = tuned(b, b.spec.type === "drill" ? drillTries(b) : []);
     if (t) Object.assign(b, t);
     const c = countBlock(openPart(b), { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
@@ -304,12 +324,13 @@ function recount(): boolean {
     changed = true;
     if (changeStep(b, plan.level)) stepped = b;
   }
+  const on = plan.session?.on;
   if (tried.length || stepped)
     // once everything is counted and kept
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
-      // the cross trainer was opened with the old length and mark
-      if (stepped && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      // the cross trainer was opened with the old length and mark. Not when the session has gone on to its next round: it is set up anew when its turn comes
+      if (stepped && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }
@@ -332,9 +353,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   queueMicrotask(dropOldSet);
   // another tab
   window.addEventListener("storage", (e) => {
-    if (e.key !== COACH_KEY) return;
-    memory = null;
-    notify();
+    if (e.key === COACH_KEY) heardFromOtherTab();
   });
 }
 
@@ -424,14 +443,14 @@ function rowsForMarks(): readonly CoachRow[] {
 const openToday = (skill: SkillId, how: PracticeRef) => state().plans.find((p) => p.day === planDay())?.blocks.find((b) => !isDone(b) && practiceKey(b) === practiceKey({ skill, how }));
 /** The exercise for it with today's marks: the block of today's plan that is about it, or as such a block would be; null: the app has none. */
 export function practiceDraft(asked: PracticeRef): ReturnType<typeof draftBlock> | null {
-  const { step } = lookaheadSettings();
+  const { step, show } = lookaheadSettings();
   const how = atStep(asked, step);
   const skill = skillOf(how);
   const planned = skill && openToday(skill, how);
   if (planned) return planned;
   const rows = rowsForMarks();
   const level = todaysPlan()?.level ?? levelFor(state().goal, rows.length ? rows.reduce((a, r) => a + r.ms, 0) / rows.length : null);
-  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[], step }, state().minutes > 15, how);
+  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[], step, show }, state().minutes > 15, how);
 }
 /** Its name alone: the same whatever the marks are, so no solve is read for it. */
 export function practiceTitle(asked: PracticeRef): string {
@@ -491,7 +510,9 @@ export function drillPace(id: string): "slow" | "fast" | null {
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
   spec.type === "f2l-cases" ? "f2l" : spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
-const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, name: exerciseName(b), why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
+/** Showing the next pair can be turned off in the middle of it, and then something else counts. */
+const goalNow = (b: StoredBlock): string => (b.spec.type === "lookahead" && b.spec.step === "find" ? `${askedOf("find", lookaheadSettings().show)}, in ${b.need} of ${b.target}` : b.goal);
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, name: exerciseName(b), why: b.why, goal: goalNow(b), target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {

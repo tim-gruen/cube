@@ -35,7 +35,9 @@ export interface PairRunProps {
   test?: boolean;
   /** Over the turns: what this is about. */
   children?: ReactNode;
-  /** Leaving it: "Next" where a try went before, "Skip" where none did. */
+  /** Under the turns: how the one before went. */
+  last?: ReactNode;
+  /** Leaving it: "Next scramble" where a try went before, "Skip" where none did. */
   skip: string;
   /** How to hold it was said before. */
   known?: boolean;
@@ -53,7 +55,7 @@ function said(run: Run): string | null {
   return "The way comes next.";
 }
 
-export function PairRun({ task, test = false, children, skip, known = false, onTry, onEnd }: PairRunProps) {
+export function PairRun({ task, test = false, children, last, skip, known = false, onTry, onEnd }: PairRunProps) {
   const cube = useSmartCubeConnection();
   const session = cube?.session ?? null;
   const callbacks = useRef({ onTry, onEnd });
@@ -162,7 +164,7 @@ export function PairRun({ task, test = false, children, skip, known = false, onT
       <div className="min-w-0">
         {children}
         {/* A wide turn or a rotation on the way: said by the turn itself. */}
-        <div className={`mt-6 ${held === task.frame ? "" : "invisible"}`}>
+        <div className={`${children ? "mt-6" : ""} ${held === task.frame ? "" : "invisible"}`}>
           <HoldLabel frame={task.frame} turn={run.phase === "setup" && run.tries > 0 && turnsOver} known={known} />
         </div>
         <div aria-live="assertive" className="mt-3 min-h-[11rem] sm:min-h-[15.5rem]">
@@ -185,6 +187,7 @@ export function PairRun({ task, test = false, children, skip, known = false, onT
         <div className={`min-h-12 ${undoing ? "opacity-40" : ""}`}>
           {view && <TokenChunks tokens={view.tokens} chunks={[{ from: 0, to: view.tokens.length, label: null }]} labels={false} current={0} look={(i) => (view.status[i] === "done" ? "done" : i === view.token && !undoing ? "due" : "todo")} />}
         </div>
+        {last}
         <div className="mt-6 flex flex-col gap-4">
           {run.need > 1 && (
             <p className="text-[18px] text-gray-200 tabular-nums" data-testid="right">

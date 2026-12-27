@@ -10,7 +10,7 @@ import { type Finding, findingsOf } from "../logic/coach/findings";
 import { type Gap, type GoalChoice, type Progress, gapOf, progressOf } from "../logic/coach/goal";
 import { smallOf, subjectsOf } from "../logic/coach/plan";
 import { type Practised, type Week, practised, weekOf } from "../logic/coach/review";
-import type { StoredPlan } from "../logic/coach/types";
+import type { CoachRow, StoredPlan } from "../logic/coach/types";
 import { practiceKey } from "../logic/practice/howTo";
 import { useF2lPatterns } from "./useF2lPatterns";
 import { useTurning } from "../services/turning";
@@ -33,6 +33,8 @@ export interface CoachView {
   /** Solves the coach can go by, and those it could not read. */
   usable: number;
   unreadable: number;
+  /** The solves it goes by, newest first. */
+  rows: readonly CoachRow[];
   gap: Gap | null;
   findings: Finding[];
   /** The reason of each block with today's numbers (the plan keeps those it was made with), by practiceKey. */
@@ -68,7 +70,7 @@ export function useCoach(): CoachView {
   const data = coachSnapshot();
   // the F2L patterns decide with: the plan waits for them as well
   const f2lRead = useF2lPatterns();
-  const f2lWhole = f2lRead.ready && f2lRead.done >= f2lRead.total;
+  const f2lWhole = !f2lRead.reading;
   // …and the slow sequences
   const turning = useTurning();
   const whole = data.ready && data.done >= data.total && f2lWhole && turning.ready;
@@ -99,5 +101,5 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, whole]);
 
-  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total, rest: data.ready && data.done >= data.total ? (f2lWhole ? "turning" : "f2l") : null }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
+  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total, rest: data.ready && data.done >= data.total ? (f2lWhole ? "turning" : "f2l") : null }, level, choice, progress, times: data.times, usable: data.rows.length, rows: data.rows, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
 }

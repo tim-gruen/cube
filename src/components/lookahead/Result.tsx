@@ -6,7 +6,7 @@ import { fact, headline, lineParts } from "../../logic/lookahead/words";
 import { SolveLine } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
 
-/** `had`: whether the pairs shown were had; after a passed try that is the fact. */
+/** `had`: whether the pairs shown were had; after a passed try, and one missed for it, that is the fact. */
 export function Result({ verdict: v, next, had }: { verdict: Verdict; next: string | null; had: string | null }) {
   const Icon = v.passed ? Check : X;
   const parts = lineParts(v, stageGroupShades("F2L"));
@@ -17,7 +17,7 @@ export function Result({ verdict: v, next, had }: { verdict: Verdict; next: stri
           {!v.asked.length && <Icon size={28} strokeWidth={2.5} className="shrink-0" aria-hidden />}
           {headline(v)}
         </h2>
-        <p className="text-[22px] leading-snug tabular-nums text-gray-200">{(v.passed && had) || fact(v)}</p>
+        <p className="text-[22px] leading-snug tabular-nums text-gray-200">{((v.passed || v.why === "next") && had) || fact(v)}</p>
       </div>
       {next && <p className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{next}</p>}
       <SolveLine parts={parts} goalMs={v.limitMs ?? undefined} height={36} description={v.limitMs === null ? `F2L in ${v.turns} turns.` : `F2L in ${(v.timeMs / 1000).toFixed(2)} s, the beat allows ${(v.limitMs / 1000).toFixed(2)} s.`} />

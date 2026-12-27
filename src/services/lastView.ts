@@ -10,7 +10,9 @@
  */
 
 import { ACADEMY_LESSONS } from "../data/academy";
+import type { StoredSession } from "../types/solve";
 import { getGroupMeta, isAttackAvailable } from "./algGroupRegistry";
+import { CUSTOM_SCRAMBLES_SESSION_NAME } from "./solveStore";
 
 export const PRACTICE_VIEW_KEY = "nact_last_view_practice";
 export const ATTACK_VIEW_KEY = "nact_last_view_attack";
@@ -55,6 +57,35 @@ export function loadGroupView(key: string, options: { attackOnly?: boolean } = {
 
 export function saveGroupView(key: string, group: string, subgroup: string | null): void {
   writeJson(key, { group, subgroup });
+}
+
+// ─── the session of the Solve page ───
+
+export const SOLVE_VIEW_KEY = "nact_last_view_solve";
+/** What the coach's timed solves can be counted from (services/coachData coachSolves). */
+const isCounted = (s: StoredSession) => s.solveMethod === "CFOP" && !s.moveCountOnly;
+
+/**
+ * The session solves went to last. Forgotten, they would go to the first one
+ * without a word after every look at another page. `counted`: solves of the
+ * coach are under way, so one they count in, if there is any. Pasted scrambles
+ * have a session of their own: nobody goes on in it by chance.
+ */
+export function loadSolveSession(sessions: readonly StoredSession[], counted: boolean): string {
+  const own = sessions.filter((s) => s.name !== CUSTOM_SCRAMBLES_SESSION_NAME);
+  const raw = readJson(SOLVE_VIEW_KEY);
+  const last = own.find((s) => s.id === raw) ?? own[0] ?? sessions[0];
+  return counted ? sessionForCoach(sessions, last.id) : last.id;
+}
+
+/** Where the coach's solves go when `current` is on show: there, unless none of them would count. */
+export function sessionForCoach(sessions: readonly StoredSession[], current: string): string {
+  const fits = sessions.filter((s) => s.name !== CUSTOM_SCRAMBLES_SESSION_NAME && isCounted(s));
+  return fits.some((s) => s.id === current) ? current : (fits[0]?.id ?? current);
+}
+
+export function saveSolveSession(id: string): void {
+  writeJson(SOLVE_VIEW_KEY, id);
 }
 
 // ─── Academy lesson + step ───

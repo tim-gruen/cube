@@ -51,18 +51,18 @@ export function HoldPicture({ frame, size = 40 }: { frame: Frame; size?: number 
   );
 }
 
-/** `turn`: the cube has to be turned over to get here. `known`: it was said before, so only what has to change is said (its room stays). */
-export function HoldLabel({ frame, turn = false, known = false }: { frame: Frame; turn?: boolean; known?: boolean }) {
+/** `title`: whose scramble it is, while the last result still stands below it. `turn`: the cube has to be turned over to get here. `known`: it was said before, so only what has to change is said (its room stays). */
+export function HoldLabel({ frame, title, turn = false, known = false }: { frame: Frame; title?: string; turn?: boolean; known?: boolean }) {
   const held = useHeldTop();
   const { resetGyro } = useGyro();
   const wrong = held !== null && held !== frame.face.U;
   const now = wrong || (turn && held === null);
   const text = holdText(frame);
-  if (known && !now) return <div className="min-h-11" />;
+  if (known && !now) return <div className="flex min-h-11 items-center text-[18px] text-gray-300">{title && <p data-testid="hold">{title}</p>}</div>;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-11" data-testid="hold">
       <HoldPicture frame={frame} />
-      <p className={now ? "text-[22px] font-semibold text-white" : "text-[18px] text-gray-300"}>{now ? `Turn the cube: ${text.toLowerCase()}` : text}</p>
+      <p className={now ? "text-[22px] font-semibold text-white" : "text-[18px] text-gray-300"}>{title || now ? `${title ?? "Turn the cube"}: ${text.toLowerCase()}` : text}</p>
       {wrong && (
         <button className={QUIET} onClick={resetGyro} title="Hold the cube as drawn here, then press: the gyroscope starts from there">
           I hold it like that

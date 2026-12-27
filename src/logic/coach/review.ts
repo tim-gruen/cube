@@ -30,11 +30,13 @@ export const MIN_SIDE = 15;
 const MIN_CASE = 6;
 const leastOf = (skill: SkillId) => (isCase(skill) ? MIN_CASE : MIN_SIDE);
 /**
- * And before anything is compared: evenings with it, and solves since. One
- * evening is one mood; whoever reads "enough" after it believes neither that
- * nor the next number (docs/coach/14-critique-2.md, 4).
+ * And before anything is compared: evenings with it. One evening is one mood.
+ * MIN_SIDE solves on three evenings can already show a wait that fell by a
+ * third; 60 would show it more often and take four times as long
+ * (scripts/compare-noise.ts, docs/coach/13-session.md; both at 1 in 20, the
+ * review asks for more, see CLAIM).
  */
-export const COMPARE = { days: 3, solves: 60 };
+export const COMPARE_DAYS = 3;
 /** Finding pairs without a clock is slow on purpose: a rise in its first days is the exercise, not a result. */
 const NEW_DAYS = 7;
 const SIDE = 100;
@@ -97,9 +99,9 @@ export interface Practised {
   nAfter: number;
   change: Change | null;
   verdict: "faster" | "slower" | "noise" | "wait";
-  /** While waiting for more: solves still to do, once there are evenings enough; "week": slower at first, as it has to be. */
-  waits?: number | "week";
-  /** The same for a single case, once there are solves enough: times it still has to come up. */
+  /** Slower at first, as it has to be: compared after a week. */
+  early?: boolean;
+  /** While waiting, for a single case, once there are evenings enough: times it still has to come up. */
   comes?: number;
   /** How the rest of the solve changed meanwhile, ms. */
   restMs: number | null;
@@ -176,10 +178,9 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const before = take(rows.filter((r) => r.at < x.since));
       const a = winsor(before.map((y) => y.v));
       const b = winsor(after.map((y) => y.v));
-      const comes = isCase(skill) && since.length >= COMPARE.solves ? Math.max(least - b.length, 0) : 0;
-      const missing = comes || Math.max(COMPARE.solves - since.length, isCase(skill) ? 0 : least - b.length, 0);
+      const comes = isCase(skill) && x.days.size >= COMPARE_DAYS ? least - b.length : 0;
       const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
-      const enough = a.length >= least && x.days.size >= COMPARE.days && !missing && !early;
+      const enough = a.length >= least && x.days.size >= COMPARE_DAYS && b.length >= least && !early;
       const c = enough ? change(a, b) : null;
       const from = x.last + CHECK_DAYS * DAY;
       const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
@@ -200,7 +201,8 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         nBefore: a.length,
         nAfter: b.length,
         change: c,
-        ...(!enough && (early ? { waits: "week" as const } : missing && x.days.size >= COMPARE.days ? (comes ? { comes } : { waits: missing }) : {})),
+        ...(early && { early }),
+        ...(comes > 0 && { comes }),
         verdict: !c ? "wait" : better(c) ? "faster" : c.diff > 0 && c.p < CLAIM ? "slower" : "noise",
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
         ...(better(c) && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
@@ -283,10 +285,9 @@ function weeks(p: Practised): string {
   if (p.verdict === "wait") {
     if (p.nBefore < least) return `${head}${isCase(p.skill) ? "it came up too rarely before to compare with" : "there are not enough solves from before to compare with"}.`;
     const day = `Day ${p.days} on ${topic}. `;
-    if (p.waits === "week") return `${day}It is slow at first, and meant to be. I compare after a week.`;
-    if (p.waits) return `${day}I compare after ${p.waits} more timed ${p.waits === 1 ? "solve" : "solves"}.`;
+    if (p.early) return `${day}It is slow at first, and meant to be. I compare after a week.`;
     if (p.comes) return `${day}It has to come up ${timesWords(p.comes)} in your solves before I can compare.`;
-    return `${day}I compare after three evenings.`;
+    return p.days < COMPARE_DAYS ? `${day}I compare after three evenings.` : `${day}There are too few timed solves to compare yet.`;
   }
   const [a, b, unit] = valuesOf(p, p.before!, p.after!);
   const open = p.verdict !== "noise" ? "" : p.stuck ? " No clear change yet." : " That is too close to tell yet.";

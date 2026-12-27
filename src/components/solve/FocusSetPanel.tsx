@@ -31,9 +31,9 @@ import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsight
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
-import { drillOf, isSlowSet, isWarmUp } from "../../logic/coach/session";
+import { drillOf, isWarmUp } from "../../logic/coach/session";
 import { exerciseName } from "../../logic/coach/names";
-import { type StoredBlock, type StoredPlan, isSolves } from "../../logic/coach/types";
+import { type StoredBlock, type StoredPlan, isSlowSet, isSolves } from "../../logic/coach/types";
 import { type FocusSet, judged, markText, rankGoals, room, SET_SIZE, summarise } from "../../logic/focusSet/focusSet";
 import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/goals";
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
@@ -87,7 +87,8 @@ function Running({ set }: { set: FocusSet }) {
           Stop
         </button>
       </div>
-      <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>
+      {/* after a miss what to do stands with the solve, and it may be something else */}
+      {judged(set).at(-1)?.pass !== false && <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>}
     </section>
   );
 }
