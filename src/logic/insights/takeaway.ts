@@ -311,12 +311,17 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
       }
       // a half turn is one
       const turns = turnsOf(rec.moves.slice(u!.startMove!, at), HALF_TURN_BEAT_MS).length;
+      // nobody plans in the middle of one
+      const half = gaps.length === 1 && rec.moves[at].move === rec.moves[at - 1].move;
       what =
         gaps.length > 1
           ? `You stopped ${gaps.length === 2 ? "twice" : `${gaps.length} times`} inside the cross, for ${s1(gaps.reduce((a, g) => a + g, 0))}.`
-          : `You waited ${s1(t[at] - t[at - 1])} inside the cross, after ${turns === 1 ? "one turn" : `${turns} turns`}.`;
-      next =
-        f.planMs !== undefined && f.planMs < SHORT_PLAN_MS
+          : half
+            ? `A half turn in the cross got stuck halfway for ${s1(t[at] - t[at - 1])}.`
+            : `You stopped for ${s1(t[at] - t[at - 1])} in the cross, at turn ${turns + 1}.`;
+      next = half
+        ? NOW.halfway
+        : f.planMs !== undefined && f.planMs < SHORT_PLAN_MS
           ? `You planned for about ${Math.max(1, Math.round(f.planMs / 1000))} s. ${cueFor({ id: "plan-longer" })}`
           : cueFor({ id: "cross-stops" });
       span = gapSpan(at);

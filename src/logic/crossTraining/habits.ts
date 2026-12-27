@@ -8,7 +8,9 @@
  *
  * - Which SITUATION costs extra moves, a stop, or a wait before the pair? What
  *   the situation is, is read from the case, not from what was done with it.
- * - WHERE do the stops come: at the start, or from the fourth move on?
+ * - WHERE do the stops come: at the start, or from the fourth move on? Then it
+ *   is the plan. Or always between the same two turns, wherever those come?
+ *   Then it is the hands (docs/coach/17-cross-theory.md, 5).
  * - Do tries PLANNED longer pass more often?
  *
  * Longer crosses cost more of everything, so a try is compared with what its
@@ -25,7 +27,7 @@ import { type Face, FRAMES, applyMoves, decodeState, reframe, toCubies } from "@
 import type { TrainerAttempt } from "../../types/trainer";
 import { type CrossState, readCross } from "../crossCoach/crossModel";
 import type { PracticeRef } from "../practice/howTo";
-import { longestPause } from "./execution";
+import { stopOf } from "./stops";
 import { crossPart, isXCross } from "./firstPair";
 import type { PassMark } from "./passMark";
 import { IS, type SituationId } from "./situations";
@@ -128,6 +130,39 @@ export function costlyKind(found: readonly Habit[], a: TrainerAttempt): Situatio
 
 const sec = (s: number) => `${s.toFixed(1)} s`;
 
+/** So many stops before it is asked which turns they were at, and so many of them at the same two. Rules of thumb. */
+const STOPS_FOR_PAIR = 8;
+const AT_PAIR = 4;
+/** Some thirty pairs of turns come up in ten crosses: each has to be far outside chance. */
+const PAIR_CHANCE = 0.0005;
+
+/** The two turns the stops keep coming at; null: no two stand out. */
+function stopPair(stops: readonly { at: number; turns: readonly string[] }[]): { before: string; turn: string; within: string[]; n: number; score: number } | null {
+  if (stops.length < STOPS_FOR_PAIR) return null;
+  const hits = new Map<string, number>();
+  for (const s of stops) hits.set(`${s.turns[s.at - 2]} ${s.turns[s.at - 1]}`, (hits.get(`${s.turns[s.at - 2]} ${s.turns[s.at - 1]}`) ?? 0) + 1);
+  const [key, n] = [...hits].sort((a, b) => b[1] - a[1])[0];
+  const [before, turn] = key.split(" ");
+  // Always at the same place in the cross as well: that may be the plan.
+  const places = new Set(stops.filter((s) => s.turns[s.at - 2] === before && s.turns[s.at - 1] === turn).map((s) => s.at));
+  if (n < AT_PAIR || places.size < 2) return null;
+  // A stop that comes anywhere falls on this pair as often as the pair is among the turns.
+  const chances = stops.map((s) => s.turns.slice(1).filter((t, i) => t === turn && s.turns[i] === before).length / (s.turns.length - 1));
+  let ways = [1];
+  for (const p of chances) ways = [...ways, 0].map((w, k) => w * (1 - p) + (k ? ways[k - 1] * p : 0));
+  const byChance = ways.slice(n).reduce((a, b) => a + b, 0);
+  if (byChance > PAIR_CHANCE) return null;
+  // What comes most often around it is what is practised.
+  const around = new Map<string, number>();
+  for (const s of stops) if (s.turns[s.at - 2] === before && s.turns[s.at - 1] === turn) {
+    const w = s.turns.slice(s.at - 2 > 0 && s.at === s.turns.length ? s.at - 3 : s.at - 2).slice(0, 3).join(" ");
+    around.set(w, (around.get(w) ?? 0) + 1);
+  }
+  const within = [...around].sort((a, b) => b[1] - a[1])[0][0].split(" ");
+  const mean = chances.reduce((a, b) => a + b, 0);
+  return { before, turn, within, n, score: (n - mean) / Math.sqrt(Math.max(0.25, chances.reduce((a, p) => a + p * (1 - p), 0))) };
+}
+
 /** At most two, the clearest first; [] when nothing is clear. */
 export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Habit[] {
   const tries = telling(attempts).slice(-LOOK_BACK);
@@ -162,20 +197,24 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
   if (wait.score >= CLEAR && wait.withIt - wait.without >= 0.25)
     found.push({ id: "hidden-pair", score: wait.score, how: { id: "hidden-piece" }, text: `When a piece of your first pair was in a slot, you waited ${sec(wait.withIt)} for it. With both pieces on top it was ${sec(wait.without)}.` });
 
-  // Where the stops come, against stops that come anywhere.
+  // Where the stops come: always at the same two turns, against how often those come up in these crosses. Else early or late, against stops that come anywhere.
   const stops = whole.flatMap((a) => {
-    const p = longestPause(crossPart(a).moves);
+    const p = stopOf(a);
     const moves = a.firstPair?.crossMoves ?? a.moveCount;
-    return p && p.ms > mark.maxPauseMs && moves >= 4 ? [{ at: p.beforeMove, moves }] : [];
+    return p && p.ms > mark.maxPauseMs && moves >= 4 && !p.inside ? [{ at: p.beforeMove, moves, turns: p.turns }] : [];
   });
   const LATE = 4;
   const byChance = stops.map((s) => (s.moves - LATE + 1) / (s.moves - 1));
   const late = stops.filter((s) => s.at >= LATE).length;
   const surprise = (late - byChance.reduce((a, b) => a + b, 0)) / Math.sqrt(Math.max(0.25, byChance.reduce((a, p) => a + p * (1 - p), 0)));
-  if (stops.length >= SIDE && surprise >= CLEAR - 0.6)
-    found.push({ id: "stops-late", score: surprise, how: { id: "cross-stops" }, text: `In ${late} of ${stops.length} crosses with a stop, it came at the fourth turn or later. You know the first three turns, but not yet the rest.` });
-  if (stops.length >= SIDE && -surprise >= CLEAR - 0.6)
-    found.push({ id: "stops-early", score: -surprise, how: { id: "cross-stops" }, text: `In ${stops.length - late} of ${stops.length} crosses with a stop, it came within the first three turns. You start before the plan is there.` });
+  const pair = stopPair(stops);
+  if (!pair && stops.length >= SIDE && surprise >= CLEAR - 0.6)
+    found.push({ id: "stops-late", score: surprise, how: { id: "cross-stops" }, text: `${late} of ${stops.length} stops came after turn 3. Plan to the last turn.` });
+  if (!pair && stops.length >= SIDE && -surprise >= CLEAR - 0.6)
+    found.push({ id: "stops-early", score: -surprise, how: { id: "cross-stops" }, text: `${stops.length - late} of ${stops.length} stops came within the first three turns. Start when you know the last one.` });
+
+  if (pair)
+    found.push({ id: "stops-pair", score: pair.score, how: { id: "slow-turns", sequence: [pair.before, pair.turn], within: pair.within }, text: `${pair.n} of ${stops.length} stops were at ${pair.turn} after ${pair.before}. Practise that, or hold the cube another way.` });
 
   // Planning time against the result.
   const planned = tries.filter((a) => a.planMs !== undefined && a.planMs <= 60_000);

@@ -810,12 +810,15 @@ export const NOW = {
   backSlots: "Before a pair goes in, check what is in the back slots.",
   planAgain: "Plan it once more without looking.",
   toTheEnd: "Go through it in your head to the last turn before you start.",
-  goThrough: (move: number, last: number) => (move < last ? `Go through turns ${move} and ${move + 1} in your head first.` : `Go through turn ${move} in your head first.`),
+  // a stop has no cause until the same turns were done again (crossTraining/stops)
+  sameTurns: "Your turns again. Does it stop there once more?",
+  onceMore: (turn: number) => `Again at turn ${turn}. The same turns once more: a third stop there means it is your hands.`,
+  hands: (place: string) => `Three stops at ${place}. That is your hands. Practise those turns.`,
+  halfway: "That was your hands, not the plan. Do it as one movement.",
   // 10 s, and 5 as the limit for saying it (crossTraining/passMark), are rules of thumb
   lookLonger: (s: number) => `You looked for ${s.toFixed(1)} s. Take 10 s. Do not turn before you can say the last turn.`,
   followCorner: "Follow that corner in your head through one cross turn after the other.",
   followEdge: "Follow that edge in your head through one cross turn after the other.",
-  halfSpeed: "Next time turn at half speed from the first turn on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
 
