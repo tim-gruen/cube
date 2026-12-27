@@ -281,12 +281,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const whole = what === "moves" || what === "all";
     const slots = whole ? ALL : (what.split("+") as Slot[]);
     const prev = last?.spec.type === "f2l" ? last.spec.max : undefined;
-    const x = whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
+    // fewer moves: the pair that took too many turns is done again after each, so an F2L takes twice as long
+    const x = what === "moves" ? n([8, 9], [8, 13]) : whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
     if (what === "moves") {
       const goal = LEVEL_MOVES[level].f2l;
       const now = own(rows.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)), goal);
       const max = Math.round(prev === undefined ? Math.max(goal, now) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
-      return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
+      return { title: `${x.target} F2Ls in fewer turns`, goal: `At most ${max} turns, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const slotOf = slotNames(rows).of;

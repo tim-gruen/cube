@@ -270,7 +270,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   // no case with it: the trainer draws one of this kind from where the cube is, so the first scramble is as short as the next ones
   const open = { bottom: spec.bottom as Face, virtual: spec.type === "recog" };
   if (spec.type === "recog") return openTrainer({ ...open, type: spec.kind, variant: "all", block: { id: block.id } });
-  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
+  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id, f2l: { mark: spec.mark, max: spec.max } } });
   const { type, level, bottom: _, ...cross } = spec;
   openTrainer({ ...open, type, level, block: { id: block.id, cross } });
 }

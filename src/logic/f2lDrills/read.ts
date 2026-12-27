@@ -123,6 +123,13 @@ export function mostWasteful(pairs: readonly PairRead[]): PairRead | null {
   return pairs.filter((p) => p.worth).sort((a, b) => won(b) - won(a))[0] ?? null;
 }
 
+/** The pair to take next when asked for help: the one with the fewest turns. */
+export function easiestPair(v: State, frame: Frame, findWay: FindWay): GoodWay | null {
+  if (!checks.crossSolved(v)) return null;
+  const ways = checks.SLOTS.filter((s) => !checks.pairSolved(v, s)).flatMap((s) => findWay(v, s, [], frame) ?? []);
+  return ways.sort((a, b) => a.tokens.length - b.tokens.length)[0] ?? null;
+}
+
 // ─── why ───
 
 const centre = (face: string) => FACELETS.find((f) => f.face === face && f.pos.filter((x) => x === 0).length === 2)!.index;

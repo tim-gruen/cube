@@ -6,7 +6,7 @@ import { frameForBottom } from "../trainerCatalog";
 import { physicalAlg } from "../insights/held";
 import { F2L_WAYS } from "../f2lPatterns/cases";
 import { solves } from "../f2lPatterns/good";
-import { RIGHT, type Run, askHelp, caseTask, planned, startRun, target, turn, viewOfLeg } from "./run";
+import { RIGHT, type Run, askHelp, caseTask, startRun, target, turn, viewOfLeg } from "./run";
 
 const frame = frameForBottom("U");
 /** Always the first of a choice. */
@@ -82,13 +82,18 @@ describe("a lesson", () => {
     expect(asked.last?.how).toBe("lost");
     expect(asked.last?.moves).toEqual([]);
     expect(asked.show).toBe(true);
-    // the cube is still at the case: nothing to turn to get there, but the solver has to say so
-    expect(asked.phase).toBe("planning");
-    const again = planned(asked, h.cube, []);
-    expect(again.phase).toBe("shown");
-    const over = askHelp(again, h.cube);
+    // the cube is still at the case: nothing to turn to get there
+    expect(asked.phase).toBe("shown");
+    const over = askHelp(asked, h.cube);
     expect(over.phase).toBe("done");
     expect(over.skipped).toBe(true);
+  });
+  test("lost in the middle: what was turned is taken back", () => {
+    const h = make(follow(follow(follow(start("F2L 25", "FR")))), physicalAlg(frame, "R U F"));
+    const asked = askHelp({ ...h.run, turned: [...h.run.turned, ...["U", "U", "U", "U"].map((move) => ({ move, t: 0 }))] }, h.cube);
+    expect(asked.phase).toBe("setup");
+    expect(asked.leg!.tokens).toEqual(["F'", "U'", "R'"]);
+    expect(follow({ ...h, run: asked }).run.phase).toBe("shown");
   });
   test("a top layer turned on between two tries is a new way there, not a mistake", () => {
     let h = follow(follow(start("F2L 25", "FR")));

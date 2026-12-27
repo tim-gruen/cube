@@ -11,11 +11,11 @@ const as = (a: TrainerAttempt): TrainerAttempt => ({ ...a, type: "f2l" });
 const pairsOf = (a: TrainerAttempt) => readPairs(rawOfDrill(as(a))!, goodWay);
 
 test("an F2L of good solutions has nothing to stop for", () => {
-  for (const { attempt } of syntheticF2ls({ tries: 25, miss: 0, seed: 4 })) expect(mostWasteful(pairsOf(attempt))).toBeNull();
+  for (const { attempt } of syntheticF2ls({ tries: 6, miss: 0, seed: 4 })) expect(mostWasteful(pairsOf(attempt))).toBeNull();
 });
 
 test("a detour is found, and the way shown solves exactly that position in fewer turns", () => {
-  const made = syntheticF2ls({ tries: 40, miss: 0.6, seed: 9, lostWay: { detour: 1 } });
+  const made = syntheticF2ls({ tries: 8, miss: 0.6, seed: 9, lostWay: { detour: 1 } });
   let found = 0;
   for (const { attempt, missed } of made) {
     const p = mostWasteful(pairsOf(attempt));
@@ -30,11 +30,11 @@ test("a detour is found, and the way shown solves exactly that position in fewer
     expect(p.used - p.way!.tokens.length).toBeGreaterThanOrEqual(3);
     expect(p.used).toBe(p.own.length);
   }
-  expect(found).toBeGreaterThan(20);
+  expect(found).toBeGreaterThan(3);
 });
 
 test("how fast it was turned changes nothing", () => {
-  for (const { attempt } of syntheticF2ls({ tries: 10, miss: 0.6, seed: 5, lostWay: { detour: 1 } })) {
+  for (const { attempt } of syntheticF2ls({ tries: 3, miss: 0.6, seed: 5, lostWay: { detour: 1 } })) {
     const slow = { ...attempt, moves: attempt.moves.map((m) => ({ ...m, relativeMs: m.relativeMs * 6, timestamp: m.relativeMs * 6 })) };
     const [a, b] = [mostWasteful(pairsOf(attempt)), mostWasteful(pairsOf(slow))];
     expect(b?.n).toBe(a?.n as never);

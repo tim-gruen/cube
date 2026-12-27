@@ -348,8 +348,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
       kind: "drill",
       how: [
         `Hold the cube still. ${slots.map((s) => `The ${SLOT_WORD[s]} slot opens and closes with ${SLOT_TURNS[s]}.`).join(" ")}`,
-        "Do the first five slowly. If you had to think, or turned the whole cube, look that case up under Algorithms, F2L.",
-        "Do the way you found five times, then go on at solving speed.",
+        "Do the first five slowly, without turning the whole cube. After that at solving speed.",
+        "Too slow, and there is a shorter way? It is shown right after, and you do it three times.",
       ],
       cue: slots.some((s) => s[0] === "B") ? "Hold the cube still and put back pairs in from where they are." : `Take ${slotsText(slots)} pairs without a second look.`,
       exercise: { skill: `slots:${slots.join("+")}` },
@@ -379,7 +379,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Try the pair from where you are. The back right slot opens and closes with R' and R, the back left slot with L and L'.",
-      "No way from there? Look that case up under Algorithms, F2L: every slot has its own.",
+      "No way from there? After a try that was too slow you see a shorter one, and do it three times.",
       "You do turn the cube? Find the corner and the edge before, never after.",
     ],
     cue: "Hold the cube still. You have to turn it? Find both pieces before.",
@@ -391,8 +391,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Take your time: decide the whole way for a pair before its first turn.",
-      "Count the turns. A pair that took more than 8: look it up under Algorithms, F2L.",
-      "Do the shorter way five times before the next F2L.",
+      "After each F2L you see the pair that took too many turns, and a shorter way.",
+      "Do it three times. The cube is brought there for you.",
     ],
     cue: "Decide the whole way for a pair before its first turn.",
     exercise: { skill: "slots:moves" },
@@ -418,7 +418,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
       : [
           "Find both pieces, then decide the whole way for the pair, before its first turn.",
           "Turn it as slowly as you need to get through without a stop.",
-          "Stopped anyway? Look that case up under Algorithms, F2L, and do it five times.",
+          "A pair took too many turns? A shorter way is shown right after, and you do it three times.",
         ],
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
@@ -548,8 +548,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Decide the whole way for a pair before its first turn, as slowly as you need.",
-      "Took a turn back? Look that case up under Algorithms, F2L, right away.",
-      "Do it five times, then go on.",
+      "Took turns back? The pair is shown right after, with a way that needs none of them.",
+      "Do it three times. The cube is brought there for you.",
     ],
     cue: "Decide the whole way for a pair before its first turn.",
     exercise: { skill: "slots:moves" },

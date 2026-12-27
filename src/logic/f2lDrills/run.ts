@@ -22,7 +22,7 @@
 
 import { type Frame, type Move, type State, applyMoves, checks, formatAlg, invert, parseAlg, simplify, solvedState, statesEqual, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { F2L_WAYS } from "../f2lPatterns/cases";
-import { clearlyBetter, goodSolution, positionOf, withAuf } from "../f2lPatterns/good";
+import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../f2lPatterns/good";
 import { followSequence } from "../cubecoreSequence";
 import { type FollowView, type Leg, followView } from "../followCube";
 import { heldAlg } from "../frameView";
@@ -41,6 +41,8 @@ const SLACK = 1;
 const LOST = 8;
 /** The setup may take this many turns more than the way backwards, to be another one. */
 const SETUP_MORE = 2;
+/** Lost: what was turned is taken back if it was no more than this, else the solver finds a way. */
+const UNDO_MAX = 14;
 /** Off the setup by so many turns: a new way there. */
 const REPLAN_AFTER = 4;
 
@@ -129,10 +131,17 @@ export function startRun(task: PairTask, cube: State, test: boolean, random: () 
   return plan({ task, phase: "planning", leg: null, from: null, turned: [], right: 0, need: test ? 1 : RIGHT, show: !test, test, last: null, tries: 0, skipped: false }, cube, random);
 }
 
-/** The short way to the position from a finished F2L; else "planning", and the solver has to find one to `target`. */
-function plan(r: Run, cube: State, random: () => number = Math.random): Run {
-  const { frame, setups } = r.task;
+/**
+ * The short way to the position: nothing where the cube is at it already,
+ * what was `turned` taken back, or from a finished F2L a way of the case
+ * backwards. Else "planning", and the solver has to find one to `target`.
+ */
+function plan(r: Run, cube: State, random: () => number = Math.random, turned: readonly Turned[] = []): Run {
+  const { frame, setups, slot, way } = r.task;
   const base: Run = { ...r, leg: null, turned: [], from: null, phase: "planning" };
+  if (solves(view(cube, frame), slot, way.tokens)) return begin({ ...base, from: cube });
+  const undo = r.from && turned.length ? invert(simplify(parseAlg(turned.map((m) => m.move).join(" ")))) : [];
+  if (undo.length && undo.length <= UNDO_MAX && statesEqual(applyMoves(cube, undo), r.from!)) return planned(base, cube, undo);
   if (!checks.f2lSolved(view(cube, frame))) return base;
   const back = invert(parseAlg(physicalAlg(frame, setups[Math.floor(random() * setups.length)])));
   return planned(base, cube, back);
@@ -141,7 +150,7 @@ function plan(r: Run, cube: State, random: () => number = Math.random): Run {
 export const target = (r: Run): State => applyMoves(solvedState(), invert(parseAlg(physicalAlg(r.task.frame, r.task.way.tokens.join(" ")))));
 export function planned(r: Run, cube: State, moves: readonly Move[]): Run {
   const from = applyMoves(cube, [...moves]);
-  if (!moves.length) return begin({ ...r, from });
+  if (!moves.length) return begin({ ...r, from: cube });
   return { ...r, phase: "setup", from, leg: { tokens: moves.map((m) => heldAlg([m], r.task.frame)), start: cube, turns: [] } };
 }
 const begin = (r: Run): Run => ({ ...r, phase: r.show ? "shown" : "alone", turned: [], leg: r.show ? { tokens: r.task.way.written.split(" "), start: r.from!, turns: [] } : null });
@@ -187,7 +196,7 @@ function over(r: Run, how: Outcome["how"], cube: State, random: () => number): R
   // a test that went wrong: from here on it is learned
   if (how !== "right" && r.need < RIGHT) next.need = RIGHT;
   if (right >= next.need) return { ...next, phase: "done", leg: null };
-  return plan(next, cube, random);
+  return plan(next, cube, random, how === "lost" ? r.turned : []);
 }
 
 /** Four turns of the bottom face: without the way that asks for it, with it that is enough of this pair. */
