@@ -1,7 +1,7 @@
 /** The ladder of the lookahead drill, tried on made-up solvers whose weakness is known. */
 
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { FRAMES, type State, applyMove, applyMoves, checks, decodeState, formatAlg, invert, parseAlg, view } from "@wodzik/cubecore/core";
+import { FRAMES, type State, applyMove, applyMoves, checks, decodeState, formatAlg, invert, parseAlg, solvedState, view } from "@wodzik/cubecore/core";
 import { SCRAMBLE_PRESETS, randomState } from "@wodzik/cubecore/solve";
 import { type F2lOptions, type LostWay, syntheticF2ls } from "../../testing/syntheticF2l";
 import { rng } from "../../testing/syntheticHistory";
@@ -11,10 +11,16 @@ import { frameForBottom } from "../trainerCatalog";
 import { withoutAsking } from "./asked";
 import { judgeFree, ownTurnMs } from "./free";
 import { judge } from "./judge";
-import { type Miss, missOf, nextText, rowOfTry } from "./next";
+import { type Miss, missOf, nextText, rowOfTry, showsHow } from "./next";
 import { type DayTry, GOOD, STEPS, STOP_AFTER, type Step, TRIES, lostBadly, nextStep } from "./steps";
 import { filledAt, viewsOf } from "./turns";
-import { fact, headline, lineParts, moveText } from "./words";
+import { INSIDE } from "../practice/howTo";
+import { heldSlot } from "../f2lPatterns/held";
+import { rawOfAttempt } from "../f2lPatterns/rows";
+import { readF2l } from "../f2lPatterns/read";
+import { insideStop } from "./insideStop";
+import { withNext } from "./shown";
+import { askedOf, fact, headline, lineParts, moveText } from "./words";
 import { advance, standing, wayOut } from "./wayOut";
 
 const DAY = 86_400_000;
@@ -171,10 +177,63 @@ describe("the steps without a beat", () => {
       else {
         expect(v.why).toBe("inside");
         seen.add(missOf(v, "find")!);
-        expect(fact(v)).toMatch(/\d\.\d.s (for|in the middle of) [a-z]+-[a-z]+\.$/);
+        expect(fact(v)).toMatch(/\d\.\d.s (for [a-z]+-[a-z]+|in the (first|second|third|last) pair, [a-z]+-[a-z]+)\.$/);
       }
     }
     expect(seen.has("inside")).toBe(true);
+  });
+  test("a stop inside a pair is answered with that pair, never with the next one", () => {
+    const why: Record<string, number> = {};
+    for (const t of tries("find", { tries: 12, miss: 0, seed: 31 })) {
+      const raw = (moves: typeof t.input.moves) => rawOfAttempt({ ...t.a, moves, pace: 60_000 / ownTurnMs(t.input) })!;
+      for (let i = 0; i < t.input.moves.length - 1; i += 3) {
+        const moves = t.input.moves.map((m, k) => ({ ...m, relativeMs: m.relativeMs + (k > i ? 1500 : 0) }));
+        const v = judgeFree({ ...t.input, moves });
+        if (missOf(v, "find") !== "inside") continue;
+        const at = v.inside.reduce((a, x) => (x.waitMs > a.waitMs ? x : a));
+        const s = insideStop(raw(moves), { pair: at.pair, ms: at.waitMs })!;
+        expect(s.pair).toBe(at.pair);
+        expect(fact(v)).toContain(s.colours);
+        expect(s.next).not.toMatch(/next|corner|look/);
+        why[String(s.why)] = (why[String(s.why)] ?? 0) + 1;
+        expect(nextText({ verdict: v, step: "find", row: null, statements: [], misses: [], inside: s })).toBe(s.next);
+        // the case is known to stop them: that goes first
+        const id = readF2l({ ...t.input, moves, beat: 500 }).pairs.find((p) => p.n === at.pair)!.good?.caseId;
+        if (id) expect(insideStop(raw(moves), { pair: at.pair, ms: at.waitMs, halting: [id] })).toMatchObject({ why: "case", next: INSIDE.case(id) });
+      }
+    }
+    expect(why.start).toBeGreaterThan(5);
+    expect(why.end).toBeGreaterThan(5);
+  });
+  test("a shorter way is written for the front right, and does the pair", () => {
+    // F2L 14 in 11 turns, at the back left
+    const own = "U L U U L' U L U U L' U L U' L'";
+    const frame = frameForBottom("D");
+    const start = applyMoves(solvedState(), invert(parseAlg(own)));
+    const raw = { id: "x", at: 0, src: "drill" as const, pace: 120, start, frame, moves: own.split(" ").map((move, i) => ({ move, relativeMs: i * 500 + (i > 6 ? 1500 : 0) })), crossMs: null, rotations: [], grip: () => null };
+    const s = insideStop(raw, { ms: 1500 });
+    if (s?.why === "way") {
+      const [, used, n, alg] = s.next.match(/^It took (\d+) turns, (\d+) are enough\. With the pair at the front right: (.+)\.$/)!;
+      expect(Number(used)).toBeGreaterThan(Number(n) + 1);
+      expect(alg.split(" ")).toHaveLength(Number(n));
+      const held = FRAMES.find((f) => f.face.D === "D" && heldSlot("BL", frame, f) === "FR")!;
+      expect(s.colours).toMatch(/^[a-z]+-[a-z]+$/);
+      expect(checks.f2lSolved(applyMoves(view(start, held), alg))).toBe(true);
+    } else throw new Error(`no shorter way: ${JSON.stringify(s)}`);
+  });
+  test("the demo of the next pair is offered for a wait for it, and only for that", () => {
+    expect((["stop", "change", "asked", "next", "peek"] as const).every(showsHow)).toBe(true);
+    expect((["inside", "lost", "wrong", "slow", "turns", null] as const).some(showsHow)).toBe(false);
+  });
+  test("without the next pair a try is not passed while pairs are shown: two of three will do", () => {
+    const v = tries("find", { tries: 1, miss: 0, seed: 11 })[0].v;
+    const es = (had: number, n: number) => Array.from({ length: n }, (_, i) => ({ slot: "FR" as const, pair: i + 2, had: i < had, why: null, took: null }));
+    expect([withNext(v, es(3, 3)), withNext(v, es(2, 3)), withNext(v, [])].every((x) => x.passed)).toBe(true);
+    for (const x of [withNext(v, es(1, 3)), withNext(v, es(1, 2)), withNext(v, es(0, 1))]) {
+      expect(x).toMatchObject({ passed: false, why: "next" });
+      expect(nextText({ verdict: x, step: "find", row: null, statements: [], misses: [] })).toBe("Show one only when you see its corner and its edge.");
+    }
+    expect([askedOf("find", true), askedOf("find", false)]).toEqual(["The next pair found, and no stop inside this one", "No stop inside a pair and no turns for nothing"]);
   });
   test("the own speed is found under a hand's noise", () => {
     const [t] = tries("two", { tries: 1, miss: 0, pace: 120, seed: 2 });

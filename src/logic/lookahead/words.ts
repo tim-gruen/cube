@@ -58,6 +58,9 @@ export function whereText(g: PairGap, v: Verdict): string {
 }
 export const worstInside = (v: Verdict) => v.inside.reduce<Verdict["inside"][number] | null>((a, g) => (!a || g.waitMs > a.waitMs ? g : a), null);
 
+/** "You stopped 0.8 s in the third pair, green-red." */
+export const stoppedIn = (ms: number, pair: number, colours: string) => `You stopped ${sec(ms)} in the ${pairName(pair)} pair${colours && `, ${colours}`}.`;
+
 /** The one fact. */
 export function fact(v: Verdict): string {
   if (v.why === "asked") return v.asked[0].slot ? `You asked for ${pairColours(v.asked[0].slot, v)}.` : "You asked for a pair.";
@@ -66,8 +69,10 @@ export function fact(v: Verdict): string {
     const i = worstInside(v)!;
     const slot = v.pairs[pairIndex(v, i.pair)]?.slots[0];
     const name = slot ? pairColours(slot, v) : `the ${pairName(i.pair)} pair`;
-    return i.before ? `You turned the top, then looked ${sec(i.waitMs)} for ${name}.` : `You stopped ${sec(i.waitMs)} in the middle of ${name}.`;
+    return i.before ? `You turned the top, then looked ${sec(i.waitMs)} for ${name}.` : stoppedIn(i.waitMs, i.pair, slot ? name : "");
   }
+  // which pairs, says hadText
+  if (v.why === "next") return "You did not have the next pair.";
   if (v.why === "lost") return lostText(worstLost(v)!);
   if (v.why === "slow") return `${judgedTime(v.timeMs - v.limitMs!, 0)} slower than the beat.`;
   if (v.needed === null) return `${v.turns} turns.`;
@@ -124,6 +129,10 @@ function greyed(parts: readonly SolveLinePart[], l: LostMoment, label?: string):
 }
 
 // ─── the steps ───
+
+/** What a try has to show, for "…, in 6 of 8". `show`: the next pair is asked for with the cube, so it is what counts. */
+export const askedOf = (step: Exclude<Step, "beat">, show: boolean): string =>
+  step === "two" ? "No stop from the first pair to the second and from the third to the last and no turns for nothing" : show ? "The next pair found, and no stop inside this one" : "No stop inside a pair and no turns for nothing";
 
 /** What it is, for somebody who has never heard the word. */
 export const WHAT = "Lookahead is finding the next pair while you turn this one.";
