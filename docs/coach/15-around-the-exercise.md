@@ -90,6 +90,31 @@ Six pictures (`practice/KindSymbol`, `exerciseKind`), the same on the plan, in t
 from the front, with what it is about lit in that stage's colour. Solves have a clock in the corner; slow ones and the
 warm-up a crossed out one.
 
+## Colours and pictures in the text
+
+`<Named>{sentence}</Named>` (`practice/Named`) is the one place for it. The logic goes on returning plain sentences, which
+are tested, stored and read out; `logic/practice/named` finds in them what is on the cube, and each is shown beside its
+words, once per text:
+
+| In the sentence | Shown |
+| --- | --- |
+| "blue-red", "white side", "white-green-red corner" | the stickers |
+| "back left", "both back slots" | the place on a small cube from above, the front at the bottom |
+| Cross, F2L, OLL, PLL | the word in the colour of its solve line (darker on the light page) |
+
+The words always stay. Whatever is new and says something about the cube goes through `Named`; a bare pair without words
+is `Stickers`. "Dot, line, L or cross" is a shape on top and stays plain.
+
+Pictures instead of words, or in the place of another picture:
+
+- Where to look: a cue that names a place has a picture of it (`logic/practice/lookAt`, `practice/LookPicture`), numbered
+  where one comes after the other. It takes the place of the large symbol while a round begins, and in Lookahead it stands
+  beside the cue before the first turn.
+- "Four times": a side in its colour, turned round (`practice/FourTimes`), beside every sentence about that gesture.
+- The first time the next pair is to be shown, a cube from above says how each slot is lifted. It replaced "Front right is
+  R R'", which left three slots open.
+- Passed and missed: dots (`practice/Tally`) at the end of a block and of a set of F2Ls.
+
 ## In one window
 
 What matters now is in the window without scrolling, on a MacBook too: with the dock, tabs and bookmarks 1440 x 700 is

@@ -41,6 +41,8 @@ import { sideName } from "../practice/NextButton";
 import { OverlayModal } from "../OverlayModal";
 import { HELD_CAMERA } from "./StepPlayer";
 import { TokenChunks } from "./TokenChunks";
+import { Named } from "../practice/Named";
+import { TurnRound } from "../practice/FourTimes";
 
 export interface FollowOnCubeProps {
   /** Physical cube state the solution starts from. */
@@ -238,18 +240,18 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
         <div className="flex min-w-0 flex-col justify-between gap-5">
           {about && (
             <div className="flex flex-col gap-1.5" data-testid="follow-about">
-              <h3 className="text-[18px] font-semibold leading-snug text-balance text-white sm:text-[22px]">{about.title}</h3>
-              {about.text && <p className="text-[15px] leading-snug text-pretty text-gray-300 sm:text-[18px]">{about.text}</p>}
+              <h3 className="text-[18px] font-semibold leading-snug text-balance text-white sm:text-[22px]"><Named>{about.title}</Named></h3>
+              {about.text && <p className="text-[15px] leading-snug text-pretty text-gray-300 sm:text-[18px]"><Named>{about.text}</Named></p>}
               {about.see?.map((x) => (
                 <p key={x} className="text-[15px] leading-snug text-gray-100 sm:text-[18px]">
-                  {x}
+                  <Named>{x}</Named>
                 </p>
               ))}
             </div>
           )}
           <div aria-live="assertive">
             <p className="min-h-8 text-[22px] leading-snug" style={undoing ? { color: "var(--insight-slow)" } : undefined}>
-              {line}
+              <Named>{line}</Named>
             </p>
             <p data-turn className={`min-h-[1em] font-bold leading-none tracking-tight ${about ? "text-[72px] sm:text-[128px]" : "text-[128px] sm:text-[200px]"}`} style={{ color: undoing ? "var(--insight-slow)" : "var(--move-current)" }}>
               {live && session ? view?.turn : state.phase === "done" && <span className={`text-gray-100 ${about ? "text-[48px]" : "text-[72px]"}`}>Done</span>}
@@ -268,6 +270,7 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
           )}
           {next && session && (
             <p className="text-[15px] leading-snug text-gray-400">
+              <TurnRound side={bottom} />
               Turn the {sideName(bottom)} side four times {next.what ? `to go on to ${next.what}` : "to close this"}.
             </p>
           )}

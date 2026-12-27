@@ -18,6 +18,7 @@ import { helpTitle, helpWhere } from "../../logic/lookahead/words";
 import { focusMask } from "../../logic/stepFocus";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { HELD_CAMERA } from "../player/StepPlayer";
+import { Named } from "../practice/Named";
 
 export interface Help {
   way: Way;
@@ -40,7 +41,7 @@ export function WayOut({ help, tokens, state, frame, held }: { help: Help; token
         <CubeVisualisation ref={picture} orientation={held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
       </div>
       <div className="flex min-w-0 flex-col gap-4" aria-live="polite">
-        <p className="text-[28px] font-semibold leading-tight text-white">{helpTitle(way.slot, frame)}</p>
+        <p className="text-[28px] font-semibold leading-tight text-white"><Named>{helpTitle(way.slot, frame)}</Named></p>
         {shown ? (
           <>
             <p data-turn className="text-[112px] font-bold leading-none tracking-tight sm:text-[160px]" style={{ color: "var(--move-current)" }}>
@@ -50,7 +51,7 @@ export function WayOut({ help, tokens, state, frame, held }: { help: Help; token
           </>
         ) : (
           <>
-            <p className="max-w-prose text-[22px] leading-snug text-gray-200">{helpWhere(way, name)}</p>
+            <p className="max-w-prose text-[22px] leading-snug text-gray-200"><Named>{helpWhere(way, name)}</Named></p>
             <p className="max-w-prose text-[22px] leading-snug text-gray-400">Find it on your cube.</p>
           </>
         )}

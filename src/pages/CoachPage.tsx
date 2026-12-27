@@ -32,6 +32,7 @@ import { Fold, More, QUIET } from "../components/coach/parts";
 import { howOf, practiceKey } from "../logic/practice/howTo";
 import { openTurns } from "../services/drillNav";
 import { openTab } from "../services/tabNav";
+import { Named } from "../components/practice/Named";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const weaknessOf = (plan: StoredPlan | null) => {
@@ -90,7 +91,7 @@ export default function CoachPage() {
         <div className="flex min-w-0 flex-col gap-5">
           <h1 data-now="title" className="text-[28px] font-semibold leading-tight tabular-nums text-white sm:text-[40px]">{title}</h1>
           <GoalLine gap={c.gap} />
-          {why && <p data-now="why" className="max-w-prose text-lg leading-snug text-pretty text-gray-200">{why}</p>}
+          {why && <p data-now="why" className="max-w-prose text-lg leading-snug text-pretty text-gray-200"><Named>{why}</Named></p>}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -124,7 +125,7 @@ export default function CoachPage() {
           <div className="flex flex-col border-b border-white/10">
             <WhyAndHow plan={c.plan} />
             <Fold title="More about your solves">
-              {better && <p className="max-w-prose text-lg font-semibold text-white">{changeText(better, c.level, c.gap)}</p>}
+              {better && <p className="max-w-prose text-lg font-semibold text-white"><Named>{changeText(better, c.level, c.gap)}</Named></p>}
               {c.week && <Week week={c.week} practised={c.practised} said={better} />}
               <div className="flex flex-col">
                 {others.length > 0 && (

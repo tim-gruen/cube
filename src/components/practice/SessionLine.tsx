@@ -23,6 +23,10 @@ import { afterBlock, afterWords, isHeld, justBegun, leave } from "../../services
 import { QUIET } from "../crossTraining/ui";
 import { KindSymbol } from "./KindSymbol";
 import { NextButton } from "./NextButton";
+import { Named } from "./Named";
+import { LookPicture } from "./LookPicture";
+import { Tally } from "./Tally";
+import { lookAt } from "../../logic/practice/lookAt";
 
 /** The block this page was opened for is finished, or its round with a miss that is to be read: going on is then the page's main button (`afterBlock`). */
 export function useBlockDone(running: string | null): boolean {
@@ -62,27 +66,34 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
   const clock = stored?.spec.type !== "solves" ? undefined : isSlowSet(stored) || isWarmUp(stored) ? ("slow" as const) : ("timed" as const);
   const how = blockHow(id);
   const cue = noCue ? "" : how ? cueFor(how) : block.why;
+  // where to look says more than what kind of exercise it is
+  const look = how && !noCue ? lookAt(how) : null;
   const goal = block.goal && `${block.goal}.`;
   return (
     <div data-testid="block" className={turning ? "invisible" : ""}>
-      <Row symbol={kind && <KindSymbol kind={kind} size={22} className={first ? "sm:hidden" : ""} />} count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done && over ? undefined : leave} />
+      <Row symbol={kind && <KindSymbol kind={kind} size={22} className={first && !look ? "sm:hidden" : ""} />} count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done && over ? undefined : leave} />
       {first && (
         <div className={`mt-2 flex items-start gap-5 ${looking ? "max-lg:hidden lg:invisible" : ""}`}>
-          {kind && <KindSymbol kind={kind} size={56} clock={clock} className="mt-1 max-sm:hidden" />}
+          {look ? <LookPicture look={look} className="mt-1" /> : kind && <KindSymbol kind={kind} size={56} clock={clock} className="mt-1 max-sm:hidden" />}
           <div className="flex min-w-0 max-w-[46ch] flex-col gap-1 text-[22px] leading-snug text-pretty">
-            <p className="text-white">{goal}</p>
-            {cue && cue !== block.goal && <p className="text-gray-300">{cue}</p>}
+            <p className="text-white"><Named>{goal}</Named></p>
+            {cue && cue !== block.goal && <p className="text-gray-300"><Named>{cue}</Named></p>}
           </div>
         </div>
       )}
       {block.note && !done && !brief && (
         <p className={`mt-2 max-w-[46ch] text-[22px] leading-snug text-gray-100 ${looking ? "max-lg:hidden lg:invisible" : ""}`} role="status">
-          {block.note}
+          <Named>{block.note}</Named>
         </p>
       )}
       {done && (
         <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-3">
-          {over && <p className="py-2 text-[22px] text-gray-100 tabular-nums">Done, {block.passed} passed.</p>}
+          {over && (
+            <p className="flex min-h-12 flex-wrap items-center gap-x-4 text-[22px] text-gray-100 tabular-nums">
+              {block.target <= 25 && block.passed <= block.done && <Tally passed={block.passed} done={block.done} />}
+              {block.passed} passed
+            </p>
+          )}
           <NextButton label={afterWords()} onClick={afterBlock} bottom={bottom} main />
         </div>
       )}
@@ -98,7 +109,7 @@ function Row({ symbol, count = "", goal = "", onStop }: { symbol?: ReactNode; co
         {symbol}
         {count}
       </p>
-      <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-7 text-gray-400 max-sm:leading-snug">{goal}</p>
+      <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-7 text-gray-400 max-sm:leading-snug"><Named>{goal}</Named></p>
       {onStop && (
         <button className={`${QUIET} -mr-3 shrink-0`} onClick={onStop}>
           Stop

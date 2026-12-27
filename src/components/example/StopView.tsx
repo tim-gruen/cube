@@ -11,17 +11,17 @@ import type { PairSlot } from "../../logic/lookahead/turns";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import type { FollowOnCubeProps } from "../player/FollowOnCube";
 import { StepPlayer } from "../player/StepPlayer";
+import { Named, Stickers } from "../practice/Named";
 
 export type FollowRequest = Pick<FollowOnCubeProps, "caseState" | "frame" | "tokens" | "steps" | "mask" | "camera" | "about">;
 
-const COLOURS = new Map(BOTTOM_COLOURS.map(([face, name, css]) => [face, { name: name.toLowerCase(), css }]));
+const COLOURS = new Map(BOTTOM_COLOURS.map(([face, name]) => [face, name.toLowerCase()]));
 /** A pair by its two colours: "back left" depends on the grip, these do not. */
 export function PairSwatch({ faces }: { faces: readonly [Face, Face] }) {
   const [a, b] = faces.map((f) => COLOURS.get(f)!);
   return (
-    <span role="img" aria-label={`${a.name} and ${b.name}`} className="inline-flex shrink-0 overflow-hidden rounded-[3px] ring-1 ring-black/40">
-      <span className="size-4" style={{ background: a.css }} />
-      <span className="size-4" style={{ background: b.css }} />
+    <span role="img" aria-label={`${a} and ${b}`} className="inline-flex">
+      <Stickers faces={faces} size="1rem" />
     </span>
   );
 }
@@ -69,12 +69,12 @@ export function StopView({ stop, onLine }: { stop: Stop; onLine: (of: OnCube) =>
   return (
     <div className="flex flex-col gap-4" data-testid="stop">
       <div className="flex flex-col gap-1">
-        <h3 className="text-[22px] font-semibold leading-snug text-balance text-white sm:text-[28px]">{stop.title}</h3>
-        <p className="max-w-prose text-[18px] leading-snug text-pretty text-gray-300">{stop.text}</p>
+        <h3 className="text-[22px] font-semibold leading-snug text-balance text-white sm:text-[28px]"><Named>{stop.title}</Named></h3>
+        <p className="max-w-prose text-[18px] leading-snug text-pretty text-gray-300"><Named>{stop.text}</Named></p>
         {stop.see && (
           <ul className="flex flex-col gap-1 text-[18px] leading-snug text-gray-100">
             {stop.see.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}><Named>{x}</Named></li>
             ))}
           </ul>
         )}

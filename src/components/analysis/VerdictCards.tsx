@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Play } from "lucide-react";
 import type { Verdict, VerdictItem } from "../../logic/insights/types";
 import { type VerdictRest, ordinal, sec } from "../../logic/insights/verdict";
+import { Named } from "../practice/Named";
 
 interface VerdictCardsProps {
   verdict: Verdict;
@@ -36,13 +37,13 @@ function GoodRow({ item }: { item: VerdictItem }) {
   return (
     <div className="py-2 text-[15px]">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 font-semibold text-gray-100">{item.title}</span>
+        <span className="min-w-0 flex-1 font-semibold text-gray-100"><Named>{item.title}</Named></span>
         <span className="tabular-nums" style={{ color: "var(--insight-fast)" }}>
           {MINUS}
           {sec(item.ms)} s
         </span>
       </div>
-      <p className="text-gray-400">{item.evidence}</p>
+      <p className="text-gray-400"><Named>{item.evidence}</Named></p>
     </div>
   );
 }
@@ -64,7 +65,7 @@ function BadRow({
   return (
     <div className={`-mx-2 rounded-md px-2 py-2 ${selected ? "bg-white/[0.06]" : ""}`}>
       <div className="flex items-baseline gap-2 text-[15px]">
-        <span className="min-w-0 flex-1 font-semibold text-gray-100">{item.title}</span>
+        <span className="min-w-0 flex-1 font-semibold text-gray-100"><Named>{item.title}</Named></span>
         <span className={`tabular-nums ${muted ? "text-gray-400" : ""}`} style={muted ? undefined : { color: "var(--insight-slow)" }}>
           +{sec(item.ms)} s
         </span>

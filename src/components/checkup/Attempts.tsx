@@ -36,6 +36,8 @@ import { MoveSequenceDisplay } from "../MoveSequenceDisplay";
 import { QUIET } from "../coach/parts";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
+import { Named } from "../practice/Named";
+import { TurnRound } from "../practice/FourTimes";
 
 /** No turn for this long with the F2L still in: that was the algorithm, solved or not. */
 const REST_MS = 900;
@@ -308,7 +310,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
           Part {part} of {run.ll.length ? 3 : 2}, {count}. About {minutesLeft(run)} min left.
         </p>
         <h1 className="text-[28px] font-semibold leading-tight text-white">{title}</h1>
-        <p className="max-w-[44ch] text-pretty text-[22px] leading-snug text-gray-200">{text}</p>
+        <p className="max-w-[44ch] text-pretty text-[22px] leading-snug text-gray-200"><Named>{text}</Named></p>
         {times.length > 0 && (
           <p className="flex flex-wrap gap-x-5 text-[22px] tabular-nums text-gray-300">
             {times.map((t, i) => (
@@ -316,7 +318,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
             ))}
           </p>
         )}
-        {note && <p className="text-[18px] text-gray-200">{note}</p>}
+        {note && <p className="text-[18px] text-gray-200"><Named>{note}</Named></p>}
       </div>
 
       {!cube.connected ? (
@@ -372,6 +374,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       <div className={`mt-auto flex flex-col gap-1 ${turning && !stuck ? "invisible" : ""}`}>
         {/* while scrambling the four turns would only be turns too many */}
         <p className={`${stuck ? "text-[22px] text-white" : "text-[15px] text-gray-400"} ${phase === "scramble" ? "invisible" : ""}`}>
+          <TurnRound side={bottom} />
           {next.task === "ll" ? `You do not know the case? Turn the ${bottom} side four times to go on.` : next.task === "cross" ? `Cannot finish it? Turn the ${bottom} side four times to go on.` : `Something went wrong? Turn the ${bottom} side four times and do it again.`}
         </p>
         <button className={`${QUIET} -ml-3 self-start font-normal`} onClick={onStop}>

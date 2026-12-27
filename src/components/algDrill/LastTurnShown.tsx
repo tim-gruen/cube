@@ -6,6 +6,7 @@ import { type LastTurnName, type Reference, colourSide, references, ruleOf, stic
 import type { View } from "../../logic/recognition/cues";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { CueCube } from "./CueCube";
+import { Named } from "../practice/Named";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const SIDE: Record<string, Face> = { front: "F", right: "R", back: "B", left: "L" };
@@ -61,7 +62,7 @@ export function LastTurnShown({ view, reference, turn, hold }: { view: View; ref
       <CueCube kind="pll" view={view} frame={hold} marked={[reference.at]} centres className="w-full" />
       <div className="flex max-w-[34ch] flex-col gap-2 text-pretty">
         <p className="text-[15px] text-gray-400">What showed it before you started</p>
-        <p className="text-[18px] leading-snug text-gray-100">{shownText(view, reference, turn, hold)}</p>
+        <p className="text-[18px] leading-snug text-gray-100"><Named>{shownText(view, reference, turn, hold)}</Named></p>
       </div>
     </div>
   );

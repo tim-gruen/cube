@@ -12,6 +12,7 @@ import { SolveLine } from "../SolveLine";
 import { shadesOf } from "../stageGroups";
 import { QUIET } from "../crossTraining/ui";
 import { CueCube } from "./CueCube";
+import { Named } from "../practice/Named";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const EDGES: Record<EdgeShape, string> = { none: "a dot, no edge", line: "a line", corner: "an L", all: "a cross" };
@@ -48,7 +49,7 @@ export function FlowResult({ t, moves, state, frame, mark, bare = false }: Props
     <div className="flex flex-col gap-4" data-testid="result" data-passed={passed}>
       <div>
         <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">
-          {name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : `${judgedTime(waitMs!, mark)} before the ${PART[kind]}`}
+          <Named>{name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : `${judgedTime(waitMs!, mark)} before the ${PART[kind]}`}</Named>
         </p>
         {title && (
           <p className="mt-2 text-[18px] text-gray-300 tabular-nums">

@@ -10,6 +10,7 @@ import type { StoredPlan } from "../../logic/coach/types";
 import { howOf, practiceKey } from "../../logic/practice/howTo";
 import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More } from "./parts";
+import { Named } from "../practice/Named";
 
 /** To be read in passing: what was seen, what it costs, how sure that is. */
 function basis(f: Finding): string {
@@ -23,7 +24,7 @@ function basis(f: Finding): string {
 function One({ f }: { f: Finding }) {
   return (
     <li className="flex max-w-prose flex-col gap-1">
-      <span className="text-lg leading-snug text-gray-100">{f.title}</span>
+      <span className="text-lg leading-snug text-gray-100"><Named>{f.title}</Named></span>
       {f.skill && f.how && (
         <div className="mt-1">
           <PracticeButton how={f.how} why={f.title} part={f.part} />
@@ -31,7 +32,7 @@ function One({ f }: { f: Finding }) {
       )}
       {f.how && <HowTo how={f.how} />}
       <More label="What this is based on">
-        <p className="text-[15px] leading-normal text-gray-400">{basis(f)}</p>
+        <p className="text-[15px] leading-normal text-gray-400"><Named>{basis(f)}</Named></p>
       </More>
     </li>
   );

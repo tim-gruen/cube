@@ -75,6 +75,7 @@ import { LastTurnShown } from "./LastTurnShown";
 import { frontColour } from "./CueCube";
 import { SeeResult, SeeTrend, WhatTellsIt } from "./SeeResult";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "./ExerciseSelect";
+import { Named } from "../practice/Named";
 
 /** No turn for this long after a last layer that is not the one asked for: that was the whole algorithm. */
 const REST_MS = 900;
@@ -569,7 +570,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
             {!alike && !started && !block && (
               <ol className="flex list-decimal flex-col gap-1 pl-5 max-w-prose text-[15px] text-gray-300 marker:text-gray-500">
                 {howTo({ id: lastTurn ? "auf-last" : flow ? `${kind}-before` : `${kind}-see` }).how.map((s) => (
-                  <li key={s}>{s}</li>
+                  <li key={s}><Named>{s}</Named></li>
                 ))}
               </ol>
             )}

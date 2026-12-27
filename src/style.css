@@ -506,3 +506,12 @@ html:has(.session-line) {
 [data-theme="light"] .rotation-mark-bg {
   background: rgb(245 158 11 / 0.16); /* amber-500 */
 }
+
+/* A stage of the solve named in a sentence (components/practice/Named): the
+   colour of its solve line, darker on the light page so that it reads as text. */
+.stage-word {
+  color: var(--stage-light);
+}
+[data-theme="light"] .stage-word {
+  color: color-mix(in srgb, var(--stage) 62%, black);
+}

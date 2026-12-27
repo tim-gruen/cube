@@ -152,7 +152,7 @@ export interface Prompt {
  * next pair is to be shown. `learn`: it has never been done, so how it is done.
  */
 export function prompt(step: Step, pairsIn: number | null, show = false, learn = false): Prompt | null {
-  const how = learn ? `Lift the slot of the ${pairsIn === null ? "second" : "later"} one and put it back. Front right is R R'. Then turn.` : `Show ${pairsIn === null ? "the second one" : "it"}, then turn.`;
+  const how = learn ? `Lift the slot of the ${pairsIn === null ? "second" : "later"} one and put it back. Then turn.` : `Show ${pairsIn === null ? "the second one" : "it"}, then turn.`;
   if (pairsIn === null)
     return step === "find"
       ? { title: "Find two pairs before you turn", line: show ? how : "Then turn the first one with your eyes on the second." }

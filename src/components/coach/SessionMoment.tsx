@@ -46,6 +46,9 @@ import { KindSymbol } from "../practice/KindSymbol";
 import { Quarters } from "../practice/Quarters";
 import { Tally } from "../practice/Tally";
 import { PRIMARY, QUIET } from "./parts";
+import { TurnRound } from "../practice/FourTimes";
+import { sideName } from "../practice/NextButton";
+import { Named } from "../practice/Named";
 
 export default function SessionMoment() {
   const m = useSyncExternalStore(onSessionMoment, sessionMoment);
@@ -74,8 +77,8 @@ function Round({ m }: { m: Extract<Moment, { kind: "round" }> }) {
           {block && <KindSymbol kind={exerciseKind(block)} size={BIG} clock={clockOf(block)} className="max-sm:hidden" />}
           {block && <KindSymbol kind={exerciseKind(block)} size={72} clock={clockOf(block)} className="self-start sm:hidden" />}
           <div className="flex min-w-0 flex-col gap-4">
-            <p className={HEAD}>{m.text.replace(/\.$/, "")}</p>
-            {m.think && <p className="max-w-[34ch] text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]">{m.think}</p>}
+            <p className={HEAD}><Named>{m.text.replace(/\.$/, "")}</Named></p>
+            {m.think && <p className="max-w-[34ch] text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]"><Named>{m.think}</Named></p>}
           </div>
         </div>
       </div>
@@ -140,10 +143,10 @@ function Next({ m }: { m: Extract<Moment, { kind: "next" }> }) {
         {block && <KindSymbol kind={exerciseKind(block)} size={BIG} clock={clockOf(block)} className="max-sm:hidden" />}
         <div className="flex min-w-0 flex-col gap-4">
           {block && <KindSymbol kind={exerciseKind(block)} size={72} clock={clockOf(block)} className="sm:hidden" />}
-          <h2 className={HEAD}>{m.name}</h2>
-          {m.say && <p className="max-w-[34ch] text-[22px] leading-snug text-pretty text-white sm:text-[28px]">{m.say}</p>}
-          <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-300">Goal: {m.goal}.</p>
-          {m.note && <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-400">{m.note}</p>}
+          <h2 className={HEAD}><Named>{m.name}</Named></h2>
+          {m.say && <p className="max-w-[34ch] text-[22px] leading-snug text-pretty text-white sm:text-[28px]"><Named>{m.say}</Named></p>}
+          <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-300">Goal: <Named>{`${m.goal}.`}</Named></p>
+          {m.note && <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-400"><Named>{m.note}</Named></p>}
           {hold && (
             <div className="flex items-center gap-3 text-[18px]" data-testid="hold">
               {turns ? <HoldCube frame={hold} from={was} size={104} /> : <HoldPicture frame={hold} size={30} />}
@@ -210,7 +213,14 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     if (m.kind === "lesson") skipLesson();
     else leave();
   };
-  const hint = !connected ? "" : m.kind === "voice" ? "Bottom four times is yes, any other side four times is no." : m.kind === "lesson" ? "Bottom four times goes through them, any other side four times goes straight to the exercise." : "Bottom four times does the same.";
+  const bottom = sideName(frameForBottom(bottomColour("cross")).face.D);
+  const hint: Says[] = !connected
+    ? []
+    : m.kind === "voice"
+      ? [[bottom, "Bottom four times: yes"], [null, "Any other side four times: no"]]
+      : m.kind === "lesson"
+        ? [[bottom, "Bottom four times: go through them"], [null, "Any other side four times: straight to the exercise"]]
+        : [[bottom, "Bottom four times does the same."]];
   return (
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
@@ -220,7 +230,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
             <div className="flex max-w-3xl flex-col gap-5">
               {m.sentences.map((s, k) => (
                 <p key={s} className={k === 0 ? "text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]" : "text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]"}>
-                  {s}
+                  <Named>{s}</Named>
                 </p>
               ))}
             </div>
@@ -229,14 +239,14 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
           ) : m.kind === "lesson" ? (
             <>
               <div className="flex max-w-[46ch] flex-col gap-3 text-[22px] leading-snug text-pretty text-gray-300">
-                {m.better && <p>{m.better}</p>}
-                {m.why && <p className="text-white">{m.why}</p>}
+                {m.better && <p><Named>{m.better}</Named></p>}
+                {m.why && <p className="text-white"><Named>{m.why}</Named></p>}
               </div>
-              <h2 className={HEAD}>{m.title}</h2>
+              <h2 className={HEAD}><Named>{m.title}</Named></h2>
               <ul className="flex max-w-[52ch] flex-col gap-3">
                 {m.moments.map((x) => (
                   <li key={x.solveId} className="text-[18px] leading-snug text-pretty text-gray-200 sm:text-[22px]">
-                    {x.title}
+                    <Named>{x.title}</Named>
                     {x.timeMs !== null && <span className="block text-[15px] text-gray-400">{solveTitle(x.at, x.timeMs)}</span>}
                   </li>
                 ))}
@@ -249,7 +259,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
             <button ref={button} data-now="go" className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={go}>
               {main}
             </button>
-            <Hint text={hint} turned={turned} />
+            <Hint says={hint} turned={turned} />
             {failed && <p className="text-[18px] text-gray-200">That could not be opened. Try once more.</p>}
             {m.kind !== "end" && (
               <div className="-ml-3 flex flex-wrap gap-2">
@@ -278,11 +288,17 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   );
 }
 
-function Hint({ text, turned }: { text: string; turned: { done: number } | null }): ReactNode {
-  if (!text) return null;
+type Says = readonly [side: string | null, words: string];
+function Hint({ says, turned }: { says: readonly Says[]; turned: { done: number } | null }): ReactNode {
+  if (!says.length) return null;
   return (
     <p className="flex min-h-7 flex-wrap items-center gap-3 text-[18px] text-gray-300">
-      {text}
+      {says.map(([side, words]) => (
+        <span key={words} className="mr-3">
+          <TurnRound side={side} size={26} />
+          {words}
+        </span>
+      ))}
       {turned && <Quarters done={turned.done} />}
     </p>
   );

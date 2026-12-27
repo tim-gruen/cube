@@ -17,6 +17,7 @@ import { CROSS_GAP_MS, GAP_TARGETS } from "../../logic/insights/gapTargets";
 import type { Level } from "../../logic/insights/levels";
 import { pairWord } from "../../logic/insights/takeaway";
 import type { SolveFacts } from "../../logic/insights/types";
+import { Named } from "../practice/Named";
 
 interface SolveWaitsProps {
   record: SolveRecord;
@@ -85,7 +86,7 @@ export function SolveWaits({ record, facts, boundaries, level, crossOptimal, onP
       {cross && (
         <section>
           <h3 className="text-[18px] font-semibold text-white">Cross</h3>
-          <p className="mt-1 text-[15px] text-gray-300">{cross}</p>
+          <p className="mt-1 text-[15px] text-gray-300"><Named>{cross}</Named></p>
         </section>
       )}
       {rows.length > 0 && (
@@ -101,12 +102,12 @@ export function SolveWaits({ record, facts, boundaries, level, crossOptimal, onP
                     title="Play this moment"
                     className="grid min-h-11 w-full grid-cols-[1fr_auto] items-baseline gap-x-4 rounded-md py-2 text-left text-[15px] hover:bg-white/[0.04]"
                   >
-                    <span className={long ? "font-semibold text-gray-100" : "text-gray-400"}>{r.name}</span>
+                    <span className={long ? "font-semibold text-gray-100" : "text-gray-400"}><Named>{r.name}</Named></span>
                     <span className="tabular-nums">
                       <span className={long ? "font-semibold text-gray-100" : "text-gray-400"}>{s2(r.ms)}</span>
                       <span className="inline-block w-24 text-right text-gray-400">{r.goal === null ? "" : `goal ${s2(r.goal)}`}</span>
                     </span>
-                    {r.why && <span className="col-span-2 text-gray-400">{r.why}.</span>}
+                    {r.why && <span className="col-span-2 text-gray-400"><Named>{`${r.why}.`}</Named></span>}
                   </button>
                 </li>
               );

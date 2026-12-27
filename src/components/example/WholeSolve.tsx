@@ -8,6 +8,7 @@ import type { Step } from "../../logic/example/side";
 import { difference } from "../../logic/example/side";
 import type { Sides } from "../../services/exampleSolve";
 import { PairSwatch } from "./StopView";
+import { Named } from "../practice/Named";
 
 export interface Chosen {
   side: "own" | "example";
@@ -32,7 +33,7 @@ function Steps({ title, steps, onOpen }: { title: string; steps: readonly Step[]
                 {s.name}
                 <span className="ml-auto tabular-nums text-gray-400">{s.turns}</span>
               </span>
-              {s.reason && s.kind === "pair" && <span className="pl-11 text-[15px] leading-snug text-gray-400">{s.reason}</span>}
+              {s.reason && s.kind === "pair" && <span className="pl-11 text-[15px] leading-snug text-gray-400"><Named>{s.reason}</Named></span>}
             </button>
           </li>
         ))}

@@ -23,6 +23,7 @@ import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More, PRIMARY, QUIET, Section } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
 import { WeakCases } from "./WeakCases";
+import { Named } from "../practice/Named";
 
 const SECOND = "inline-flex min-h-12 items-center rounded-xl bg-white/[0.08] px-5 text-[18px] font-semibold text-gray-100 hover:bg-white/[0.14] max-sm:w-full max-sm:justify-center";
 const SOURCES: readonly (readonly [Source, string])[] = [
@@ -65,7 +66,7 @@ export function Patterns({ onBack, fromDrill }: { onBack: () => void; fromDrill:
       {/* what is said must not change under the eyes: only when all is read */}
       {!reading && nothing && (
         <div className="flex flex-col gap-5">
-          <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
+          <p className="max-w-prose text-[22px] leading-snug text-gray-200"><Named>{silence(report)}</Named></p>
           <button className={`${PRIMARY} self-start`} onClick={onBack}>
             Start the drill
           </button>
@@ -107,8 +108,8 @@ function Answered({ a, first }: { a: Answer; first: boolean }) {
         const main = first && i === 0;
         return (
           <li key={t.title} className="flex flex-col gap-3">
-            <h3 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h3>
-            <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
+            <h3 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100"><Named>{t.title}</Named></h3>
+            <p className="max-w-prose text-[15px] tabular-nums text-gray-400"><Named>{t.counts}</Named></p>
             <PracticeButton how={t.how} why={t.line} part={partOf(s)} className={main ? PRIMARY : SECOND} />
             {s.type === "choice" && <LookAtChoices examples={s.choice.examples} className={`${QUIET} -ml-3 self-start`} />}
             <HowTo how={t.how} open={main} />
@@ -131,8 +132,8 @@ function InSolves() {
   if (!text) return null;
   return (
     <Section title="Since you began this drill">
-      <p className="max-w-prose text-[18px] leading-snug text-gray-100">{text.title}</p>
-      <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{text.line}</p>
+      <p className="max-w-prose text-[18px] leading-snug text-gray-100"><Named>{text.title}</Named></p>
+      <p className="max-w-prose text-[15px] tabular-nums text-gray-400"><Named>{text.line}</Named></p>
     </Section>
   );
 }

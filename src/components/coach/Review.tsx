@@ -18,6 +18,7 @@ import { type Change, clearly } from "../../logic/coach/stats";
 import { PART_PHRASE } from "../../logic/coach/types";
 import { AverageChart } from "./AverageChart";
 import { More, Section } from "./parts";
+import { Named } from "../practice/Named";
 
 const s1 = (ms: number) => `${Math.abs(ms / 1000).toFixed(1)} s`;
 const s2 = (ms: number) => `${Math.abs(ms / 1000).toFixed(2)} s`;
@@ -58,10 +59,10 @@ export function Week({ week, practised, said }: { week: WeekData; practised: rea
   return (
     <Section title="Last seven days">
       <div className="flex max-w-prose flex-col gap-1 text-[15px] text-gray-300">
-        <p>{weekText(week)}</p>
+        <p><Named>{weekText(week)}</Named></p>
         {told && (
           <p className="tabular-nums">
-            {weeksText(told)}
+            <Named>{weeksText(told)}</Named>
           </p>
         )}
       </div>
@@ -83,7 +84,7 @@ export function LookBack({ week, practised, progress, times, level, overMs }: { 
           <ul className="flex max-w-prose flex-col gap-4">
             {practised.slice(0, 4).map((p) => (
               <li key={p.skill} className="flex flex-col gap-0.5">
-                <span className="text-[15px] tabular-nums text-gray-200">{weeksText(p)}</span>
+                <span className="text-[15px] tabular-nums text-gray-200"><Named>{weeksText(p)}</Named></span>
                 {p.verdict !== "wait" && <span className="text-[15px] tabular-nums text-gray-400">{p.nBefore} timed solves before, {p.nAfter} since.</span>}
                 {p.rest && p.verdict !== "noise" && (
                   <span className="text-[15px] tabular-nums text-gray-400">

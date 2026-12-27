@@ -17,6 +17,7 @@ import { useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { isRound, keepRest, roundTurn } from "../../logic/coach/roundTurn";
 import { holdOf } from "../../logic/crossTraining/grip";
 import { SECONDARY } from "../crossTraining/ui";
+import { TurnRound } from "./FourTimes";
 import { HoldCube } from "./HoldCube";
 import { Quarters } from "./Quarters";
 import { useHeld } from "./useHeld";
@@ -102,7 +103,11 @@ export function HoldChange({ frame, from, onDone }: { frame: Frame; from: Frame;
             </button>
             {capture && (
               <p className="flex min-h-7 items-center gap-3 text-[18px] text-gray-300">
-                Or turn any side four times. {turned > 0 && <Quarters done={turned} />}
+                <span>
+                  <TurnRound side={null} size={26} />
+                  Or turn any side four times.
+                </span>
+                {turned > 0 && <Quarters done={turned} />}
               </p>
             )}
           </div>

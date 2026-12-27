@@ -9,6 +9,7 @@ import { Check, X } from "lucide-react";
 import type { F2lResultText } from "../../logic/f2lDrills/words";
 import { QUIET } from "../crossTraining/ui";
 import { ANOTHER, NextButton, SAME } from "../practice/NextButton";
+import { Named } from "../practice/Named";
 
 function Verdict({ result, size }: { result: F2lResultText; size: number }) {
   if (result.passed === null) return null;
@@ -22,7 +23,7 @@ export function ResultLine({ result }: { result: F2lResultText }) {
     <p className="flex items-center gap-2 text-[22px] text-gray-200" data-testid="result-line">
       <Verdict result={result} size={24} />
       <span>
-        <strong className="font-semibold text-white tabular-nums">{result.big}.</strong> {result.why}
+        <strong className="font-semibold text-white tabular-nums">{result.big}.</strong> <Named>{result.why}</Named>
       </span>
     </p>
   );
@@ -68,11 +69,11 @@ export function F2lResult({ result, fact, button = true, bare = false, onPractis
         <div className="min-w-0 max-sm:w-full sm:flex-1 sm:basis-64">
           <h2 className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict" data-now="verdict">
             <Verdict result={result} size={28} />
-            {result.why}
+            <Named>{result.why}</Named>
           </h2>
           {fact && (
             <p className="mt-1 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="fact" data-now="fact">
-              {fact}
+              <Named>{fact}</Named>
             </p>
           )}
         </div>

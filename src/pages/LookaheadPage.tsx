@@ -100,6 +100,11 @@ import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt } from "../types/trainer";
+import { Named } from "../components/practice/Named";
+import { Tally } from "../components/practice/Tally";
+import { LookPicture } from "../components/practice/LookPicture";
+import { SlotTurns } from "../components/lookahead/SlotTurns";
+import { lookAt } from "../logic/practice/lookAt";
 
 const CONFIG: SessionConfig = { mode: "solve", startMethod: ["cube-move"], stopMethod: ["stage-solved"], useInspection: false, inspectionSeconds: 15 };
 /** Scrambled and put aside: the beat stops. The first turn brings it back. */
@@ -629,6 +634,7 @@ function Lookahead() {
     const said = shownNow ? shownPrompt(shownNow, current.frame) : untouched ? prompt(step, null, showing, learn) : pairsIn === null ? null : prompt(step, pairsIn, showing, learn);
     // a block that is for something of its own (a slot, a stuck piece) says what to look at
     const own = untouched && !shownNow && (step === "beat" || (how && how.id !== STEP_HOW[step].id)) ? howTo(how ?? STEP_HOW[step]).cue : null;
+    const look = own ? lookAt(how ?? STEP_HOW[step]) : null;
     // where the next pair is shown both are needed, and the offer of help waits
     const cues = [own, !own || showing ? said?.line : null].filter((c) => c);
     return (
@@ -639,8 +645,20 @@ function Lookahead() {
           <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} />
         ) : (
           <div data-now="say" className="flex flex-col gap-3">
-            {said && <p className="text-[28px] font-semibold leading-tight text-white">{said.title}</p>}
-            {said && cues.map((c) => <p key={c} className="max-w-prose text-[22px] leading-snug text-gray-300">{c}</p>)}
+            {said && <p className="text-[28px] font-semibold leading-tight text-white"><Named>{said.title}</Named></p>}
+            {said && cues.length > 0 && (
+              <div className="flex items-start gap-5">
+                {own && look && <LookPicture look={look} className="mt-1" />}
+                <div className="flex flex-col gap-3">
+                  {cues.map((c) => (
+                    <p key={c} className="max-w-prose text-[22px] leading-snug text-gray-300">
+                      <Named>{c}</Named>
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+            {said && showing && learn && !shownNow && <SlotTurns />}
           </div>
         )}
         <div className="mt-auto pt-6">
@@ -663,7 +681,7 @@ function Lookahead() {
   if (patterns) return <Patterns fromDrill={!asked?.patterns} onBack={() => (setPatterns(false), cube.connected && start())} />;
 
   // one sentence: of the set once it is done, else for the next try
-  const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
+  const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
   return (
     <main className={`flex flex-col ${PAGE} gap-6 pb-4`}>
       {inBlock && <SessionLine block={inBlock} brief={halted} bottom={cube.connected && !halted ? bottom : null} />}
@@ -692,7 +710,7 @@ function Lookahead() {
           {halted ? (
             <div data-now="say" className="flex flex-col gap-4">
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
-              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block || inBlock ? "find" : step, bottomName)}</p>
+              <p className="max-w-prose text-[22px] leading-snug text-gray-200"><Named>{haltText(block || inBlock ? "find" : step, bottomName)}</Named></p>
               <NextButton label={press.label} onClick={press.does} bottom={bottom} main>
                 {back && (
                   <button className={QUIET} onClick={goOn}>
@@ -717,7 +735,14 @@ function Lookahead() {
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result verdict={tried.verdict} next={halted || ofSet ? null : tried.next} had={tried.had} />}
           {missed && !canSee && <p className="text-[18px] text-gray-300">This F2L cannot be shown.</p>}
-          {ofSet && !halted && <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">{ofSet}</p>}
+          {ofSet && !halted && (
+            <div className="flex flex-col gap-2">
+              {!block && <Tally passed={set.filter((a) => a.passed).length} done={set.length} size={16} />}
+              <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">
+                <Named>{ofSet}</Named>
+              </p>
+            </div>
+          )}
           {!halted && !blockDone && (
             <NextButton label={press.label} onClick={press.does} bottom={bottom} main={setDone} disabled={!current && !setDone}>
               {canSee && !setDone && (
