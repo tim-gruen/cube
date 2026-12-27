@@ -18,7 +18,9 @@
 
 import { FRAMES, type Frame, type State, applyMove, applyMoves, checks, invert, isSolved, parseAlg, solvedState, toFaceTurns, unreframe, view } from "@wodzik/cubecore/core";
 import { F2L_CASES, type F2LSlot, OLL_CASES, PLL_CASES, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
+import { clearly, compare } from "../coach/stats";
 import { algEffort } from "../crossCoach/algEffort";
+import { MIN_COMPARE, RECENT } from "../crossTraining/trends";
 import { type Group, reduceGroups, variants } from "../insights/algCompare";
 import type { LastLayer } from "./alikes";
 import { type View, viewOf } from "../recognition/cues";
@@ -275,4 +277,14 @@ export function sideDoneFrom(kind: LastLayer, name: string, moves: readonly stri
   if (!best) return null;
   const front = frame.face[ROUND[best.y] as "F" | "L" | "B" | "R"];
   return FRAMES.find((f) => f.face.D === frame.face.D && f.face.F === front) ?? null;
+}
+
+/** Less than this share is no slowing down to speak of: a rule of thumb. */
+const SLOWED = 1.15;
+/** Whether the part before the stop got slower, the last ten tries against the ten before. `perTurn`: ms a turn in it, oldest first. */
+export function gotSlower(perTurn: readonly number[]): boolean {
+  const [before, now] = [perTurn.slice(-2 * RECENT, -RECENT), perTurn.slice(-RECENT)];
+  if (before.length < MIN_COMPARE) return false;
+  const c = compare(before, now);
+  return c.after > c.before * SLOWED && clearly(c.change) === "worse";
 }

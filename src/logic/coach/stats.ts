@@ -123,7 +123,7 @@ export function compare(before: readonly number[], after: readonly number[]): Co
  * evening's at once, so it has to be surer still.
  */
 const SAID = { part: 0.01, whole: 0.001 };
-export const clearly = (c: Change | null, of: keyof typeof SAID = "part"): "better" | "worse" | null => (!c || c.p >= SAID[of] ? null : c.diff < 0 ? "better" : "worse");
+export const clearly = (c: Pick<Change, "p" | "diff"> | null, of: keyof typeof SAID = "part"): "better" | "worse" | null => (!c || c.p >= SAID[of] ? null : c.diff < 0 ? "better" : "worse");
 
 /** Holm's step-down correction: each p as if it had been the only question asked. */
 export function holm(ps: readonly number[]): number[] {

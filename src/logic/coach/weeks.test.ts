@@ -73,7 +73,7 @@ test(
 
 test("a success leads, and says when it is enough", () => {
   const now = Date.parse(TODAY);
-  const p = { skill: "first-pair", name: "Wait before the first pair", since: now - 9 * DAY, last: now - DAY, later: null, days: 6, passed: 4, before: 1480, after: 480, nBefore: 60, nAfter: 60, change: { diff: -1000, lo: -1100, hi: -900, p: 0 }, verdict: "faster", restMs: 0 } as Practised;
+  const p = { skill: "first-pair", name: "Wait before the first pair", since: now - 9 * DAY, last: now - DAY, later: null, days: 6, passed: 4, before: 1480, after: 480, nBefore: 60, nAfter: 60, change: { diff: -1000, lo: -1100, hi: -900, p: 0 }, verdict: "faster", rest: null } as Practised;
   const chart = (f2l: number) => ({ stages: [{ id: "f2l", overMs: f2l }] }) as unknown as Gap;
   expect(changeText(p, 12, chart(0))).toBe("The wait before the first pair is down from 1.8 to 0.8 s.");
   expect(changeText({ ...p, after: 200 }, 12, chart(0))).toBe("The wait before the first pair is down from 1.8 to 0.5 s. That is enough for sub-12.");
@@ -92,9 +92,9 @@ test("holds: better and still so; half of it lost; too few solves to say", () =>
 });
 
 test("said is only what is sure enough for every evening, and disasters are cut alike on both sides", () => {
-  expect([clearly(null), clearly({ diff: -90, lo: -170, hi: -10, p: 0.03 }), clearly({ diff: -90, lo: -150, hi: -30, p: 0.005 }), clearly({ diff: 90, lo: 30, hi: 150, p: 0.005 })]).toEqual([null, null, "better", "worse"]);
+  expect([clearly(null), clearly({ diff: -90, p: 0.03 }), clearly({ diff: -90, p: 0.005 }), clearly({ diff: 90, p: 0.005 })]).toEqual([null, null, "better", "worse"]);
   // whole solves move with the day
-  expect(clearly({ diff: -90, lo: -150, hi: -30, p: 0.005 }, "whole")).toBeNull();
+  expect(clearly({ diff: -90, p: 0.005 }, "whole")).toBeNull();
   // a tenth of the solves is slow, before and since: nothing changed
   const some = (n: number) => Array.from({ length: n }, (_, i) => (i % 10 ? 0 : 500));
   const c = compare(some(100), some(30));
@@ -110,7 +110,7 @@ test("two weeks in one sentence, and whether it held", () => {
   const told = (later: number) => weeksText(practised(plans, [...days(40, 21, 900), ...days(20, 5, 600), ...days(4, 1, later)].sort((a, b) => b.at - a.at), now)[0]);
   expect(told(600)).toBe("Two weeks on the first pair: the wait went from 1.2 to 0.9 s. 7 days after the last drill it still holds.");
   expect(told(880)).toMatch(/^Two weeks on the first pair: the wait went from 1\.2 to \d\.\d s\. Without the drill it went back to 1\.2 s\.$/);
-  const p: Practised = { skill: "recog:pll", name: "Seeing the PLL", since: now - DAY, last: now - DAY, later: null, days: 1, passed: 1, before: 900, after: 850, nBefore: 40, nAfter: 9, change: null, verdict: "wait", restMs: null };
+  const p: Practised = { skill: "recog:pll", name: "Seeing the PLL", since: now - DAY, last: now - DAY, later: null, days: 1, passed: 1, before: 900, after: 850, nBefore: 40, nAfter: 9, change: null, verdict: "wait", rest: null };
   expect(weeksText(p)).toBe("Day 1 on seeing the PLL. I compare after three evenings.");
   expect(weeksText({ ...p, days: 3 })).toBe("Day 3 on seeing the PLL. There are too few timed solves to compare yet.");
   expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. That is too close to tell yet.");

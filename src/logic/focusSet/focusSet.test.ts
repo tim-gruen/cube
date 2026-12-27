@@ -97,7 +97,7 @@ describe("the set", () => {
   });
   it("tightens after a good set, stays in between, loosens after a poor one", () => {
     const close = (n: number) => solve(n, [950, 400, 400, 400]);
-    expect(summarise(run([close(1), close(2), close(3), bad(4)]))).toMatchObject({ passed: 3, of: 4, nextMark: 900, step: "tighter", averageMs: 14000, againstUsualMs: -500 });
+    expect(summarise(run([close(1), close(2), close(3), bad(4)]))).toMatchObject({ passed: 3, of: 4, nextMark: 900, step: "tighter", averageMs: 14000 });
     expect(summarise(run([good(1), good(2), bad(3), bad(4)]))).toMatchObject({ nextMark: 1000, step: "same" });
     expect(summarise(run([bad(1), good(2), bad(3), bad(4)]))).toMatchObject({ nextMark: 1100, step: "looser" });
   });

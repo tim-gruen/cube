@@ -26,9 +26,10 @@
  * them), and the rotations are a lever; else the pauses count the regrips,
  * from every solve.
  *
- * The trend: the window's median (mistakes, rotations: mean — mostly 0)
+ * The figures: the window's median (mistakes, rotations: mean — mostly 0)
  * against the baseline's; the sparkline: that rolling figure, one point per
- * solve, over the last TREND_SPARK solves.
+ * solve, over the last TREND_SPARK solves. Whether something got better is not
+ * said from them: twelve solves are too few, and that has one rule (coach/stats).
  *
  * `pickFocus`: the Session focus card's topic — the #1 lever, kept while it
  * stays close to the top (no flip-flopping between two levers solve by solve).
@@ -48,8 +49,6 @@ export const TREND_SPARK = 24;
 export const CAP_QUANTILE = 0.9;
 /** A window needs this many samples of a lever to judge it. */
 export const MIN_WINDOW_SAMPLES = 6;
-/** A window's figure this far from the baseline's (and half its MAD) is a trend. */
-export const TREND_FLOOR_MS = 100;
 /** The Session focus card names a lever worth at least this per solve. */
 export const FOCUS_MIN_MS = 300;
 /** The card keeps its lever while it is worth this share of the top one. */
@@ -199,8 +198,6 @@ export interface Lever {
   base: Stat;
   /** recentMs − baseMs. */
   deltaMs: number | null;
-  /** "better": lower than the baseline beyond noise. null: no baseline. */
-  trend: "better" | "worse" | "steady" | null;
   /** Your best quarter: the 25th percentile of window + baseline. */
   bestQuarterMs: number;
   /** ms per solve back if no window solve were slower than your best quarter. */
@@ -338,8 +335,6 @@ export function buildTrends(facts: readonly SolveFacts[], options: { population?
     const recentMs = fig(xs);
     const baseMs = baseVals.length >= MIN_SAMPLES ? fig(baseVals) : null;
     const deltaMs = baseMs === null ? null : recentMs - baseMs;
-    const noise = Math.max(TREND_FLOOR_MS, base.mad / 2);
-    const trend = deltaMs === null ? null : deltaMs >= noise ? "worse" : -deltaMs >= noise ? "better" : "steady";
     const bestQuarterMs = quantile([...xs, ...baseVals], 0.25);
     const cap = quantile([...xs, ...baseVals], CAP_QUANTILE);
     const targetMs = def.target(level);
@@ -359,7 +354,6 @@ export function buildTrends(facts: readonly SolveFacts[], options: { population?
       baseMs,
       base,
       deltaMs,
-      trend,
       bestQuarterMs,
       gainOwnMs: excess(xs, bestQuarterMs, cap),
       targetMs,
