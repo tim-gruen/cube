@@ -12,7 +12,7 @@
  * Pure.
  */
 
-import { type Change, change, clearly, holm, mean, winsor } from "./stats";
+import { type Change, clearly, compare, holm, mean, winsor } from "./stats";
 import { pastOf } from "./kept";
 import { isPassed } from "./progress";
 import { type Measure, type What, WORTH, WORTH_HAVING, isCase, measureOf } from "./measure";
@@ -115,10 +115,10 @@ export const CHECK_DAYS = 3;
 /** `before`, `during`, `later`: ms of the solves before it was practised, while it was, and from CHECK_DAYS after on. */
 export function holds(before: readonly number[], during: readonly number[], later: readonly number[], least = MIN_SIDE): "held" | "slipped" | "open" {
   if (later.length < least) return "open";
-  const lost = change(during, later);
+  const lost = compare(during, later).change;
   const gain = mean(before) - mean(during);
   if (lost && clearly(lost) === "worse" && lost.diff > gain / 2) return "slipped";
-  const kept = change(before, later);
+  const kept = compare(before, later).change;
   return kept && kept.hi < 0 ? "held" : "open";
 }
 
@@ -164,7 +164,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
     .map(([skill, x]): Practised => {
       const p = past.get(skill);
       const since = rows.filter((r) => r.at >= x.since);
-      const whole = (rs: readonly CoachRow[]) => winsor(rs.slice(0, SIDE).map((r) => r.ms));
+      const whole = (rs: readonly CoachRow[]) => rs.slice(0, SIDE).map((r) => r.ms);
       const how = mostly(x.blocks);
       const { of, unit } = measureOf(skill, how, slotOf);
       const inMs = unit === "ms" || unit === "gap";
@@ -172,17 +172,18 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const take = (rs: readonly CoachRow[]) => rs.flatMap((r) => { const v = of(r); return v === null ? [] : [{ v, rest: r.ms - v }]; }).slice(0, SIDE);
       const after = take(rows.filter((r) => r.at >= x.since));
       const before = take(rows.filter((r) => r.at < x.since));
-      const a = winsor(before.map((y) => y.v));
-      const b = winsor(after.map((y) => y.v));
+      const a = before.map((y) => y.v);
+      const b = after.map((y) => y.v);
+      const both = compare(a, b);
       const comes = isCase(skill) && x.days.size >= COMPARE_DAYS ? least - b.length : 0;
-      const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
+      const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && both.after > both.before;
       const enough = a.length >= least && x.days.size >= COMPARE_DAYS && b.length >= least && !early;
-      const c = enough ? change(a, b) : null;
+      const c = enough ? both.change : null;
       const way = clearly(c);
       const from = x.last + CHECK_DAYS * DAY;
-      const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
+      const part = (rs: readonly CoachRow[]) => take(rs).map((y) => y.v);
       const during = part(rows.filter((r) => r.at >= x.since && r.at < from));
-      const gained = enough && during.length >= least && clearly(change(a, during)) === "better";
+      const gained = enough && during.length >= least && clearly(compare(a, during).change) === "better";
       const after3 = now >= from && gained ? part(rows.filter((r) => r.at >= from)) : null;
       return {
         skill,
@@ -190,11 +191,11 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         name: skillName(skill),
         since: x.since,
         last: x.last,
-        later: after3 && { n: after3.length, ms: after3.length ? mean(after3) : null, days: Math.floor((now - x.last) / DAY), verdict: holds(a, during, after3, least) },
+        later: after3 && { n: after3.length, ms: after3.length ? mean(winsor(after3)) : null, days: Math.floor((now - x.last) / DAY), verdict: holds(a, during, after3, least) },
         days: x.days.size,
         passed: x.passed,
-        before: a.length ? mean(a) : null,
-        after: b.length ? mean(b) : null,
+        before: a.length ? both.before : null,
+        after: b.length ? both.after : null,
         nBefore: a.length,
         nAfter: b.length,
         change: c,
@@ -202,9 +203,9 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         ...(comes > 0 && { comes }),
         verdict: !c ? "wait" : way === "better" ? "faster" : way === "worse" ? "slower" : "noise",
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
-        ...(way === "better" && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
+        ...(way === "better" && since.length >= FLAT && (compare(whole(rows.filter((r) => r.at < x.since)), whole(since)).change?.hi ?? 0) >= 0 && { flat: true }),
         ...(c && c.hi >= 0 && c.lo > -WORTH_HAVING[unit] && x.days.size >= STUCK.days && since.length >= STUCK.solves && { stuck: true }),
-        restMs: enough && inMs ? mean(winsor(after.map((y) => y.rest))) - mean(winsor(before.map((y) => y.rest))) : null,
+        restMs: enough && inMs ? (compare(before.map((y) => y.rest), after.map((y) => y.rest)).change?.diff ?? null) : null,
       };
     });
 }
@@ -371,7 +372,7 @@ export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], 
   };
   const all = split(times);
   const read = split(rows);
-  const cmp = <T>(x: { week: T[]; before: T[] }, v: (r: T) => number) => change(winsor(x.before.map(v)), winsor(x.week.map(v)));
+  const cmp = <T>(x: { week: T[]; before: T[] }, v: (r: T) => number) => compare(x.before.map(v), x.week.map(v)).change;
   const parts = all.enough && read.enough ? PARTS.map((id) => ({ id, c: cmp(read, (r) => r.parts[id])! })) : [];
   const p = holm(parts.map((x) => x.c.p));
   const real = parts.filter((x, i) => p[i] < 0.05 && Math.abs(x.c.diff) >= 50).map((x) => ({ id: x.id, diffMs: x.c.diff }));

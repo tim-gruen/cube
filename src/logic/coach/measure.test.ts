@@ -15,22 +15,22 @@ for (const name of ["a slow sequence", "stops inside pairs", "the same, one corn
   test(`${name}: cured, it is seen after two weeks; as before, it is not called better`, () => {
     for (const seed of [1, 2]) {
       const p = practise(FAULTS[name], seed);
-      const say = (o: Outcome, weeks: number) => {
-        const { rows, now } = lookAfter(p, o, weeks);
-        return practised(plansOf(FAULTS[name], weeks), rows, now)[0];
+      const say = (o: Outcome, evenings: number) => {
+        const { rows, now } = lookAfter(p, o, evenings);
+        return practised(plansOf(FAULTS[name], evenings), rows, now)[0];
       };
-      for (const weeks of [2, 4]) {
-        expect(say("cured", weeks)).toMatchObject({ verdict: "faster" });
-        expect(say("half", weeks).stuck).toBeUndefined();
-        expect(say("same", weeks).verdict).not.toBe("faster");
+      for (const evenings of [10, 20]) {
+        expect(say("cured", evenings)).toMatchObject({ verdict: "faster" });
+        expect(say("half", evenings).stuck).toBeUndefined();
+        expect(say("same", evenings).verdict).not.toBe("faster");
       }
     }
   }, SLOW);
 
 test("a case that came up three times is not judged: neither better nor stuck", () => {
   const p = practise({ ...FAULTS["one PLL slow"], before: 100 }, 1);
-  const { rows, now } = lookAfter(p, "cured", 1);
-  const [x] = practised(plansOf(FAULTS["one PLL slow"], 1), rows, now);
+  const { rows, now } = lookAfter(p, "cured", 5);
+  const [x] = practised(plansOf(FAULTS["one PLL slow"], 5), rows, now);
   expect(x).toMatchObject({ verdict: "wait", change: null });
   expect(x.stuck).toBeUndefined();
 }, SLOW);

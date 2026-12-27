@@ -314,28 +314,28 @@ This lead comes from a simulator whose learners share the coach's idea of what a
 
 | Fault practised | Cured: "better" before the change | Cured: "better" now | of these at 2 weeks, plain and other | Half cured: "better" now | Not cured: "better" now | "Stuck" at 2 weeks though cured | though half cured |
 |---|---|---|---|---|---|---|---|
-| stops in the cross | 77 / 83 / 86 | 67 / 75 / 76 | 90, 60 | 29 / 17 / 23 | 2 / 2 / 0 | 18 → 2 | 69 → 7 |
-| too many turns in the cross | 73 / 93 / 92 | 100 / 100 / 100 | 100, 100 | 98 / 100 / 98 | 5 / 2 / 2 | 8 → 0 | 50 → 0 |
-| wait before the first pair | 98 / 100 / 100 | 95 / 99 / 99 | 100, 98 | 57 / 59 / 61 | 4 / 5 / 4 | 0 → 0 | 30 → 0 |
-| the same, one corner first | 49 / 64 / 62 | 95 / 99 / 99 | 100, 98 | 57 / 59 / 61 | 4 / 5 / 4 | 37 → 0 | 79 → 0 |
-| wait before the second pair | 97 / 100 / 99 | 94 / 99 / 95 | 100, 98 | 54 / 59 / 66 | 3 / 4 / 2 | 0 → 0 | 30 → 7 |
-| waits before all pairs | 86 / 86 / 83 | 90 / 97 / 95 | 100, 93 | 43 / 54 / 59 | 3 / 3 / 6 | 16 → 0 | 47 → 2 |
-| wait before one slot | 72 / 74 / 73 | 94 / 97 / 95 | 100, 93 | 49 / 47 / 52 | 4 / 3 / 2 | 27 → 0 | 60 → 2 |
-| one slot slow | 92 / 93 / 93 | 83 / 92 / 87 | 98, 85 | 33 / 40 / 39 | 0 / 3 / 3 | 8 → 0 | 52 → 14 |
-| both back slots slow | 89 / 92 / 97 | 82 / 89 / 95 | 95, 83 | 32 / 37 / 41 | 3 / 7 / 3 | 8 → 0 | 49 → 3 |
-| stops inside pairs | 7 / 6 / 9 | 90 / 88 / 90 | 100, 75 | 37 / 34 / 42 | 3 / 7 / 2 | 96 → 0 | 99 → 4 |
-| stops before the last turns | 49 / 68 / 62 | 94 / 97 / 100 | 100, 93 | 50 / 58 / 59 | 7 / 7 / 3 | 33 → 0 | 94 → 4 |
-| too many turns in F2L | 87 / 97 / 93 | 93 / 97 / 99 | 93, 100 | 28 / 43 / 44 | 3 / 3 / 0 | 4 → 2 | 58 → 2 |
-| slow turning in F2L | 97 / 97 / 99 | 94 / 97 / 98 | 93, 100 | 42 / 52 / 56 | 0 / 2 / 0 | 4 → 0 | 33 → 10 |
-| seeing the OLL late | 92 / 95 / 95 | 89 / 90 / 90 | 100, 80 | 49 / 54 / 53 | 12 / 3 / 4 | 5 → 2 | 40 → 6 |
-| seeing the PLL late | 85 / 89 / 88 | 79 / 80 / 84 | 100, 60 | 38 / 36 / 45 | 3 / 3 / 3 | 12 → 3 | 53 → 13 |
-| mistakes | 100 / 100 / 100 | 100 / 100 / 100 | 100, 100 | 67 / 68 / 77 | 4 / 2 / 2 | 0 → 0 | 20 → 2 |
-| turns taken back in F2L | 9 / 4 / 4 | 89 / 100 / 99 | 100, 100 | 49 / 54 / 57 | 4 / 3 / 2 | 97 → 0 | 99 → 14 |
-| wait before the last turn | 100 / 100 / 100 | 100 / 100 / 100 | 100, 100 | 59 / 69 / 69 | 4 / 2 / 5 | 0 → 0 | 20 → 17 |
-| one PLL slow | 0 / 0 / 8 | 4 / 39 / 74 | 45, 33 | 2 / 15 / 33 | 0 / 7 / 4 | 0 → 0 | 0 → 2 |
-| one PLL goes wrong | 0 / 0 / 31 | 12 / 68 / 94 | 80, 55 | 6 / 18 / 31 | 0 / 6 / 3 | 0 → 0 | 0 → 0 |
-| a slow sequence | 18 / 21 / 19 | 100 / 100 / 100 | 100, 100 | 76 / 82 / 81 | 10 / 2 / 2 | 81 → 0 | 92 → 2 |
-| **all** | 65 / 69 / 71 | 83 / 91 / 94 | 95, 86 | 45 / 50 / 54 | 4 / 3 / 3 | 21 → 0 | 51 → 5 |
+| stops in the cross | 77 / 83 / 86 | 48 / 46 / 47 | 73, 18 | 9 / 9 / 10 | 2 / 0 / 0 | 18 → 2 | 69 → 5 |
+| too many turns in the cross | 73 / 93 / 92 | 100 / 100 / 100 | 100, 100 | 93 / 99 / 97 | 0 / 2 / 0 | 8 → 0 | 50 → 0 |
+| wait before the first pair | 98 / 100 / 100 | 84 / 93 / 93 | 100, 85 | 41 / 51 / 48 | 0 / 2 / 2 | 0 → 0 | 30 → 0 |
+| the same, one corner first | 49 / 64 / 62 | 84 / 93 / 93 | 100, 85 | 41 / 51 / 48 | 0 / 2 / 2 | 37 → 0 | 79 → 0 |
+| wait before the second pair | 97 / 100 / 99 | 85 / 90 / 89 | 100, 80 | 34 / 39 / 47 | 0 / 2 / 0 | 0 → 0 | 30 → 9 |
+| waits before all pairs | 86 / 86 / 83 | 80 / 89 / 87 | 100, 78 | 24 / 40 / 40 | 0 / 2 / 3 | 16 → 0 | 47 → 2 |
+| wait before one slot | 72 / 74 / 73 | 82 / 89 / 87 | 100, 78 | 22 / 33 / 38 | 0 / 0 / 2 | 27 → 0 | 60 → 3 |
+| one slot slow | 92 / 93 / 93 | 67 / 80 / 75 | 90, 70 | 16 / 21 / 19 | 0 / 0 / 0 | 8 → 0 | 52 → 14 |
+| both back slots slow | 89 / 92 / 97 | 69 / 84 / 89 | 93, 75 | 12 / 22 / 25 | 0 / 3 / 0 | 8 → 0 | 49 → 0 |
+| stops inside pairs | 7 / 6 / 9 | 72 / 72 / 77 | 100, 43 | 19 / 17 / 27 | 0 / 3 / 0 | 96 → 0 | 99 → 5 |
+| stops before the last turns | 49 / 68 / 62 | 88 / 94 / 98 | 100, 88 | 32 / 43 / 36 | 2 / 2 / 0 | 33 → 0 | 94 → 3 |
+| too many turns in F2L | 87 / 97 / 93 | 85 / 94 / 94 | 88, 100 | 20 / 29 / 31 | 0 / 0 / 0 | 4 → 2 | 58 → 0 |
+| slow turning in F2L | 97 / 97 / 99 | 88 / 96 / 96 | 93, 98 | 24 / 37 / 35 | 0 / 0 / 0 | 4 → 0 | 33 → 12 |
+| seeing the OLL late | 92 / 95 / 95 | 74 / 77 / 83 | 100, 53 | 23 / 33 / 34 | 3 / 0 / 0 | 5 → 0 | 40 → 8 |
+| seeing the PLL late | 85 / 89 / 88 | 72 / 75 / 73 | 100, 50 | 18 / 22 / 29 | 0 / 0 / 0 | 12 → 3 | 53 → 13 |
+| mistakes | 100 / 100 / 100 | 98 / 100 / 99 | 100, 100 | 48 / 53 / 64 | 0 / 2 / 0 | 0 → 0 | 20 → 2 |
+| turns taken back in F2L | 9 / 4 / 4 | 87 / 99 / 98 | 98, 100 | 26 / 35 / 42 | 0 / 2 / 0 | 97 → 0 | 99 → 18 |
+| wait before the last turn | 100 / 100 / 100 | 100 / 100 / 100 | 100, 100 | 39 / 49 / 53 | 0 / 0 / 0 | 0 → 0 | 20 → 26 |
+| one PLL slow | 0 / 0 / 8 | 2 / 24 / 60 | 33, 15 | 2 / 7 / 19 | 0 / 0 / 0 | 0 → 0 | 0 → 0 |
+| one PLL goes wrong | 0 / 0 / 31 | 9 / 56 / 86 | 63, 48 | 2 / 7 / 12 | 0 / 0 / 0 | 0 → 0 | 0 → 0 |
+| a slow sequence | 18 / 21 / 19 | 99 / 100 / 100 | 100, 100 | 58 / 73 / 74 | 4 / 2 / 2 | 81 → 0 | 92 → 0 |
+| **all** | 65 / 69 / 71 | 75 / 83 / 87 | 92, 74 | 28 / 36 / 39 | 1 / 1 / 0 | 21 → 0 | 51 → 5 |
 
 "Stuck" where nothing had changed: 85 % at two weeks before, 52 % now. The others are told "That is too close to tell yet."
 
@@ -344,17 +344,33 @@ This lead comes from a simulator whose learners share the coach's idea of what a
 - **Four kinds of drill were judged by something they do not change:** the turning drill (whole turning), stops inside pairs and before the last turns (turning time, which leaves stops out), and turns taken back in F2L (turning time, which leaves mistakes out). The steps with one corner or one edge fell through to the whole solve.
 - **Now the block's entry decides** (`coach/measure`): the sequence against the turns around it, the stops inside pairs, what mistakes in that stage cost, the wait before that slot or that pair, the number of turns in the cross or in F2L. "Waits before all pairs" counts the waits between pairs, no longer the first one and the stops inside.
 - **"Stuck" needs proof.** It is said only when a gain worth having can be ruled out: 0.3 s a solve, 1.5 turns, 15 % for a sequence (ours). Before, it meant "not proven better".
-- **"Better" is said at 1 in 50, not 1 in 20.** Solves of one evening are alike, so at 1 in 20 the review claimed 5 to 7 % where nothing had changed. The price: cured stops in the cross are seen in 75 % after two weeks instead of 83 %, a late PLL in 80 instead of 89 %.
+- **"Better" and "worse" are said at 1 in 100, not 1 in 20**, because the review is read every evening (below). The price: over all faults a cure is seen in 83 % after two weeks. At 1 in 50 it was 91 %.
 - **A single case is compared from 6 times on, not 15**, and the coach says how often it still has to come up.
+
+### Read every evening
+
+100 people of each kind who do not change, 28 evenings with 8 to 15 solves, the review read on each (`bun scripts/coach-check.ts calls [plain | other]`). So many hear "better" or "worse" at least once. How far a day is off (±2 or ±5 %) is a guess.
+
+| | plain, ±2 / ±5 % | other, ±2 / ±5 % |
+|---|---|---|
+| One exercise, 1 in 50 on every evening | 25 / 27 | 29 / 30 |
+| **One exercise, now** (mean of 21 subjects) | 7 / 7 | 8 / 8 |
+| The highest subject now | 11 / 17 | 13 / 22 |
+| The last seven days, 1 in 20 on every evening | 70 / 86 | 76 / 82 |
+| **The last seven days, now** | 4 / 13 | 3 / 8 |
+
+- **One rule for both:** `stats.ts` `compare` and `clearly`. An exercise at 1 in 100, the average of whole solves at 1 in 1000: a good or bad day moves all solves of an evening at once.
+- **Outliers are cut at the same limits on both sides.** Each side had its own before, and that alone made many of the false ones: at 3 in 1000, 7 to 10 people heard one, with common limits 2 to 3. So the limit could be looser for the same calm.
+- **Judging only at 15, 30, 60, 120 solves** was tried: at the same calm it sees a cure no sooner. Not taken.
+- **What it costs.** Half of the full cures are still seen on the third evening, the first on which anything is compared, and 9 of 10 by the eighth (plain). With the held-back solver, whose times scatter more, 66 % after one week and 78 % after four. Half a cure is seen by half of the plain solvers on the ninth evening, by most of the others not within four weeks.
+- Slow turning in F2L stays at 17 and 22 when days differ by 5 %: it moves with the day like a whole solve.
 
 ### What it still cannot tell
 
-- **After one week** (about 55 solves) a cure is seen in 83 %, half a cure in 45 %.
-- **One slow PLL** in under half after two weeks, in three of four after four. Until then it says that it cannot tell.
-- **With the held-back solver**, whose times scatter more: stops in the cross (60 %), a late PLL (60 %) and stops inside pairs (75 %) stay under 8 of 10 after two weeks. The rest is told "too close to tell", 0 to 5 % "stuck".
-- **A fault half cured** is seen in half of the cases. It was called stuck in 51 %, now in 5 %. The worst are the wait before the last turn (17 %), one slow slot and turns taken back (14 %): there half a cure is less than what we call worth having.
-- **False claims** are 3 to 4 % over all. Single lines scatter with 80 solvers, up to 7 %; after one week the OLL has 12 % and the slow sequence 10 %. The review is read every evening, so over weeks more than these see a false one once.
-- **The plan picks what looks worst**, and that is partly luck. Taking for each solver the subject that stands out most in the solves before: 4 % (plain) and 5.5 % (other) are told "better" after two weeks without any change, 2 and 4 % after four.
+- **One slow PLL** in a quarter after two weeks, in 60 % after four. Until then it says that it cannot tell.
+- **With the held-back solver** ten kinds stay under 8 of 10 after two weeks: the two single PLLs, and above all stops in the cross (18 %), stops inside pairs (43 %) and a late OLL or PLL (about half). They are told "too close to tell", almost never "stuck".
+- **A fault half cured** is seen in about 4 of 10. It was called stuck in 51 %, now in 5 %. The worst are the wait before the last turn (26 %) and turns taken back (18 %): there half a cure is less than what we call worth having.
+- **The plan picks what looks worst**, and that is partly luck. At 1 in 50 it raised false claims after two weeks to 4 and 5.5 %. Not measured again with the stricter rule.
 - Not tried: a cure that comes slowly, other sizes of a fault, wait before the third or fourth pair, mistakes in the cross alone, the top turned back and forth, OLLs. A slow sequence needs solves with recorded rotations.
 
 ## What this cannot tell

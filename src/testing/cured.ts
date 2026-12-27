@@ -58,7 +58,8 @@ export const FAULTS: Record<string, Fault> = {
 export const LEFT = { cured: 0, half: 0.5, same: 1 } as const;
 export type Outcome = keyof typeof LEFT;
 
-const EVENINGS = 5;
+/** Of practice in a week. */
+export const EVENINGS = 5;
 export const WEEKS = 4;
 const AVERAGES = [12_000, 15_000, 18_000];
 
@@ -97,16 +98,33 @@ export function practise(fault: Fault, seed: number, solverAt: (ms: number) => H
   };
 }
 
-/** Its block on every evening of the first `weeks`, begun before the solves. */
-export function plansOf({ skill, how }: Pick<Fault, "skill" | "how">, weeks: number): StoredPlan[] {
-  return Array.from({ length: weeks * EVENINGS }, (_, e): StoredPlan => {
-    const at = START + dayOfEvening(e) * DAY;
+/** People who do not change: 36 evenings, then 28 on which they practise and look at the review. Newest first. `form`: how far a day is off, as a share. */
+export function unchanged(seed: number, form: number, solverAt: (ms: number) => HumanSkills = humanAt, nature?: Nature): CoachRow[] {
+  const r = rng(seed * 104_729 + form * 100);
+  const skills = person(solverAt(AVERAGES[seed % 3]), rng(seed), 0.15);
+  const out: SolveRecord[] = [];
+  for (let d = -36; d < 28; d++) {
+    const day = 1 + r.normal() * form;
+    const count = 8 + Math.floor(r.next() * 8);
+    for (let i = 0; i < count; i++) out.push(humanSolve(skills, r, { id: `${seed}-${d}-${i}`, sessionId: "human", endedAt: START + d * DAY + (20 + i) * 60_000, inSitting: i, dayForm: day * (i < 5 ? 1.02 : 1) }, nature));
+  }
+  return withHabits(out, {}).solves.flatMap((s) => rowOf(computeFacts(s, undefined, null)!, s) ?? []).sort((a, b) => b.at - a.at);
+}
+export const everyDay = (e: number) => e;
+
+/** Its block on so many evenings, begun before the solves. `day`: which day the evening is on. */
+export function plansOf({ skill, how }: Pick<Fault, "skill" | "how">, evenings: number, day = dayOfEvening): StoredPlan[] {
+  return Array.from({ length: evenings }, (_, e): StoredPlan => {
+    const at = START + day(e) * DAY;
     const block = { id: `${e}`, skill, how, part: null, title: "", why: "", goal: "", target: 10, need: 6, minutes: 9, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: at, done: 10, passed: 6 } as StoredBlock;
     return { day: new Date(at).toISOString().slice(0, 10), minutes: 30, level: 12, blocks: [block] };
   });
 }
-/** Late on the last evening of so many weeks, and the solves there are by then. */
-export function lookAfter(p: Practice, outcome: Outcome, weeks: number): { rows: CoachRow[]; now: number } {
-  const now = START + dayOfEvening(weeks * EVENINGS - 1) * DAY + 5 * 3_600_000;
-  return { now, rows: [...p.after[outcome].filter((r) => r.at < now), ...p.before] };
+/** Late on the last of so many evenings, and the solves there are by then. */
+export function lookAfter(p: Practice, outcome: Outcome, evenings: number): { rows: CoachRow[]; now: number } {
+  return lateOn([...p.after[outcome], ...p.before], evenings);
+}
+export function lateOn(rows: readonly CoachRow[], evenings: number, day = dayOfEvening): { rows: CoachRow[]; now: number } {
+  const now = START + day(evenings - 1) * DAY + 5 * 3_600_000;
+  return { now, rows: rows.filter((r) => r.at < now) };
 }

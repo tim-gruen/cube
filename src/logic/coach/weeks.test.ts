@@ -8,6 +8,7 @@ import { type PlanInput, draftBlock, makePlan } from "./plan";
 import { type Practised, bestChange, changeText, holds, practised, weeksText } from "./review";
 import { mainRows, rowOf } from "./rows";
 import { drillOf } from "./session";
+import { clearly, compare } from "./stats";
 import type { CoachRow, SkillId, StoredPlan } from "./types";
 
 const SLOW = 120_000;
@@ -88,6 +89,16 @@ test("holds: better and still so; half of it lost; too few solves to say", () =>
   expect(holds(around(900, 60), around(600, 60), around(620, 40))).toBe("held");
   expect(holds(around(900, 60), around(600, 60), around(820, 40))).toBe("slipped");
   expect(holds(around(900, 60), around(600, 60), around(820, 10))).toBe("open");
+});
+
+test("said is only what is sure enough for every evening, and disasters are cut alike on both sides", () => {
+  expect([clearly(null), clearly({ diff: -90, lo: -170, hi: -10, p: 0.03 }), clearly({ diff: -90, lo: -150, hi: -30, p: 0.005 }), clearly({ diff: 90, lo: 30, hi: 150, p: 0.005 })]).toEqual([null, null, "better", "worse"]);
+  // whole solves move with the day
+  expect(clearly({ diff: -90, lo: -150, hi: -30, p: 0.005 }, "whole")).toBeNull();
+  // a tenth of the solves is slow, before and since: nothing changed
+  const some = (n: number) => Array.from({ length: n }, (_, i) => (i % 10 ? 0 : 500));
+  const c = compare(some(100), some(30));
+  expect([c.before, c.after, c.change!.diff]).toEqual([50, 50, 0]);
 });
 
 test("two weeks in one sentence, and whether it held", () => {
