@@ -11,7 +11,7 @@
  */
 
 import type { Progress } from "../../logic/coach/goal";
-import { MIN_SIDE, type Practised, type Week as WeekData } from "../../logic/coach/review";
+import { type Practised, type Week as WeekData, weeksText } from "../../logic/coach/review";
 import { PART_PHRASE } from "../../logic/coach/types";
 import { AverageChart } from "./AverageChart";
 import { More, Section } from "./parts";
@@ -33,17 +33,6 @@ function weekText(w: WeekData): string {
   return head + better + worse;
 }
 
-function practisedText(p: Practised): string {
-  if (p.verdict === "wait") {
-    if (p.nBefore < MIN_SIDE) return "There are not enough solves with it from before to compare with.";
-    const more = MIN_SIDE - p.nAfter;
-    return `${more} more timed ${more === 1 ? "solve" : "solves"} with it, then you see here whether it helped.`;
-  }
-  const numbers = `${s2(p.before!)} before, ${s2(p.after!)} since, in ${p.nBefore} and ${p.nAfter} timed solves.`;
-  if (p.verdict === "noise") return `${numbers} The difference is within the noise.`;
-  return `${numbers} ${p.verdict === "faster" ? "Faster" : "Slower"} by ${s1(p.change!.diff)}, beyond the noise.`;
-}
-
 function paceText(progress: Progress): string {
   const p = progress.pace;
   if (p.kind === "unknown") return "";
@@ -61,7 +50,7 @@ export function Week({ week, practised }: { week: WeekData; practised: readonly 
         <p>{weekText(week)}</p>
         {told && (
           <p className="tabular-nums">
-            What you practised: {told.name[0].toLowerCase() + told.name.slice(1)}. {practisedText(told)}
+            {weeksText(told)}
           </p>
         )}
       </div>
@@ -83,8 +72,8 @@ export function LookBack({ week, practised, progress, times, level, overMs }: { 
           <ul className="flex max-w-prose flex-col gap-4">
             {practised.slice(0, 4).map((p) => (
               <li key={p.skill} className="flex flex-col gap-0.5">
-                <span className="text-lg text-gray-100">{p.name}</span>
-                <span className="text-[15px] tabular-nums text-gray-300">{practisedText(p)}</span>
+                <span className="text-[15px] tabular-nums text-gray-200">{weeksText(p)}</span>
+                {p.verdict !== "wait" && <span className="text-[15px] tabular-nums text-gray-400">{p.nBefore} timed solves before, {p.nAfter} since.</span>}
                 {p.restMs !== null && p.verdict !== "noise" && (
                   <span className="text-[15px] tabular-nums text-gray-400">
                     {Math.abs(p.restMs) < 50 ? "The rest of the solve stayed the same." : `The rest of the solve got ${s1(p.restMs)} ${p.restMs < 0 ? "faster" : "slower"} meanwhile.`}

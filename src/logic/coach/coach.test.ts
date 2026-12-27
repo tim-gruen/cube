@@ -260,7 +260,8 @@ describe("the plan", () => {
       const second = long([]);
       expect(long([played(makePlan(input(rs, { minutes: 45 })), "2026-12-25", 8)])).not.toBe(second);
       const other = { ...p, blocks: p.blocks.map((b, i) => (i === 0 ? { ...b, skill: all[1].skill } : b)) };
-      const stays = all[1].reachMs >= all[0].reachMs * 0.6;
+      // begun yesterday: in its first week it stays down to 40 %
+      const stays = all[1].reachMs >= all[0].reachMs * 0.4;
       expect(makePlan(input(rs, { history: [played(other, "2026-12-25", 8)] })).blocks[0].skill).toBe(stays ? all[1].skill : all[0].skill);
     },
     SLOW

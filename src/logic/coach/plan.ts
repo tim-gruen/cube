@@ -29,8 +29,13 @@
  * Not half of it: it comes back. In between: again. With too few tries to go
  * by, half as much again as the goal.
  *
- * Staying with it: the weakness stays for up to two weeks while it is worth at
- * least 60 % of the largest reach. The second subject changes from day to day.
+ * Staying with it: the weakness stays for one to two weeks. In the first week
+ * only something worth far more takes its place (it has to be under 40 % of the
+ * largest reach), in the second something worth more (60 %). After two weeks
+ * it rests for a week, so that the solves can show whether it holds without
+ * the drill (coach/review `later`). If not, it goes first again. The second
+ * subject changes from day to day. What the solver said stopped them
+ * (coach/session) picks the exercise for a week.
  *
  * Pure.
  */
@@ -48,6 +53,7 @@ import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress"
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
 import { mean } from "./stats";
+import { toldAbout } from "./session";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillText, efficiencyText } from "../f2lPatterns/words";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
@@ -59,6 +65,12 @@ const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
 /** The focus stays at most this long, while it is worth this share of the best. */
 export const FOCUS_DAYS = 14;
 const STAY = 0.6;
+/** In its first days a focus gives way only to something much larger. */
+const FIRST_DAYS = 7;
+const STAY_FIRST = 0.4;
+/** After FOCUS_DAYS it rests this long, if there is anything else worth OTHER_MS. */
+export const REST_DAYS = 7;
+const OTHER_MS = 100;
 /** How much of a finding's cost counts as within reach. */
 const PROVEN = 0.8;
 /** Of the tries: what a block asks for, and what its first mark lets through today. */
@@ -79,6 +91,8 @@ export interface PlanInput {
   findings: readonly Finding[];
   /** The F2L patterns the findings were made with. */
   f2l?: Report | null;
+  /** Practised, better, and worse again without the drill (review `later`). */
+  slipped?: readonly SkillId[];
   /** Earlier days, any order. */
   history: readonly StoredPlan[];
   /** For marks from the trainers' own numbers. */
@@ -222,6 +236,79 @@ const SLOTS_IN_WORDS: Record<string, string> = { "BR+BL": "both back slots", FR:
 
 type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "done" | "passed">;
 
+/** What a block with this mark asks for, in words. */
+export function goalText(spec: BlockSpec, x: { need: number; target: number }): string {
+  const inOf = `in ${x.need} of ${x.target}`;
+  switch (spec.type) {
+    case "cross":
+      return `No stop over ${s1(spec.maxPauseMs)} and at most ${spec.maxMoves} moves, ${inOf}`;
+    case "cross-pair":
+      return `No stop over 0.5 s in the cross, first pair within ${s1(spec.maxWaitMs)} of it, ${inOf}`;
+    case "cross-pairs":
+      return `No stop over 0.5 s in the cross, first pair within ${s1(spec.maxWaitMs)} of it, second within ${s1(spec.maxSecondWaitMs)} of the first, ${inOf}`;
+    case "f2l":
+      return spec.mark === "moves" ? `At most ${spec.max} moves, ${inOf}. Take your time` : `${spec.slots.length === 4 ? "Cross to last pair in" : "In"} less than ${s1(spec.max)}, ${inOf}`;
+    case "recog":
+      return `First turn within ${s1(spec.maxMs)}, ${inOf}`;
+    case "drill":
+      return spec.maxMs >= ANY_SPEED_MS ? `Without a mistake, at any speed, ${inOf}` : `Under ${s1(spec.maxMs)} without a mistake, ${inOf}`;
+    default:
+      return "";
+  }
+}
+
+/**
+ * The same exercise one step easier or harder, for a block whose mark turns
+ * out wrong in the middle (coach/session stepNow), and the change in words.
+ * The step is the one the marks take from day to day. Null: there is no step
+ * (the lookahead drill moves its own beat; timed solves are the test).
+ */
+export function stepSpec(spec: BlockSpec, dir: "easier" | "harder", level: Level): { spec: BlockSpec; words: string } | null {
+  const P = targetParts(LEVEL_PARTS[level]);
+  const last = { spec, move: dir === "harder" ? ("on" as const) : ("back" as const) };
+  const longer = dir === "harder" ? "one move longer" : "one move shorter";
+  const same = (a: BlockSpec) => JSON.stringify(a) === JSON.stringify(spec);
+  const step = (): { spec: BlockSpec; words: string } | null => {
+    switch (spec.type) {
+      case "cross": {
+        const x = ladder(last, { max: spec.maxPauseMs, level: spec.level }, 0, 400, { first: 5, min: 3, max: 7 });
+        return { spec: { ...spec, level: x.level, maxPauseMs: x.max }, words: x.level !== spec.level ? `the crosses are ${longer}` : `a stop may last ${s1(x.max)}` };
+      }
+      case "cross-pair": {
+        const x = ladder(last, { max: spec.maxWaitMs, level: spec.level }, 0, GAP_TARGETS[level].first, { first: 3, min: 2, max: 7 });
+        return { spec: { ...spec, level: x.level, maxWaitMs: x.max }, words: x.level !== spec.level ? `the crosses are ${longer}` : `the first pair has ${s1(x.max)}` };
+      }
+      case "cross-pairs": {
+        const x = ladder(last, { max: spec.maxSecondWaitMs, level: spec.level }, 0, tenth(GAP_TARGETS[level].pair), { first: 2, min: 1, max: 6 });
+        return { spec: { ...spec, level: x.level, maxSecondWaitMs: x.max }, words: x.level !== spec.level ? `the crosses are ${longer}` : `the second pair has ${s1(x.max)}` };
+      }
+      case "f2l": {
+        if (spec.mark === "moves") {
+          const max = dir === "harder" ? Math.max(Math.min(spec.max, LEVEL_MOVES[level].f2l), spec.max - 2) : spec.max + 2;
+          return { spec: { ...spec, max }, words: `you have ${max} moves` };
+        }
+        const max = mark(last, spec.max, 0, tenth(((P.f2l_turn + P.f2l_wait) / 4) * spec.slots.length));
+        return { spec: { ...spec, max }, words: `you have ${s1(max)}` };
+      }
+      case "recog": {
+        const maxMs = mark(last, spec.maxMs, 0, tenth(P[`${spec.kind}_recog`]));
+        return { spec: { ...spec, maxMs }, words: `you have ${s1(maxMs)} to see it` };
+      }
+      case "drill": {
+        if (spec.maxMs >= ANY_SPEED_MS) return null;
+        const goal = spec.kind === "f2l" ? (LEVEL_PARTS[level].f2lTurn + LEVEL_PARTS[level].f2lInside) / 4 : P[`${spec.kind}_exec`];
+        const maxMs = mark(last, spec.maxMs, 0, tenth(goal * 0.8));
+        return { spec: { ...spec, maxMs }, words: `you have ${s1(maxMs)}` };
+      }
+      default:
+        return null;
+    }
+  };
+  const x = step();
+  // at its goal already: nothing gets harder
+  return x && !same(x.spec) ? x : null;
+}
+
 type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts">;
 
 /** The drill for a skill, with its mark. `long`: from half an hour on. `how`: what the lookahead drill is set up for. */
@@ -238,6 +325,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     return { target, need: Math.ceil(target * share - 1e-9), minutes };
   };
   const inOf = (x: { need: number; target: number }) => `in ${x.need} of ${x.target}`;
+  const withGoal = <X extends { need: number; target: number }>(x: X, spec: BlockSpec) => ({ goal: goalText(spec, x), ...x, spec });
   const pairs = rows.flatMap((r) => r.pairs.filter((p) => p.ok));
 
   if (skill === "cross") {
@@ -246,7 +334,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const stops = rows.flatMap((r) => (r.cross.ok ? [r.cross.pause + TURN_ALLOWANCE_MS] : []));
     const { max, level: moves } = ladder(last, prev, Math.min(800, own(stops, 400)), 400, { first: 5, min: 3, max: 7 });
     const x = n([15, 8], [20, 11], 0.8);
-    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most 8 moves, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 } };
+    return { title: `${x.target} crosses`, ...withGoal(x, { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 }) };
   }
   if (skill === "first-pair") {
     const prev = last?.spec.type === "cross-pair" ? { max: last.spec.maxWaitMs, level: last.spec.level } : null;
@@ -255,7 +343,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const goal = GAP_TARGETS[level].first;
     const { max, level: moves } = ladder(last, prev, Math.min(2000, own(here.length >= FEWEST ? here : solves, goal)), goal, { first: 3, min: 2, max: 7 });
     const x = n([10, 8], [15, 12]);
-    return { title: `${x.target} crosses with the first pair`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(max)} of it, ${inOf(x)}`, ...x, spec: { type: "cross-pair", level: moves, bottom, maxPauseMs: 500, maxWaitMs: max } };
+    return { title: `${x.target} crosses with the first pair`, ...withGoal(x, { type: "cross-pair", level: moves, bottom, maxPauseMs: 500, maxWaitMs: max }) };
   }
   if (skill === "two-pairs") {
     const prev = last?.spec.type === "cross-pairs" ? { max: last.spec.maxSecondWaitMs, level: last.spec.level } : null;
@@ -269,7 +357,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     // what is tightened is the second wait; the first only has to stay what it is
     const maxWaitMs = tenth(Math.max(first, waits(0, first)));
     const x = n([10, 9], [14, 13], 0.6);
-    return { title: `${x.target} crosses with two pairs`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(maxWaitMs)} of it, second within ${s1(max)} of the first, ${inOf(x)}`, ...x, spec: { type: "cross-pairs", level: moves, bottom, maxPauseMs: 500, maxWaitMs, maxSecondWaitMs: max } };
+    return { title: `${x.target} crosses with two pairs`, ...withGoal(x, { type: "cross-pairs", level: moves, bottom, maxPauseMs: 500, maxWaitMs, maxSecondWaitMs: max }) };
   }
   if (skill === "lookahead") {
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
@@ -286,7 +374,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
       const goal = LEVEL_MOVES[level].f2l;
       const now = own(rows.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0)), goal);
       const max = Math.round(prev === undefined ? Math.max(goal, now) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
-      return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
+      return { title: `${x.target} F2Ls with fewer moves`, ...withGoal(x, { type: "f2l", slots, bottom, mark: "moves", max }) };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const slotOf = slotNames(rows).of;
@@ -295,8 +383,8 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const goal = ((P.f2l_turn + P.f2l_wait) / 4) * slots.length;
     const fresh = same.length >= FEWEST ? own(same, goal) : mine.length >= FEWEST ? own(mine.map((p) => p.pause + p.turn), 0) * slots.length + look * (slots.length - 1) : goal * 1.5;
     const max = mark(last, prev, fresh, tenth(goal));
-    if (whole) return { title: `${x.target} fast F2Ls`, goal: `Cross to last pair in less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
-    return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, goal: `In less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
+    if (whole) return { title: `${x.target} fast F2Ls`, ...withGoal(x, { type: "f2l", slots, bottom, mark: "time", max }) };
+    return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, ...withGoal(x, { type: "f2l", slots, bottom, mark: "time", max }) };
   }
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";
@@ -306,7 +394,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     // from a picture, without the last pair to look ahead in: a little more than in a solve
     const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : own(rows.flatMap((r) => (r[kind].ok ? [r[kind].look] : [])), goal) + 400, goal);
     const x = n([25, 6], [40, 10]);
-    return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `First turn within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
+    return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, ...withGoal(x, { type: "recog", kind, bottom, maxMs }) };
   }
   if (skill.startsWith("drill:")) {
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
@@ -318,14 +406,14 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     // a case comes up rarely: a few times have to do
     const maxMs = mark(last, prev, seen.length >= 3 ? quantile(seen, REACHED) : goal * 1.3, tenth(goal * 0.8));
     const x = n([20, 7], [30, 10]);
-    return { title: `${x.target} times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs } };
+    return { title: `${x.target} times ${caseName(kind, name)}`, ...withGoal(x, { type: "drill", kind, name, maxMs }) };
   }
   if (skill.startsWith("fix:")) {
     // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
     const name = rest.join(":");
     const x = n([20, 7], [30, 10], 0.85);
-    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, goal: `Without a mistake, at any speed, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, parts: true } };
+    return { title: `${x.target} times ${caseName(kind, name)}, slowly`, ...withGoal(x, { type: "drill", kind, name, maxMs: ANY_SPEED_MS, parts: true }) };
   }
   if (skill.startsWith("alike:")) {
     const [, kind, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
@@ -405,6 +493,18 @@ function focusBefore(history: readonly StoredPlan[], day: string): { skill: Skil
   return { skill, days: Math.round((Date.parse(day) - Date.parse(since)) / 86_400_000) };
 }
 
+/** Skills that were the focus for FOCUS_DAYS and have not rested for REST_DAYS since. */
+function resting(history: readonly StoredPlan[], day: string): Set<SkillId> {
+  const out = new Set<SkillId>();
+  const days = [...history].filter((p) => p.day < day).sort((a, b) => (a.day < b.day ? 1 : -1));
+  const until = [day, ...days.map((p) => p.day)].filter((d) => Date.parse(day) - Date.parse(d) <= REST_DAYS * 86_400_000);
+  for (const d of until) {
+    const f = focusBefore(history, d);
+    if (f && f.days >= FOCUS_DAYS) out.add(f.skill);
+  }
+  return out;
+}
+
 export function makePlan(input: PlanInput): StoredPlan {
   const { day, minutes, level, gap, history } = input;
   const block = (skill: SkillId, part: PartId | null, why: string, k: number, draft: Draft, how: PracticeRef | null = null): StoredBlock => ({ id: `${day}-${k}-${skill}`, startedAt: null, done: 0, passed: 0, ...draft, skill, part, why, ...(how && { how }) });
@@ -417,9 +517,16 @@ export function makePlan(input: PlanInput): StoredPlan {
 
   const subjects = subjectsOf(input);
   const before = focusBefore(history, day);
-  const best = subjects[0];
-  const kept = before && before.days < FOCUS_DAYS ? subjects.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * STAY) : undefined;
-  const focus = kept ?? best;
+  const rest = resting(history, day);
+  const fresh = subjects.filter((s) => !rest.has(s.skill) && s.reachMs >= OTHER_MS);
+  const open = fresh.length ? fresh : subjects;
+  const best = open[0];
+  const kept = before && before.days < FOCUS_DAYS ? open.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * (before.days < FIRST_DAYS ? STAY_FIRST : STAY)) : undefined;
+  const back = open.find((s) => input.slipped?.includes(s.skill) && s.reachMs >= best.reachMs * STAY);
+  const weakest = kept ?? (back && { ...back, why: `It got better with practice and came back without it. ${back.why}` }) ?? best;
+  // the cube shows that it stops, the solver said why
+  const told = weakest && toldAbout(weakest.skill, history, day);
+  const focus = told ? { ...weakest, skill: skillOf(told.how!) ?? weakest.skill, how: told.how, why: `You said: "${told.text}."` } : weakest;
   const count = minutes === 15 ? 8 : minutes === 30 ? 15 : 20;
   if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
 
@@ -428,9 +535,9 @@ export function makePlan(input: PlanInput): StoredPlan {
   if (minutes === 45) {
     // of another stage; what was second last time steps back when something is worth nearly as much
     const lastDay = [...history].filter((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null)).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
-    const seenLast = new Set(lastDay?.blocks.slice(1).filter((b) => b.done > 0).map((b) => b.skill));
+    const seenLast = new Set(lastDay?.blocks.filter((b) => b.done > 0 && !isSolves(b.skill)).slice(1).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
-    const second = subjects.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
+    const second = open.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
     if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, second.how), second.how));
   }
   return { day, minutes, level, blocks };
@@ -443,7 +550,7 @@ export function replan(old: StoredPlan, next: StoredPlan): StoredPlan {
   const open = next.blocks.filter((b) => !skills.has(b.skill));
   const blocks = [...started, ...open];
   // ids stay unique whatever was merged
-  return { ...next, blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
+  return { ...next, ...(old.session && { session: old.session }), blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
 }
 
 export { dayOf };

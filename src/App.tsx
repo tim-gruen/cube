@@ -34,6 +34,8 @@ const SettingsPage = lazyPage(() => import("./pages/SettingsPage"));
 const DebugPage = lazyPage(() => import("./pages/DebugPage"));
 // The read-only preview a share link opens (#s=…) — loaded only when there is one.
 const SharedSolveView = lazy(() => import("./components/SharedSolveView"));
+// What stands between two blocks of the coach's session, over any page.
+const SessionMoment = lazy(() => import("./components/coach/SessionMoment"));
 
 type Page = "solve" | "coach" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
 /** The trainer page is entered as "cross" or as "steps" (services/trainerEntry). */
@@ -148,6 +150,9 @@ export default function App() {
         </Suspense>
         </PageBoundary>
 
+        <Suspense fallback={null}>
+          <SessionMoment />
+        </Suspense>
         {sharedSolve && (
           <Suspense fallback={null}>
             <SharedSolveView state={sharedSolve} onClose={closeSharedSolve} />

@@ -41,6 +41,7 @@ const KEY_PREFIXES = [
   "nact_logos",
   // the coach's goal and practised plans (services/coachPlan); older builds skip it
   "nact_coach",
+  "nact_voice",
   "nact_lookahead",
   // the trainers' settings and levels, the focus set and its marks, what was said about the solves, the other blindfold times
   "nact_trainers",

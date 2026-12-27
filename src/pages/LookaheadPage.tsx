@@ -60,6 +60,8 @@ import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrienta
 import { knownWays, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
+import { say } from "../services/voice";
+import { fact } from "../logic/lookahead/words";
 import { getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -362,6 +364,7 @@ function Lookahead() {
     saveTrainerAttempt(attempt);
     coachProgressChanged();
     beat.signal(verdict.passed ? "passed" : "failed");
+    say(verdict.passed ? "Passed." : fact(verdict));
     const before: PaceState = { pace, streak: settings.streak };
     const now = nextPace(before, verdict.passed);
     change(now);

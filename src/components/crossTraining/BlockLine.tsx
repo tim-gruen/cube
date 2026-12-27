@@ -20,6 +20,8 @@ export function BlockLine({ running, trainer }: { running: string | null; traine
   if (!block || (!running && block.trainer !== trainer)) return null;
   const done = block.done >= block.target;
   return (
+    <>
+    {block.note && !done && <p className="mt-3 max-w-prose text-[22px] leading-snug text-gray-100" role="status">{block.note}</p>}
     <div className="mt-3 flex flex-wrap items-center gap-x-3 min-h-10 text-[15px] text-gray-400" data-testid="block">
       <p className="tabular-nums">
         <span className="text-gray-200 font-medium">{block.title}.</span> {done ? `Done, ${block.passed} passed.` : `${block.goal}. ${block.done} done, ${block.passed} passed.`}
@@ -36,5 +38,6 @@ export function BlockLine({ running, trainer }: { running: string | null; traine
         )
       )}
     </div>
+    </>
   );
 }

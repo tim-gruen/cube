@@ -34,9 +34,10 @@ import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, startBlock, todaysPlan } from "../../services/coachPlan";
+import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, todaysPlan } from "../../services/coachPlan";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
+import { startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
@@ -192,19 +193,19 @@ const isPlain = (b: StoredBlock | undefined) => b?.spec.type === "solves" && goa
 const timed = (b: StoredBlock) => b.spec.type === "solves" && b.spec.mark === "time";
 
 /** The plan's next block, with the words of its button on the Coach page. */
-function NextBlock({ block }: { block: StoredBlock }) {
+function NextBlock({ block, begun }: { block: StoredBlock; begun: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
     <section aria-label="Today's plan" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <button onClick={() => startBlock(block.id).catch(() => setFailed(true))} className={PRIMARY}>
-          {block.startedAt === null ? "Start" : "Go on with"} {block.title.split(",")[0]}
+        <button onClick={() => startSession().catch(() => setFailed(true))} className={PRIMARY}>
+          {begun ? "Go on with" : "Start"} today's session
         </button>
         <button onClick={() => openTab("coach")} className={QUIET}>
           Today's plan
         </button>
       </div>
-      <p className="text-[15px] text-gray-400">{failed ? "That could not be opened. Try once more, or open the plan." : `${block.goal}.`}</p>
+      <p className="text-[15px] text-gray-400">{failed ? "That could not be opened. Try once more, or open the plan." : `Next: ${block.title}.`}</p>
     </section>
   );
 }
@@ -242,7 +243,7 @@ function planStep(plan: StoredPlan | null, cube: boolean) {
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
   const next = running ?? plan.blocks.find((b) => !isDone(b));
-  return next && cube && !starter ? <NextBlock key={next.id} block={next} /> : null;
+  return next && cube && !starter ? <NextBlock key={next.id} block={next} begun={plan.blocks.some((b) => b.startedAt !== null)} /> : null;
 }
 
 /** `cube`: one is connected. Sets and most blocks are judged by the turns, so nothing is offered without; what is under way stays visible. */

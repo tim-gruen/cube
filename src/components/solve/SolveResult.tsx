@@ -13,13 +13,14 @@
  * focus set: passed or missed, and what to try.
  */
 
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import type { FocusTarget } from "../../logic/insights/types";
 import { useFocusSet } from "../../hooks/useFocusSet";
 import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
 import { feedbackOf } from "../../services/solveFeedback";
+import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
 import { stagesOf } from "../../logic/insights/solveStages";
@@ -53,6 +54,13 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, on
         : feedback && takeaway && (feedback.exception === "missing" || takeaway.best)
           ? { what: takeaway.what, next: null }
           : null;
+
+  // read out once, when it appears
+  useEffect(() => {
+    if (moveCountOnly) return;
+    say([`${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? (judged.pass ? "passed" : "missed") : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record.id]);
 
   return (
     <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start justify-between gap-4 text-left">

@@ -16,6 +16,7 @@ import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
+import { drillOf } from "../logic/coach/session";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
@@ -28,7 +29,7 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
   // two stages with the same weakness: neither has to be the longest, together they are what the plan is about
   const seeing = gap.parts.filter((p) => p.id === "oll_recog" || p.id === "pll_recog");
-  if (plan?.blocks[0]?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
+  if (plan && drillOf(plan)?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
   const share = worst.overMs > gap.overMs / 2 ? "Most of that is" : "The largest share of that is";
   if (worst.id === "f2l") {

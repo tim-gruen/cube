@@ -74,6 +74,7 @@ import { coachProgressChanged } from "../services/coachPlan";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
+import { say } from "../services/voice";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
 import { heldAlg } from "../logic/frameView";
@@ -85,7 +86,7 @@ import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTrai
 import { type Habit, habits, telling } from "../logic/crossTraining/habits";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
 import { canMix } from "../logic/crossTraining/mixed";
-import { passes } from "../logic/crossTraining/passMark";
+import { advice, passes, verdict } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
@@ -540,6 +541,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     // Coming back to this page later must not open the same case again.
     if (handledRequest === request) return;
     handledRequest = request;
+    if (request.block?.again && blockRef.current?.block?.id !== request.block.id) return;
     if (request.block) {
       settingsRef.current = forBlock(request, ownRef.current);
       setBlock(request);
@@ -576,7 +578,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (pending) {
       pendingCase.current = null;
       startedKey.current = choiceKeyOf(settingsRef.current);
-      setSummary(null);
+      if (!request?.block?.again) setSummary(null);
       setInfo(request?.block || pending === "new" ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
       void startNextAttempt(pending === "new" ? undefined : pending);
     } else if (startedKey.current !== choiceKey) {
@@ -695,6 +697,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const s = settingsRef.current;
     const base = attemptOf(a, moves, trainModeOf(a.def, s), false);
     if (s.sounds && base.trainMode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
+    if (base.trainMode === "plan") say(base.passed ? "Passed." : `${verdict(base, s.passMark).why} ${advice(base, s.passMark) ?? ""}`);
     settle(a, base);
   };
 

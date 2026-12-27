@@ -179,11 +179,27 @@ export interface StoredBlock {
   startedAt: number | null;
   /** Drill blocks: attempts each algorithm of the case had at the start. */
   base?: Record<string, number>;
+  /** Made one step easier or harder in the middle (coach/session). `done`, `passed`: the tries under the mark before; `said`: the sentence. */
+  changed?: { at: number; done: number; passed: number; harder: boolean; said: string };
   /** When the count last moved (epoch ms): a block being practised goes on past the end of the day. */
   lastAt?: number;
   /** The last count (kept when the plan is over: the history reads it). */
   done: number;
   passed: number;
+}
+
+/** What stopped the solver, in their own words (coach/session choicesFor). Stored: keep the ids. */
+export type StopAnswer = "search" | "way" | "hands" | "forgot" | "unfinished" | "case" | "top";
+
+/** Today's practice as one session. Absent: its blocks were started one by one. */
+export interface StoredSession {
+  /** Epoch ms. */
+  startedAt: number;
+  /** All done, or stopped by the user. */
+  endedAt?: number;
+  /** Id of the block that was asked about, answered or not. */
+  asked?: string;
+  answer?: { skill: SkillId; id: StopAnswer };
 }
 
 export interface StoredPlan {
@@ -193,6 +209,7 @@ export interface StoredPlan {
   level: Level;
   /** Only blocks the user started from a piece of advice: the day's own plan is still to be made. */
   own?: true;
+  session?: StoredSession;
   blocks: StoredBlock[];
 }
 export const PLAN_MINUTES = [15, 30, 45] as const;
@@ -210,5 +227,7 @@ export interface PracticeBlock {
   target: number;
   done: number;
   passed: number;
+  /** The exercise was just made easier or harder: said until the next try. */
+  note?: string;
   open: () => void;
 }

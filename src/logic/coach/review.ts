@@ -90,8 +90,15 @@ export function skillName(skill: SkillId): string {
 export interface Practised {
   skill: SkillId;
   name: string;
-  /** Epoch ms of the first block. */
+  /** Epoch ms of the first block, and of the last one's start. */
   since: number;
+  last: number;
+  /**
+   * Whether it holds without the drill: the solves from CHECK_DAYS after the
+   * last block on. Better in practice is not yet learned; that shows days
+   * later (docs/coach/07-session.md). Null: too early, or nothing had got better.
+   */
+  later: { n: number; ms: number | null; days: number; verdict: "held" | "slipped" | "open" } | null;
   /** Days with a block of it, blocks passed. */
   days: number;
   passed: number;
@@ -106,8 +113,21 @@ export interface Practised {
   restMs: number | null;
 }
 
+/** Without the drill for this long before the solves are asked again. */
+export const CHECK_DAYS = 3;
+
+/** `before`, `during`, `later`: ms of the solves before it was practised, while it was, and from CHECK_DAYS after on. */
+export function holds(before: readonly number[], during: readonly number[], later: readonly number[]): "held" | "slipped" | "open" {
+  if (later.length < MIN_SIDE) return "open";
+  const lost = change(during, later);
+  const gain = mean(before) - mean(during);
+  if (lost && lost.lo > 0 && lost.diff > gain / 2) return "slipped";
+  const kept = change(before, later);
+  return kept && kept.hi < 0 ? "held" : "open";
+}
+
 /** What was practised, the newest first. `rows`: newest first. */
-export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[]): Practised[] {
+export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[], now = Date.now()): Practised[] {
   const slotOf = slotNames(rows).of;
   const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number }>();
   for (const p of plans)
@@ -131,10 +151,17 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const b = winsor(after.map((y) => y.v));
       const enough = a.length >= MIN_SIDE && b.length >= MIN_SIDE;
       const c = enough ? change(a, b) : null;
+      const from = x.last + CHECK_DAYS * DAY;
+      const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
+      const during = part(rows.filter((r) => r.at >= x.since && r.at < from));
+      const gained = a.length >= MIN_SIDE && during.length >= MIN_SIDE && (change(a, during)?.hi ?? 0) < 0;
+      const after3 = now >= from && gained ? part(rows.filter((r) => r.at >= from)) : null;
       return {
         skill,
         name: skillName(skill),
         since: x.since,
+        last: x.last,
+        later: after3 && { n: after3.length, ms: after3.length ? mean(after3) : null, days: Math.floor((now - x.last) / DAY), verdict: holds(a, during, after3) },
         days: x.days.size,
         passed: x.passed,
         before: a.length ? mean(a) : null,
@@ -147,6 +174,46 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       };
     });
 }
+
+/** What it was about, and what is timed, for the middle of a sentence. */
+const ABOUT: Record<string, [topic: string, what: string]> = {
+  cross: ["the cross", "it"],
+  "first-pair": ["the first pair", "the wait"],
+  "two-pairs": ["the second pair", "the wait"],
+  lookahead: ["finding the next pair", "the waiting in F2L"],
+  "slots:all": ["turning in F2L", "it"],
+  "slots:moves": ["fewer turns in F2L", "the turning"],
+  "recog:oll": ["seeing the OLL", "it"],
+  "recog:pll": ["seeing the PLL", "it"],
+  clean: ["fewer mistakes", "what they cost you"],
+  "last-turn": ["the last turn", "the wait"],
+};
+const s1 = (ms: number) => (ms / 1000).toFixed(1);
+/** Tenths, and hundredths where tenths would say the same twice. */
+const pairOf = (a: number, b: number): [string, string] => (s1(a) === s1(b) ? [(a / 1000).toFixed(2), (b / 1000).toFixed(2)] : [s1(a), s1(b)]);
+function spanWords(days: number): string {
+  if (days <= 1) return "One day";
+  if (days < 7) return `${days} days`;
+  return days < 11 ? "One week" : `${["Two", "Three", "Four"][Math.round(days / 7) - 2] ?? Math.round(days / 7)} weeks`;
+}
+/** "Two weeks on the first pair: the wait went from 0.9 to 0.6 s." and whether it held. */
+export function weeksText(p: Practised): string {
+  const [topic, what] = ABOUT[p.skill] ?? [inner(p.name), "it"];
+  const head = `${spanWords(Math.max(1, Math.round((p.last - p.since) / DAY) + 1))} on ${topic}: `;
+  if (p.verdict === "wait") {
+    if (p.nBefore < MIN_SIDE) return `${head}there are not enough solves from before to compare with.`;
+    const more = MIN_SIDE - p.nAfter;
+    return `${head}${more} more timed ${more === 1 ? "solve" : "solves"} with it, then you see here whether it helped.`;
+  }
+  const [a, b] = pairOf(p.before!, p.after!);
+  const main = p.verdict === "noise" ? `${what} is about where it was, ${b} s after ${a} s. The difference is within the noise.` : `${what} went from ${a} to ${b} s.`;
+  const l = p.later;
+  if (!l) return head + main;
+  if (l.verdict === "held") return `${head}${main} ${l.days} days after the last drill it still holds.`;
+  if (l.verdict === "slipped") return `${head}${main} Without the drill it went back to ${s1(l.ms!)} s.`;
+  return l.n < MIN_SIDE ? `${head}${main} ${MIN_SIDE - l.n} more timed ${MIN_SIDE - l.n === 1 ? "solve" : "solves"} show whether it holds without the drill.` : head + main;
+}
+const inner = (s: string) => (/^[A-Z][a-z]/.test(s) ? `the ${s[0].toLowerCase()}${s.slice(1)}` : s);
 
 export interface WeekPart {
   id: PartId;
