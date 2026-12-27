@@ -106,6 +106,17 @@ describe("the browser's back button", () => {
     expect(s.shown.at(-1)).toBe("coach");
   });
 
+  it("a dialog that goes to the page before as it closes", () => {
+    const s = site();
+    s.pages.open("coach");
+    s.pages.open("cross");
+    s.is.dialog = true;
+    s.is.closing = () => s.pages.open("coach");
+    s.back();
+    s.back();
+    expect(s.shown.slice(2)).toEqual(["coach", "solve"]);
+  });
+
   it("leaves entries alone that are not its own", () => {
     const s = site();
     s.pages.moved(null);

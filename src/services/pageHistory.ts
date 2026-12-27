@@ -32,7 +32,9 @@ export class PageHistory<T extends string> {
   }
 
   open(page: T): void {
-    if (page !== this.page) this.parts.history.pushState({ page, at: ++this.at }, "");
+    // the entry the browser stands on: while a dialog closes that is the one before the page shown
+    const on = (this.parts.history.state as { page?: unknown } | null)?.page;
+    if (page !== on) this.parts.history.pushState({ page, at: ++this.at }, "");
     this.page = page;
     this.parts.show(page);
   }
@@ -45,10 +47,11 @@ export class PageHistory<T extends string> {
     if (!isPage(page) || typeof at !== "number" || at === this.at) return;
     // To where it was, instead of a new entry: the browser jumps over entries made without a press.
     const from = this.at;
+    const was = this.page;
     this.at = at;
     if (busy() || closeDialog()) {
       // closing it may have opened a page, from where the browser stands now
-      if (this.at === at) history.go((this.at = from) - at);
+      if (this.at === at && this.page === was) history.go((this.at = from) - at);
       return;
     }
     this.page = page;
