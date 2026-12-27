@@ -159,7 +159,8 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        {!a.follow && <StillClock ms={a.timeMs} />}
+        {/* given up: the time says nothing, and after one turn it was 0.000 */}
+        {!a.follow && !a.isDNF && <StillClock ms={a.timeMs} />}
         <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow ? "" : "mt-5"}`} data-testid="verdict">
           {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
           {v.head}
