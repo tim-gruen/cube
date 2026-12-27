@@ -785,6 +785,8 @@ function SolvePageInner({
                   arrowTarget={() => cubeRef.current?.arrowTarget()}
                   onRefresh={startNextAttempt}
                   onTooFarOff={() => void rearm()}
+                  // A solve left in its middle and finished off the clock: the way on from there, not sixteen turns to undo.
+                  shorterAnew={targetTokens.length}
                   showRefresh
                   completeText=""
                   loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
