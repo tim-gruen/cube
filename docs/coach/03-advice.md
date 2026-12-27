@@ -120,7 +120,7 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 | To the beat | `f2l-pauses` | a missed beat between pairs, turns for nothing, falling behind |
 
 - An own turn is the middle gap inside the pairs of the same try, so turning slowly is never taken for a stop.
-- Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
+- Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set; the bottom face four times then takes the easier step, so no mouse is needed. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
 - Whoever has turned to the beat before there were steps stays there.
 - Help (the bottom face four times) counts as missed: first where the pair is, then the way.
 - After a miss: one fact, one sentence (`logic/lookahead/next`). "Often", "you keep" only for a proven pattern, or the same miss three times in the newest ten.
