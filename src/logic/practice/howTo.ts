@@ -558,10 +558,10 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Before the last pair goes in, look at the edges on top. Work out which of them will show the top colour when the pair is in.",
-      "Say it: none, line, corner or all. Then put the pair in.",
+      "Say it: dot, line, L or cross. Then put the pair in.",
       "Do not turn the top to look. Go straight into the OLL.",
     ],
-    cue: "Before the last pair goes in, say what the edges on top will be: none, line, corner or all.",
+    cue: "Before the last pair goes in, say what the edges on top will be: dot, line, L or cross.",
     exercise: { skill: "ll-flow" },
     check: "The wait before your OLL gets shorter, and the last pair no slower.",
     basis: "source",
@@ -569,7 +569,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "oll-see": () => ({
     kind: "drill",
     how: [
-      "Look at the four edges on top first: none, a line, a corner or all of them in the top colour.",
+      "Look at the four edges on top first: dot, line, L or cross.",
       "Then see where the top colour of the corners points: up, to the front, or to a side.",
       "Several OLLs still fit? The stickers on the front and the right side tell. The exercise shows which ones after a miss.",
     ],
@@ -582,8 +582,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Do not turn the cube. Compare the two corner stickers on the front, then the two on the right.",
-      "Same colour on both sides: the corners are right. Opposite colours on both: diagonal. Anything else: two neighbours change places.",
-      "Then look for equal stickers next to each other.",
+      "Same colour on both sides: only edges move, U, H or Z. Opposite colours on both: E, N, V or Y. Else it is one of the others.",
+      "Then look for bars: two or three equal stickers next to each other.",
     ],
     cue: "As the OLL ends, compare the two corners on the front, then the two on the right.",
     exercise: { skill: "recog:pll" },
@@ -601,11 +601,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "auf-last": () => ({
     kind: "drill",
     how: [
-      "Bring the PLL into its starting position and look at its marked sticker. The exercise shows it for your algorithm.",
-      "Its colour belongs to this side: no last turn. To the side on its right: U'. On its left: U. Opposite: U2.",
+      "Bring the PLL into its starting position and look at one sticker. After the try you see which one tells it in your algorithm.",
+      "The last turn brings that sticker to the side of its colour. It is there already? Then there is no last turn.",
       "Say the last turn, then start.",
     ],
-    cue: "Know the last turn before the PLL starts: its marked sticker shows it.",
+    cue: "Know the last turn before the PLL starts: one sticker shows it.",
     exercise: { skill: "last-turn" },
     check: "The wait before the last turn gets shorter, and the one before the PLL no longer.",
     basis: "source",
