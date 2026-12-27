@@ -171,7 +171,7 @@ const lessonHeld = (b: StoredBlock) =>
 
 /** As a lesson begins. Afterwards, or skipped, what comes next as always. */
 function showLesson(p: StoredPlan, b: StoredBlock, { moments, good }: Lesson, reached: string): void {
-  show({ kind: "lesson", reached, better: better(p) || (good ? `This went well: ${good.title} ${good.text}` : ""), why: whyOf(b), title: `${moments.length === 2 ? "Two" : "Three"} of your newest solves show it.`, moments });
+  show({ kind: "lesson", reached, better: better(p) || (good ? `One of your newest solves went well: ${good.title.replace(/^This F2L/, "its F2L")} ${good.text}` : ""), why: whyOf(b), title: `${moments.length === 2 ? "Two" : "Three"} of your newest solves show it.`, moments });
   lessonHeld(b);
   forgetLesson();
   if (reached) say(reached, "ready", true);

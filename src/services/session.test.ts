@@ -113,6 +113,16 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
 
+test("made easier by the last try of a round: the solves open and stay open", async () => {
+  // rounds of eight crosses
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 40, need: 24 }, { ...solves, target: 10 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  opened.length = 0;
+  for (let i = 0; i < 8; i++) await tryCross(false);
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 8, changed: { harder: false } });
+  expect(todaysPlan()!.session!.on).toBe("y");
+  expect(opened).toEqual([{ type: "act-open-tab", detail: "solve" }]);
+});
+
 test("stopped in the middle of the slow solves: the ones after that are solves as always", async () => {
   const slow: StoredBlock = { ...solves, id: "s", skill: "solves:f2l_inside", title: "8 slow solves", target: 8, need: 5, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 } };
   store([{ ...cross, startedAt: 1, done: 20, passed: 15 }, { ...slow, startedAt: Date.now() - 1000, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 2000, on: "s" } });

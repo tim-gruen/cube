@@ -305,12 +305,13 @@ function recount(): boolean {
     changed = true;
     if (changeStep(b, plan.level)) stepped = b;
   }
+  const on = plan.session?.on;
   if (tried.length || stepped)
     // once everything is counted and kept
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
-      // the cross trainer was opened with the old length and mark
-      if (stepped && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      // the cross trainer was opened with the old length and mark; not where that try was the last of its round and the solves are open now
+      if (stepped && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }
