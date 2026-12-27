@@ -27,7 +27,7 @@ export interface Help {
   shown: boolean;
 }
 
-export function WayOut({ help, tokens, state, frame, held, askAgain }: { help: Help; tokens: readonly string[]; state: State; frame: Frame; held: Frame; askAgain: string }) {
+export function WayOut({ help, tokens, state, frame, held }: { help: Help; tokens: readonly string[]; state: State; frame: Frame; held: Frame }) {
   const picture = useRef<CubeVisualisationRef>(null);
   const { way, had, shown } = help;
   useEffect(() => picture.current?.setState(state), [state]);
@@ -51,7 +51,7 @@ export function WayOut({ help, tokens, state, frame, held, askAgain }: { help: H
         ) : (
           <>
             <p className="max-w-prose text-[22px] leading-snug text-gray-200">{helpWhere(way, name)}</p>
-            <p className="max-w-prose text-[22px] leading-snug text-gray-400">{askAgain}</p>
+            <p className="max-w-prose text-[22px] leading-snug text-gray-400">Find it on your cube.</p>
           </>
         )}
       </div>

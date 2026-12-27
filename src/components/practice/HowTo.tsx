@@ -1,25 +1,23 @@
 /**
  * How to practise a weakness, wherever the site names one: the button that
- * starts the exercise, the steps in place on request, and the steps on the
- * way into a block. The words are logic/practice/howTo, the numbers those of
+ * starts the exercise and the steps in place on request. The words are logic/practice/howTo, the numbers those of
  * the coach's block (services/coachPlan). Used by any page that has a
  * PracticeRef:
  *
  *   <PracticeButton how={ref} why={sentence} />   the one button
  *   <HowTo how={ref} />                           "How to practise this", closed
- *   <BlockSteps block={id} />                     until the first try of a block is over
  *
  * Never to be shown while the cube is being turned.
  */
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
 import { HowItLooks } from "../algDrill/HowItLooks";
 import { F2lWay } from "./F2lWay";
 import { drillCase } from "../../logic/caseStats";
 import type { PartId } from "../../logic/coach/types";
-import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, practiceTitle, startPractice, todaysBlock } from "../../services/coachPlan";
+import { practiceDraft, practiceTitle, startPractice } from "../../services/coachPlan";
 
 export const PRACTICE_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-white/10 px-4 text-[15px] font-semibold text-gray-100 hover:bg-white/20 disabled:opacity-60";
 
@@ -113,21 +111,5 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
     </div>
   ) : (
     steps
-  );
-}
-
-/**
- * A block's steps on the way in: until its first try is over, then never
- * again. `turning`: hidden, but its room stays, so nothing moves at the first
- * turn; a page that shows something else in its place just leaves it out.
- */
-export function BlockSteps({ block, turning = false, className = "" }: { block: string | null; turning?: boolean; className?: string }) {
-  useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
-  const how = block !== null && todaysBlock(block)?.done === 0 ? blockHow(block) : null;
-  if (!how) return null;
-  return (
-    <div className={`max-w-prose text-[15px] text-gray-200 ${turning ? "invisible" : ""} ${className}`} data-testid="block-steps">
-      <Steps how={howTo(how).how} />
-    </div>
   );
 }

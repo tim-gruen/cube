@@ -16,11 +16,10 @@ import { focusMask } from "../../logic/stepFocus";
 import { writtenTurns } from "../../logic/f2lPatterns/good";
 import { type Outcome, type PairTask, type Run, askHelp, helpGesture, planned, startRun, target, turn, turnsMade, viewOfLeg } from "../../logic/f2lDrills/run";
 import { turnsText } from "../../logic/f2lDrills/words";
-import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { HoldLabel } from "../crossTraining/HoldLabel";
-import { QUIET } from "../crossTraining/ui";
+import { NextButton } from "../practice/NextButton";
 import { HELD_CAMERA } from "../player/StepPlayer";
 import { TokenChunks } from "../player/TokenChunks";
 
@@ -36,8 +35,10 @@ export interface PairRunProps {
   test?: boolean;
   /** Over the turns: what this is about. */
   children?: ReactNode;
-  /** The name of leaving it: "Next F2L". */
+  /** Leaving it: "Next" where a try went before, "Skip" where none did. */
   skip: string;
+  /** How to hold it was said before. */
+  known?: boolean;
   onTry?: (o: Outcome, run: Run) => void;
   onEnd: (run: Run) => void;
 }
@@ -52,7 +53,7 @@ function said(run: Run): string | null {
   return "The way comes next.";
 }
 
-export function PairRun({ task, test = false, children, skip, onTry, onEnd }: PairRunProps) {
+export function PairRun({ task, test = false, children, skip, known = false, onTry, onEnd }: PairRunProps) {
   const cube = useSmartCubeConnection();
   const session = cube?.session ?? null;
   const callbacks = useRef({ onTry, onEnd });
@@ -144,7 +145,6 @@ export function PairRun({ task, test = false, children, skip, onTry, onEnd }: Pa
   const alone = run.phase === "alone";
   const held = run.phase === "shown" ? (view?.frame ?? task.frame) : task.frame;
   const mask = useMemo(() => focusMask("pair", task.frame, task.slot, (["FR", "FL", "BR", "BL"] as const).filter((s) => s !== task.slot)), [task]);
-  const bottom = BOTTOM_COLOURS.find(([f]) => f === task.frame.face.D)![1].toLowerCase();
   const line = failed
     ? "No way to the position was found from here. Turn the cube a little."
     : undoing
@@ -163,7 +163,7 @@ export function PairRun({ task, test = false, children, skip, onTry, onEnd }: Pa
         {children}
         {/* A wide turn or a rotation on the way: said by the turn itself. */}
         <div className={`mt-6 ${held === task.frame ? "" : "invisible"}`}>
-          <HoldLabel frame={task.frame} turn={run.phase === "setup" && run.tries > 0 && turnsOver} />
+          <HoldLabel frame={task.frame} turn={run.phase === "setup" && run.tries > 0 && turnsOver} known={known} />
         </div>
         <div aria-live="assertive" className="mt-3 min-h-[11rem] sm:min-h-[15.5rem]">
           {alone ? (
@@ -185,18 +185,17 @@ export function PairRun({ task, test = false, children, skip, onTry, onEnd }: Pa
         <div className={`min-h-12 ${undoing ? "opacity-40" : ""}`}>
           {view && <TokenChunks tokens={view.tokens} chunks={[{ from: 0, to: view.tokens.length, label: null }]} labels={false} current={0} look={(i) => (view.status[i] === "done" ? "done" : i === view.token && !undoing ? "due" : "todo")} />}
         </div>
-        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="mt-6 flex flex-col gap-4">
           {run.need > 1 && (
             <p className="text-[18px] text-gray-200 tabular-nums" data-testid="right">
               {run.right} of {run.need} right
             </p>
           )}
-          <button className={`${QUIET} ${run.need > 1 ? "" : "-ml-3"}`} onClick={() => set(alone ? askHelp(run, at.current) : { ...run, phase: "done", leg: null, skipped: true })}>
-            {alone ? "Show me the way" : skip}
-          </button>
-          <p className="text-[15px] text-gray-400">
-            {alone ? `Stuck? Turn the ${bottom} face four times.` : `With the cube: turn the ${bottom} face four times.`}
-          </p>
+          <NextButton
+            label={alone ? "Help" : skip}
+            onClick={() => set(alone ? askHelp(run, at.current) : { ...run, phase: "done", leg: null, skipped: true })}
+            bottom={run.phase === "planning" ? null : task.frame.face.D}
+          />
         </div>
       </div>
       <div className="w-full max-w-[27rem] mx-auto aspect-square max-lg:max-w-[17rem]">

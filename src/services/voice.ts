@@ -7,7 +7,7 @@
  *   hush()                          stop at once
  *   useVoice()                      { on, set, hasVoice } for the one switch (hooks/useVoice)
  *
- * Off until it is switched on (`nact_voice`). It only uses voices that run on
+ * Off until it is switched on (`nact_voice`): the first session asks, once. It only uses voices that run on
  * this computer (`localService`): the browser's online voices would send the
  * text away. Where there is none, a sound of its own stands in: good, missed,
  * something new. English voices only: the sentences are English.
@@ -41,10 +41,17 @@ export function voiceOn(): boolean {
     return false;
   }
 }
+/** Somebody has said yes or no. */
+export function voiceAsked(): boolean {
+  try {
+    return localStorage.getItem(VOICE_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
 export function setVoiceOn(on: boolean): void {
   try {
-    if (on) localStorage.setItem(VOICE_KEY, "1");
-    else localStorage.removeItem(VOICE_KEY);
+    localStorage.setItem(VOICE_KEY, on ? "1" : "0");
   } catch {
     // not kept
   }

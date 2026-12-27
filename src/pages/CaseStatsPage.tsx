@@ -241,7 +241,7 @@ export default function CaseStatsPage() {
   const empty: Record<Source, string> = {
     solves: `No ${CASE_KIND_LABEL[shownKind]} cases in your solves yet — they're recognised in ${shownKind === "cmll" ? "Roux" : "CFOP"} solves on the Solve tab.`,
     drill: `No ${CASE_KIND_LABEL[shownKind]} drill attempts yet — practise the cases in Algorithms.`,
-    recognize: `No ${CASE_KIND_LABEL[shownKind]} Recognize attempts yet. They come from Other steps, ${CASE_KIND_LABEL[shownKind]}, with the case on the screen only.`,
+    recognize: `No ${CASE_KIND_LABEL[shownKind]} Recognize attempts yet. They come from Steps, ${CASE_KIND_LABEL[shownKind]}, with the case on the screen only.`,
   };
 
   return (
