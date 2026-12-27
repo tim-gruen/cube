@@ -12,6 +12,8 @@ import { stageGroupShades } from "../stageGroups";
 import { More } from "./parts";
 
 const LABEL: Record<StageGap["id"] | "auf", string> = { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL", auf: "AUF" };
+/** Share of the line the two numbers above it need between them, on a phone. */
+const ROOM = 0.18;
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const s2 = (ms: number) => (ms / 1000).toFixed(2);
 
@@ -39,7 +41,11 @@ export function GoalLine({ gap }: { gap: Gap }) {
       at += s.turnMs;
     }
   }
-  if (longest >= 0) parts[longest].label = s1(parts[longest].to - parts[longest].from + TURN_ALLOWANCE_MS);
+  if (longest >= 0) {
+    const { from, to } = parts[longest];
+    // it says what it is, and gives way to the goal's own number
+    if (Math.abs((from + to) / 2 - goalMs) > scale * ROOM) parts[longest].label = `${s1(to - from + TURN_ALLOWANCE_MS)} s wait`;
+  }
 
   // as shown: the stages add up to the average, what is over adds up to the distance in the heading
   const now = shown(gap.stages.map((s) => s.nowMs), 100);

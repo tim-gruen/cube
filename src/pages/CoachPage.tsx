@@ -114,7 +114,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && c.plan && (
         <>
-          {drill && c.usable >= MIN_SOLVES && sessionState(c.plan) === "new" && <CheckupLine subject={c.practised.find((p) => p.skill === drill.skill) ?? null} proven={c.proven.size > 0} />}
+          {drill && c.usable >= MIN_SOLVES && sessionState(c.plan) === "new" && <CheckupLine practised={c.practised} proven={c.proven.size > 0} />}
           <div className="flex flex-col border-b border-white/10">
             <WhyAndHow plan={c.plan} />
             <Fold title="More about your solves">
