@@ -13,6 +13,9 @@
  * mind. Mistakes are trained by what they were (practice/mistakes): the drill
  * for that cause, then solves that count when nothing went wrong.
  *
+ * Beside it, a case that takes two algorithms is learned with one, three or
+ * four minutes a day, one case at a time (lessons.ts).
+ *
  * Which weakness: every part of the solve that is over the goal has a REACH,
  * the seconds you could plausibly get there soon: not more than its gap; what
  * separates your average from your own fastest quarter, or a third of the
@@ -55,12 +58,13 @@ import { type Slot, TURN_ALLOWANCE_MS } from "../insights/types";
 import { blockTitle, markTarget } from "../focusSet/focusSet";
 import { goalById } from "../focusSet/goals";
 import type { DrillKind } from "./cases";
-import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
+import { type CaseItem, type Finding, CASE_WINDOW_SOLVES, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
+import { type Lesson, lessonOf, lessonSkill, wentWell } from "./lessons";
 import { mean, winsor } from "./stats";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
@@ -418,6 +422,14 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const maxMs = mark(last, prev, prev, tenth(goal * 0.8));
     return { title: `${x.target} times ${caseName(kind, name)}`, goal: `Under ${s1(maxMs)} without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs } };
   }
+  if (skill.startsWith("learn:")) {
+    const [, kind, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const name = rest.join(":");
+    // short: it comes back on other days. New: the first ones are read, and do not count as passed
+    const again = wentWell(skill, history);
+    const x = again ? { target: 8, need: 6, minutes: 3 } : { target: 12, need: 6, minutes: 4 };
+    return { title: again ? `${caseName(kind, name)} again, from memory` : `Learn ${caseName(kind, name)} with one algorithm`, goal: `From memory without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, learn: again ? "again" : "new" } };
+  }
   if (skill.startsWith("fix:")) {
     // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
@@ -452,6 +464,13 @@ export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "cl
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
   return isSeeing(skill) ? "last_layer" : null;
 }
+
+const lessonWhy = (l: Lesson, rows: readonly CoachRow[]) => {
+  if (l.again) return l.since === null ? "You learned it, but in your last solves it took two algorithms again." : `Last practised ${l.since === 1 ? "yesterday" : `${l.since} days ago`}. What comes back after some days stays.`;
+  const c = rows.filter((r) => r[l.kind].case === l.name && r[l.kind].steps);
+  const two = c.filter((r) => r[l.kind].steps === 2).length;
+  return two ? `It took you two algorithms ${two} of the last ${c.length} times.` : "Once more: it did not go well from memory yet.";
+};
 
 const SOLVE_MINUTES = 0.85;
 /** The timed solves after a drill: with its mark, or normal ones where that has nothing to ask. */
@@ -528,8 +547,16 @@ export function makePlan(input: PlanInput): StoredPlan {
   const kept = open.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * STAY);
   const chosen = kept ?? best;
   const focus = chosen && { ...chosen, how: atStep(chosen.how, input.step) };
-  const count = minutes === 15 ? 8 : minutes === 30 ? 15 : 20;
-  if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
+  // a few minutes a day beside the weakness: a case is learned by coming back to it, not by a long day
+  const lesson = lessonOf(day, input.rows.slice(0, CASE_WINDOW_SOLVES), history.filter((p) => p.day < day));
+  // (in a quarter of an hour the solves make room for it)
+  const count = minutes === 15 ? (lesson ? 5 : 8) : minutes === 30 ? 15 : 20;
+  const learn = (k: number): StoredBlock[] => {
+    if (!lesson) return [];
+    const skill = lessonSkill(lesson);
+    return [block(skill, `${lesson.kind}_exec`, lessonWhy(lesson, input.rows.slice(0, CASE_WINDOW_SOLVES)), k, draftBlock(skill, input), refOf(skill))];
+  };
+  if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count)), ...learn(1)] };
 
   const after = solvesAfter(focus, input, count);
   const blocks = [block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15, focus.how), focus.how), block(after.skill, focus.part, after.why, 1, after)];
@@ -541,6 +568,7 @@ export function makePlan(input: PlanInput): StoredPlan {
     const second = subjects.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
     if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, atStep(second.how, input.step)), atStep(second.how, input.step)));
   }
+  blocks.push(...learn(blocks.length));
   return { day, minutes, level, blocks };
 }
 

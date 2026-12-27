@@ -30,6 +30,7 @@ import { typicalAt } from "../insights/levels";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
+import { twoStepCases } from "./lessons";
 import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
@@ -310,7 +311,8 @@ function cases(rows: readonly CoachRow[], kind: DrillKind, level: Level): Candid
         }
     } else {
       const u = r[kind];
-      if (u.ok && u.case) seen.push({ name: u.case, look: u.look, turn: u.exec, len: caseInfo(kind, u.case)?.length ?? 0, over: 0 });
+      // two algorithms one after the other are not one that is slow
+      if (u.ok && u.case && u.steps !== 2) seen.push({ name: u.case, look: u.look, turn: u.exec, len: caseInfo(kind, u.case)?.length ?? 0, over: 0 });
     }
   }
   const all = seen.filter((x) => x.len > 0);
@@ -561,6 +563,40 @@ export function candidates(rows: readonly CoachRow[], level: Level): Candidate[]
   return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
+/** Cases that take two algorithms. Seen, not estimated: no question of chance, but only what a week or two can teach is counted. */
+const TEACHABLE = 3;
+function twoSteps(rows: readonly CoachRow[], level: Level): Finding[] {
+  const all = twoStepCases(rows.slice(0, CASE_WINDOW_SOLVES));
+  return (["pll", "oll"] as const).flatMap((kind): Finding[] => {
+    const cs = all.filter((c) => c.kind === kind);
+    if (!cs.length) return [];
+    const usual = LEVEL_PARTS[level][`${kind}Recog`] + LEVEL_PARTS[level][`${kind}Exec`];
+    const saved = cs.slice(0, TEACHABLE).map((c) => c.savedMs ?? usual / 2);
+    const effectMs = cs.slice(0, TEACHABLE).reduce((a, c, i) => a + c.chance * saved[i], 0);
+    if (effectMs < MIN_CASES_MS) return [];
+    const say = (name: string) => (kind === "pll" ? `the ${name} perm` : name);
+    const how: PracticeRef = { id: "case-new", kind, name: cs[0].name };
+    const more = cs.length - 1;
+    return [{
+      id: `two-steps:${kind}`,
+      part: `${kind}_exec`,
+      title: `You do ${say(cs[0].name)}${more ? ` and ${more} other ${kind.toUpperCase()}${more > 1 ? "s" : ""}` : ""} with two algorithms. One is enough.`,
+      how,
+      effectMs,
+      n: cs.reduce((a, c) => a + c.of, 0),
+      of: "times seen",
+      p: 0,
+      sure: "clear",
+      evidence: [
+        `That is so for ${list(cs.slice(0, 6).map((c) => `${say(c.name)} (${c.two} of ${c.of} times)`))}${cs.length > 6 ? ` and ${cs.length - 6} more` : ""}.`,
+        ...(cs[0].savedMs === null ? [] : [`${say(cs[0].name).replace(/^./, (x) => x.toUpperCase())} takes you ${s1(cs[0].savedMs)} longer than your ${kind.toUpperCase()}s with one algorithm.`]),
+        ...(cs.length > TEACHABLE ? ["The cost counts the first three to learn."] : []),
+      ],
+      skill: skillOf(how),
+    }];
+  });
+}
+
 /** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, once they are read. */
 export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
@@ -611,5 +647,6 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
+  out.push(...twoSteps(rows, level));
   return withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW));
 }

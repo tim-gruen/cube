@@ -21,6 +21,8 @@ export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "s
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
+  /** Its turns were hidden to the end. */
+  memory?: boolean;
   ms: number;
   wrong: boolean;
 }
@@ -119,7 +121,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
   // the parts come first, as in the drill (its own tries carry no date)
-  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t, i) => !t.wrong && (i < (spec.first ?? 0) || t.ms <= spec.maxMs))] : tries;
+  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t, i) => !t.wrong && (!spec.learn || !!t.memory) && (i < (spec.first ?? 0) || t.ms <= spec.maxMs))] : tries;
 }
 
 /**

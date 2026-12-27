@@ -180,7 +180,12 @@ function algsOf(b: StoredBlock) {
   return (subgroup ? getSubgroupCases(group, subgroup).find((c) => c.name === name) : drillCase(kind, name))?.algList ?? [];
 }
 /** Drill tries carry no date: those beyond what each algorithm had at the start. */
-const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
+const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors, ...(t.memory && { memory: true }) })));
+/** The tries of a started drill block so far, oldest first; none: not one of today's. */
+export const blockTries = (id: string): DrillTry[] => {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  return b ? drillTries(b) : [];
+};
 
 /** Today's solves by the timer block they belong to, oldest first: what the count and the Solve page's set go by. */
 function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number })[]> {

@@ -61,6 +61,7 @@ export const PRACTICE_IDS = [
   "pair-stop",
   "pair-choice",
   // one case or algorithm
+  "case-new",
   "case-slow",
   "case-long",
   "case-late",
@@ -461,6 +462,21 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "You pass over an easier pair less often.",
     basis: "thumb",
   }),
+  "case-new": (r) => {
+    const it = r.name ? caseText(r.kind, r.name) : "the case";
+    return {
+      kind: "drill",
+      how: [
+        "Look what the case looks like. Then turn its algorithm slowly while you read it, three times without a mistake.",
+        "Now the turns are hidden: do it from memory. After a mistake you see them once more.",
+        "It comes back tomorrow, then after three days and after a week. One new case at a time.",
+      ],
+      cue: `When ${it} comes up, use its one algorithm, even if it is slower at first.`,
+      exercise: r.name && r.kind ? { skill: `learn:${r.kind}:${r.name}` } : { skill: "recog:oll" },
+      check: `In your solves, ${it} takes one algorithm.`,
+      basis: "thumb",
+    };
+  },
   "case-slow": (r) => ({
     kind: "drill",
     how: [
@@ -755,6 +771,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "clean") return { id: "mistakes-mixed" };
   if (skill === "last-turn") return { id: "auf-last" };
   const [what, kind, ...rest] = skill.split(":");
+  if (what === "learn") return { id: "case-new", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "alike") {
     const [name, did] = rest.join(":").split("+");

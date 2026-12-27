@@ -46,7 +46,8 @@ import { loadAlgGroup, recordAttempt, setCaseSelected } from "../services/algori
 import { getGroupMeta, getSubgroupCases, recordSubgroupAttempt, resolveDisplayConfig, resolveStickeringProps, setSubgroupCaseSelected } from "../services/algGroupRegistry";
 import { readSolveTraces } from "../services/algTurns";
 import { activeCubeId } from "../services/cubeRegistry";
-import { coachProgressChanged, drillBlockOf } from "../services/coachPlan";
+import { READ_FIRST, hiddenNext } from "../logic/coach/lessons";
+import { blockSpec, blockTries, coachProgressChanged, drillBlockOf } from "../services/coachPlan";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
@@ -376,6 +377,21 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     setRound((r) => r + 1);
   };
 
+  // ─── learning a case ───
+
+  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
+  const blockDone = useBlockDone(coachBlock);
+  const spec = coachBlock ? blockSpec(coachBlock) : null;
+  const learn = spec?.type === "drill" && !blockDone ? spec.learn : undefined;
+  /** Looked at the turns in this round, although they were hidden. */
+  const [peeked, setPeeked] = useState<number | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hidden = useMemo(() => !!learn && hiddenNext(learn, blockTries(coachBlock!)), [learn, coachBlock, round, cases]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const readSoFar = useMemo(() => (learn ? blockTries(coachBlock!).filter((t) => !t.wrong).length : 0), [learn, coachBlock, round, cases]);
+  const fromMemory = hidden && peeked !== round;
+  const masked = learn ? fromMemory : maskMoves;
+
   // ─── the end of an attempt ───
 
   const [last, setLast] = useState<Last | null>(null);
@@ -420,7 +436,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         cube: activeCubeId(),
       });
     } else {
-      const attempt = { time: ms / 1000, hadErrors: wrong, source: "training" as const, cube: activeCubeId(), ...(trace && { turns: trace }) };
+      const attempt = { time: ms / 1000, hadErrors: wrong, source: "training" as const, cube: activeCubeId(), ...(trace && { turns: trace }), ...(fromMemory && { memory: true as const }) };
       if (activeSubgroupId) recordSubgroupAttempt(group, activeSubgroupId, currentCase.name, variant.id, attempt);
       else recordAttempt(group, currentCase.name, variant.id, attempt);
       reload();
@@ -487,9 +503,6 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     if (isRealPart(fullTokens, p)) startPart(p, weak.at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partWanted, solveTraces, weak]);
-
-  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
-  const blockDone = useBlockDone(coachBlock);
 
   // ─── on screen ───
 
@@ -561,7 +574,10 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
-          <button className={`${QUIET} -mx-3`} onClick={() => setShowPlayback(true)}>
+          <button className={`${QUIET} -mx-3`} onClick={() => {
+              setShowPlayback(true);
+              setPeeked(round);
+            }}>
             <Play size={16} /> Show me how
           </button>
           {focusCase && !coachBlock && ticked > 0 && (
@@ -585,9 +601,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             tracking={selectTracking(state)}
             arrowTarget={() => cubeRef.current?.arrowTarget()}
             onTooFarOff={again}
-            showMaskToggle
-            maskMoves={maskMoves}
-            onToggleMask={toggleMaskMoves}
+            showMaskToggle={!learn || hidden}
+            maskMoves={masked}
+            onToggleMask={learn ? () => setPeeked(hidden && peeked !== round ? round : null) : toggleMaskMoves}
             completeText=""
           />
         </div>
@@ -621,6 +637,15 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               </button>
             )}
           </div>
+          {learn && !active && cube.connected && (
+            <p className="text-[22px] max-w-[40ch] text-pretty text-gray-200" data-testid="lesson">
+              {fromMemory
+                ? "Now from memory. Stuck? The eye shows the turns, then this try does not count as passed."
+                : hidden || readSoFar >= READ_FIRST || learn === "again"
+                  ? "Read it once more. After one without a mistake it is hidden again."
+                  : `Read it and turn it slowly. ${readSoFar} of ${READ_FIRST} without a mistake, then the turns are hidden.`}
+            </p>
+          )}
           {part ? (
             <div className={`flex flex-col items-start gap-3 ${active ? "invisible" : ""}`} data-testid="part">
               <p className="text-[22px] max-w-[40ch] text-pretty text-gray-200">
@@ -640,7 +665,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
               <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new"} />}
             </div>
           )}
         </div>

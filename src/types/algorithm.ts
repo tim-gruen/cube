@@ -126,6 +126,8 @@ export interface AlgorithmAttempt {
   cube?: string;
   /** Where it went wrong or stood still (logic/algDrill/turns). Absent: a try from before this was read. */
   turns?: TurnTrace;
+  /** Its turns were hidden to the end: done from memory. Only set while a case is being learned. */
+  memory?: true;
 }
 
 /**
