@@ -286,6 +286,11 @@ function changeStep(b: StoredBlock, level: Level): boolean {
   return true;
 }
 
+/** The times of an algorithm were cleared in the middle of its block: all that is in the list now came after. Counted from the old place, no try would count until the list is as long as before. */
+function fromClearedTimes(b: StoredBlock): void {
+  if (b.base) for (const v of algsOf(b)) if (v.times.length < (b.base[v.id] ?? 0)) b.base[v.id] = 0;
+}
+
 /** What is there before today's practice adds to it. */
 const FIRST_TRIES = 5;
 /** Counts today's started blocks again. True: something changed. */
@@ -302,6 +307,7 @@ function recount(): boolean {
   const tried: [StoredBlock, boolean][] = [];
   let stepped: StoredBlock | null = null;
   for (const b of open) {
+    fromClearedTimes(b);
     const t = tuned(b, b.spec.type === "drill" ? drillTries(b) : []);
     if (t) Object.assign(b, t);
     const c = countBlock(openPart(b), { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
