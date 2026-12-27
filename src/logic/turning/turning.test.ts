@@ -4,7 +4,10 @@ import { heldMove } from "../algDrill/hold";
 import { fingering, handStep, kindOf } from "./fingers";
 import { type Judged, STEPS, judgeRep, partAt, saySet, stepAfter } from "./judge";
 import { repLine, tryLine } from "./line";
+import type { SlowSequence } from "../turnSpeed";
+import { algorithmWith, heldAs } from "./algorithms";
 import { type Rep, Repeater } from "./reps";
+import { slowEvidence, slowTitle, turningFindings } from "./words";
 
 const HOME = FRAMES[0];
 /** Turns with the time before each. */
@@ -78,6 +81,9 @@ describe("one repetition", () => {
     expect(judgeRep(rep([700, 760]), SEQ, "slow", OWN).passed).toBe(true);
     expect(judgeRep(rep([700, 1300]), SEQ, "slow", OWN)).toEqual({ passed: false, late: 2, split: false });
     expect(judgeRep(rep([500, 800, 500]), ["R", "U2", "R'", "U'"], "slow", [150, 200, 150]).passed).toBe(true);
+    // …or as long as any other
+    expect(judgeRep(rep([450, 460]), ["R", "U2", "R'"], "slow", OWN).passed).toBe(true);
+    expect(judgeRep(rep([450, 900]), ["R", "U2", "R'"], "slow", OWN).late).toBe(2);
   });
   test("faster: within the step of the user's own time", () => {
     expect(judgeRep(rep([260, 260]), SEQ, "faster", OWN, 0).passed).toBe(true);
@@ -135,12 +141,16 @@ describe("one thing after a set", () => {
 describe("the drawing", () => {
   test("an even one is solid, a late turn a hole with its time", () => {
     const should = [200, 200];
-    expect(repLine([0, 200, 400], should, "red").every((p) => p.colour)).toBe(true);
-    const late = repLine([0, 200, 700], should, "red", SEQ);
+    expect(repLine({ times: [0, 200, 400], should }, "red").every((p) => p.colour)).toBe(true);
+    const late = repLine({ times: [0, 200, 700], should }, "red", SEQ);
     const holes = late.filter((p) => !p.colour);
     expect(holes).toHaveLength(1);
     expect(holes[0]).toMatchObject({ label: "0.3 s" });
     expect(holes[0].to - holes[0].from).toBe(300);
+  });
+  test("a half turn done as two has the hole inside it", () => {
+    const parts = repLine({ times: [0, 700, 1000], should: [480, 300], halves: [null, { inner: 400, wait: 250 }, null] }, "red", ["R", "U2", "R'"]);
+    expect(parts.map((p) => [p.from, p.to, !!p.colour])).toEqual([[0, 300, true], [300, 600, true], [600, 850, false], [850, 1000, true], [1000, 1300, true]]);
   });
   test("any try of an algorithm", () => {
     expect(tryLine([0, 100], "red")).toEqual([]);
@@ -161,5 +171,40 @@ describe("fingers", () => {
   });
   test("steps are short sentences", () => {
     for (const k of ["double", "back", "bottom", "front", "hands", "trigger"] as const) for (const t of "URFDLB") expect(handStep(k, t).length).toBeLessThan(190);
+  });
+});
+
+describe("the user's algorithms", () => {
+  const own = (alg: string, known = false, chance = 0.05, name = alg) => ({ kind: "pll" as const, name, alg, known, chance });
+  test("one that has the turns, known ones first", () => {
+    const a = [own("R U2 R' F R", false, 0.1), own("F (R U2' R') U", true, 0.01), own("R U R' U'", true)];
+    expect(algorithmWith(["R", "U2", "R'"], a)).toMatchObject({ tokens: ["F", "R", "U2", "R'", "U"], at: 1 });
+    expect(algorithmWith(["D", "R", "D'"], a)).toBeNull();
+    // slices, wide turns and rotations have no one reading as single turns
+    expect(algorithmWith(["R", "U2", "R'"], [own("x R U2 R' F", true), own("r U2 R' R U2 R'", true)])).toBeNull();
+  });
+  test("how the cube was held, from the turns of the cube", () => {
+    const held = FRAMES.filter((f) => f.face.D === "U")[2];
+    const alg = "R U2 R' F U'";
+    const raw = ["R", "U", "U", "R'", "F", "U'"].map((m) => held.face[m[0] as "R"] + m.slice(1));
+    expect(heldAs(alg, raw, "U")).toEqual({ frame: held.id, at: 0 });
+    // the top turned into place first
+    expect(heldAs(alg, [held.face.U, held.face.U, ...raw], "U")).toEqual({ frame: held.id, at: 2 });
+    expect(heldAs(alg, raw, "D")).toBeNull();
+    expect(heldAs(alg, raw.slice(0, 4), "U")).toBeNull();
+  });
+});
+
+describe("as the coach says it", () => {
+  const slow = (o: Partial<SlowSequence> = {}): SlowSequence => ({ kind: "turn", sequence: ["D'"], samples: 80, records: 60, lastLayer: 80, measuredMs: 260, expectedMs: 140, slower: 0.85, z: 9, costPerSolveMs: 80, within: ["R'", "D'", "R"], stage: "pll", evidence: [], causes: ["fingertrick", "model"], ...o });
+  const report = (...s: SlowSequence[]) => ({ slow: s, profile: null, used: 300, given: 400 });
+  test("a finding with its drill", () => {
+    expect(turningFindings(null)).toEqual([]);
+    const [f] = turningFindings(report(slow()));
+    expect(f).toMatchObject({ id: "fingers:turn:D'", part: "pll_exec", skill: "turns:R' D' R", effectMs: 80 });
+  });
+  test("never claims that it is the fingers", () => expect(turningFindings(report(slow()))[0].evidence.join(" ")).toContain("may also be"));
+  test("sentences in plain words", () => {
+    for (const kind of ["turn", "double", "sequence"] as const) for (const text of [slowTitle(slow({ kind })), ...slowEvidence(slow({ kind }), { used: 300 })]) expect(text).toMatch(/^[A-Z][^→·—]*\.$/);
   });
 });

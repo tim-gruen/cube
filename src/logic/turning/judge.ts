@@ -56,11 +56,19 @@ export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 /** What each turn after the first should take beside the others of this repetition, in ms. */
 export function shouldTake(rep: Pick<Rep, "gaps">, tokens: readonly string[], part: Part, even: readonly number[]): number[] {
-  const weight = rep.gaps.map((_, i) => (part === "slow" ? (tokens[i + 1]?.endsWith("2") ? HALF : 1) : even[i]));
-  const unit = median(rep.gaps.map((g, i) => g / weight[i]));
+  // slowly, a half turn may take one beat or most of two: it says nothing against the turns beside it
+  const slow = part === "slow";
+  const units = rep.gaps.map((g, i) => (slow ? g : g / even[i]));
   // two gaps: the shorter is the measure, or a late turn would hide in the middle of both
-  const own = rep.gaps.length === 2 ? Math.min(...rep.gaps.map((g, i) => g / weight[i])) : unit;
-  return weight.map((w) => w * own);
+  const unit = units.length === 2 ? Math.min(...units) : median(units);
+  return rep.gaps.map((_, i) => unit * (slow ? (tokens[i + 1]?.endsWith("2") ? HALF : 1) : even[i]));
+}
+
+/** The half turns that were two turns: from quarter to quarter, and how much of it was waiting. By turn. */
+export function splitAt(inner: Rep["inner"], part: Part, step: number, sweep: number | null): ({ inner: number; wait: number } | null)[] {
+  if (sweep === null) return [];
+  const slack = part === "slow" ? 2 : part === "inside" ? INSIDE : STEPS[step];
+  return inner.map((x) => (x !== null && x > sweep * slack && x - sweep > LATE_MS ? { inner: x, wait: x - sweep } : null));
 }
 
 /**
@@ -76,8 +84,7 @@ export function judgeRep(rep: Rep, tokens: readonly string[], part: Part, even: 
   const late = ratios[worst] > LATE && rep.gaps[worst] - should[worst] > LATE_MS ? worst + 1 : null;
   const total = sum(rep.gaps);
   const inTime = part === "slow" || total <= sum(even) * (part === "inside" ? INSIDE : STEPS[step]);
-  const slack = part === "slow" ? 2 : part === "inside" ? INSIDE : STEPS[step];
-  const split = sweep !== null && rep.inner.some((x) => x !== null && x > sweep * slack);
+  const split = splitAt(rep.inner, part, step, sweep).some((x) => x !== null);
   return { passed: late === null && rep.over === null && inTime && !split, late, split };
 }
 

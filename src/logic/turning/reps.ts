@@ -76,9 +76,9 @@ export class Repeater {
     this.turns = tokens.map(turnOf);
   }
 
-  /** When each turn of the repetition going on was finished. */
-  get going(): readonly number[] {
-    return this.times;
+  /** The repetition going on, so far. */
+  get going(): Pick<Rep, "times" | "inner"> {
+    return { times: [...this.times], inner: [...this.inner] };
   }
 
   private clear(): void {

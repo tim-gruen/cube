@@ -1,6 +1,7 @@
 /** What was found about the user's own turning, in sentences: the coach, the drill and the plan say it the same way. Pure. */
 
-import type { PracticeRef } from "../practice/howTo";
+import type { Finding } from "../coach/findings";
+import { type PracticeRef, skillOf } from "../practice/howTo";
 import type { SlowSequence, TurnSpeed } from "../turnSpeed";
 
 const s2 = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
@@ -20,3 +21,30 @@ export function slowEvidence(s: SlowSequence, r: Pick<TurnSpeed, "used">): strin
 }
 
 export const slowRef = (s: SlowSequence): PracticeRef => ({ id: "slow-turns", sequence: s.sequence, within: s.within, ...(s.kind !== "sequence" && { turns: s.kind }) });
+
+/** As few as somebody can work on. */
+const MOST = 3;
+const PART = { pair: "f2l_turn", oll: "oll_exec", pll: "pll_exec" } as const;
+/** The dearest slow sequences as findings of the coach; what costs next to nothing turnSpeed has left out. */
+export function turningFindings(report: TurnSpeed | null): Finding[] {
+  if (!report) return [];
+  return report.slow
+    .slice(0, MOST)
+    .map((s) => {
+      const how = slowRef(s);
+      return {
+        id: `fingers:${s.kind}:${s.sequence.join(" ")}`,
+        part: PART[s.stage],
+        title: slowTitle(s),
+        how,
+        effectMs: s.costPerSolveMs,
+        n: s.samples,
+        of: "times seen",
+        // what turnSpeed asks for at least (MIN_Z), after its correction for all it looks at
+        p: 0.001,
+        sure: s.z >= 6 ? "clear" : "likely",
+        evidence: slowEvidence(s, report),
+        skill: skillOf(how),
+      };
+    });
+}

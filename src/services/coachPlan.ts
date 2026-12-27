@@ -28,7 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { STEP } from "../logic/lookahead/pace";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { openAlikes, openDrill, openLastTurn } from "./drillNav";
+import { openAlikes, openDrill, openLastTurn, openTurns } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
 import { betterWayOf, f2lReport } from "./f2lPatterns";
@@ -37,6 +37,7 @@ import { getSubgroupCases } from "./algGroupRegistry";
 import { openTab } from "./tabNav";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
+import { turningReport } from "./turning";
 
 export const COACH_KEY = "nact_coach";
 const KEEP_PLANS = 60;
@@ -129,7 +130,7 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
 
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
@@ -260,6 +261,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? betterWayOf(spec.name) : undefined, ...(part && { exercise: "part" }), block: block.id });
   }
   if (spec.type === "last-turn") return openLastTurn(block.id);
+  if (spec.type === "turns") return openTurns(spec.sequence, block.id);
   if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
@@ -362,7 +364,7 @@ export function blockHow(id: string): PracticeRef | null {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" ? undefined : spec.type;
+  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 

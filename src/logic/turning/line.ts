@@ -16,25 +16,43 @@ const SLACK = 1.25;
 /** From this length on a hole is given its time. */
 const WORTH_SAYING_MS = 100;
 
-/** `should`: what each turn after the first should take, ms. `labels`: the turns' letters above them. */
-export function repLine(times: readonly number[], should: readonly number[], colour: string, labels?: readonly string[]): SolveLinePart[] {
+export interface Rhythm {
+  times: readonly number[];
+  /** What each turn after the first should take, ms. */
+  should: readonly number[];
+  /** How long the first turn is drawn; left out: as the shortest of the others. */
+  lead?: number;
+  /** A half turn done as two turns: from its first quarter to its second, and how much of that was waiting. By turn. */
+  halves?: readonly ({ inner: number; wait: number } | null)[];
+}
+/** `labels`: the turns' letters above them. */
+export function repLine({ times, should, lead: asked, halves }: Rhythm, colour: string, labels?: readonly string[]): SolveLinePart[] {
   if (!times.length) return [];
-  const lead = Math.round(should.length ? should.reduce((a, b) => a + b, 0) / should.length : 200);
+  const gaps = times.slice(1).map((t, i) => t - times[i]);
+  const lead = Math.round(asked ?? (gaps.length ? Math.min(...gaps, ...should) : 200));
   const at = (t: number) => lead + t - times[0];
   const out: SolveLinePart[] = [{ from: 0, to: lead, colour, label: labels?.[0] }];
   let longest: SolveLinePart | null = null;
-  for (let i = 1; i < times.length; i++) {
-    const gap = times[i] - times[i - 1];
-    const solid = gap <= should[i - 1] * SLACK ? gap : Math.min(gap, should[i - 1]);
-    const from = at(times[i]) - solid;
-    if (gap > solid) {
-      const hole = { from: at(times[i - 1]), to: from };
-      out.push(hole);
-      if (hole.to - hole.from >= WORTH_SAYING_MS && (!longest || hole.to - hole.from > longest.to - longest.from)) longest = hole;
+  const hole = (from: number, to: number) => {
+    const part = { from, to };
+    out.push(part);
+    if (to - from >= WORTH_SAYING_MS && (!longest || to - from > longest.to - longest.from)) longest = part;
+  };
+  gaps.forEach((gap, k) => {
+    const end = at(times[k + 1]);
+    const two = halves?.[k + 1];
+    // (what is before a half turn's first quarter is its own gap)
+    const own = two ? gap - two.inner : gap;
+    const solid = own <= should[k] * SLACK ? own : Math.min(own, should[k]);
+    const start = end - gap + own - solid;
+    if (own > solid) hole(end - gap, start);
+    out.push({ from: start, to: start + solid, colour, label: labels?.[k + 1] });
+    if (two) {
+      hole(start + solid, start + solid + two.wait);
+      out.push({ from: start + solid + two.wait, to: end, colour });
     }
-    out.push({ from, to: at(times[i]), colour, label: labels?.[i] });
-  }
-  if (longest && labels) longest.label = `${((longest.to - longest.from) / 1000).toFixed(1)} s`;
+  });
+  if (longest && labels) (longest as SolveLinePart).label = `${(((longest as SolveLinePart).to - (longest as SolveLinePart).from) / 1000).toFixed(1)} s`;
   return out;
 }
 
@@ -43,5 +61,5 @@ export function tryLine(times: readonly number[], colour: string): SolveLinePart
   const gaps = times.slice(1).map((t, i) => t - times[i]);
   if (gaps.length < 3) return [];
   const usual = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
-  return repLine(times, gaps.map(() => usual * 1.3), colour);
+  return repLine({ times, should: gaps.map(() => usual * 1.3) }, colour);
 }

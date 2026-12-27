@@ -130,6 +130,23 @@ test("practice started from a piece of advice counts as a block of today, and th
   expect(todaysPlan()!.blocks).toHaveLength(3);
 });
 
+test("a fingertrick practised from the coach: opened with its turns, every repetition counted once", async () => {
+  (globalThis as { window?: unknown }).window = Object.assign(new EventTarget(), { location: { hash: "" }, scrollTo: () => {} });
+  onTestFinished(() => void delete (globalThis as { window?: unknown }).window);
+  const opened: unknown[] = [];
+  window.addEventListener("act-open-drill", (e) => opened.push((e as CustomEvent).detail));
+  await startPractice({ id: "slow-turns", sequence: ["U2"], within: ["R", "U2", "R'"], turns: "double" });
+  const [b] = todaysPlan()!.blocks;
+  expect(b).toMatchObject({ skill: "turns:R U2 R'", title: "30 times R U2 R'", target: 30, need: 21, spec: { type: "turns", sequence: ["R", "U2", "R'"] } });
+  expect(opened).toMatchObject([{ exercise: "turns", sequence: ["R", "U2", "R'"], block: b.id }]);
+  const tried = (caseName: string, passed: boolean) => saveTrainerAttempt({ id: crypto.randomUUID(), endedAt: Date.now(), type: "turns", slot: "slow", caseName, face: "U", scramble: "", moves: [], moveCount: 3, timeMs: 900, targetLength: 0, optimalLength: 0, overhead: 0, isDNF: false, passed } as TrainerAttempt);
+  tried("R U2 R'", true);
+  tried("R U2 R'", false);
+  tried("R U R'", true);
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 2, passed: 1 });
+});
+
 test("at the goal the plan is solves alone: done, it stays done", () => {
   store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, startedAt: 1, done: 12, passed: 9 }] });
   reloadCoach();

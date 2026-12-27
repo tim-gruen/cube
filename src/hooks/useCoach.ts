@@ -13,6 +13,7 @@ import { type Practised, type Week, practised, weekOf } from "../logic/coach/rev
 import type { StoredPlan } from "../logic/coach/types";
 import { practiceKey } from "../logic/practice/howTo";
 import { useF2lPatterns } from "./useF2lPatterns";
+import { useTurning } from "../services/turning";
 import type { Level } from "../logic/insights/levels";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData, refreshCoachData } from "../services/coachData";
 import { checkDay, coachPlanVersion, coachProgressChanged, ensurePlan, goalChoice, levelFor, onCoachPlanChange, storedPlans, todaysPlan } from "../services/coachPlan";
@@ -66,7 +67,9 @@ export function useCoach(): CoachView {
   // the F2L patterns decide with: the plan waits for them as well
   const f2lRead = useF2lPatterns();
   const f2lWhole = f2lRead.ready && f2lRead.done >= f2lRead.total;
-  const whole = data.ready && data.done >= data.total && f2lWhole;
+  // …and the slow sequences
+  const turning = useTurning();
+  const whole = data.ready && data.done >= data.total && f2lWhole && turning.ready;
   const f2l = f2lWhole ? f2lRead.report : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const progress = useMemo(() => progressOf(data.times), [dataV]);
@@ -75,9 +78,9 @@ export function useCoach(): CoachView {
   const read = useMemo(() => {
     if (!whole && data.rows.length < ENOUGH_TO_SHOW) return { gap: null, findings: [] };
     const gap = gapOf(data.rows, level);
-    return { gap, findings: whole && gap ? findingsOf(data.rows, level, f2l) : [] };
+    return { gap, findings: whole && gap ? findingsOf(data.rows, level, f2l, turning.report) : [] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataV, level, whole, f2l]);
+  }, [dataV, level, whole, f2l, turning.report]);
   const review = useMemo(() => {
     if (!whole) return { week: null, practised: [], whys: new Map<string, string>() };
     const plans = storedPlans();
