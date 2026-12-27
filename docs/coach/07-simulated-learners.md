@@ -376,7 +376,7 @@ This lead comes from a simulator whose learners share the coach's idea of what a
 
 ## Long crosses
 
-The learner of this file makes its cross from random turns, so it cannot lose more on the long ones. The finding "a cross of 6 turns or more costs you more than a short one" has its own small check: `bun scripts/long-crosses.ts 1000`. A made-up solver loses a given number of turns on short and on long crosses; their times scatter like H's. Percent who are told:
+The learner of this file makes its cross from random turns, so it cannot lose more on the long ones. The finding "a cross of 6 turns or more costs you more than a short one" has its own small check: `bun scripts/long-crosses.ts 1000`. A made-up solver loses a given number of turns on short and on long crosses, with made-up slips, stops and uneven speed. Percent who are told:
 
 | turns too many, short / long | 50 solves | 100 | 200 |
 |---|---|---|---|
@@ -390,6 +390,7 @@ The learner of this file makes its cross from random turns, so it cannot lose mo
 - **It is seldom wrong and often silent.** One whole turn more on long crosses is found in half of the people after 200 solves.
 - Turning slowly is no reason: each solver's own time per turn is taken out first.
 - The other false statements of the first question (`coach-check calm`, 60 solvers without a weakness) are the same as before this finding.
+- **Following the plan** (`coach-check plans`, 24 learners, 56 days) after stops inside pairs decide the exercise and gaps under 0.15 s get no block: 2.12 s won a solve, 2.04 before, solving alone 1.59, a random plan 2.10. So it is no worse; a gain is not shown.
 
 ## What this cannot tell
 
