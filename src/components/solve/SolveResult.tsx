@@ -20,6 +20,7 @@ import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
 import { feedbackOf } from "../../services/solveFeedback";
+import { warmingUp } from "../../services/session";
 import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
@@ -57,7 +58,8 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, on
 
   // read out once, when it appears
   useEffect(() => {
-    if (moveCountOnly) return;
+    // while the hands get warm no time is worth a word
+    if (moveCountOnly || warmingUp()) return;
     say([`${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? (judged.pass ? "passed" : "missed") : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.id]);

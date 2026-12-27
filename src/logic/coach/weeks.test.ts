@@ -14,7 +14,7 @@ const SLOW = 120_000;
 const DAY = 86_400_000;
 const h = syntheticHistory({ seed: 3, plants: { firstPairMs: 900 } });
 const rows = mainRows(h.solves.map((s) => rowOf(computeFacts(s, undefined, h.spans.get(s.id) ?? null)!, s)!));
-const TODAY = "2026-06-30";
+const TODAY = "2026-12-27";
 const dayBefore = (n: number) => new Date(Date.parse(TODAY) - n * DAY).toISOString().slice(0, 10);
 const made = (skill: SkillId, day: string, x: Partial<StoredPlan> = {}): StoredPlan => ({
   day,
@@ -32,6 +32,8 @@ test(
   () => {
     expect(focus([]).skill).toBe("first-pair");
     expect(focus(run("first-pair", 9, 1)).skill).toBe("first-pair");
+    // two weeks without a hundred solves cannot say whether it helped
+    expect(focus(run("first-pair", 14, 1), { rows: rows.filter((r) => r.at < Date.parse(dayBefore(14))) }).skill).toBe("first-pair");
     // two weeks: something else, also a few days on
     const other = focus(run("first-pair", 14, 1)).skill;
     expect(other).not.toBe("first-pair");

@@ -2,8 +2,12 @@
  * Between two blocks of today's session (services/session), over whatever page
  * is open: what was just reached, what comes next and the one thing to think
  * of. Read from half a metre with the cube in both hands, so there is nothing
- * else on it, and one side turned all the way round goes on. After the drill
- * the same screen may ask what stopped you; each answer is the colour of a side.
+ * else on it, and one side turned all the way round goes on. The same screen
+ * may ask: what stopped you, or, before the result of the solves, which part
+ * cost the most. Each answer is the colour of a side.
+ *
+ * Between two rounds of the same exercise it does not stop anyone: a strip over
+ * the page already open, gone with the first turn.
  *
  * It takes the cube over while it is there (useSmartCube captureMoves): the
  * page below keeps its scramble, and plans it again if the cube was turned.
@@ -13,42 +17,74 @@
 
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Face } from "@wodzik/cubecore/core";
-import { useSmartCubeConnection } from "../../hooks/useSmartCube";
-import type { Choice } from "../../logic/coach/session";
+import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
+import { GUESS_TEXT } from "../../logic/coach/session";
+import { GUESS_STAGES } from "../../logic/coach/types";
 import { isRound, roundTurn } from "../../logic/coach/roundTurn";
 import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
-import { type Moment, answerQuestion, end, goOn, leave, onSessionMoment, sessionFailed, sessionMoment } from "../../services/session";
+import { type Moment, answerGuess, answerQuestion, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
 import { bottomColour } from "../../services/holdColour";
 import { PRIMARY, QUIET } from "./parts";
 
 const colourOf = (f: Face) => BOTTOM_COLOURS.find(([x]) => x === f)!;
 
-/** The sides beside and in front of you, left to right: turning the top round is a habit, so it is no answer. */
+/** The sides around you, left to right, the back last: turning the top round is a habit, so it is no answer. */
 function sidesFor(n: number): Face[] {
-  const { L, F, R } = frameForBottom(bottomColour("cross")).face;
-  return n === 2 ? [L, R] : [L, F, R];
+  const { L, F, R, B } = frameForBottom(bottomColour("cross")).face;
+  return n === 2 ? [L, R] : [L, F, R, B].slice(0, n);
+}
+
+interface Answer {
+  id: string;
+  text: string;
+  give: () => void;
+}
+/** What is asked, the answers, and what skipping does; null: nothing is asked. */
+function asked(m: Moment): { title: string; answers: Answer[]; skip: () => void } | null {
+  if (m.kind === "question") return { title: "What stopped you most?", answers: m.choices.map((c) => ({ id: c.id, text: c.text, give: () => answerQuestion(c) })), skip: () => answerQuestion(null) };
+  if (m.kind === "guess") return { title: `Which part cost you most in these ${m.solves} solves?`, answers: GUESS_STAGES.map((s) => ({ id: s, text: GUESS_TEXT[s], give: () => answerGuess(s) })), skip: () => answerGuess(null) };
+  return null;
 }
 
 export default function SessionMoment() {
   const m = useSyncExternalStore(onSessionMoment, sessionMoment);
   // a new moment starts over: focus, and the turns so far
+  if (m?.kind === "round") return <Round key={m.id} text={m.text} think={m.think} />;
   return m && <Shown key={m.kind === "next" ? m.next.id : m.kind} m={m} />;
 }
 
-function Shown({ m }: { m: Moment }) {
+/** Long enough to read ten words. */
+const ROUND_MS = 4000;
+function Round({ text, think }: { text: string; think: string }) {
+  useSmartCube({ onMove: roundSeen });
+  useEffect(() => {
+    const id = setTimeout(roundSeen, ROUND_MS);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div role="status" className="app-bg pointer-events-none fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 px-5 py-5 sm:px-8">
+      <p className="mx-auto max-w-4xl text-[28px] font-semibold leading-tight text-white">{text}</p>
+      {think && <p className="mx-auto mt-1 max-w-4xl text-[20px] leading-snug text-pretty text-gray-300">{think}</p>}
+    </div>
+  );
+}
+
+function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   const cube = useSmartCubeConnection();
   const failed = useSyncExternalStore(onSessionMoment, sessionFailed);
   const [turned, setTurned] = useState<{ face: string; done: number } | null>(null);
   const main = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const sides = m.kind === "question" ? sidesFor(m.choices.length) : [];
+  const ask = asked(m);
+  const sides = ask ? sidesFor(ask.answers.length) : [];
   const capture = cube?.captureMoves;
 
   const act = useRef<(face: string) => void>(() => {});
   act.current = (face) => {
-    if (m.kind !== "question") return goOn();
+    if (!ask) return goOn();
     const k = sides.indexOf(face as Face);
-    answerQuestion(k < 0 ? null : m.choices[k]);
+    if (k < 0) ask.skip();
+    else ask.answers[k].give();
   };
   useEffect(() => {
     if (!capture) return;
@@ -71,50 +107,53 @@ function Shown({ m }: { m: Moment }) {
   }, []);
 
   const connected = !!cube?.session;
-  const hint = !connected ? "" : m.kind === "question" ? "Turn the side of that colour all the way round. Any other side skips the question." : "Or turn one side of the cube all the way round.";
+  const hint = !connected ? "" : ask ? "Turn the side of that colour all the way round. Any other side skips the question." : "Or turn one side of the cube all the way round.";
   return (
     <div ref={box} role="dialog" aria-modal="true" aria-label="Today's session" tabIndex={-1} onKeyDown={(e) => e.nativeEvent.stopPropagation()} className="app-bg fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none">
       <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite">
         {m.kind === "end" ? (
           <div className="flex max-w-[34ch] flex-col gap-5">
+            {m.said && <p className="text-[22px] leading-snug text-pretty text-gray-300">{m.said}</p>}
             {m.sentences.map((s, k) => (
               <p key={s} className={k === 0 ? "text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]" : "text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]"}>
                 {s}
               </p>
             ))}
           </div>
-        ) : (
-          <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-300">{m.kind === "next" && m.said ? m.said : `${m.reached} ${m.verdict}`}</p>
+        ) : m.kind === "guess" ? null : (
+          <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-300">{[...(m.kind === "next" && m.said ? [m.said] : [m.reached, m.verdict]), m.kind === "next" && m.opening?.better].filter(Boolean).join(" ")}</p>
         )}
-        {m.kind === "question" && (
+        {ask && (
           <>
-            <h2 className="text-[28px] font-semibold leading-tight text-white sm:text-[40px]">What stopped you most?</h2>
-            <Answers choices={m.choices} sides={sides} turned={turned} />
+            <h2 className="max-w-[24ch] text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{ask.title}</h2>
+            <Answers answers={ask.answers} sides={sides} turned={turned} />
           </>
         )}
         {m.kind === "next" && (
           <div className="flex flex-col gap-3">
+            {m.opening?.why && <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-white">{m.opening.why}</p>}
             <h2 className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">Next: {m.next.title}</h2>
             <p className="max-w-[46ch] text-[18px] leading-snug text-gray-400">{m.next.goal}.</p>
             {m.next.think && <p className="mt-3 max-w-[34ch] text-[22px] leading-snug text-pretty text-white sm:text-[28px]">{m.next.think}</p>}
+            {m.opening?.note && <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-400">{m.opening.note}</p>}
           </div>
         )}
         <div className="flex flex-col gap-3">
-          {m.kind !== "question" && (
+          {(m.kind === "next" || m.kind === "end") && (
             <button ref={main} className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={goOn}>
               {m.kind === "end" ? "Done" : `Start ${m.next.title}`}
             </button>
           )}
-          <Hint text={hint} turned={m.kind === "question" ? null : turned} />
+          <Hint text={hint} turned={ask ? null : turned} />
           {failed && <p className="text-[18px] text-gray-200">That could not be opened. Try once more.</p>}
           {m.kind !== "end" && (
             <div className="flex flex-wrap gap-2">
-              {m.kind === "question" && (
-                <button className={`${QUIET} -ml-3`} onClick={() => answerQuestion(null)}>
+              {ask && (
+                <button className={`${QUIET} -ml-3`} onClick={ask.skip}>
                   Skip the question
                 </button>
               )}
-              <button className={`${QUIET} ${m.kind === "next" ? "-ml-3" : ""}`} onClick={end}>
+              <button className={`${QUIET} ${m.kind === "next" ? "-ml-3" : ""}`} onClick={() => end()}>
                 Stop for today
               </button>
               {m.kind === "next" && (
@@ -150,14 +189,14 @@ function Hint({ text, turned }: { text: string; turned: { done: number } | null 
   );
 }
 
-function Answers({ choices, sides, turned }: { choices: readonly Choice[]; sides: readonly Face[]; turned: { face: string; done: number } | null }) {
+function Answers({ answers, sides, turned }: { answers: readonly Answer[]; sides: readonly Face[]; turned: { face: string; done: number } | null }) {
   return (
     <ul className="flex flex-col gap-2">
-      {choices.map((c, k) => {
+      {answers.map((c, k) => {
         const [face, name, hex] = colourOf(sides[k]);
         return (
           <li key={c.id}>
-            <button onClick={() => answerQuestion(c)} className="flex min-h-16 w-full items-center gap-5 rounded-xl bg-white/[0.04] px-5 py-3 text-left text-[22px] leading-snug text-gray-100 hover:bg-white/[0.08] sm:text-[24px]">
+            <button onClick={c.give} className="flex min-h-16 w-full items-center gap-5 rounded-xl bg-white/[0.04] px-5 py-3 text-left text-[22px] leading-snug text-gray-100 hover:bg-white/[0.08] sm:text-[24px]">
               <span className="flex w-20 shrink-0 flex-col items-center gap-1 text-[15px] text-gray-300">
                 <span aria-hidden className="size-8 rounded-md border border-black/40" style={{ background: hex }} />
                 {name}

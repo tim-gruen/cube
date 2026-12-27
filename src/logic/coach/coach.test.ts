@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import "../../testSetup";
 import { computeFacts } from "../insights/facts";
 import { LEVEL_TARGETS } from "../insights/levels";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
-import { type PlanInput, draftBlock, makePlan, replan, subjectsOf } from "./plan";
+import { type PlanInput, draftBlock, firstMark, makePlan, replan, subjectsOf, tuned } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
 import { casesOf } from "./cases";
 import { blockSet } from "../focusSet/focusSet";
@@ -71,7 +72,7 @@ describe("the gap", () => {
       const rs = rows({ seed: 7, plants: { firstPairMs: 900 } });
       const wait = gapOf(rs, 12)!.strip.find((s) => s.pair === 1)!.waitMs;
       const f = findingsOf(rs, 12).find((x) => x.id === "first-pair")!;
-      expect(f.title).toContain(`You wait ${(wait / 1000).toFixed(1)} s after the cross`);
+      expect(f.title).toContain(`You wait ${((wait + TURN_ALLOWANCE_MS) / 1000).toFixed(1)} s after the cross`);
     },
     SLOW
   );
@@ -199,13 +200,78 @@ describe("the plan", () => {
         if (spec.type !== "solves") throw new Error("no solves");
         expect(spec.mark).toBe(solveMark as "any");
         const passed = rs.slice(0, 50).filter((r) => solveTry(spec, r).pass).length / 50;
-        expect(passed).toBeGreaterThan(0.5);
-        expect(passed).toBeLessThan(0.75);
+        // solving as always must not pass (5 of 8), and it must not be out of reach either
+        expect(passed).toBeGreaterThan(0.15);
+        expect(passed).toBeLessThan(0.6);
         const set = blockSet({ ...blocks[1], startedAt: 1 }, { id: "s", level: 12, usualMs: null })!;
-        expect(blocks[1].goal).toBe(`${set.title}, in 6 of 8`);
+        expect(blocks[1].goal).toBe(`${set.title}, in 5 of 8`);
       },
       SLOW
     );
+  test(
+    "no habit stands out, or only some algorithms are slow: F2Ls to a beat, and it says that this is a default; never faster F2Ls",
+    () => {
+      const slow = { "pll:T": { ms: 1400 }, "pll:Ga": { ms: 1400 }, "oll:OLL 33": { ms: 1400 } };
+      for (const plants of [{}, { cases: slow }])
+        for (const seed of [1, 2, 3, 4, 5, 6]) {
+          const rs = rows({ seed, plants });
+          const all = subjectsOf(input(rs));
+          expect(all.map((s) => s.skill)).not.toContain("slots:all");
+          const { blocks } = makePlan(input(rs));
+          if (all[0].proven) continue;
+          expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
+          expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
+          expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
+        }
+    },
+    SLOW
+  );
+  test(
+    "OLL and PLL both seen a little late, in every case: that is the subject, whatever the history",
+    () => {
+      const late = Object.fromEntries(Object.entries(seenLate).map(([k, v]) => [k, { ...v, ms: 450 }]));
+      const skills = [1, 2, 3, 4, 5, 6].map((seed) => makePlan(input(rows({ seed, plants: { cases: late } }))).blocks[0].skill);
+      expect(skills.filter((s) => s.startsWith("recog:")).length).toBeGreaterThanOrEqual(5);
+    },
+    SLOW
+  );
+  test(
+    "no first mark is at or easier than the average named beside it",
+    () => {
+      const num = (s: string, re: RegExp) => Number(s.match(re)?.[1]);
+      const all: [HistoryOptions["plants"], RegExp, RegExp, RegExp | null][] = [
+        [{ firstPairMs: 1200 }, /You wait ([\d.]+) s/, /first pair within ([\d.]+) s/i, /within ([\d.]+) s/],
+        [{ cases: seenLate }, /takes you ([\d.]+) s/, /within ([\d.]+) s/, null],
+        [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
+        [{ detours: true }, /takes (\d+) moves/, /At most (\d+) moves/, null],
+      ];
+      for (const [plants, now, drill, after] of all)
+        for (const seed of [3, 7]) {
+          const { blocks } = makePlan(input(rows({ seed, plants })));
+          const avg = num(blocks[0].why, now);
+          expect(avg).toBeGreaterThan(0);
+          expect(num(blocks[0].goal, drill)).toBeLessThan(avg);
+          if (after) expect(num(blocks[1].goal, after)).toBeLessThan(avg);
+        }
+      // a fifth of the way; always under it, also for somebody who is there
+      expect([firstMark(1800, 500), firstMark(1000, 900), firstMark(700, 900), firstMark(1340, 1300)]).toEqual([1500, 900, 600, 1200]);
+    },
+    SLOW
+  );
+  test("an algorithm alone: the first five that are right set the mark, and are judged only by that", () => {
+    const d = draftBlock("drill:pll:T", { rows: [], level: 12, history: [] });
+    expect(d.goal).toBe("The first 5 show how fast you are, then faster than that without a mistake, in 12 of 20");
+    const tries = [2400, 2200, 3000, 2300, 2300, 2300].map((ms, i) => ({ ms, wrong: i === 2 }));
+    expect(tuned(d, tries.slice(0, 5))).toBeNull();
+    const t = tuned(d, tries)!;
+    expect(t.goal).toBe("Your first 5: 2.3 s. Now under 2.2 s without a mistake, in 12 of 20");
+    const b = { ...d, ...t, id: "b", skill: "drill:pll:T", part: null, why: "", startedAt: 1, done: 0, passed: 0 } as StoredBlock;
+    expect(tuned(b, tries)).toBeNull();
+    expect(countBlock(b, { attempts: [], solves: [], drill: () => [...tries, { ms: 2300, wrong: false }, { ms: 2100, wrong: false }] })).toEqual({ done: 8, passed: 6 });
+    // the next day goes on from there
+    const next = draftBlock("drill:pll:T", { rows: [], level: 12, history: [{ day: "2026-12-20", minutes: 30, level: 12, blocks: [{ ...b, done: 20, passed: 14 }] }] });
+    expect(next.spec).toEqual({ type: "drill", kind: "pll", name: "T", maxMs: 2100 });
+  });
   test(
     "a mark everybody passes is none: normal solves; few solves to go by: half as much again as the goal",
     () => {
@@ -229,13 +295,13 @@ describe("the plan", () => {
     SLOW
   );
   test(
-    "the mark: on after two passed days, back after a poor one, else the same",
+    "the mark: on after a passed day, back after a poor one, else the same",
     () => {
       const rs = rows({ seed: 7, plants });
       const p = makePlan(input(rs));
       const markOf = (x: StoredPlan) => (x.blocks[1].spec as { maxMs: number }).maxMs;
       const next = (history: StoredPlan[]) => markOf(makePlan(input(rs, { history })));
-      expect(next([played(p, "2026-12-24", 12)])).toBe(markOf(p));
+      expect(next([played(p, "2026-12-24", 12)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-24", 12), played(p, "2026-12-25", 11)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-25", 1)])).toBeGreaterThan(markOf(p));
       expect(next([played(p, "2026-12-25", 6)])).toBe(markOf(p));

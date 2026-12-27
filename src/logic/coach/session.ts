@@ -8,7 +8,7 @@
  * one question the cube cannot answer, and the three sentences at the end.
  *
  * CHANGING THE EXERCISE. One step, at most once a block, and only when the
- * mark is clearly wrong. A block asks for 7 in 10. Easier: from 8 tries on, a
+ * mark is clearly wrong. A block asks for 6 in 10. Easier: from 8 tries on, a
  * quarter or fewer passed. Harder: the first 10 or more all passed. For someone
  * the mark fits (7 in 10) that happens in about 1 of 60 and 1 of 35 blocks; a
  * mark passed 2 times in 10 is made easier in 9 of 10 (session.test.ts). Not

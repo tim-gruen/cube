@@ -18,7 +18,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
-import { type PlanInput, draftBlock, goalText, makePlan, replan, stepSpec } from "../logic/coach/plan";
+import { type PlanInput, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
@@ -238,6 +238,7 @@ function changeStep(b: StoredBlock, level: Level): boolean {
   const share = b.need / b.target;
   b.changed = { at: Date.now() + 1, done: b.done, passed: b.passed, harder: dir === "harder", said: `${dir === "harder" ? `All ${b.done} passed` : b.passed ? `Only ${b.passed} of ${b.done} passed` : `None of ${b.done} passed`}. From now on ${step.words}.` };
   b.spec = step.spec;
+  if (b.spec.type === "drill") delete b.spec.first;
   const left = b.target - b.done;
   const need = Math.ceil(share * left - 1e-9);
   // asked is what fits the new mark; what went before cannot fail or pass the rest
@@ -263,6 +264,8 @@ function recount(): boolean {
   const tried: [StoredBlock, boolean][] = [];
   let stepped: StoredBlock | null = null;
   for (const b of open) {
+    const t = tuned(b, b.spec.type === "drill" ? drillTries(b) : []);
+    if (t) Object.assign(b, t);
     const c = countBlock(openPart(b), { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
     const [done, passed] = [c.done + (b.changed?.done ?? 0), c.passed + (b.changed?.passed ?? 0)];
     if (done === b.done && passed === b.passed) continue;
