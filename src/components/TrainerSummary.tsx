@@ -133,7 +133,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
   const shortest = coached === "none" ? better : null;
   const idea = useMemo(() => (says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, says?.solution, costly]);
-  const showWay = chosen ?? (a.isDNF || (!!costly && v.passed === false));
+  // Only where the moves were what went wrong: beside "go through moves 3 and 4" another way would be a second instruction.
+  const teach = !!costly && long && v.passed === false;
+  const showWay = chosen ?? (a.isDNF || teach);
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
   const seen = lookFor(idea);
@@ -159,8 +161,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        {!a.follow && <StillClock ms={a.timeMs} />}
-        <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow ? "" : "mt-5"}`} data-testid="verdict">
+        {/* Where a way is shown at once, that is what is to be read, without scrolling. */}
+        {!a.follow && !teach && <StillClock ms={a.timeMs} />}
+        <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow || teach ? "" : "mt-5"}`} data-testid="verdict">
           {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
           {v.head}
         </h2>
@@ -169,7 +172,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         </p>
         {(todo || (long && coached === null)) && (
           <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
-            {todo && `${repeats ? "Same scramble again. " : ""}${todo}`}
+            {todo && `${repeats ? "Same scramble again. " : ""}${idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : todo}`}
           </p>
         )}
       </div>

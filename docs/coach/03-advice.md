@@ -110,7 +110,7 @@ After a miss in plan mode the page says what happened and one thing to do, and t
 | too many moves | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
 | the followed piece | "Follow that corner in your head through one cross turn after the other." | `first-corner` |
 
-`crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a miss of that kind opens the better way at once.
+`crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a try of that kind missed by its moves opens the better way at once. The cue for the same scramble only names what can be seen in the scramble itself; an idea that comes later in the way would tell its first turns, so it waits until the way is open.
 
 Steps to the first pair (`crossTraining/climb`): one corner, a corner and its edge, the pair, two pairs. 7 of the last 10 leads on, 6 misses lead back. Length first (from 4 moves to 6, then mixed), then the time to plan (30, 20, 15 s with pairs) and the wait before the pair. The order is from coaches (06, recommendation 5). The numbers are rules of thumb. A guess is right about once in five.
 
