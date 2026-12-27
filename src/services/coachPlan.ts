@@ -20,7 +20,7 @@ import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, isFast, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
-import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { type CoachRow, type PlanMinutes, type PracticeBlock, type SkillId, type StoredBlock, type StoredPlan, isSlowSet } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
@@ -28,7 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
+import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { askedOf } from "../logic/lookahead/words";
@@ -104,6 +104,19 @@ export function onCoachPlanChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 export const coachPlanVersion = () => version;
+let elsewhere = false;
+/** While listeners are told: the change was made in another tab of the site. */
+export const changedElsewhere = (): boolean => elsewhere;
+/** Another tab stored a change. */
+export function heardFromOtherTab(): void {
+  memory = null;
+  elsewhere = true;
+  try {
+    notify();
+  } finally {
+    elsewhere = false;
+  }
+}
 
 // ─── goal, minutes, plans ───
 
@@ -277,6 +290,11 @@ function changeStep(b: StoredBlock, level: Level): boolean {
   return true;
 }
 
+/** The times of an algorithm were cleared in the middle of its block: all that is in the list now came after. Counted from the old place, no try would count until the list is as long as before. */
+function fromClearedTimes(b: StoredBlock): void {
+  if (b.base) for (const v of algsOf(b)) if (v.times.length < (b.base[v.id] ?? 0)) b.base[v.id] = 0;
+}
+
 /** What is there before today's practice adds to it. */
 const FIRST_TRIES = 5;
 /** Counts today's started blocks again. True: something changed. */
@@ -293,6 +311,7 @@ function recount(): boolean {
   const tried: [StoredBlock, boolean][] = [];
   let stepped: StoredBlock | null = null;
   for (const b of open) {
+    fromClearedTimes(b);
     const t = tuned(b, b.spec.type === "drill" ? drillTries(b) : []);
     if (t) Object.assign(b, t);
     const c = countBlock(openPart(b), { attempts: attempts.get(b.id) ?? [], solves: shared?.get(b.id) ?? [], drill: drillTries });
@@ -306,12 +325,13 @@ function recount(): boolean {
     changed = true;
     if (changeStep(b, plan.level)) stepped = b;
   }
+  const on = plan.session?.on;
   if (tried.length || stepped)
     // once everything is counted and kept
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
-      // the cross trainer was opened with the old length and mark
-      if (stepped && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      // the cross trainer was opened with the old length and mark. Not when the session has gone on to its next round: it is set up anew when its turn comes
+      if (stepped && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }
@@ -334,9 +354,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   queueMicrotask(dropOldSet);
   // another tab
   window.addEventListener("storage", (e) => {
-    if (e.key !== COACH_KEY) return;
-    memory = null;
-    notify();
+    if (e.key === COACH_KEY) heardFromOtherTab();
   });
 }
 

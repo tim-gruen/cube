@@ -13,6 +13,7 @@
  * are neither shown nor counted.
  */
 
+import { PAGE, SETUP } from "../practice/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Face, Frame } from "@wodzik/cubecore/core";
 import { type FingerKind, fingering, handStep, kindOf } from "../../logic/turning/fingers";
@@ -218,7 +219,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
   const fingers = fingering(tokens);
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 pt-4 pb-6 sm:px-8" data-testid="turn-drill" data-part={over ? "done" : part} data-reps={reps.length}>
+    <div className={`${PAGE} pb-6`} data-testid="turn-drill" data-part={over ? "done" : part} data-reps={reps.length}>
       {block ? (
         <SessionLine block={block} noCue />
       ) : (
@@ -239,7 +240,8 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
 
       <div className="mt-6 grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="flex flex-col gap-2">
+          <div className={block ? SETUP : "flex flex-col gap-2"}>
+            <div className={block ? "flex min-h-11 flex-wrap items-center gap-x-4" : ""}>
             <h1 className="flex flex-wrap items-baseline gap-x-4 text-[28px] leading-tight font-semibold">
               {over ? "Done" : part === "inside" ? `${PART_TITLE.inside} ${nameOf(around!)}` : PART_TITLE[part]}
               {!over && (
@@ -248,14 +250,16 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
                 </span>
               )}
             </h1>
-            <p className="flex flex-wrap gap-x-4 text-[40px] leading-tight font-semibold" aria-label={turns.join(" ")} data-testid="turns">
+            {block && cube.connected && !reps.length && <HoldLabel frame={frame} />}
+            </div>
+            <p className={`flex flex-wrap gap-x-4 font-semibold leading-tight ${block ? "py-2 text-[30px]" : "text-[40px]"}`} aria-label={turns.join(" ")} data-testid="turns">
               {turns.map((t, i) => (
                 <span key={i} className={i < going.times.length ? "text-gray-500" : i >= from && i < from + tokens.length ? "text-white" : "text-gray-400"}>
                   {t}
                 </span>
               ))}
             </p>
-            {cube.connected && <HoldLabel frame={frame} />}
+            {cube.connected && !block && <HoldLabel frame={frame} />}
           </div>
 
           {!cube.connected ? (

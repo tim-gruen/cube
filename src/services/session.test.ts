@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, coachProgressChanged, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
+import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
 import { answerVoice, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { setAttemptRunning } from "./attemptState";
@@ -135,6 +135,17 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
 
+test("made easier at the last try of its round: the solves are open, not the crosses again", async () => {
+  // four rounds: after 4, 8, 12 and 15 crosses it is the solves' turn
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 15, need: 9 }, { ...solves, target: 8, need: 5, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  for (let i = 0; i < 7; i++) await tryCross(i === 3);
+  opened.length = 0;
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].changed).toMatchObject({ done: 8, harder: false });
+  expect(todaysPlan()!.session!.on).toBe("y");
+  expect(opened).toEqual([{ type: "act-open-tab", detail: "solve" }]);
+}, 120_000);
+
 const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
 const warm: StoredBlock = { ...solves, id: "w", skill: "solves:warm-up", title: "3 solves to warm up", why: "", target: 3, need: 0, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 3, passed: 3 };
 const withSolves = () => {
@@ -190,3 +201,17 @@ test("no solve is looked at while a clock runs", async () => {
   while (!(await lessonFor(pauses, false)).moments.length) await settle();
   forgetLesson();
 }, 120_000);
+
+test("a block finished in another tab is that tab's to go on from", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 19, passed: 19 }, { ...solves, spec: { type: "solves", mark: "time", maxMs: 12_000 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  // what the other tab stored, and how this one hears of it
+  const text = JSON.parse(localStorage.getItem(COACH_KEY)!);
+  Object.assign(text.plans[0].blocks[0], { done: 20, passed: 20, lastAt: Date.now() });
+  localStorage.setItem(COACH_KEY, JSON.stringify(text));
+  heardFromOtherTab();
+  await settle();
+  expect(todaysBlock("x")!.done).toBe(20);
+  expect(sessionMoment()).toBeNull();
+  expect(opened).toEqual([]);
+  expect(todaysPlan()!.blocks[1].startedAt).toBeNull();
+});

@@ -26,7 +26,6 @@ import {
   drillOf,
   endText,
   isNew,
-  isSlowSet,
   isWarmUp,
   leftInRound,
   lessonDue,
@@ -41,15 +40,17 @@ import {
 } from "../logic/coach/session";
 import { gapOf } from "../logic/coach/goal";
 import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
+import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
-import { type StoredBlock, type StoredPlan, isSmall, isSolves } from "../logic/coach/types";
+import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
+import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { stop as putSetAway } from "./focusSet";
 import { setOpened } from "./practising";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
+import { lookaheadSettings, stepAfterSet } from "./lookahead";
 import { getTrainerAttempts } from "./trainerStore";
 import { hasVoice, hush, say, setVoiceOn, voiceAsked } from "./voice";
 
@@ -157,8 +158,7 @@ async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Pro
 
 const some = (n: number, b: StoredBlock) => (isSolves(b.skill) ? `${n} ${isSlowSet(b) ? "slow" : "timed"} ${n === 1 ? "solve" : "solves"}` : shortTitle({ title: b.title.replace(/^\d+/, String(n)) }));
 /** The other one's turn. */
-function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): void {
-  const n = leftInRound(pair, b);
+function nextRound(b: StoredBlock, n: number, last: StoredBlock): void {
   // made easier or harder at its last try: said now, when it is that one's turn again
   const changed = b.changed?.done === b.done ? b.changed.said : "";
   const think = changed || thinkOf(b);
@@ -166,7 +166,7 @@ function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): v
   void open(b, { kind: "round", id: `${b.id}-${b.done}`, text, think }).then(
     () => say(`${text}${(changed || isSolves(b.skill)) && think ? ` ${think}` : ""}`, "ready", true),
     // it could not be opened: the full moment has a button to try again
-    () => between(todaysPlan()!, pair[0].id === b.id ? pair[1] : pair[0])
+    () => between(todaysPlan()!, last)
   );
 }
 /** The first turn after a change of rounds, or its time is over. */
@@ -223,7 +223,10 @@ function comesNext(p: StoredPlan, b: StoredBlock, reached: string): void {
 function finished(p: StoredPlan, b: StoredBlock): void {
   const pair = roundsOf(p);
   const now = pair?.some((x) => x.id === b.id) ? roundNow(pair) : null;
-  if (pair && now) return nextRound(now, pair);
+  if (pair && now) return nextRound(now, leftInRound(pair, now), b);
+  // the slow solves are over and those at full speed come: nothing to read, nothing to press
+  const then = next(p);
+  if (then && isSlowSet(b) && isSolves(then.skill)) return nextRound(then, then.target - then.done, b);
   between(p, b);
 }
 
@@ -241,18 +244,31 @@ export function goOn(): void {
   });
 }
 
+/** The solves the coach has read, with those of this session: he read them when his page was open. */
+function allRows(p: StoredPlan): CoachRow[] {
+  const from = p.session!.startedAt;
+  return [...coachSolves().filter((s) => s.endedAt >= from).flatMap((s) => rowOfSolve(s) ?? []), ...coachSnapshot().all.filter((r) => r.at < from)];
+}
 /** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
 function numbersNow(p: StoredPlan): string {
   const drill = drillOf(p);
-  const soFar = drill && practised([...before(p), p], coachSnapshot().all).find((x) => x.skill === drill.skill);
+  const soFar = drill && practised([...before(p), p], allRows(p)).find((x) => x.skill === drill.skill);
   if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
   const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
-  // solves that were slow on purpose are no measure
-  if (!drill || !since || p.blocks.some(isSlowSet)) return "";
+  if (!drill || !since) return "";
   const rowsOf = (from: number, to: number) => coachSolves().filter((s) => s.endedAt >= from && s.endedAt < to).slice(0, 100).flatMap((s) => rowOfSolve(s) ?? []);
   return numbersText(drill.skill, rowsOf(since, Infinity), rowsOf(p.session!.startedAt - WEEK_MS, p.session!.startedAt));
 }
 const WEEK_MS = 7 * 86_400_000;
+
+/** Passed, and still the same tomorrow: what it takes to move on (logic/lookahead/steps). */
+function stepNote(p: StoredPlan): string {
+  const spec = drillOf(p)?.spec;
+  if (spec?.type !== "lookahead" || !spec.step) return "";
+  const now = lookaheadSettings();
+  const move = stepAfterSet(now);
+  return move.notHad ? "It gets harder once you have the next pair 4 times in 5." : move.first ? (moveText(now.step, move) ?? "") : "";
+}
 
 /** That was it for now: by the plan, or because the user says so. What is open can still be gone on with today. */
 export function end(): void {
@@ -264,7 +280,7 @@ export function end(): void {
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
-  const sentences = endText(p, ms, planAfterToday(), numbersNow(p));
+  const sentences = endText(p, ms, planAfterToday(), numbersNow(p), stepNote(p));
   show({ kind: "end", sentences });
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
@@ -301,6 +317,8 @@ function look(): void {
   const done = doneIn(p);
   const was = known;
   known = { day: p.day, done };
+  // Practised in another tab: that one leads on. Two would both speak and open the next block, and what is said here is out of date.
+  if (changedElsewhere()) return void (moment && show(null));
   if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
@@ -309,12 +327,14 @@ function look(): void {
   const pair = roundsOf(p);
   const now = pair && roundNow(pair);
   const on = p.session.on;
-  if (pair && now && on !== now.id && pair.some((x) => x.id === on)) nextRound(now, pair);
+  const last = pair?.find((x) => x.id === on);
+  if (pair && now && last && on !== now.id) nextRound(now, leftInRound(pair, now), last);
 }
 onCoachPlanChange(look);
-/** Exercises whose page says nothing itself (the cross, the lookahead drill and the timer have their own sentence). */
+/** Exercises whose page says nothing itself (the cross, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */
 onBlockTry((b, passed) => {
   const t = b.spec.type;
+  if (t === "drill" && (b.spec.alternate || b.spec.learn)) return;
   if (t !== "solves" && t !== "cross" && t !== "cross-pair" && t !== "cross-pairs" && t !== "lookahead" && !isDone(b) && !passed) say("Not passed.");
 });
 if (typeof window !== "undefined") queueMicrotask(look);

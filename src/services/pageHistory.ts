@@ -5,7 +5,8 @@
  *
  * Not in the middle of an attempt, and not out of a dialog: an accidental
  * press (a thumb button of the mouse, a swipe on a phone) must not cost a
- * solve, and with a dialog open it means the dialog.
+ * solve, and with a dialog open it means the dialog. A view inside a page (the
+ * library, a guide) is left the same way: one step back, to its page.
  */
 
 export interface PageHistoryParts<T extends string> {
@@ -18,6 +19,8 @@ export interface PageHistoryParts<T extends string> {
   busy: () => boolean;
   /** Closes the dialog on top; false: there is none. */
   closeDialog: () => boolean;
+  /** Leaves the view inside the page that is open; false: there is none. */
+  leaveView?: () => boolean;
 }
 
 export class PageHistory<T extends string> {
@@ -41,7 +44,7 @@ export class PageHistory<T extends string> {
 
   /** The browser went back or forward (`popstate`). */
   moved(state: unknown): void {
-    const { history, isPage, show, busy, closeDialog } = this.parts;
+    const { history, isPage, show, busy, closeDialog, leaveView } = this.parts;
     const { page, at } = (state ?? {}) as { page?: unknown; at?: unknown };
     // a link within the page, or an entry that is not ours; or back where it was, after a refusal
     if (!isPage(page) || typeof at !== "number" || at === this.at) return;
@@ -49,7 +52,7 @@ export class PageHistory<T extends string> {
     const from = this.at;
     const was = this.page;
     this.at = at;
-    if (busy() || closeDialog()) {
+    if (busy() || closeDialog() || (at < from && leaveView?.())) {
       // closing it may have opened a page, from where the browser stands now
       if (this.at === at && this.page === was) history.go((this.at = from) - at);
       return;

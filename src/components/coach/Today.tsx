@@ -142,7 +142,7 @@ export function WhyAndHow({ plan }: { plan: StoredPlan }) {
             <span className="flex min-w-0 max-w-prose flex-col gap-0.5 text-[15px] leading-snug text-gray-400">
               <span className="text-gray-200">{b.title}</span>
               <span>{b.goal}.</span>
-              {b.id !== about?.id && b.why && <span>{b.why}</span>}
+              {b.why && <span>{b.why}</span>}
             </span>
             <button onClick={() => only(b.id)} disabled={opening} className={`${QUIET} shrink-0`} aria-label={`Only this: ${b.title}`}>
               Only this
