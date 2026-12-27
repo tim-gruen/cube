@@ -1,7 +1,7 @@
 /** Showing the next pair with the cube, tried on made-up solvers: who had it, who had not, and which slot it is that they lose. */
 
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { FRAMES, applyMove, applyMoves, checks, decodeState, parseAlg } from "@wodzik/cubecore/core";
+import { FRAMES, applyMove, applyMoves, checks, decodeState, parseAlg, unreframe } from "@wodzik/cubecore/core";
 import { SCRAMBLE_PRESETS, randomState } from "@wodzik/cubecore/solve";
 import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { rng } from "../../testing/syntheticHistory";
@@ -57,8 +57,33 @@ describe("the sign", () => {
     expect(run("U R' R U").shown).toMatchObject([{ at: 1, slot: "BR" }]);
     expect(run("R U R' R U'").shown).toEqual([]);
     expect(run("R R' U", 1600).shown).toEqual([]);
+    // too slow, and once more: now it is one
+    const slow = ["R", "R'", "R", "R'", "U"].map((t, i) => ({ move: physical(t), relativeMs: [0, 1600, 2500, 2700, 4000][i] }));
+    expect(withoutShowing(slow, s0, frame).shown).toEqual([{ at: 2, slot: "FR", ms: 2700 }]);
     // half a lift is still a turn
     expect(run("U R").moves).toHaveLength(2);
+  });
+  test("a slot that is done, lifted by mistake, is no showing and no turn, and the right one after it counts", () => {
+    let v = F2L(3);
+    if (!checks.solvedPairs(v).length) v = applyMoves(v, wayOut(v, [])!.tokens.join(" "));
+    const [done] = checks.solvedPairs(v) as PairSlot[];
+    const free = checks.SLOTS.filter((s) => !checks.pairSolved(v, s));
+    for (const [wrong] of Object.entries(LIFTS).filter(([, s]) => s === done))
+      for (const [right, slot] of Object.entries(LIFTS).filter(([, s]) => free.includes(s))) {
+        const s = withoutShowing([wrong, back(wrong), right, back(right), "U"].map((t, i) => ({ move: physical(t), relativeMs: i * 200 })), unreframe(v, frame), frame);
+        expect(s.shown).toEqual([{ at: 0, slot, ms: 600 }]);
+        expect(s.kept).toEqual([4]);
+      }
+  });
+  test("every slot, by both its sides, right before a solution that begins with the same side either way", () => {
+    const s0 = decodeState(syntheticF2ls({ tries: 1, seed: 5 })[0].attempt.caseState!)!;
+    for (const [lift, slot] of Object.entries(LIFTS))
+      for (const first of [lift, back(lift)]) {
+        const own = [first, "U", back(first)];
+        const s = withoutShowing([lift, back(lift), ...own].map((t, i) => ({ move: physical(t), relativeMs: i * 150 })), s0, frame);
+        expect(s.shown.map((x) => x.slot)).toEqual([slot]);
+        expect(crossTurns(frame, s.moves)).toEqual(own);
+      }
   });
   test("nobody shows by accident: F2Ls without it, also with turns taken back, hold hardly any", () => {
     let n = 0;
@@ -158,6 +183,40 @@ describe("what it proves", () => {
     // the pair that is turned anyway says nothing about looking
     expect(evidence({ ...read, ownMs: 500, shown: [{ at: 0, slot: order[0], ms: -400 }] }).map((e) => e.pair)).toEqual([4]);
     expect(evidence({ ...read, ownMs: 500, shown: [] })).toEqual([]);
+  });
+  test("nobody is told they did not have a pair when they may have", () => {
+    const t = solver({ tries: 1, seed: 8, lose: () => false })[0];
+    const input = { start: decodeState(t.a.caseState!)!, frame: FRAMES[t.a.frameId!], moves: t.a.moves };
+    const read = readF2l({ ...input, beat: 500 });
+    const order = read.pairs.map((p) => p.slots[0]);
+    const end = (k: number) => (k < 0 ? 0 : read.turns[read.pairs[k].last].last + 1);
+    /** Pair k begins so long after the one before it. */
+    const paused = (waits: number[]) => {
+      const turns = read.turns.map((x) => ({ ...x }));
+      let more = 0;
+      read.pairs.forEach((p, k) => {
+        if (k) more += waits[k] - (read.turns[p.first].from - read.turns[p.first - 1].to);
+        for (let i = p.first; i <= p.last; i++) for (const e of ["from", "to"] as const) turns[i][e] += more;
+      });
+      return turns;
+    };
+    const turns = paused([0, 4000, 4000, 700]);
+    const ended = (k: number) => turns[read.pairs[k].last].to;
+    const es = (shown: { at: number; slot: PairSlot; ms: number }[], ts = turns) => evidence({ ...read, turns: ts, shown, ownMs: 400 });
+    // corrected: the second was shown, then another one, and the second went in
+    expect(es([{ at: 0, slot: order[1], ms: -900 }, { at: 0, slot: order[2], ms: -400 }]).filter((e) => e.pair === 2)).toEqual([]);
+    // the other way round the last word is true
+    expect(es([{ at: 0, slot: order[2], ms: -900 }, { at: 0, slot: order[1], ms: -400 }])[0]).toMatchObject({ pair: 2, had: true });
+    // the pair that is next shown again, and then looking for the one after it: that is what is asked for
+    expect(es([{ at: 0, slot: order[1], ms: -400 }, { at: end(0), slot: order[1], ms: ended(0) + 600 }])[0]).toMatchObject({ pair: 2, had: true });
+    // shown the third, and a moment to see how the second goes
+    expect(es([{ at: 0, slot: order[1], ms: -400 }, { at: end(0), slot: order[2], ms: ended(0) + 2300 }])[0]).toMatchObject({ pair: 2, had: true });
+    expect(es([{ at: 0, slot: order[1], ms: -400 }, { at: end(0), slot: order[2], ms: ended(0) + 1300 }])[0]).toMatchObject({ pair: 2, had: false, why: "again" });
+    // the last one is lifted only after a long look: looked for again, however fast it went then
+    const late = paused([0, 4000, 4000, 4000]);
+    const lastIn = late[read.pairs[2].last].to;
+    expect(es([{ at: 0, slot: order[1], ms: -400 }, { at: end(2), slot: order[3], ms: lastIn + 3700 }], late).at(-1)).toMatchObject({ pair: 4, had: false, why: "again" });
+    expect(es([{ at: 0, slot: order[1], ms: -400 }, { at: end(2), slot: order[3], ms: lastIn + 700 }], late).at(-1)).toMatchObject({ pair: 4, had: true });
   });
   const rows = (o: Parameters<typeof solver>[0]) => solver(o).flatMap(({ a }) => { const raw = rawOfAttempt(a); return (raw && rowOf(raw)) ?? []; });
   test("the patterns: the slot that is lost is named, and that it was shown", () => {
