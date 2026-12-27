@@ -62,9 +62,9 @@ export function crossStopAt(state: State, tokens: readonly string[], i: number, 
 }
 
 /** What to look for to find the shorter way oneself. Null: nothing that can be said in a sentence. */
-export function crossIdea(state: State, tokens: readonly string[], frame: Frame, first?: IdeaKind): { text: string; edges: Face[]; kind: IdeaKind } | null {
+export function crossIdea(state: State, tokens: readonly string[], frame: Frame, first?: IdeaKind, own: readonly string[] = []): { text: string; edges: Face[]; kind: IdeaKind } | null {
   const start = readCross(reframe(state, frame));
-  const idea = start && ideaOf(start, parseTokens(tokens), edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first);
+  const idea = start && ideaOf(start, parseTokens(tokens), edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first, parseTokens(own));
   return idea && { text: `${idea.see} ${idea.text}`, edges: idea.edges.map((e) => CROSS_SIDES[e]), kind: idea.kind };
 }
 

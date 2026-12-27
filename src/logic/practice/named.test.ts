@@ -14,6 +14,7 @@ test("colours, places and stages, and the sentence stays as it was", () => {
     ["The white-green-red corner", ["white-green-red=UFR"]],
     ["Before a pair goes in, check what is in the back slots.", ["back slots=BL+BR"]],
     ["As the OLL ends, look for PLLs. Your F2L and the cross were fine.", ["OLL=OLL", "PLLs=PLL", "F2L=F2L", "cross=Cross"]],
+    ["The cross colour is on the side", []],
     ["Say what the edges on top will be: dot, line, L or cross.", []],
     ["A tired, covered, red-hot greenish crossing at the front of the back", []],
     ["Pair 2, green–red, front-left", ["green–red=FR", "front-left=FL"]],

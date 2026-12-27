@@ -62,11 +62,19 @@ const goodCross = () => physical(easyCross(readCross(reframe(state(), frame))!).
 /** A cross with turns too many: edge by edge, in the order that takes longest. */
 function longCross() {
   const orders = (of: number[]): number[][] => (of.length < 2 ? [of] : of.flatMap((x) => orders(of.filter((y) => y !== x)).map((o) => [x, ...o])));
-  return physical(orders([0, 1, 2, 3]).map(byEdges).reduce((a, b) => (b.length > a.length ? b : a)).map((m) => TOKENS[m]));
+  const shortest = easyCross(readCross(reframe(state(), frame))!).length;
+  // Edge by edge can be the shortest way as well: then with a turn too many before it.
+  const byOrder = orders([0, 1, 2, 3]).map((o) => byEdges(o));
+  const long = (list: number[][]) => list.filter((w) => w.length > shortest + 1);
+  const made = long(byOrder).length ? long(byOrder) : long(Array.from({ length: 18 }, (_, m) => byEdges([0, 1, 2, 3], [m])));
+  const ways = made.map((w) => physical(w.map((m) => TOKENS[m])));
+  // Four turns of one side in a row are the gesture, and a turn taken back at once starts nothing.
+  const fine = ways.filter((w) => !/(\S+)( \1){3}(?= |$)/.test(w.join(" ")) && w[0][0] !== w[1][0]);
+  return (fine.length ? fine : ways).reduce((a, b) => (b.length > a.length ? b : a));
 }
-function byEdges(order: number[]) {
-  let s = readCross(reframe(state(), frame))!;
-  const way: number[] = [];
+function byEdges(order: number[], first: number[] = []) {
+  let s = first.reduce(turnCross, readCross(reframe(state(), frame))!);
+  const way = [...first];
   for (let n = 1; n <= 4; n++) {
     const good = (v: typeof s) => order.slice(0, n).every((e) => bottomOffset(v, e) === 0);
     let level: [typeof s, number[]][] = [[s, []]];
@@ -169,6 +177,7 @@ export const crossPhases: Record<string, () => Promise<void>> = {
     await now("planning", PLAN);
     await turn(longCross());
     await judged();
+    if (/gave up/.test(await p.run(() => document.body.innerText))) throw new Error(`a finished cross counts as given up: ${await p.run(() => document.body.innerText.slice(0, 900))}`);
     await now("missed, with the better way", WAY);
     await p.press("Play it");
     await now("playing the better way", WAY, 1500);
@@ -207,6 +216,70 @@ export const crossPhases: Record<string, () => Promise<void>> = {
       const text = await p.run(() => document.querySelector("[data-now~=todo]")?.textContent ?? "");
       if (!says.test(text)) throw new Error(`a stop ${phase}: it says "${text}"`);
     }
+    await still();
+  },
+  "cross-front": async () => {
+    begin("Cross, another front");
+    await practise(settings("cross", 5));
+    const text = () => p.run(() => document.querySelector<HTMLElement>("[data-testid=panel]")?.innerText ?? "");
+    for (let i = 0; ; i++) {
+      await scramble();
+      // The shortest way with the most turns behind.
+      const ways = stageSolver(CFOP_TRAINERS.cross()).solve(state(), { frame, limit: 40 }).map((w) => w.map(word));
+      const behind = (w: string[]) => w.filter((m) => m[0] === frame.face.B).length;
+      await turn(quarters(ways.reduce((a, b) => (behind(b) > behind(a) ? b : a)).join(" ")), 90);
+      await judged();
+      if (/Your own turns, but/.test(await text())) break;
+      if (i > 6) throw new Error(`no try was told of another front: ${await text()}`);
+    }
+    await now("right, and held better", [...RESULT, "ways", "play"]);
+    await still();
+  },
+  "cross-flow": async () => {
+    begin("Cross, until it flows");
+    await practise(settings("cross", 5));
+    await scramble();
+    const w = goodCross();
+    const at = [3, 2, 4, 1].find((i) => w[i] !== w[i - 1])!;
+    const stops = async () => {
+      await turn(w.slice(0, at));
+      await Bun.sleep(900);
+      await turn(w.slice(at));
+      await judged();
+    };
+    const says = async (name: string, want: RegExp) => {
+      const text = await p.run((n) => document.querySelector(`[data-now~=${n}]`)?.textContent ?? "", name);
+      if (!want.test(text)) throw new Error(`until it flows: ${name} says "${text}", not ${want}`);
+    };
+    await stops();
+    for (const _ of [2, 3]) {
+      await scramble();
+      await stops();
+    }
+    await p.press("The whole cross until it flows");
+    await scramble();
+    await now("slowly", PLAN);
+    await says("cue", /Once slowly, without a stop/);
+    await turn(w, 800);
+    await judged();
+    await now("slowly, even", [...RESULT, "todo"]);
+    await says("verdict", /Even/);
+    await scramble();
+    await now("at speed", PLAN);
+    await says("cue", /At your normal speed/);
+    await stops();
+    await now("a stop at speed", [...RESULT, "todo"]);
+    await says("verdict", /A stop/);
+    for (const head of [/No stop/, /It flows/]) {
+      await scramble();
+      await turn(w, 90);
+      await judged();
+      await says("verdict", head);
+    }
+    await now("it flows", [...RESULT.filter((n) => n !== "next"), "todo"]);
+    // The next one is a new one.
+    await scramble();
+    await says("cue", /Plan all of it/);
     await still();
   },
   "cross-idea": async () => {

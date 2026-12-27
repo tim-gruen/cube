@@ -7,6 +7,7 @@
 import type { Frame } from "@wodzik/cubecore/core";
 import { type FollowChoice, colourOf, pieceText } from "../../logic/crossTraining/follow";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
+import { Named } from "../practice/Named";
 
 /** Its stickers, side by side. */
 function Piece({ frame, sides }: { frame: Frame; sides: string }) {
@@ -56,7 +57,7 @@ export function FollowQuestion({ frame, follow, asking }: Props & { asking: bool
         Where is {pieceText(frame, slot, asked)}?
       </p>
       <p className="mt-4 max-w-[44ch] text-[18px] sm:text-[22px] text-gray-200">
-        Without looking: turn the top until it is {asked === "corner" ? `between ${a} and ${b}` : `on the ${a} side`}. Then turn any side.
+        <Named>{`Without looking: turn the top until it is ${asked === "corner" ? `between ${a} and ${b}` : `on the ${a} side`}. Then turn any side.`}</Named>
       </p>
       <p className="mt-2 text-[18px] sm:text-[22px] text-gray-200">Not on top? Turn the bottom.</p>
     </div>

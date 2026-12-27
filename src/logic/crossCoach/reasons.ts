@@ -15,6 +15,7 @@ export interface Judged {
   effort: number;
   regrips: number;
   steps: readonly EdgeStep[];
+  along: boolean;
   /** Another front than asked for: its colour, and whether it is what keeps B out. */
   front: { colour: string; avoidsB: boolean } | null;
 }
@@ -33,6 +34,9 @@ function only({ moves }: Judged): string | null {
 const disturbs = (j: Judged) => j.steps.some((s) => s.returned.length > 0);
 /** Edges that go in at once, by two opposite turns, for the first time. */
 const together = (j: Judged) => j.steps.find((s) => s.arrive.length > 1 && !s.returned.length)?.arrive ?? null;
+
+/** One turn puts an edge in and brings a wrong one along (crossTraining/ideaDrill). */
+const along = (j: Judged) => j.along;
 
 /** What `a` has over `b`, the most telling first. */
 function advantages(a: Judged, b: Judged): string[] {
@@ -72,6 +76,7 @@ export function reasonsFor(one: Judged, list: readonly Judged[], shortest: Judge
     const avoided = [B, L].filter((f) => special((j) => !count(j.moves, f)));
     if (avoided.length) reasons.push(`no ${letters(avoided).join(" or ")} turns`);
   }
+  if (special(along)) reasons.push("one in, one along");
   const pair = together(one);
   if (pair && special((j) => together(j) !== null)) reasons.push(`${listed(pair.map((e) => names[e]))} go in together`);
   if (!says("regrip") && special((j) => !j.regrips)) reasons.push("no regrip");

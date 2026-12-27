@@ -12,6 +12,7 @@ import { type CoachedSolution, type CrossComparison, coachCross, compareWithCoac
 import { HoldPicture } from "./HoldLabel";
 import type { WaysBeside } from "../../logic/crossTraining/beside";
 import { sideName } from "../practice/NextButton";
+import { TurnRound } from "../practice/FourTimes";
 import { SECONDARY } from "./ui";
 import type { PlayedWay, WayPlayer } from "./useWayPlayer";
 
@@ -103,7 +104,7 @@ export function Ways({ beside, label, front, player, onFollow, bottom = null, pl
         )}
         {/* on a phone its line stands beside the button, not under it */}
         <div className="max-sm:w-full max-sm:[&_[data-testid=next]]:flex-row max-sm:[&_[data-testid=next]]:items-center max-sm:[&_[data-testid=next]]:gap-3 max-sm:[&_[data-testid=next]>div]:shrink-0 empty:hidden">{children}</div>
-        {bottom && <p className="w-full text-[15px] text-gray-400">Or turn the {sideName(bottom)} side four times to play it.</p>}
+        {bottom && <p className="w-full text-[15px] text-gray-400"><TurnRound side={bottom} />Or turn the {sideName(bottom)} side four times to play it.</p>}
       </div>
     </div>
   );

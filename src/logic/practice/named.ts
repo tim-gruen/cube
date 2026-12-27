@@ -25,8 +25,8 @@ const FINDS = new RegExp(
     // two or three joined are one piece; "-ish" words and "red-hot" are none
     `(?<colours>(?:${COLOUR})(?:[-–](?:${COLOUR}))*(?![\\w-]))`,
     "(?<place>(?:front|back)[ -](?:left|right)(?!\\w)|(?:both )?(?:front|back) slots)",
-    // a cross that is one of the shapes on top ("line, L or cross") is not the stage
-    "(?<stage>F2Ls?|OLLs?|PLLs?|(?<!(?:or|and|a|,) )cross(?:es)?)(?![\\w-])",
+    // a cross that is one of the shapes on top ("line, L or cross") is not the stage; "the cross colour" is not its purple
+    "(?<stage>F2Ls?|OLLs?|PLLs?|(?<!(?:or|and|a|,) )cross(?:es)?)(?![\\w-]| colour)",
   ].join("|"),
   "gi"
 );

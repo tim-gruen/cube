@@ -174,11 +174,14 @@ export function drawDrill(idea: DrillIdea, help: DrillHelp, length: number, rand
 
 const NUMBER = ["No edge lies", "One edge lies", "Two edges lie", "Three edges lie", "Four edges lie"];
 
+/** That there is such a turn, not which. */
+export const TASK: Record<DrillIdea, string> = { along: "One turn does two jobs. Find it before you start.", bottom: "Turn the bottom before you put an edge in. Find out when." };
+
 /** Before the first turn. `names`: the edges' colours ("white-blue"), for the hold `way.plain` is lettered for. */
 export function drillTask(start: CrossState, idea: DrillIdea, help: DrillHelp, names: readonly string[], way: IdeaWay & { visible: boolean }): string {
   if (help === "none") return "Plan all of it, to the last turn.";
-  if (idea === "bottom") return help === "named" && way.visible ? `${capital(names[way.turn.edge])} is ready, but its place is not under it. Bring the place there first.` : "Turn the bottom before you put an edge in. Find out when.";
-  if (help === "told" || !way.visible) return "One turn does two jobs. Find it before you start.";
+  if (idea === "bottom") return help === "named" && way.visible ? `${capital(names[way.turn.edge])} is ready, but its place is not under it. Bring the place there first.` : TASK.bottom;
+  if (help === "told" || !way.visible) return TASK.along;
   const [n, name] = [wrongEdges(start).length, names[way.turn.with!]];
   return `${n === 1 ? `Only ${name} lies wrong.` : `${NUMBER[n]} wrong, one is ${name}.`} Which turn puts another edge in and brings it along?`;
 }

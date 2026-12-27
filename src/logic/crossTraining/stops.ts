@@ -32,7 +32,7 @@ export interface Stop extends Pause {
 }
 
 /** How it was held: as the cube says, else as the case was shown. */
-function holdOf(a: TrainerAttempt): Frame | null {
+export function holdOf(a: TrainerAttempt): Frame | null {
   const shown = FRAMES.find((f) => f.id === a.frameId) ?? null;
   const held = heldAt(a, 0);
   return held && shown && held.face.D === shown.face.D ? held : shown;
@@ -57,7 +57,8 @@ export const placeText = (s: Stop): string => {
 /** The three or four turns around it: what there is to practise. */
 export const aroundStop = (s: Stop): string[] => s.turns.slice(Math.max(0, Math.min(s.beforeMove - 3, s.turns.length - 4)), Math.max(0, Math.min(s.beforeMove - 3, s.turns.length - 4)) + 4);
 
-const written = (a: TrainerAttempt) => writtenMoves(crossPart(a).moves.map((m) => m.move)).map((m) => m.move).join(" ");
+/** The turns of its cross, as the cube names them, two quarters as one. */
+export const written = (a: TrainerAttempt) => writtenMoves(crossPart(a).moves.map((m) => m.move)).map((m) => m.move).join(" ");
 
 /** The same case: of a cross only its four edges count, the rest of the cube may lie anywhere. */
 function caseKey(a: TrainerAttempt): string | null {

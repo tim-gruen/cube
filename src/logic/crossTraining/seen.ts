@@ -11,6 +11,7 @@ import { joined } from "../crossCoach/compare";
 import { heldMoves } from "../frameView";
 import { colourName, edgeNames } from "../crossCoach/steps";
 import { type IdeaKind, ideaOf } from "./ideas";
+import { TASK } from "./ideaDrill";
 import { partingOf } from "./parting";
 
 export interface SeenIdea {
@@ -38,10 +39,12 @@ const AT: Record<string, readonly [number, number]> = { R: [1, 0], F: [0, 1], L:
 
 const NUMBERS = ["no", "first turn", "first two turns", "first three turns", "first four turns", "first five turns", "first six turns", "first seven turns"];
 
+const ownTurns = (a: Pick<TrainerAttempt, "moves">, frame: Frame) => joined(heldMoves(parseAlg(a.moves.map((m) => m.move).join(" ")), frame).map(moveIndex)).map((t) => t.move);
+
 /** Where the user's own way left the better one; null: nothing true and useful to say about that. */
 function seenParting(a: Pick<TrainerAttempt, "moves" | "isDNF">, held: State, start: CrossState, way: readonly number[], frame: Frame): SeenIdea | null {
   if (a.isDNF || !a.moves.length) return null;
-  const own = joined(heldMoves(parseAlg(a.moves.map((m) => m.move).join(" ")), frame).map(moveIndex)).map((t) => t.move);
+  const own = ownTurns(a, frame);
   const p = partingOf(start, own, way, edgeNames(frame));
   if (!p) return null;
   return {
@@ -66,9 +69,9 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId" | "move
   const start = readCross(held);
   if (!start) return null;
   const turns = parseTokens(way.tokens);
-  const idea = ideaOf(start, turns, edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first ?? undefined);
-  // What keeps costing moves is worth more than what did this once.
-  const parting = first && idea?.kind === first ? null : seenParting(a, held, start, turns, frame);
+  const idea = ideaOf(start, turns, edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first ?? undefined, ownTurns(a, frame));
+  // What keeps costing moves is worth more than what did this once, and so is an idea without which no way is as short.
+  const parting = idea?.missed || (first && idea?.kind === first) ? null : seenParting(a, held, start, turns, frame);
   if (parting) return parting;
   if (!idea) return null;
   const before = way.tokens.slice(0, idea.at).join(" ");
@@ -81,6 +84,7 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId" | "move
     frame,
     sides: idea.edges.map((e) => CROSS_SIDES[e]),
     caption: before ? `Your scramble after ${before}` : "Your scramble",
-    cue: before ? null : `${idea.see} Find a shorter way from there.`,
+    // the task of the exercise: it says that there is such a turn, not which
+    cue: idea.drill ? TASK[idea.drill] : before ? null : `${idea.see} Find a shorter way from there.`,
   };
 }

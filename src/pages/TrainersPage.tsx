@@ -109,6 +109,7 @@ import { canMix } from "../logic/crossTraining/mixed";
 import { advice, passes, rushed, verdict } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
+import { type Flow, type FlowSays, flowAfter, flowTask, startFlow } from "../logic/crossTraining/fingers";
 import { type StopStory, stopStory } from "../logic/crossTraining/stops";
 import { AFTER_CROSS } from "../logic/crossTraining/inSolves";
 import { type ShortOptions, shortScramble } from "../logic/crossTraining/shortScramble";
@@ -149,7 +150,7 @@ import { Ways } from "../components/crossTraining/CoachedWay";
 import { type PlayedWay, useWayPlayer } from "../components/crossTraining/useWayPlayer";
 import { type WaysBeside, turnsOf } from "../logic/crossTraining/beside";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
-import { EdgeWords } from "../components/crossTraining/EdgeWords";
+import { Named } from "../components/practice/Named";
 import { IdeaLesson } from "../components/crossTraining/IdeaLesson";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
@@ -295,6 +296,8 @@ interface Summary {
   short: boolean;
   /** What is known of its stop, from the same turns before. */
   story: StopStory | null;
+  /** One of "until it flows": what that says of it. */
+  flow: FlowSays | null;
   /** The same case is up next. */
   repeats: boolean;
 }
@@ -364,6 +367,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [attempts, setAttempts] = useState<TrainerAttempt[]>(getTrainerAttempts);
   const attemptsRef = useRef(attempts);
   const [summary, setSummary] = useState<Summary | null>(null);
+  /** The same turns until they flow (logic/crossTraining/fingers): only while the same case comes again and again. */
+  const [flow, setFlowShown] = useState<Flow | null>(null);
+  const flowRef = useRef<Flow | null>(null);
+  const setFlow = useCallback((f: Flow | null) => {
+    flowRef.current = f;
+    setFlowShown(f);
+  }, []);
   const summaryRef = useRef(summary);
   summaryRef.current = summary;
   const [review, setReview] = useState<(TrainerReviewRequest & { coached?: CoachedSolution[] }) | null>(null);
@@ -574,6 +584,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const turnedAt = lastTurnAt.current;
       const stale = () => generationSeq.current !== seq;
       comingCase.current = wanted ?? null;
+      if (!wanted?.retry) setFlow(null);
       if (!connectedRef.current) setLost(null); // asked for something else meanwhile
       generating.current = true;
       setIsGenerating(true);
@@ -639,7 +650,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         return;
       }
     },
-    [present]
+    [present, setFlow]
   );
 
   // Opened on one case (a solve's cross… — services/trainerNav): its trainer,
@@ -778,13 +789,22 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const caseState = a.caseState ? decodeState(a.caseState) : null;
       if (!caseState) return;
       setSummary(null);
+      setFlow(null);
       repeating.current = false;
       if (said.current?.id !== a.id) said.current = null;
       setInfo(SAID_SAME);
       void startNextAttempt({ caseState, attempt: a, retry: true });
     },
-    [startNextAttempt]
+    [startNextAttempt, setFlow]
   );
+  /** Not every time: once in a set of ten. */
+  const flowedAt = useRef<number | null>(null);
+  const newCases = () => attemptsRef.current.filter((a) => a.type === "cross" && !a.retry).length;
+  const flowAgain = (a: TrainerAttempt) => {
+    flowedAt.current = newCases();
+    retryAttempt(a);
+    setFlow(startFlow(a));
+  };
   /** What to do differently, of the last try: said once more when it is tried again. */
   const said = useRef<{ id: string; text: string } | null>(null);
   // It belongs to the verdict beside it.
@@ -832,11 +852,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     signalStop("stage-solved", moves.at(-1)!.timestamp);
     const s = settingsRef.current;
     const base = attemptOf(a, moves, trainModeOf(a.def, s), false);
-    if (s.sounds && base.trainMode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
-    if (base.trainMode === "plan" && !base.passed) say(`${verdict(base, s.passMark).why} ${advice(base, s.passMark, false, storyOf(base)) ?? ""}`);
+    const flows = flowSays(base);
+    if (s.sounds && base.trainMode === "plan") playTrainerSound((flows ? flows.good !== false : base.passed) ? "passed" : "missed");
+    if (flows) say(`${flows.head}. ${flows.why}`);
+    else if (base.trainMode === "plan" && !base.passed) say(`${verdict(base, s.passMark).why} ${advice(base, s.passMark, false, storyOf(base)) ?? ""}`);
     settle(a, base);
   };
 
+  const flowSays = (a: TrainerAttempt): FlowSays | null => (flowRef.current && a.retry && a.type === "cross" ? flowAfter(flowRef.current, a, settingsRef.current.passMark.maxPauseMs) : null);
   const storyOf = (a: TrainerAttempt) => (a.trainMode === "plan" && !a.idea ? stopStory(a, attemptsRef.current, settingsRef.current.passMark.maxPauseMs) : null);
 
   /** Given up after the first turn: not passed. */
@@ -938,11 +961,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const pair = read?.lesson?.pair;
     if (pair?.way?.caseId) saveCaseTry({ caseId: pair.way.caseId, slot: pair.slot }, pair.hold, pair.way, null, true);
     // Two stops at the same turn of the same turns: the third one tells.
-    const story = storyOf(base);
-    const again = !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && (!a.retry || story?.kind === "again") && !note && a.def.id === s.type;
+    const flows = flowSays(base);
+    setFlow(flows?.next ?? null);
+    const story = flows ? null : storyOf(base);
+    const again = flows ? !!flows.next : !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && (!a.retry || story?.kind === "again") && !note && a.def.id === s.type;
     repeating.current = again;
     setInfo(again ? SAID_SAME : null);
-    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), story, repeats: again, pairs: read?.pairs });
+    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), story, flow: flows, repeats: again, pairs: read?.pairs });
     setLesson(read?.lesson ?? null);
     if (base.follow?.crossTurns) {
       const at = applyMoves(a.caseState, base.moves.slice(0, base.follow.crossTurns).map((m) => m.move).join(" "));
@@ -1090,6 +1115,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             pairs: was.pairs,
             short: was.short,
             story: was.story,
+            flow: was.flow,
             repeats: was.repeats,
           }
         : was
@@ -1342,7 +1368,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** Scrambled the other way up, the side of the gesture is the top, and turning that round and round is a habit. */
   const heard = hold.face.D === solveFrame.face.D;
   /** Missed for the second time: the page says to leave it at that, so it does not offer it either. */
-  const enough = !!summary && !f2lResult && settings.repeat && !summary.repeats && !!summary.attempt.retry && verdict(summary.attempt, settings.passMark).passed === false;
+  const enough = !!summary?.flow ? !summary.repeats : !!summary && !f2lResult && settings.repeat && !summary.repeats && !!summary.attempt.retry && verdict(summary.attempt, settings.passMark).passed === false;
   const canRetry = !blockDone && !enough && !!summary?.attempt.caseState;
   const press = blockDone ? afterBlock : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
   /** After a miss of the same scramble nothing else waits for it. */
@@ -1351,7 +1377,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
   const limit = planning ? planLimit(shownDef, settings) : 0;
-  const sameAgain = current?.retry && info === SAID_SAME ? said.current?.text : undefined;
+  const sameAgain = flow && current?.retry ? flowTask(flow) : current?.retry && info === SAID_SAME ? said.current?.text : undefined;
   const waits = pairs === 2 ? ` The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s.` : pairs ? ` It has to start within ${pairWait(settings) / 1000}\u00a0s of the cross.` : "";
 
   if (teach) return <IdeaLesson key={def.id} idea={drill!} bottom={solveFrame.face.D} note={summary?.note} onEnd={endTeaching} line={inBlock && <SessionLine block={inBlock} brief />} />;
@@ -1535,12 +1561,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {connected && planning ? (
                 <div className="flex flex-col gap-3" data-testid="cue" data-now="cue">
                   {info && <p className="text-[22px] text-gray-300">{ended(info)}</p>}
-                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance"><EdgeWords text={sameAgain ?? ask ?? cue} /></h2>}
+                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance"><Named>{sameAgain ?? ask ?? cue}</Named></h2>}
+                  {def.id === "cross" && !sameAgain && !hint && !revealed && <p className="text-[18px] text-gray-300" data-testid="fingers"><Named>Any side may be in front: no B, few half turns.</Named></p>}
                   {limit > 0 && <PlanClock startedAt={readyAt} limit={limit} beeps={settings.sounds} />}
                 </div>
               ) : connected ? (
                 <>
-                  <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
+                  <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]"><Named>{goal}</Named></h2>
                   <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}{f2lMark && `${markText(f2lMark)} `}{f2lMark?.mark !== "moves" && "Your first turn starts the time."}</p>
                 </>
               ) : (
@@ -1587,7 +1614,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   bottom={bottomSide}
                   button={canRetry && !covered}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  onOther={settings.repeat ? newCase : undefined}
+                  onOther={settings.repeat || summary.repeats ? newCase : undefined}
+                  onFlow={connected && !virtual && summary.story?.kind === "hands" && summary.attempt.type === "cross" && !summary.attempt.firstPair && (flowedAt.current === null || newCases() - flowedAt.current >= 10) ? () => flowAgain(summary.attempt) : undefined}
                   player={player}
                   playRef={playRef}
                   playBottom={playBottom}
@@ -1611,7 +1639,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     {connected && scrambling && <div className={inBlock && !info ? "" : "mt-6"}><NextButton label="Skip" onClick={newCase} bottom={heard ? bottomSide : null} /></div>}
                     {missing && (
                       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="missing" data-now="offer">
-                        <p className="max-w-[46ch] text-pretty text-[18px] leading-snug text-gray-200">{missing.text}</p>
+                        <p className="max-w-[46ch] text-pretty text-[18px] leading-snug text-gray-200"><Named>{missing.text}</Named></p>
                         <button className={SECONDARY} onClick={() => takeUp(missing.idea)}>
                           Practise "{DRILL_TEXT[missing.idea].label}"
                         </button>
@@ -1636,7 +1664,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]" data-now="hint">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
-              {hint.front && `, with ${hint.front} in front`}
+              <Named>{hint.front && `, with ${hint.front} in front`}</Named>
             </p>
           )}
           {(ready || active) && revealed && (

@@ -35,6 +35,7 @@ import { OverlayModal } from "./OverlayModal";
 import { AttemptReplay } from "./player/AttemptReplay";
 import { FollowOnCube } from "./player/FollowOnCube";
 import { StepPlayer } from "./player/StepPlayer";
+import { Named } from "./practice/Named";
 
 export interface TrainerReviewRequest {
   attempt: TrainerAttempt;
@@ -360,9 +361,9 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
             </p>
           ) : shown && setup ? (
             <div className="space-y-2">
-              {shown.front && <p className="text-[22px] text-gray-100">Turn the whole cube first: {shown.front} in front.</p>}
+              {shown.front && <p className="text-[22px] text-gray-100"><Named>{`Turn the whole cube first: ${shown.front} in front.`}</Named></p>}
               {/* the verdict has said why already, unless another one was picked */}
-              {(picked || !verdict.detail) && !!shown.reasons?.length && <p className="text-[15px] text-gray-300">{sentence(shown.reasons)}</p>}
+              {(picked || !verdict.detail) && !!shown.reasons?.length && <p className="text-[15px] text-gray-300"><Named>{sentence(shown.reasons)}</Named></p>}
               <StepPlayer setup={setup} tokens={shown.tokens} steps={shown.steps} mask={mask} startAt={shown.startAt} options={options} />
               {coach === "late" && advised.length > 0 && !picked && (
                 <button
