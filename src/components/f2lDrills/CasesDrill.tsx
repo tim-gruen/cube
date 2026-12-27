@@ -5,6 +5,7 @@
  * (PairRun). Which case comes when is logic/f2lDrills/schedule's.
  */
 
+import { PAGE } from "../practice/layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
@@ -89,8 +90,16 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
   );
 
   const connected = !!cube?.connected;
+  const line = (
+    <>
+      <p className="min-h-8 text-[22px] leading-snug text-gray-200" role="status">
+        {said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}
+      </p>
+      {now?.again && <p className="mt-1 text-[18px] text-gray-400">You had this one a moment ago.</p>}
+    </>
+  );
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white" data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
+    <div className={`${PAGE} ${block ? "pb-4" : "pb-16"} text-white`} data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
       {block ? <SessionLine block={block} /> : <GoOnLine trainer="f2l" />}
       <div className="mt-6">
         {!connected ? (
@@ -98,11 +107,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
         ) : !now ? (
           <p className="text-[22px] text-gray-200">{read ? "No case left for today." : "Looking for the cases that need it."}</p>
         ) : (
-          <PairRun key={now.n} task={now.task} test skip="Skip" known={!!block && now.n > 1} onTry={tried} onEnd={ended}>
-            <p className="min-h-8 text-[22px] leading-snug text-gray-200" role="status">
-              {said ?? (block ? "" : "F2L cases, mixed. Only the turns count.")}
-            </p>
-            {now.again && <p className="mt-1 text-[18px] text-gray-400">You had this one a moment ago.</p>}
+          <PairRun key={now.n} task={now.task} test skip="Skip" known={!!block && now.n > 1} onTry={tried} onEnd={ended} last={block && line}>
+            {!block && line}
           </PairRun>
         )}
       </div>

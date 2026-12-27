@@ -42,6 +42,7 @@
  * clock's (services/beat). React only learns afterwards how it went.
  */
 
+import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Frame, type Move, type State, applyMoves, checks, encodeState, formatAlg, statesEqual, view } from "@wodzik/cubecore/core";
 import type { Face } from "@wodzik/cubecore/core";
@@ -53,7 +54,8 @@ import { useWithoutStops } from "../components/example/WithoutStops";
 import { QUIET } from "../components/coach/parts";
 import { StepChoice } from "../components/lookahead/StepChoice";
 import { type Help, WayOut } from "../components/lookahead/WayOut";
-import { NextButton } from "../components/practice/NextButton";
+import { HoldLabel } from "../components/crossTraining/HoldLabel";
+import { ANOTHER, NextButton } from "../components/practice/NextButton";
 import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { howTo } from "../logic/practice/howTo";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
@@ -609,7 +611,7 @@ function Lookahead() {
   const blockDone = useBlockDone(inBlock);
   const skip = () => void nextTry(bottom);
   /** What the page's button says between two tries, and so what four turns of the bottom do. */
-  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: "Back to the plan", does: leave } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : canSee ? { label: seeLabel, does: see } : { label: "Skip", does: skip };
+  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: "Back to the plan", does: leave } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : canSee ? { label: seeLabel, does: see } : { label: tried ? ANOTHER : "Skip", does: skip };
   pressRef.current = cube.connected && !trying && !patterns && (!started || halted || current) ? press.does : null;
   if (trying) {
     // (a pair shown before the first turn: the clock runs, but nothing is turned yet)
@@ -620,7 +622,7 @@ function Lookahead() {
     // where the next pair is shown both are needed, and the offer of help waits
     const cues = [own, !own || showing ? said?.line : null].filter((c) => c);
     return (
-      <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "min-h-screen gap-6 py-4" : "min-h-[calc(100vh-4rem)] py-6 sm:py-10"}`}>
+      <main className={`flex flex-col ${inBlock ? `${PAGE} min-h-screen gap-6 pb-4` : "mx-auto w-full max-w-4xl px-4 sm:px-6 min-h-[calc(100vh-4rem)] py-6 sm:py-10"}`}>
         <BeatLight beat={settings.light ? light : null} />
         {inBlock && <SessionLine block={inBlock} brief turning={!untouched} />}
         {help && heldNow && shownState ? (
@@ -653,7 +655,7 @@ function Lookahead() {
   // one sentence: of the set once it is done, else for the next try
   const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
   return (
-    <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "gap-8 py-4" : "gap-10 py-6 sm:py-10"}`}>
+    <main className={`flex flex-col ${inBlock ? `${PAGE} gap-6 pb-4` : "mx-auto w-full max-w-4xl px-4 sm:px-6 gap-10 py-6 sm:py-10"}`}>
       {inBlock && <SessionLine block={inBlock} brief={halted} bottom={cube.connected && !halted ? bottom : null} />}
       {!started ? (
         <div className="flex flex-col gap-6">
@@ -695,11 +697,11 @@ function Lookahead() {
               </NextButton>
             </div>
           ) : (
-          <div className="flex min-h-28 flex-col gap-4 sm:min-h-32">
-            <p className="text-[22px] leading-snug text-gray-200">
-              {colour(frame.face.U)} on top, {colour(frame.face.F).toLowerCase()} in front
-            </p>
-            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={skip} shorterAnew={scramble.length} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
+          <div className={SETUP}>
+            <HoldLabel frame={frame} title={tried && !blockDone ? "Next scramble" : undefined} known={!!tried} />
+            <div className={SCRAMBLE}>
+            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={skip} shorterAnew={scramble.length} loading={!current} loadingText="Next scramble" completeText="" />
+            </div>
           </div>
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
@@ -710,7 +712,7 @@ function Lookahead() {
             <NextButton label={press.label} onClick={press.does} bottom={bottom} main={setDone} disabled={!current && !setDone}>
               {canSee && !setDone && (
                 <button className={QUIET} onClick={skip}>
-                  Skip
+                  {ANOTHER}
                 </button>
               )}
               {!inBlock && !setDone && (

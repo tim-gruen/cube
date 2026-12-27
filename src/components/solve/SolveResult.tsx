@@ -18,6 +18,7 @@
  * ask for the very hurry the set is there to take away.
  */
 
+import { HERO } from "../practice/layout";
 import { memo, useEffect, useMemo } from "react";
 import type { FocusTarget } from "../../logic/insights/types";
 import { useFocusSet } from "../../hooks/useFocusSet";
@@ -78,7 +79,7 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   if (bare)
     return (
       <div className="flex w-full flex-col items-start justify-between gap-4">
-        <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
+        <p className={`${HERO} text-white`}>{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
         {words && (
           <div className="max-w-[50rem]">
             <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>

@@ -28,6 +28,7 @@
  * components/turning/TurnDrill.
  */
 
+import { PAGE, SETUP } from "../components/practice/layout";
 import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Play, SlidersHorizontal } from "lucide-react";
@@ -624,7 +625,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
 
   return (
-    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
+    <div className={`${PAGE} ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
       {inBlock ? (
         <SessionLine block={inBlock} turning={active && !blockDone} bottom={bottomSide} />
       ) : (
@@ -657,8 +658,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         </div>
       )}
 
-      <div className="mt-6 flex flex-col gap-3">
-        <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 ${recede}`}>
+      <div className={`mt-6 ${inBlock ? SETUP : "flex flex-col gap-3"}`}>
+        <div className={`flex flex-wrap gap-x-4 gap-y-1 ${inBlock ? "min-h-11 items-center" : "items-baseline"} ${recede}`}>
           <h1 className="text-[28px] font-semibold leading-tight">
             {nameOf(group, currentCase.name)}
             {partName && `, ${partName}`}
@@ -668,6 +669,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
+          {inBlock && cube.connected && !active && <HoldLabel frame={holdWithin(hold, orientation)} known={!!last} />}
           {!inBlock && (
             <button className={`${QUIET} -mx-3`} onClick={() => {
               setShowPlayback(true);
@@ -689,7 +691,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             </button>
           )}
         </div>
-        <div className="max-w-full sm:-ml-2 [--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem] [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!" data-testid="algorithm">
+        <div className={`${inBlock ? "" : "[--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem]"} max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!`} data-testid="algorithm">
           <MoveSequenceDisplay
             kind="alg"
             moves={tokens}
@@ -703,9 +705,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             completeText=""
           />
         </div>
-        {cube.connected && (
+        {cube.connected && !inBlock && (
           <div className={active ? "invisible" : ""}>
-            <HoldLabel frame={holdWithin(hold, orientation)} known={!!inBlock && !!last} />
+            <HoldLabel frame={holdWithin(hold, orientation)} />
           </div>
         )}
       </div>
