@@ -61,7 +61,8 @@ import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
 import { mean, winsor } from "./stats";
 import type { Report } from "../f2lPatterns/patterns";
-import { drillText, efficiencyText } from "../f2lPatterns/words";
+import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
+import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
@@ -104,6 +105,8 @@ export interface PlanInput {
   history: readonly StoredPlan[];
   /** For marks from the trainers' own numbers. */
   attempts?: readonly CoachAttempt[];
+  /** The step the lookahead drill is at; absent: to the beat. */
+  step?: Step;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -285,7 +288,10 @@ export function tuned(b: Pick<StoredBlock, "spec" | "need" | "target">, tries: r
   return { spec: { ...b.spec, maxMs, first: tries.length }, goal: `Your first ${TUNE}: ${s1(avg)}. Now under ${s1(maxMs)} without a mistake, in ${b.need} of ${b.target}` };
 }
 
-type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts">;
+type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step">;
+
+/** Pauses in F2L are trained by the step of the drill the solver is at, and that says how. */
+export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat"): T | PracticeRef => (how?.id === "f2l-pauses" ? STEP_HOW[step] : how);
 
 /** The drill for a skill, with its mark. `long`: from half an hour on. `how`: what the lookahead drill is set up for. */
 export function draftBlock(skill: SkillId, input: DraftInput, long = false, how: PracticeRef | null = null): Draft {
@@ -338,6 +344,12 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     return { title: `${x.target} crosses with two pairs`, goal: `No stop over 0.5 s in the cross, first pair within ${s1(maxWaitMs)} of it, second within ${s1(max)} of the first, ${inOf(x)}`, ...x, spec: { type: "cross-pairs", level: moves, bottom, maxPauseMs: 500, maxWaitMs, maxSecondWaitMs: max } };
   }
   if (skill === "lookahead") {
+    const step = drillSetup(how).step ?? input.step ?? "beat";
+    if (step !== "beat") {
+      // without a clock an F2L takes a minute; as many, and as many passed, as a day of the drill is judged by (lookahead/steps)
+      const x = { target: TRIES, need: GOOD, minutes: step === "find" ? 10 : 9 };
+      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${step === "find" ? "No stop inside a pair" : "No stop from the first pair to the second and from the third to the last"} and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
+    }
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
     const x = n([8, 9], [12, 13], 0.6);
     return { title: `${x.target} F2Ls${drillText(how)}`, goal: `No stop between pairs and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead" } };
@@ -494,7 +506,8 @@ export function makePlan(input: PlanInput): StoredPlan {
   const open = others.length ? others : subjects;
   const best = open[0];
   const kept = open.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * STAY);
-  const focus = kept ?? best;
+  const chosen = kept ?? best;
+  const focus = chosen && { ...chosen, how: atStep(chosen.how, input.step) };
   const count = minutes === 15 ? 8 : minutes === 30 ? 15 : 20;
   if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
 
@@ -506,7 +519,7 @@ export function makePlan(input: PlanInput): StoredPlan {
     const seenLast = new Set(lastDay?.blocks.slice(1).filter((b) => b.done > 0).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
     const second = subjects.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
-    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, second.how), second.how));
+    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, atStep(second.how, input.step)), atStep(second.how, input.step)));
   }
   return { day, minutes, level, blocks };
 }

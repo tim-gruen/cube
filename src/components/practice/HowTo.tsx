@@ -47,7 +47,7 @@ export function PracticeButton({ how, why, part, className = PRACTICE_BUTTON }: 
 /** For the middle of a sentence; "F2L 4" and "PLL" stay as they are. */
 const inner = (s: string) => (/^[A-Z][a-z ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
-function Steps({ how }: { how: readonly string[] }) {
+export function Steps({ how }: { how: readonly string[] }) {
   if (how.length === 1) return <p>{how[0]}</p>;
   return (
     <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-gray-500">

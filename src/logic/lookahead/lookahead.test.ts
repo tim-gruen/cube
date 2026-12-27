@@ -52,7 +52,7 @@ describe("the judge", () => {
     }
     // fast enough to be well inside the time: still a stop
     expect(judge(play({ every: 200, waits: { 8: 1200 } })).timeMs).toBeLessThan(judge(play()).timeMs);
-    expect(fact(judge(play({ waits: { 8: 1200 } })))).toBe("You stopped 1.2\u00a0s before the third pair.");
+    expect(fact(judge(play({ waits: { 8: 1200 } })))).toBe("You stopped 1.2\u00a0s before blue-orange. Both its pieces were on top.");
   });
   test("slow and even: no stop, and not passed", () => {
     const v = judge(play({ every: 720 }));

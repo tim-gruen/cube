@@ -8,6 +8,7 @@
  */
 
 import { choiceText } from "../example/choiceHabit";
+import type { Step } from "../lookahead/steps";
 import type { PracticeRef } from "../practice/howTo";
 import { GROUP_WORDS } from "../practice/mistakes";
 import type { Slot } from "../insights/types";
@@ -96,6 +97,8 @@ export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why">): PracticeR
 
 /** How the lookahead drill trains an entry: what its F2Ls are picked for, the beat, and what is counted of them. */
 export interface DrillSetup {
+  /** The step of the drill it asks for; null: the one the solver is at. */
+  step: Step | null;
   focus: Focus | null;
   /** At this beat. */
   pace: number | null;
@@ -104,9 +107,13 @@ export interface DrillSetup {
   goal: Goal | null;
 }
 export function drillSetup(how: PracticeRef | null): DrillSetup {
-  const any: DrillSetup = { focus: null, pace: null, slower: false, goal: null };
+  const any: DrillSetup = { step: null, focus: null, pace: null, slower: false, goal: null };
   const slots: Slot[] = how?.slots?.length ? how.slots : ["BR", "BL"];
   switch (how?.id) {
+    case "find-first":
+      return { ...any, step: "find" };
+    case "two-in-one":
+      return { ...any, step: "two" };
     case "slot-unseen":
       return slots.length === 1 ? { ...any, focus: { kind: "slot", slot: slots[0] }, goal: { habit: { kind: "slot", slot: slots[0] } } } : { ...any, focus: { kind: "back" }, goal: { habit: { kind: "back" } } };
     case "hidden-piece":
@@ -119,12 +126,13 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
       return { ...any, slower: true, goal: { habit: { kind: "long" } } };
     case "late-pair":
       return { ...any, slower: true, goal: how.pair ? { habit: { kind: "order", order: how.pair } } : null };
+    // turning before the pair is found: that is what the first step takes away
     case "undo-start":
-      return { ...any, slower: true, goal: { waste: "filler" } };
+      return { ...any, step: "find" };
     case "pair-choice":
       return { ...any, slower: true, goal: { choice: true } };
     case "pace-limit":
-      return { ...any, pace: how.holds ?? null };
+      return { ...any, step: "beat", pace: how.holds ?? null };
     case "case-late":
       return how.name ? { ...any, focus: { kind: "case", caseId: how.name, slot: how.slots?.[0] ?? "FR" }, goal: { caseId: how.name } } : any;
     default:
@@ -132,9 +140,10 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
   }
 }
 /** After "8 F2Ls": " with harder pairs at the back". */
-export function drillText(how: PracticeRef | null): string {
+export function drillText(how: PracticeRef | null, step: Step = "beat"): string {
   const { focus, pace, slower } = drillSetup(how);
   if (how?.id === "pair-choice") return ", the easiest pair first";
+  if (step !== "beat" && !focus) return step === "find" ? " with the next pair found first" : " two pairs at a time";
   if (pace) return ` at ${pace} turns a minute`;
   if (slower) return " to a slower beat";
   switch (focus?.kind) {

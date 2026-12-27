@@ -182,6 +182,19 @@ describe("the plan", () => {
     },
     SLOW
   );
+  test(
+    "pauses in F2L: the step of the lookahead drill the solver is at, with its own words",
+    () => {
+      const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });
+      const first = (over: Partial<PlanInput>) => makePlan({ ...input(rs, { minutes: 15 }), ...over }).blocks[0];
+      expect(first({ step: "find" })).toMatchObject({ how: { id: "find-first" }, spec: { type: "lookahead", step: "find" }, target: 8, need: 6 });
+      expect(first({ step: "two" })).toMatchObject({ how: { id: "two-in-one" }, spec: { type: "lookahead", step: "two" }, title: "8 F2Ls two pairs at a time" });
+      expect(first({ step: "beat" }).spec).toEqual({ type: "lookahead" });
+      expect(first({ step: "beat" })).toEqual(first({}));
+      expect(first({ step: "find" }).goal).toMatch(/in 6 of 8$/);
+    },
+    SLOW
+  );
   const seenLate = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
   const weak: [string, HistoryOptions["plants"], string[]][] = [
     ["first pair", { firstPairMs: 1200 }, ["cross-pair", "first_pair"]],
@@ -451,6 +464,10 @@ describe("progress", () => {
     const drilled = [true, false].map((passed) => attempt({ type: "lookahead", face: "D", slots: ["FR", "FL", "BR", "BL"], passed }));
     const whole = attempt({ type: "f2l", slots: ["FR", "FL", "BR", "BL"] });
     expect(countBlock(block({ spec: { type: "lookahead" } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 2, passed: 1 });
+    // each step of it counts for its own block
+    const steps = [attempt({ type: "lookahead", step: "find", passed: true }), attempt({ type: "lookahead", step: "two", passed: true })];
+    expect(countBlock(block({ spec: { type: "lookahead", step: "find" } }), { attempts: [...drilled, ...steps], solves: [] })).toEqual({ done: 1, passed: 1 });
+    expect(countBlock(block({ spec: { type: "lookahead" } }), { attempts: [...drilled, ...steps], solves: [] })).toEqual({ done: 2, passed: 1 });
     expect(countBlock(block({ spec: { type: "f2l", slots: ["FR", "FL", "BR", "BL"], bottom: "U", mark: "time", max: 4500 } }), { attempts: [...drilled, whole], solves: [] })).toEqual({ done: 1, passed: 1 });
     const see = [900, 1300].map((recognitionMs) => attempt({ type: "pll", virtual: true, recognitionMs }));
     expect(countBlock(block({ spec: { type: "recog", kind: "pll", bottom: "U", maxMs: 1000 } }), { attempts: see, solves: [] })).toEqual({ done: 2, passed: 1 });
