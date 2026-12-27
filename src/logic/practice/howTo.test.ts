@@ -15,6 +15,8 @@ const REFS: PracticeRef[] = [
   { id: "misread", kind: "pll", name: "Ja", did: "Jb" },
   { id: "misread", kind: "pll", name: "Gc", did: "Ga" },
   { id: "misread", kind: "oll", name: "OLL 7", did: "OLL 33" },
+  { id: "oll-see", kind: "oll", name: "OLL 33" },
+  { id: "pll-see", kind: "pll", name: "V" },
   { id: "slot-slow", slots: ["BR", "BL"] },
   { id: "slot-slow", slots: ["FL"] },
   { id: "slot-unseen", slots: ["BL"] },

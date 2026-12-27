@@ -29,7 +29,7 @@ import { drillSetup } from "../logic/f2lPatterns/words";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { openAlikes, openDrill, openLastTurn, openTurns } from "./drillNav";
+import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
 import { betterWayOf, f2lReport } from "./f2lPatterns";
@@ -266,6 +266,8 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   if (spec.type === "last-turn") return openLastTurn(block.id);
   if (spec.type === "turns") return openTurns(spec.sequence, block.id);
   if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
+  if (spec.type === "recog") return openSee(spec.kind, block.id);
+  if (spec.type === "ll-flow") return openFlow(block.id);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
     const setup = drillSetup(howOf(block));
@@ -273,8 +275,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
     return openLookahead({ block: block.id, pace: block.done ? null : (setup.pace ?? (setup.slower && now !== null ? now - STEP : null)) });
   }
   // no case with it: the trainer draws one of this kind from where the cube is, so the first scramble is as short as the next ones
-  const open = { bottom: spec.bottom as Face, virtual: spec.type === "recog" };
-  if (spec.type === "recog") return openTrainer({ ...open, type: spec.kind, variant: "all", block: { id: block.id } });
+  const open = { bottom: spec.bottom as Face, virtual: false };
   if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
   const { type, level, bottom: _, ...cross } = spec;
   openTrainer({ ...open, type, level, block: { id: block.id, cross } });
@@ -370,6 +371,9 @@ export function blockHow(id: string): PracticeRef | null {
   return b ? howOf(b) : null;
 }
 
+/** What counts in the block of this id, while it is one of today's. */
+export const blockSpec = (id: string): StoredBlock["spec"] | null => todaysPlan()?.blocks.find((x) => x.id === id)?.spec ?? null;
+
 /** The step of the lookahead drill this block of today is about. */
 export function blockStep(id: string): Step | null {
   const spec = todaysPlan()?.blocks.find((x) => x.id === id)?.spec;
@@ -378,7 +382,7 @@ export function blockStep(id: string): Step | null {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "recog" ? spec.kind : spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
+  spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, open: () => void startBlock(b.id) });
 

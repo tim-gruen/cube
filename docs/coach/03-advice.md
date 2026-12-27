@@ -26,7 +26,7 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | findings: F2L speed | Repeat your most common cases until they run | no | wrong one (beat drill) | `f2l-speed`, fast F2Ls |
 | findings: cross stop | Plan the cross to its last move, turn it in one go | half | yes | `cross-stops` |
 | findings: cross moves | Look for one shorter way; 8 or fewer is always possible | half | yes | `cross-moves` |
-| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | `oll-see`, `pll-see` |
+| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see` |
 | findings: U turns | Decide the U turn while the algorithm before it runs | half | wrong one for the last turn | `auf-before`, or `auf-last` when most of it is at the end |
 | findings: a slow case | Drill it until it runs without a stop, or find a better algorithm | half | yes | `case-slow`; `case-long` when a pair takes a detour |
 | findings: warm-up, long sittings | three solves that do not count; a break after twenty | yes | not needed | `warm-up`, `tired`, one sentence each |
@@ -67,7 +67,7 @@ Why a turn was taken back is not in the data. That it is mostly a pair not yet s
 | first_pair | `first-pair` |
 | f2l_wait | `f2l-pauses`, only while no F2L pattern says where |
 | f2l_turn | `f2l-moves` |
-| oll_look / pll_look | `oll-see` / `pll-see` |
+| oll_look / pll_look | `oll-before` / `pll-see` |
 | alg_stop, ll_turn | `case-slow`, with kind and name when one case stands out |
 | final_auf | `auf-last` |
 | mistake_… | the cause `practice/mistakes` finds, with the name of the algorithm |
@@ -103,11 +103,14 @@ Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence, the turns it is prac
 
 - Lookahead: slow down the last three moves of a pair and look for the next one, keep the cube still ([Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). One move per beat, corner first, then its edge ([Cubefreak, lookahead](https://defhacks.github.io/cubefreak-mirror/speed/articles/lookahead.html)).
 - Cross with closed eyes until there are no mistakes; PLL from two sides ([Cubefreak, tips](https://defhacks.github.io/cubefreak-mirror/speed/articles/tips.html)).
+- The last pair into the OLL, edges first: none, line, corner or all (`oll-before`; [Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). Cubefreak finds an OLL very hard to foresee, see 10-last-layer.md.
+- PLL from two sides, corners first (`pll-see`; [Sarah Strong](https://sarah.cubing.net/3x3x3/pll-recognition-guide)). The cue for each picture is computed.
+- The last turn from one sticker before the PLL starts (`auf-last`; [McNeill](https://www.jaydenmcneillcubing.com/blog/blog-post-five-7llsk)). Which sticker is computed for the algorithm in use.
 - First pair in inspection, fewer rotations and moves ([J Perm, F2L](https://jperm.net/3x3/cfop/f2l)).
 - Repeating algorithms, regrips, several fingerings ([Zemdegs, turning speed](https://www.cubeskills.com/blog/improving-turning-speed)).
 - At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
 
-`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, predicting the last turn, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.
+`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.
 
 ## The lookahead drill: three steps
 

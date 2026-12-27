@@ -27,4 +27,5 @@ test("solves say where an algorithm goes wrong", () => {
   // another algorithm, another case: nothing
   expect(h.solves.flatMap((s) => traceOfSolve(s, "pll", name, "R U R'") ?? [])).toEqual([]);
   expect(getDefaultVariant(drillCase("pll", name)!)).toBeDefined();
-}, 60000);
+  // 300 whole solves are read: 4 s on a quiet machine
+}, 60_000);

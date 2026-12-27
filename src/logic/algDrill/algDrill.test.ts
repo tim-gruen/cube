@@ -3,7 +3,8 @@ import { FACES, FRAMES, type Frame, IDENTITY_FRAME, applyMoves, frameFor, isSolv
 import { SKINS } from "@wodzik/cubecore/skin";
 import { buildCaseSetupAlg } from "../moveParser";
 import { followHold, heldMove, holdAfter, skinAsHeld, withoutUndone } from "./hold";
-import { isRealPart, partAround, partText, readTurns, tokensOf, turnNumber } from "./turns";
+import { isRealPart, partAround, partText, readTurns, tokensOf, turnNumber, withoutOldGaps } from "./turns";
+import { slowTurn } from "./slowTurn";
 import { MIN_TRIES, weakTurn } from "./weakTurn";
 
 const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
@@ -71,19 +72,21 @@ const timed = (alg: string, gap = 100, slow: Record<number, number> = {}) => {
 };
 
 describe("reading a try", () => {
-  test("clean", () => expect(readTurns(T, timed(T))).toEqual({ of: 14 }));
-  test("a half turn as two quarters is one place", () => expect(readTurns(T, timed(T.replace("R2", "R R")))).toEqual({ of: 14 }));
+  test("clean", () => expect(readTurns(T, timed(T))).toEqual({ of: 14, gaps: [0, ...Array(13).fill(100)] }));
+  test("a half turn as two quarters is one place", () => expect(readTurns(T, timed(T.replace("R2", "R R")))).toEqual({ of: 14, gaps: [0, ...Array(13).fill(100)] }));
   test("a wrong turn: the one that was due", () => {
     expect(readTurns(T, timed("R U R' U' R' F R2 U' R' U U' U' R U R' F'"))).toEqual({ of: 14, slip: 9 });
   });
   test("a stop", () => {
-    expect(readTurns(T, timed(T, 100, { 6: 700 }))).toEqual({ of: 14, stall: 6 });
-    expect(readTurns(T, timed(T, 300, { 6: 500 }))).toEqual({ of: 14 });
+    expect(readTurns(T, timed(T, 100, { 6: 700 }))).toMatchObject({ of: 14, stall: 6 });
+    expect(readTurns(T, timed(T, 300, { 6: 500 }))!.stall).toBeUndefined();
   });
   test("slices count as written", () => {
     const h = "M2 U M2 U2 M2 U M2";
     const moves = toFaceTurns(h).moves.map((m, i) => ({ move: formatMove(m), at: i * 100 }));
-    expect(readTurns(h, moves)).toEqual({ of: 7 });
+    expect(readTurns(h, moves)).toMatchObject({ of: 7 });
+    expect(readTurns(h, moves)!.slip).toBeUndefined();
+    expect(readTurns(h, moves)!.gaps).toHaveLength(7);
   });
 });
 
@@ -112,6 +115,35 @@ describe("the part around a turn", () => {
       const state = applyMoves(applyMoves(solvedState(), parseAlg(buildCaseSetupAlg(toTheEnd))), parseAlg(toTheEnd));
       expect(isSolved(state)).toBe(true);
     }
+  });
+});
+
+describe("the slow turn", () => {
+  const t = tokensOf(T);
+  const played = (n: number, slow: (k: number) => Record<number, number>) => Array.from({ length: n }, (_, k) => readTurns(T, timed(T, 130 + (k % 3) * 10, slow(k)))!);
+  test("the planted one is named, with how long it takes", () => {
+    const s = slowTurn(played(6, () => ({ 9: 420 })), t);
+    expect(s).toMatchObject({ state: "slow", at: 9, tries: 6 });
+    if (s.state === "slow") expect(s.gaps[9]).toBe(420);
+  });
+  test("even; one long gap once; a half turn a little longer: nothing stands out", () => {
+    expect(slowTurn(played(6, () => ({})), t).state).toBe("even");
+    expect(slowTurn(played(6, (k): Record<number, number> => (k === 2 ? { 9: 900 } : {})), t).state).toBe("even");
+    expect(slowTurn(played(6, () => ({ 6: 230 })), t).state).toBe("even");
+  });
+  test("few tries, tries with a wrong turn, another algorithm: nothing", () => {
+    expect(slowTurn(played(4, () => ({ 9: 420 })), t)).toEqual({ state: "few", have: 4, need: 5 });
+    const wrong = readTurns(T, timed("R U R' U' R' F R2 U' R' U U' U' R U R' F'"))!;
+    expect(wrong.gaps).toBeUndefined();
+    expect(slowTurn(Array(9).fill(wrong), t).state).toBe("few");
+    expect(slowTurn(played(9, () => ({})), t.slice(1)).state).toBe("few");
+  });
+  test("only the newest tries keep the time of every turn", () => {
+    const tries = played(30, () => ({})).map((turns, i) => ({ i, turns }));
+    const kept = withoutOldGaps(tries);
+    expect(kept.map((x) => x.i)).toEqual(tries.map((x) => x.i));
+    expect(kept.filter((x) => x.turns.gaps)).toHaveLength(20);
+    expect(kept[0].turns).toEqual({ of: 14 });
   });
 });
 
