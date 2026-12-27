@@ -11,6 +11,8 @@
  * completes a pattern over the last ones (services/solveFeedback), when it is
  * out of the ordinary itself (a best, a big mistake, lost turns), and during a
  * focus set: passed or missed, and what to try.
+ *
+ * `bare`, in a block of the coach: nothing to open.
  */
 
 import { memo, useEffect, useMemo } from "react";
@@ -32,7 +34,7 @@ import { shadesOf, stageGroupLabel } from "../stageGroups";
 
 const MISTAKE: CostId[] = ["mistake"];
 
-export const SolveResult = memo(function SolveResult({ record, moveCountOnly, onOpen }: { record: SolveRecord; moveCountOnly: boolean; onOpen: (focus?: FocusTarget) => void }) {
+export const SolveResult = memo(function SolveResult({ record, moveCountOnly, onOpen, bare = false }: { record: SolveRecord; moveCountOnly: boolean; onOpen: (focus?: FocusTarget) => void; bare?: boolean }) {
   const set = useFocusSet();
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
   const costs = judged ? goalById(set!.goal)?.costs : undefined;
@@ -64,6 +66,19 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.id]);
 
+  if (bare)
+    return (
+      <div className="flex w-full flex-col items-start justify-between gap-4">
+        <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
+        {words && (
+          <div className="max-w-[50rem]">
+            <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
+            {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
+          </div>
+        )}
+        {facts && <SolveLine parts={parts} goalMs={goalMs} scaleMs={scaleMs} height={36} description={`${formatTime(record.timeMs / 1000)} s against a goal of ${level} s${words ? `. ${words.what}` : ""}`} />}
+      </div>
+    );
   return (
     <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start justify-between gap-4 text-left">
       <div className="flex flex-wrap items-end gap-x-6">

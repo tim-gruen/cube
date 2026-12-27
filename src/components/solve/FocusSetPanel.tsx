@@ -35,13 +35,13 @@ import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
+import { coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
 import { startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
-import { BlockSteps, PracticeButton } from "../practice/HowTo";
+import { PracticeButton } from "../practice/HowTo";
 
 // where F2L breaks down is for the patterns to say (services/f2lPatterns)
 standsOutFrom(topF2lFinding);
@@ -72,8 +72,6 @@ function Dots({ set }: { set: FocusSet }) {
 }
 
 function Running({ set }: { set: FocusSet }) {
-  // until the first solve of a block all it takes, then the one thing to think of
-  const steps = !!set.block && !set.results.length && blockHow(set.block.id) !== null;
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
       <p className="text-[22px] font-semibold text-white">{set.title}</p>
@@ -81,10 +79,10 @@ function Running({ set }: { set: FocusSet }) {
         <Dots set={set} />
         <span className="text-[18px] text-gray-300 tabular-nums">{progressWords(set)}</span>
         <button onClick={stop} className={QUIET}>
-          Stop the set
+          Stop
         </button>
       </div>
-      {steps ? <BlockSteps block={set.block!.id} /> : <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>}
+      <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>
     </section>
   );
 }
