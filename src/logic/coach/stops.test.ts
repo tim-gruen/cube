@@ -203,7 +203,7 @@ describe("shorter pairs against the stops inside them: a goal of its own", () =>
   it("is named and judged by the stops; too many turns stays its own exercise", () => {
     const b = draft();
     expect(b.title).toBe("12 F2Ls without a stop inside a pair");
-    expect(b.goal).toMatch(/^No stop over [\d.]+ s inside a pair, in 8 of 12\. Look as long as you like/);
+    expect(b.goal).toMatch(/^No stop over [\d.]+ s inside a pair, in 8 of 12\. Take your time$/);
     expect(b.spec).toMatchObject({ type: "f2l", mark: "stops" });
     expect(draft({}, { id: "f2l-moves" }).spec).toMatchObject({ mark: "moves" });
   });

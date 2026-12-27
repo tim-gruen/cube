@@ -480,7 +480,7 @@ export function goalText(spec: BlockSpec, x: { need: number; target: number }): 
     case "cross-pairs":
       return `No stop over 0.5 s in the cross, first pair within ${s1(spec.maxWaitMs)} of it, second within ${s1(spec.maxSecondWaitMs)} of the first, ${inOf}`;
     case "f2l":
-      if (spec.mark === "stops") return `No stop over ${s1(spec.max)} inside a pair, ${inOf}. Look as long as you like before each one`;
+      if (spec.mark === "stops") return `No stop over ${s1(spec.max)} inside a pair, ${inOf}. Take your time`;
       return spec.mark === "moves" ? `At most ${spec.max} turns, ${inOf}. Take your time` : `${spec.slots.length === 4 ? "Cross to last pair in" : "In"} less than ${s1(spec.max)}, ${inOf}`;
     case "recog":
       return `The right algorithm, begun within ${s1(spec.maxMs)}, ${inOf}`;
