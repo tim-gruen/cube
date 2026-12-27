@@ -38,9 +38,17 @@ function prepare(): void {
     const data = coachSnapshot();
     if (!data.ready || data.done < data.total) return;
     made = true;
-    ensurePlan(data.rows, progressOf(data.times).averageMs);
-    // it is told to everyone in a microtask, and only then is nothing pending any more
-    setTimeout(finish, 0);
+    // The averages of thousands of solves and the plan, each in a turn of its own: together they hold the page up.
+    setTimeout(() => {
+      const { averageMs } = progressOf(data.times);
+      setTimeout(() => {
+        // somebody has begun to solve, or it was called off: the next time it is quiet
+        if (!between || !going) return void (made = false);
+        ensurePlan(data.rows, averageMs);
+        // it is told to everyone in a microtask, and only then is nothing pending any more
+        setTimeout(finish, 0);
+      }, 0);
+    }, 0);
   };
   const close = [
     openCoachData(() => practised(storedPlans(), []).map((p) => p.since)),
