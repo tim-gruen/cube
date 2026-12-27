@@ -29,6 +29,7 @@ import { exerciseName, midSentence } from "./names";
 import { cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
 import { IN_OF } from "./kept";
+import type { Step } from "../lookahead/steps";
 import type { StoredBlock, StoredPlan } from "./types";
 import { type SkillId, isSlowSet, isSmall, isSolves } from "./types";
 import { isDone, isPassed } from "./progress";
@@ -256,12 +257,14 @@ function learnedText(plan: StoredPlan): string {
   return `${part(solves).well ? a : b}: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+const NEXT_STEP: Record<Step, string> = { find: "finding the next pair first, as before", two: "two pairs in one go", beat: "F2Ls to the beat" };
 function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string): string {
   const main = next && (drillOf(next) ?? next.blocks[0]);
   if (!main) return "";
   const now = drillOf(today);
   if (now?.done && now.skill === main.skill && !!now.how?.easier === !!main.how?.easier) {
     const [a, b] = [now.spec, main.spec];
+    if (a.type === "lookahead" && b.type === "lookahead" && a.step !== b.step) return `Next time: ${NEXT_STEP[b.step ?? "beat"]}.`;
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
     const asked = (x: StoredBlock) => x.goal.split(IN_OF)[0].replace(/, $/, "");
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;

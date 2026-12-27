@@ -18,6 +18,7 @@ import { drillOf } from "../logic/coach/session";
 import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSlowSet, isSolves } from "../logic/coach/types";
 import { type Report, patterns } from "../logic/f2lPatterns/patterns";
 import { type F2lRow, rawOfSolve, rowOf as f2lRowOf } from "../logic/f2lPatterns/rows";
+import { type Step, nextStep, stepOf } from "../logic/lookahead/steps";
 import { knownWays } from "../services/f2lPatterns";
 import { levelFor } from "../services/coachPlan";
 import { humanSolve } from "./human";
@@ -54,8 +55,8 @@ export function look(saved: Saved): View {
   const f2l = patterns(saved.f2l);
   return { gap, level, f2l, findings: gap ? findingsOf(rows, level, f2l) : [] };
 }
-export const planOf = (saved: Saved, v: View, now: number, minutes: PlanMinutes = 30): StoredPlan =>
-  makePlan({ day: dayOf(now), minutes, level: v.level, rows: mainRows(saved.rows), gap: v.gap, findings: v.findings, f2l: v.f2l, ...lookBack(saved.plans, saved.rows, now), history: saved.plans, attempts: saved.attempts, solves: saved.rows.length, minSolves: MIN_GAP });
+export const planOf = (saved: Saved, v: View, now: number, minutes: PlanMinutes = 30, step: Step = "find"): StoredPlan =>
+  makePlan({ day: dayOf(now), minutes, level: v.level, rows: mainRows(saved.rows), gap: v.gap, findings: v.findings, f2l: v.f2l, ...lookBack(saved.plans, saved.rows, now), history: saved.plans, attempts: saved.attempts, step, solves: saved.rows.length, minSolves: MIN_GAP });
 
 /** One more timed solve, read as the app reads it. */
 export function addSolve(saved: Saved, l: Learner, r: Rng, at: { n: number; endedAt: number; inSitting: number; dayForm: number }): CoachRow | null {
@@ -106,6 +107,9 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
   const reads = o.policy === "coach" || o.policy === "gap";
   const perDay = o.perDay ?? 15;
   let n = 0;
+  // of the lookahead drill (services/lookaheadTry)
+  let step: Step = "find";
+  let stepSince = 0;
   const sit = (day: number, count: number, from: number, focus: SkillId | null, learns = true): CoachRow[] => {
     const dayForm = 1 + r.normal() * 0.02;
     const out: CoachRow[] = [];
@@ -136,7 +140,7 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
     let count = 15;
     if (o.policy === "coach") {
       view = look(saved);
-      const plan = planOf(saved, view, now);
+      const plan = planOf(saved, view, now, MINUTES, step);
       block = drillOf(plan) ?? null;
       const slowly = plan.blocks.find(isSlowSet);
       // of slow ones and those at full speed the second: those count
@@ -155,6 +159,10 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
         // a drill of solves (none with a mistake): ordinary ones, that count for the coach as well
         const rows = b.spec.type === "solves" ? sit(d, b.target, at, null, false) : [];
         Object.assign(b, countBlock(b, { attempts, solves: rows.map((row) => ({ at: row.at, row })), drill: () => drill }));
+        if (b.spec.type === "lookahead" && b.spec.step === step) {
+          const move = nextStep(step, saved.attempts.flatMap((a) => (a.type === "lookahead" && stepOf(a) === step && a.endedAt >= stepSince ? [{ at: a.endedAt, passed: !!a.passed }] : [])));
+          if (move.why) [step, stepSince] = [move.step, at + b.minutes * 60_000];
+        }
         drillFor(l, b.skill, b.minutes);
         minutes += b.minutes;
         at += b.minutes * 60_000;
