@@ -39,10 +39,30 @@ slow in one round only is mostly the machine: other programs on the graphics
 card stop a page for seconds. Close them, or run it again.
 The start and the cube in the analysis of a solve depend most on the graphics card.
 
+## The first turn, Solve against Cross
+
+```
+bun scripts/first-turn.ts         about 3 minutes; `--no-build=<folder>` as above, `--fast` with the graphics card
+```
+
+It fails when Solve shows the first turn of a scramble (or its last one, or the
+first of the solve) later than Cross does. It draws without the graphics card on
+purpose. December 2026, the longest time without a new picture, before and after
+hidden cubes were no longer drawn (`services/hiddenCubes`):
+
+| Turn | Solve before | Solve after | Cross |
+| --- | --- | --- | --- |
+| first of the scramble, after a result | 2,715 ms | 47 ms | 49–56 ms |
+| last of the solve | 2,765 ms | 25 ms | 54 ms |
+
+With this computer's graphics card there is no difference to be seen, before or after.
+
 ## Rules learned here
 
 - Measure with the list of solves **open**. Twice something was slow only then.
 - Nothing on the Solve page is drawn again at every turn.
+- A cube that is mounted but hidden must not be drawn: the browser does not slow
+  that down, and the next view waits for all of it.
 - What grows with the number of solves (chart, statistics) comes a step after
   the next scramble (`useDeferredValue`), never before it.
 
