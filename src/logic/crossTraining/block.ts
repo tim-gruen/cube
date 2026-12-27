@@ -7,6 +7,7 @@
 
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import type { TrainerRequest } from "../../services/trainerNav";
+import { leftAt } from "../../services/trainerEntry";
 import { trainerById } from "../trainerCatalog";
 import type { TrainerSettings } from "./settings";
 
@@ -16,7 +17,7 @@ export function requested(r: TrainerRequest, s: TrainerSettings): Partial<Traine
   if (!d) return {};
   return {
     type: d.id,
-    lastByFamily: { ...s.lastByFamily, [d.family]: d.id },
+    lastByFamily: leftAt(s.lastByFamily, d),
     ...(r.variant !== undefined ? { variants: { ...s.variants, [d.id]: r.variant } } : {}),
     ...(r.slots ? { slots: r.slots as F2LSlot[] } : {}),
     bottom: { ...s.bottom, [d.family]: r.bottom },

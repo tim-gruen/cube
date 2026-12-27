@@ -579,7 +579,7 @@ export function SolveAnalysis({
       const r = resolveDrill({ type: "trainer", trainer: "f2l", stage, slot: pairSlot as Slot }, record, ownBoundaries, solverFacts);
       if (!r) return undefined;
       return {
-        title: `Pair ${pairSlot} from where it started, in Other steps, F2L`,
+        title: `Pair ${pairSlot} from where it started, in Steps, F2L`,
         onClick: () => {
           onClose();
           r.run();

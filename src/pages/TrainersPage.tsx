@@ -93,6 +93,7 @@ import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "..
 import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
 import { frameQuaternion, heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
+import { CROSS_TYPES, entryOf, leftAt } from "../services/trainerEntry";
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
@@ -156,6 +157,11 @@ import { goodWay, knownWays } from "../services/f2lPatterns";
 import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
+/** What "Steps" lists, the F2L first; the ways into it from the cross are on the page "Cross". */
+const STEP_GROUPS = FAMILIES.filter((f) => f.id !== "cross").map(({ id, label }) => ({
+  label,
+  steps: TRAINERS.filter((t) => t.family === id || (id === "f2l" && entryOf(t.id) === "steps" && t.family === "cross")).sort((a, b) => Number(b.family === id) - Number(a.family === id)),
+}));
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
 const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs"]);
@@ -954,7 +960,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const to = next && trainerById(next);
       if (to) {
         const there = autoState(to, s)!.at;
-        setSettings({ type: to.id, lastByFamily: { ...s.lastByFamily, [to.family]: to.id }, autoSteps: { ...s.autoSteps, [d.id]: { ...now.at, since: Date.now() }, [to.id]: arrive(there, Date.now()) } });
+        setSettings({ type: to.id, lastByFamily: leftAt(s.lastByFamily, to), autoSteps: { ...s.autoSteps, [d.id]: { ...now.at, since: Date.now() }, [to.id]: arrive(there, Date.now()) } });
         // This is no choice of the user's: the verdict stays, and the next case comes from settle.
         startedKey.current = choiceKeyOf(settingsRef.current);
         return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${exerciseBeside(d.id, now.steps, now.index, change as 1 | -1)}.`;
@@ -1304,18 +1310,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           value={def.id}
           onChange={(e) => {
             const d = trainerById(e.target.value)!;
-            setSettings({ type: d.id, lastByFamily: { ...settings.lastByFamily, [d.family]: d.id } });
+            setSettings({ type: d.id, lastByFamily: leftAt(settings.lastByFamily, d) });
           }}
         >
-          {FAMILIES.map((f) => (
-            <optgroup key={f.id} label={f.label}>
-              {TRAINERS.filter((t) => t.family === f.id).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id === "f2l" ? "F2L slots" : t.label}
-                </option>
+          {entryOf(def.id) === "cross"
+            ? CROSS_TYPES.map((id) => <option key={id} value={id}>{trainerById(id)!.label}</option>)
+            : STEP_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.steps.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.id === "f2l" ? "F2L slots" : t.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </optgroup>
-          ))}
         </select>
         {def.variants && !canPlan(def.id) && (
           <select aria-label={def.variants.label} className={SELECT} value={variant} onChange={(e) => setSettings({ variants: { ...settings.variants, [def.id]: e.target.value } })}>

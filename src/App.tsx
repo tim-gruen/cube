@@ -57,7 +57,7 @@ const MAIN: NavItem<Tab>[] = [
 /** Now and then: practice first. */
 const MORE: NavItem<Tab>[] = [
   { id: "training", label: "Algorithms", hint: "Learn OLL, PLL and other sets" },
-  { id: "steps", label: "Other steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
+  { id: "steps", label: "Steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
   { id: "attack", label: "Time attack", hint: "A whole set of algorithms against the clock" },
   { id: "stats", label: "Case times", hint: "How fast you are on each case" },
   { id: "analyze", label: "Analyze a scramble", hint: "Good solutions for any scramble" },
