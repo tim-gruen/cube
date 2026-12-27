@@ -1,6 +1,6 @@
 /**
  * The solution coach for the cross (contract: docs/coach/00-roadmap.md): the
- * logic is logic/crossCoach, the solving the app's one solver worker. Cross
+ * logic is logic/crossCoach, the solving the app's solver. Cross
  * only: an XCross has far more near-optimal solutions, and its steps and
  * effort would need a model of their own (`canCoach` says so).
  */
