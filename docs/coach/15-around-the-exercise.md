@@ -22,9 +22,9 @@ on it, and one line offers to go on with today's block (`GoOnLine`).
 | Help | the way, or a part of it |
 | Stop | leave the exercise |
 
-The coach calls the exercises by six names (`logic/coach/exercises`): Cross and first pair, Finding pairs, Shorter pairs,
+The coach calls the exercises by six names (`logic/coach/names`): Cross and first pair, Finding pairs, Shorter pairs,
 Seeing the last layer, One algorithm, Solves with one task. Which step it is and how many tries stands below, small.
-Solves without a task (the warm-up) keep their plain title.
+Solves without a task are "Warm up" or "Solves".
 
 ## Four turns of the bottom
 

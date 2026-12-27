@@ -554,7 +554,8 @@ function Lookahead() {
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
-    say(verdict.passed ? "Passed." : fact(verdict));
+    // after a pass nothing: the hands may go on
+    if (!verdict.passed) say(fact(verdict));
     if (step === "beat") {
       const before: PaceState = { pace, streak: settings.streak };
       change(nextPace(before, verdict.passed));
