@@ -1,9 +1,9 @@
 /** What the check-up says, in the words on the page. Pure. */
 
 import { caseText } from "../practice/howTo";
-import { MIN_SOLVES } from "./measure";
+import { MIN_SOLVES, lookSays } from "./measure";
 import type { Checkup, Skill } from "./types";
-import { type Changed, SLOW_LOOK_MS, largestSeeing, over } from "./verdict";
+import { type Changed, largestSeeing, over } from "./verdict";
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -83,8 +83,9 @@ export function because(c: Checkup): string {
 /** One more sentence where the test knows why; null: it does not. */
 export function reason(c: Checkup): string | null {
   const { cross, last } = c.facts;
-  if (c.limit === "last" && last.lookMs !== null)
-    return last.lookMs >= SLOW_LOOK_MS
+  const look = lookSays(c.trials);
+  if (c.limit === "last" && last.lookMs !== null && look)
+    return look === "unknown"
       ? `On the screen, too, a new case took you ${s1(last.lookMs)} longer to begin than a known one. You do not know them by sight yet.`
       : `On the screen you knew a new case within ${s1(Math.max(100, last.lookMs))}. In solves, look for it while the pair or the OLL before it ends.`;
   if (c.limit === "plan" && cross.knownMs !== null) return `${cross.clean} of ${cross.of} crosses went in without a stop, with closed eyes.`;

@@ -31,10 +31,11 @@ export default function CheckupPage() {
   const read = data.ready && data.done >= data.total;
   const cube = useSmartCube();
 
+  const level = () => levelFor(goalChoice(), mean(rows.slice(0, 50).map((r) => r.ms)));
   // the last attempt is done: what it says needs the solves
   useEffect(() => {
     if (!finished || !read || !run || !enoughSolves(rows)) return;
-    finishCheckup(run, rows, levelFor(goalChoice(), mean(rows.slice(0, 50).map((r) => r.ms))));
+    finishCheckup(run, rows, level());
     setView("result");
   }, [finished, read, run, rows]);
 
@@ -72,16 +73,16 @@ export default function CheckupPage() {
         <ol className="flex list-decimal flex-col gap-1 pl-6 text-[18px] text-gray-300 marker:text-gray-500">
           <li>Crosses with closed eyes, planned as long as you like</li>
           <li>Three F2Ls, each again and again until you know it by heart</li>
-          <li>OLLs and PLLs on the screen, each twice</li>
+          <li>Only if your solves call for it: OLLs and PLLs on the screen, each twice</li>
         </ol>
       )}
       <p className="max-w-prose text-[18px] text-gray-300">Best after three easy solves and before today's drills. Once it runs you only need the cube. You can stop at any time and go on later.</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button className={PRIMARY} onClick={() => start(() => (half ? saveRun(resumed(run, Date.now())) : beginCheckup(rows)))} disabled={!read && !half}>
+        <button className={PRIMARY} onClick={() => start(() => (half ? saveRun(resumed(run, Date.now())) : beginCheckup(rows, level())))} disabled={!read && !half}>
           {!read && !half ? "Reading your solves" : `${half ? "Go on" : "Start the check-up"}${cube.connected ? "" : " and connect the cube"}`}
         </button>
         {half && (
-          <button className={QUIET} onClick={() => start(() => beginCheckup(rows))} disabled={!read}>
+          <button className={QUIET} onClick={() => start(() => beginCheckup(rows, level()))} disabled={!read}>
             Start over
           </button>
         )}
