@@ -49,6 +49,7 @@ import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
+import { type RoundTurn, isRound, roundTurn } from "../logic/coach/roundTurn";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
 import { frameQuaternion } from "../logic/frameView";
@@ -159,10 +160,18 @@ function Lookahead() {
   // ─── the cube ───
 
   const lastMoveAt = useRef(0);
+  /** While halted: one side all the way round goes on, so that a session of the plan needs no mouse here either. */
+  const haltedRound = useRef<RoundTurn | null>(null);
+  const goOnRef = useRef(() => {});
+  useEffect(() => {
+    haltedRound.current = halted ? roundTurn(performance.now()) : null;
+  }, [halted]);
   const cube = useSmartCube({
     onMove: (move, t) => {
       lastMoveAt.current = performance.now();
       submitCubeMove(move, t);
+      // the last quarter first: the next scramble starts from where the cube is now
+      if (haltedRound.current && isRound(haltedRound.current.push(move, t))) setTimeout(() => goOnRef.current(), 0);
     },
   });
   const sessionRef = useRef(cube.session);
@@ -410,6 +419,9 @@ function Lookahead() {
     setTried(null);
     void nextTry(bottom);
   };
+  // in a block of the plan the step is the plan's: changing it here would leave the block
+  const back = block ? null : easier(step);
+  goOnRef.current = () => (back ? choose(back) : goOn());
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
@@ -583,17 +595,18 @@ function Lookahead() {
           {halted ? (
             <div className="flex flex-col gap-4">
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
-              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(step, bottomName)}</p>
+              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block ? "find" : step, bottomName)}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button className={PRIMARY} onClick={() => (easier(step) ? choose(easier(step)!) : goOn())}>
-                  {easier(step) ? `Go to "${STEP_NAME[easier(step)!]}"` : "Go on"}
+                <button className={PRIMARY} onClick={() => goOnRef.current()}>
+                  {back ? `Go to "${STEP_NAME[back]}"` : "Go on"}
                 </button>
-                {easier(step) && (
+                {back && (
                   <button className={QUIET} onClick={goOn}>
                     Stay with this step
                   </button>
                 )}
               </div>
+              {cube.session && <p className="text-[18px] leading-snug text-gray-300">Or turn one side of the cube all the way round.</p>}
             </div>
           ) : (
           <div className="flex min-h-28 flex-col gap-4 sm:min-h-32">
