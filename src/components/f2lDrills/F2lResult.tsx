@@ -62,16 +62,16 @@ export function F2lResult({ result, fact, button = true, bare = false, onPractis
   return (
     <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        <p className={`${HERO} text-white`} data-testid="judged">
+        <p className={`${HERO} text-white`} data-testid="judged" data-now="result">
           {result.big}
         </p>
         <div className="min-w-0 max-sm:w-full sm:flex-1 sm:basis-64">
-          <h2 className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict">
+          <h2 className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict" data-now="verdict">
             <Verdict result={result} size={28} />
             {result.why}
           </h2>
           {fact && (
-            <p className="mt-1 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="fact">
+            <p className="mt-1 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="fact" data-now="fact">
               {fact}
             </p>
           )}

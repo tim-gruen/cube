@@ -54,8 +54,8 @@
  * (NoCube) and keeps the case it had for when the cube is back.
  */
 
-import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CUBE_ROOM, PAGE, REST, SCRAMBLE, SCREEN, SCREEN_AND_MORE, SETUP, cubeSide } from "../components/practice/layout";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import {
   type Frame,
@@ -142,7 +142,6 @@ import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/Sess
 import { ANOTHER_CASE, NextButton, SAME, SAME_CASE } from "../components/practice/NextButton";
 import { reviewContext } from "../logic/trainerReview";
 import { Ways } from "../components/crossTraining/CoachedWay";
-import { useStage } from "../components/crossTraining/useStage";
 import { type PlayedWay, useWayPlayer } from "../components/crossTraining/useWayPlayer";
 import { type WaysBeside, turnsOf } from "../logic/crossTraining/beside";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
@@ -443,8 +442,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** The gesture plays the better way where it has nothing else to do. */
   const playRef = useRef<(() => void) | null>(null);
   const [below, setBelow] = useState<HTMLElement | null>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  useStage(stageRef, !block);
   useEffect(() => {
     holdRef.current = hold;
     if (!peekRef.current) flatCubeRef.current?.setState(viewOf(shownState.current, hold));
@@ -1251,6 +1248,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   );
   const flatToo = viewPrefs.flatView && !block?.block;
   const roux = shownDef.family === "roux";
+  const backBeside = viewPrefs.backView === "side-by-side";
+  // Two pictures stand under each other: half the height for each (of the window's, so that a long text makes them no larger).
+  const side = flatToo ? `min(calc((100cqh - 1rem) / 2), calc((var(--room) - 9rem) / 2), 20rem, ${backBeside ? "50cqw" : "100cqw"})` : cubeSide(1, backBeside ? "50cqw" : "32rem");
   const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
   const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.id === "f2l" || current.def.stage(current.variant, current.slots) !== null);
   const readyAt = virtual ? shownAt : Math.max(shownAt, state.phase === "ready" ? (state.moveLog.at(-1)?.timestamp ?? 0) : 0);
@@ -1309,7 +1309,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     );
 
   return (
-    <div className={`${PAGE} ${inBlock ? "pb-4" : "pb-16"} text-white`}>
+    <div className={`${PAGE} ${inBlock ? `${SCREEN} pb-4` : "pb-16"} text-white`}>
       {review && reviewed && (
         <TrainerReview
           key={review.attempt.id}
@@ -1340,6 +1340,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         />
       )}
 
+      <div className={inBlock ? "contents" : SCREEN_AND_MORE}>
       {!inBlock && (
       <header className={`flex flex-wrap items-center gap-2 max-sm:[&>select]:min-w-0 max-sm:[&>select]:flex-1 ${recede}`}>
         <select
@@ -1400,12 +1401,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
       {inBlock && <SessionLine block={inBlock} turning={active} looking={ready && connected} bottom={bottomSide} />}
 
-      {/* What is read at the left, the cube beside all of it, as large as the window lets it be (crossTraining/useStage). On a phone it stands between the scramble and the result. */}
+      {/* What is read at the left, the cube beside all of it, as large as the window lets it be. On a phone it stands between the scramble and the result. */}
       <div
-        ref={stageRef}
         data-testid="stage"
-        className={`mt-4 grid grid-cols-1 items-start gap-x-12 gap-y-4 [@media(max-height:42rem)]:gap-y-2 md:min-h-[var(--stage)] md:grid-rows-[auto_1fr] lg:gap-x-16 ${
-          viewPrefs.backView === "side-by-side" ? "md:grid-cols-[minmax(0,1fr)_min(calc(var(--stage)*2),44%,38rem)]" : "md:grid-cols-[minmax(0,1fr)_min(var(--stage),42%,32rem)]"
+        className={`${REST} mt-4 grid grid-cols-1 items-start gap-x-12 gap-y-4 [@media(max-height:42rem)]:gap-y-2 md:grid-rows-[auto_1fr] lg:gap-x-16 ${
+          backBeside ? "md:grid-cols-[minmax(0,1fr)_min(40%,38rem)]" : "md:grid-cols-[minmax(0,1fr)_min(calc(var(--room)-8rem),42%,32rem)]"
         }`}
       >
       {/* How to hold it, and the next turn. */}
@@ -1423,7 +1423,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         ) : scrambling && isGenerating && !tokens.length ? (
           <p className="py-2 text-[22px] text-gray-300" role="status">Getting a case. The first one takes a moment.</p>
         ) : scrambling ? (
-          <div className={SCRAMBLE}>
+          <div className={SCRAMBLE} data-now="scramble">
             <MoveSequenceDisplay
               displayFrame={hold}
               moves={tokens}
@@ -1460,7 +1460,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           ) : ready && !summary ? (
             <>
               {connected && planning ? (
-                <div className="flex flex-col gap-3" data-testid="cue">
+                <div className="flex flex-col gap-3" data-testid="cue" data-now="cue">
                   {info && <p className="text-[22px] text-gray-300">{ended(info)}</p>}
                   {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance">{sameAgain ?? cue}</h2>}
                   {limit > 0 && <PlanClock startedAt={readyAt} limit={limit} beeps={settings.sounds} />}
@@ -1548,7 +1548,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </>
           )}
           {(ready || active) && hint && !revealed && (
-            <p className="mt-4 text-[22px]">
+            <p className="mt-4 text-[22px]" data-now="hint">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
               {hint.front && `, with ${hint.front} in front`}
             </p>
@@ -1561,10 +1561,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
 
         <div
-          className={`flex w-full gap-4 ${summary ? "max-md:h-[clamp(9rem,calc(100svh-44rem),20rem)]" : "max-md:h-[clamp(9rem,calc(100svh-38.5rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 md:flex-col ${flatToo ? "md:h-[var(--stage)]" : ""} ${active && planning && !virtual ? "opacity-25" : ""}`}
+          className={`relative w-full self-stretch ${summary ? (backBeside ? (flatToo ? "max-md:h-[5.25rem]" : "max-md:h-[clamp(7.5rem,calc(100svh-45.5rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-44rem),20rem)]") : "max-md:h-[clamp(9rem,calc(100svh-38.5rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 ${active && planning && !virtual ? "opacity-25" : ""}`}
           data-testid="cube"
         >
-          <div className={`relative min-h-0 min-w-0 max-md:h-full max-md:flex-1 ${flatToo ? "md:flex-1" : viewPrefs.backView === "side-by-side" ? "md:aspect-[2/1]" : "md:aspect-square"}`}>
+          <div className={`${CUBE_ROOM} flex gap-4 md:flex-col md:items-end`} style={{ "--side": side } as CSSProperties}>
+          <div data-now="cube" className={`relative min-w-0 max-md:h-full max-md:flex-1 md:h-[var(--side)] ${backBeside ? "md:w-[calc(var(--side)*2)]" : "md:w-[var(--side)]"}`}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
@@ -1585,11 +1586,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {peek?.caption}
             </p>
           </div>
-          <div className={`relative min-h-0 min-w-0 flex-1 max-md:h-full ${flatToo ? "" : "hidden"}`}>
+          <div data-now="cube" className={`relative min-w-0 max-md:h-full max-md:flex-1 md:size-[var(--side)] ${flatToo ? "" : "hidden"}`}>
             <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
+          </div>
         </div>
+      </div>
       </div>
 
       {!inBlock && (

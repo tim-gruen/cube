@@ -10,10 +10,11 @@
  * docs/coach/15-around-the-exercise.md, "In one window".
  */
 import { writeFileSync } from "node:fs";
+import { crossPhases } from "./fits/cross";
 import { done, p, rows } from "./fits/drive";
 import { solvePhases } from "./fits/solve";
 
-const all: Record<string, () => Promise<void>> = { ...solvePhases };
+const all: Record<string, () => Promise<void>> = { ...solvePhases, ...crossPhases };
 const value = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const only = value("only")?.split(",");
 let failed = 0;

@@ -151,7 +151,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   const way = says?.solution ?? (shortest && { tokens: shortest.tokens, frame: undefined, front: undefined, steps: undefined });
   const beside = useMemo(() => way && waysBeside(cross, way, coach), [cross, way, coach]);
   // One sentence: what to do about the miss, or why the other way is better.
-  const reason = idea ? `${idea.seeBeside} ${idea.text}` : (says?.text ?? null);
+  const reason = idea ? `${idea.seeBeside} ${idea.textBeside}` : (says?.text ?? null);
   const text = (v.passed === false && !long && (enough ? null : tip)) || (wasted ? reason : null) || (enough ? "Leave it at that. The next scramble is a new one." : (cue ?? null));
   const looking = idea && text === reason ? idea : null;
   useEffect(() => {
@@ -241,27 +241,40 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
     </section>
   );
 
+  // In one row with what the better way can do, where there is one.
+  const next = button && onRetry && (
+    <div data-testid="actions">
+      <NextButton label={repeats && onOther ? ANOTHER : SAME} onClick={repeats && onOther ? onOther : onRetry} bottom={bottom}>
+        {!bare && a.follow?.place && !v.passed && onWatch && (
+          <button onClick={onWatch} className={QUIET}>
+            Watch where it went
+          </button>
+        )}
+      </NextButton>
+    </div>
+  );
+
   return (
-    <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-4">
+    <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-4 max-sm:gap-3 [@media(max-height:42rem)]:gap-3">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {/* The time is what a pass is about. After a miss it stands in small beside it; given up it says nothing. */}
         {v.passed !== false && !wasted && !a.follow && <StillClock ms={a.timeMs} />}
         <div className="min-w-0 max-sm:w-full sm:flex-1 sm:basis-64">
-          <h2 className="flex items-center gap-2 text-[28px] font-semibold text-white leading-tight" data-testid="verdict">
+          <h2 className="flex items-center gap-2 text-[28px] font-semibold text-white leading-tight" data-testid="verdict" data-now="verdict">
             {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
             {v.head}
             {(v.passed === false || wasted) && !a.follow && !a.isDNF && <span className="pl-3 font-medium tabular-nums text-gray-300">{formatTimeMs(a.timeMs)}</span>}
           </h2>
-          <p className="mt-1 max-w-[56ch] text-[18px] leading-snug text-gray-200 sm:text-[22px]" data-testid="why">
+          <p className="mt-1 max-w-[56ch] text-[18px] leading-snug text-gray-200 sm:text-[22px]" data-testid="why" data-now="why">
             {v.why}
           </p>
           {(text || (wasted && coached === null)) && (
-            <p className={`mt-2 min-h-[1.875rem] max-w-[58ch] text-[18px] sm:text-[22px] leading-snug text-pretty ${v.passed === false ? "font-semibold text-white" : "text-gray-200"}`} data-testid="todo">
+            <p className={`mt-2 min-h-[1.875rem] max-w-[58ch] text-[18px] sm:text-[22px] leading-snug text-pretty ${v.passed === false ? "font-semibold text-white" : "text-gray-200"}`} data-testid="todo" data-now="todo">
               {text}
             </p>
           )}
           {note && (
-            <p role="status" className="mt-2 text-[18px] text-gray-200" data-testid="level-note">
+            <p role="status" className="mt-2 text-[18px] text-gray-200" data-testid="level-note" data-now="note">
               {note}
             </p>
           )}
@@ -272,7 +285,11 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         // Its room is there before it is.
         (beside || (coach && coached === null)) && (
           <div className="min-h-19">
-            {beside && <Ways beside={beside} label="Better" front={way?.front} player={player} onFollow={onFollowWay} bottom={playBottom} playRef={playRef} />}
+            {beside && (
+              <Ways beside={beside} label="Better" front={way?.front} player={player} onFollow={onFollowWay} bottom={playBottom} playRef={playRef}>
+                {next}
+              </Ways>
+            )}
           </div>
         )
       ) : (
@@ -286,17 +303,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         )
       )}
 
-      {button && onRetry && (
-        <div data-testid="actions">
-          <NextButton label={repeats && onOther ? ANOTHER : SAME} onClick={repeats && onOther ? onOther : onRetry} bottom={bottom}>
-            {!bare && a.follow?.place && !v.passed && onWatch && (
-              <button onClick={onWatch} className={QUIET}>
-                Watch where it went
-              </button>
-            )}
-          </NextButton>
-        </div>
-      )}
+      {!(wasted && beside) && next}
       {below && details && createPortal(details, below)}
     </section>
   );

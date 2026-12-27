@@ -4,7 +4,7 @@
  * when it is ready and is dropped when the summary goes, so nothing waits for it.
  */
 
-import { type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { FRAMES, decodeState } from "@wodzik/cubecore/core";
 import type { TrainerAttempt } from "../../types/trainer";
@@ -15,7 +15,7 @@ import { sideName } from "../practice/NextButton";
 import { SECONDARY } from "./ui";
 import type { PlayedWay, WayPlayer } from "./useWayPlayer";
 
-const CELL = "h-9 min-w-10 rounded-md px-1 text-[22px] max-sm:min-w-[1.875rem] max-sm:px-0 max-sm:text-[20px] font-semibold tabular-nums hover:bg-white/[0.12]";
+const CELL = "h-9 min-w-10 rounded-md px-1 text-[22px] max-sm:min-w-[1.55rem] max-sm:px-0 max-sm:text-[18px] font-semibold tabular-nums hover:bg-white/[0.12]";
 
 function Row({ way, label, name, shared, player }: { way: PlayedWay; label?: string; name: string; shared: number; player: WayPlayer }) {
   const here = player.playing?.key === way.key ? player.playing : null;
@@ -62,6 +62,8 @@ interface WaysProps {
   bottom?: string | null;
   /** For that gesture: how to play it; null: no longer there. */
   playRef?: RefObject<(() => void) | null>;
+  /** In the same row as its buttons: what comes next. */
+  children?: ReactNode;
 }
 
 /**
@@ -69,7 +71,7 @@ interface WaysProps {
  * with a line where the two part. Each turn can be pressed and is then shown
  * on the page's cube; "Play it" shows all of them.
  */
-export function Ways({ beside, label, front, player, onFollow, bottom = null, playRef }: WaysProps) {
+export function Ways({ beside, label, front, player, onFollow, bottom = null, playRef, children }: WaysProps) {
   const { state, frame, yours, better, shared } = beside;
   const mine = yours?.tokens.length ? { ...yours, key: "yours", state, frame, caption: "Your way" } : null;
   const way = { ...better, key: "better", state, frame, caption: label ? `The ${label.toLowerCase()} way` : "The way" };
@@ -80,7 +82,7 @@ export function Ways({ beside, label, front, player, onFollow, bottom = null, pl
     return () => void (playRef.current = null);
   });
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2" data-testid="ways">
+    <div className="flex flex-col gap-3 max-sm:gap-2 [@media(max-height:42rem)]:gap-2" data-testid="ways" data-now="ways">
       <div className="flex min-w-0 flex-col gap-1">
         {front && (
           <p className="flex items-center gap-2 text-[18px] text-gray-200" data-testid="way-hold">
@@ -90,16 +92,18 @@ export function Ways({ beside, label, front, player, onFollow, bottom = null, pl
         {mine && <Row way={mine} label="Yours" name="Your way" shared={shared} player={player} />}
         <Row way={way} label={label} name={way.caption} shared={mine ? shared : 0} player={player} />
       </div>
-      <div className="flex flex-wrap items-center gap-2 md:flex-1 md:basis-44">
-        <button className={`${SECONDARY} min-w-28`} onClick={() => player.toggle(way)}>
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-2" data-now="play">
+        <button className={`${SECONDARY} sm:h-12! min-w-28`} onClick={() => player.toggle(way)}>
           {running ? <Pause size={16} /> : <Play size={16} />} {running ? "Stop" : "Play it"}
         </button>
         {onFollow && (
-          <button className={SECONDARY} onClick={onFollow}>
+          <button className={`${SECONDARY} sm:h-12!`} onClick={onFollow}>
             Follow it on my cube
           </button>
         )}
-        {bottom && <p className="w-full text-[15px] text-gray-400">Or turn the {sideName(bottom)} side four times.</p>}
+        {/* on a phone its line stands beside the button, not under it */}
+        <div className="max-sm:w-full max-sm:[&_[data-testid=next]]:flex-row max-sm:[&_[data-testid=next]]:items-center max-sm:[&_[data-testid=next]]:gap-4 empty:hidden">{children}</div>
+        {bottom && <p className="w-full text-[15px] text-gray-400">Or turn the {sideName(bottom)} side four times to play it.</p>}
       </div>
     </div>
   );
