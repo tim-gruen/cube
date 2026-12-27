@@ -132,11 +132,11 @@ export function pairReason(options: readonly Option[], slot: PairSlot, way: Way,
   return n <= least ? `No other pair is shorter: ${count(n)}.` : "With this one first, all the others together are easier.";
 }
 
-function crossReason(cross: CrossWay, v: State): string {
-  const easiest = optionsAt(v).sort((a, b) => a.turns - b.turns)[0];
+/** `next`: the pair it goes on with. */
+function crossReason(cross: CrossWay, next: Taken | undefined): string {
   const first = cross.reasons.find((r) => !/more moves?$/.test(r));
   const how = first ? `${first[0].toUpperCase()}${first.slice(1)}.` : "The easiest one to turn.";
-  return easiest ? `${how} After it the ${SLOT_WORDS[easiest.slot]} pair takes ${count(easiest.turns)}.` : how;
+  return next ? `${how} After it the ${SLOT_WORDS[next.slot]} pair takes ${count(next.way.tokens.length)}.` : how;
 }
 
 /** The algorithm with the turn of the top before it that does it here; null: it does not solve this case. */
@@ -175,9 +175,8 @@ export function solveExample(state: State, crosses: readonly CrossWay[], algs: L
   const best = bestOrder(state, crosses);
   if (!best) return null;
   const frame: Frame = FRAMES[best.cross.frameId];
-  const start = best.taken[0]?.before ?? best.v;
   const steps: ExampleStep[] = [];
-  if (best.cross.tokens.length) steps.push({ kind: "cross", tokens: best.cross.tokens, written: best.cross.tokens.join(" "), reason: crossReason(best.cross, start) });
+  if (best.cross.tokens.length) steps.push({ kind: "cross", tokens: best.cross.tokens, written: best.cross.tokens.join(" "), reason: crossReason(best.cross, best.taken[0]) });
   let before: Option[] | null = null;
   best.taken.forEach(({ slot, way, before: v }, i) => {
     const options = optionsAt(v);
