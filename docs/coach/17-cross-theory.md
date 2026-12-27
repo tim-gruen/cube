@@ -228,6 +228,11 @@ What is known: lock-ups come from turning too hard, so turn calmer and cleaner; 
 
 Not every time: once in a set of ten, on a way the cuber found or has just been shown. A cross never comes twice in a solve, so what carries over is the short pieces (`R' F`, `L F'`, `U D`) and the hold, not the case. That this helps other crosses is **not proven** [P].
 
+**As built** (`crossTraining/fingers`):
+
+- *The front.* While planning, one line: "Any side may be in front: no B, few half turns." After a right try the same turns are lettered for the other three fronts. Where one of them needs fewer B turns and is easier by a point or more, it is shown with its turns. It comes before another way, unless that is easier by a point again: a front costs nothing to change, another way has to be found. On 120 made-up right 6s, one of the shortest ways taken by chance with one front kept, it was said in 51; in 13 more another way came first. Without the cube's own motion sensor we only know the front we asked for.
+- *Until it flows.* Offered after the third stop at one turn, beside the drill for those turns, once in ten crosses. A second stop at one place ends it with that drill; the whole way does not come back by itself afterwards, because the drill is a page of its own. Turned slowly every gap is long, so a stop there is one of 2.5 times the usual gap (our number). At most two slow tries. These tries are saved as repeats, so they count for no step, no habit and no pass rate.
+
 ## 5. Lock-up or thinking?
 
 **What the cube reports** is the end of each turn. A turn that got stuck and a stop before that turn look exactly the same. So "before turn 4" says more than we know.
