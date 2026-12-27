@@ -102,7 +102,7 @@ export function partingOf(start: CrossState, own: readonly number[], better: rea
     if (both && !both.arrive.some((e) => step.already.includes(e))) {
       const [i, j] = [both.to - 2, both.to - 1];
       const b = both.arrive.find((e) => e !== a)!;
-      return say("together", [a, b], `put ${name(a)} in alone`, `; it goes in together with ${name(b)}.`, `They are on opposite sides: ${t(rest[i])} puts one in, ${t(rest[j])} the other.`);
+      return say("together", [a, b], `put ${name(a)} in alone`, `; it goes in together with ${name(b)}.`, `Opposite sides: ${t(rest[i])} puts one in, ${t(rest[j])} the other.`);
     }
     const first = steps[0];
     if (first.arrive.length === 1 && first.arrive[0] === a && first.to < step.to) {
@@ -116,7 +116,7 @@ export function partingOf(start: CrossState, own: readonly number[], better: rea
       const inMiddle = (v: number) => v >> 1 >= 8;
       const next = rest.findIndex((m, k) => k > i && faceOf(m) !== D && there[k][a] !== there[k + 1][a]);
       const along = !inMiddle(there[i][a]) && inMiddle(there[i + 1][a]) && next > 0 && !touches(there.slice(next + 1), rest.slice(next + 1), a);
-      return say("first", [b, a], `put ${name(a)} in${shared ? "" : " first"}`, `; here ${name(b)} comes before it.`, along ? `${t(rest[i])} puts ${name(b)} in and takes ${name(a)} into the middle layer, from where ${t(rest[next])} puts it in.` : "");
+      return say("first", [b, a], `put ${name(a)} in${shared ? "" : " first"}`, `; here ${name(b)} comes before it.`, along ? `${t(rest[i])} puts ${name(b)} in and brings ${name(a)} along.` : "");
     }
   }
 

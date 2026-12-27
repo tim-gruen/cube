@@ -9,6 +9,10 @@
  * looked through for these, in turn order, and the sentence is written from
  * what its turns do, never from a rule that might not hold here.
  *
+ * First come the two ideas that have an exercise (ideaDrill.ts), in its words,
+ * where the cross needs one and the user's own way did without: no way as
+ * short can be found then (docs/coach/17-cross-theory.md, 3).
+ *
  * What the sentences say in general is counted over all 190 080 crosses in the
  * test beside this file:
  * - A turn of the bottom never puts a wrongly turned edge right, and neither
@@ -27,6 +31,8 @@
 
 import { type CrossState, B, D, EDGES, F, L, R, TOKENS, U, bottomOffset, faceOf, isHalf, isOpposite, turn } from "../crossCoach/crossModel";
 import { capital, edgeSteps, listed } from "../crossCoach/steps";
+import { type IdeaTurn, ideaText, ideaTurns } from "./ideaDrill";
+import { DRILL_TEXT, type DrillIdea } from "./ideaText";
 import { type SituationId, situationsOf } from "./situations";
 
 export type IdeaKind = SituationId | "together";
@@ -40,12 +46,22 @@ export interface Idea {
   /** The edges it is about (CrossState order), and after how many moves of the way the position to look at comes. */
   edges: number[];
   at: number;
+  /** One of the two ideas with an exercise. `missed`: needed here, and missing in the user's way. */
+  drill?: DrillIdea;
+  missed?: DrillIdea;
 }
 
 const inMiddle = (v: number) => v >> 1 >= 8;
 const atTop = (v: number) => v >> 1 <= 3;
 /** The side an edge on top is at. */
 const TOP_SIDE = [R, F, L, B];
+
+/** The bottom is turned for this edge: it waits elsewhere, and others are in to fit it to. Without them there is no place that moves. */
+function bringsPlace(states: readonly CrossState[], moves: readonly number[], x: IdeaTurn): boolean {
+  const through = states.slice(x.at, x.inAt + 2);
+  const line = bottomOffset(states[x.inAt + 1], x.edge);
+  return states[x.at][x.edge] === states[x.at + 1][x.edge] && moves.slice(x.at + 1, x.inAt).every((m) => faceOf(m) !== D) && EDGES.some((e) => e !== x.edge && through.every((s) => bottomOffset(s, e) !== null) && bottomOffset(states[x.inAt + 1], e) === line);
+}
 
 interface Leg {
   /** Index of the turn. */
@@ -64,8 +80,8 @@ function journey(states: readonly CrossState[], moves: readonly number[], e: num
   return legs;
 }
 
-/** `moves` solve the cross `start`; `names`: the edges' colours ("white-red") and `sides`: those of the faces U R F D L B, all as the moves are lettered. `first`: the kind that costs this user moves. */
-export function ideaOf(start: CrossState, moves: readonly number[], names: readonly string[], sides: readonly string[], first?: IdeaKind): Idea | null {
+/** `moves` solve the cross `start`; `names`: the edges' colours ("white-red") and `sides`: those of the faces U R F D L B, all as the moves are lettered. `first`: the kind that costs this user moves; `own`: their turns, lettered alike. */
+export function ideaOf(start: CrossState, moves: readonly number[], names: readonly string[], sides: readonly string[], first?: IdeaKind, own: readonly number[] = []): Idea | null {
   if (!moves.length) return null;
   const states = [start];
   for (const m of moves) states.push(turn(states.at(-1)!, m));
@@ -140,7 +156,7 @@ export function ideaOf(start: CrossState, moves: readonly number[], names: reado
           return journey(states, moves, e, inAfter[e]).filter((l) => l.i > i).length === 1;
         });
         if (b === undefined) continue;
-        return { kind: "along", see: `One turn can help ${name(a)} and ${name(b)}.`, text: `${t(i)} puts ${name(a)} in and takes ${name(b)} into the middle layer, from where ${t(inAfter[b] - 1)} puts it in.`, edges: [a, b], at: i };
+        return { kind: "along", see: `${DRILL_TEXT.along.label}.`, text: ideaText("along", { at: i, edge: a, inAt: i, with: b }, moves.map((m) => TOKENS[m]), names), edges: [a, b], at: i, drill: "along" };
       }
       return null;
     },
@@ -158,12 +174,18 @@ export function ideaOf(start: CrossState, moves: readonly number[], names: reado
         const without = turn(states[i], moves[i + 1]);
         const line = bottomOffset(states[i + 2], others[0]);
         if (bottomOffset(without, e) === null || bottomOffset(states[i + 2], e) !== line || bottomOffset(without, e) === bottomOffset(without, others[0])) continue;
-        return { kind: "bottom-turn", see: `${capital(name(e))} is one turn from the bottom, but not from its own place.`, text: `So the place comes to the edge: ${t(i)} first, then ${t(i + 1)} puts it straight in.`, edges: [e, others[0]], at: i };
+        return { kind: "bottom-turn", see: `${DRILL_TEXT.bottom.label}.`, text: ideaText("bottom", { at: i, edge: e, inAt: i + 1 }, moves.map((m) => TOKENS[m]), names), edges: [e, others[0]], at: i, drill: "bottom" };
       }
       return null;
     },
   };
   const here = situationsOf(start);
+  const missed = ([["along", "along"], ["bottom", "bottom-turn"]] as const).filter(([idea, kind]) => here.includes(kind) && !ideaTurns(start, own, idea).length);
+  for (const [idea, kind] of [...missed].sort((a, b) => +(b[1] === first) - +(a[1] === first))) {
+    if (first && first !== kind && here.includes(first as SituationId)) break;
+    const x = ideaTurns(start, moves, idea).find((y) => idea === "along" || bringsPlace(states, moves, y));
+    if (x) return { kind, see: `${DRILL_TEXT[idea].label}.`, text: ideaText(idea, x, moves.map((m) => TOKENS[m]), names), edges: [x.edge, ...(x.with === undefined ? [] : [x.with])], at: x.at, drill: idea, missed: idea };
+  }
   const order: IdeaKind[] = ["flipped-bottom", "swapped", "flipped-top", "together", "along", "bottom-turn"];
   for (const kind of [...(first ? [first] : []), ...order]) {
     if (kind !== "together" && kind !== "along" && kind !== "bottom-turn" && !here.includes(kind)) continue;

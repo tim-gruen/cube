@@ -135,7 +135,7 @@ export function stopsOf(s: SolveParts, about: Wanted | null = null): Stop[] {
     const frame = FRAMES[g.frameId];
     const over = crossTurns.length - g.tokens.length;
     const why = g.reasons.find((r) => !/more moves?$/.test(r));
-    const idea = crossIdea(s.scrambled, g.tokens, frame, about?.idea);
+    const idea = crossIdea(s.scrambled, g.tokens, frame, about?.idea, letters(frame, crossTurns));
     out.push({
       kind: "cross",
       n: 0,

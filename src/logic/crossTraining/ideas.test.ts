@@ -5,6 +5,7 @@ import { applyMoves, encodeState, reframe, solvedState, unreframe } from "@wodzi
 import { type CrossState, B, D, EDGES, F, L, R, TOKENS, bottomOffset, crossKey, faceOf, isCrossDone, isHalf, isOpposite, readCross, turn } from "../crossCoach/crossModel";
 import { BOTTOM_COLOURS, frameForBottom } from "../trainerCatalog";
 import { type Idea, ideaOf } from "./ideas";
+import { needsIdea, sideTurns } from "./ideaDrill";
 import { seenIdea } from "./seen";
 import { crossTable } from "./shortScramble";
 
@@ -107,10 +108,26 @@ function check(start: CrossState, moves: readonly number[], idea: Idea): void {
     const i = idea.at;
     claim(isOpposite(moves[i], moves[i + 1]) && goesIn(e, i) && goesIn(other, i + 1) && all.includes(`${TOKENS[moves[i]]} puts one in, ${TOKENS[moves[i + 1]]} the other`), "together");
   }
+  if (idea.missed) {
+    const [x, y] = [edge(idea.text.match(/white-\w+/)![0]), idea.at];
+    claim(x === e && idea.text.startsWith(`${TOKENS[moves[y]]} `), "the turn and its edge");
+    claim(needsIdea(start, idea.missed), "needed");
+    if (idea.missed === "along") {
+      claim(sideTurns(states[y][x]) > 0 && sideTurns(states[y + 1][x]) === 0 && sideTurns(states[y][other]) === 2 && sideTurns(states[y + 1][other]) === 1, "two jobs");
+      claim(idea.text === `${TOKENS[moves[y]]} puts ${NAMES[e]} in and brings ${NAMES[other]} along.`, "two jobs, in words");
+    } else {
+      const put = moves.findIndex((_, k) => k > y && sideTurns(states[k][x]) > 0 && sideTurns(states[k + 1][x]) === 0);
+      claim(faceOf(moves[y]) === D && idea.text.includes(`then ${TOKENS[moves[put]]} puts it in`), "the bottom, then the edge");
+      // Without that turn it would come in where it does not belong beside the others, or push one of them out.
+      const skipped = moves.slice(y + 1, put + 1).reduce(turn, states[y]);
+      claim(EDGES.some((o) => o !== x && bottomOffset(states[put + 1], o) === bottomOffset(states[put + 1], x) && bottomOffset(skipped, x) !== bottomOffset(skipped, o)), "its place was elsewhere");
+    }
+    return;
+  }
   if (idea.kind === "along") {
     const i = idea.at;
     const last = moves.findIndex((_, k) => goesIn(other, k));
-    claim(goesIn(e, i) && inMiddle(states[i + 1][other]) && !inMiddle(states[i][other]) && all.endsWith(`where ${TOKENS[moves[last]]} puts it in.`), "along");
+    claim(goesIn(e, i) && inMiddle(states[i + 1][other]) && !inMiddle(states[i][other]) && idea.text === `${TOKENS[moves[i]]} puts ${NAMES[e]} in and brings ${NAMES[other]} along.`, "along");
     claim(states.slice(i + 1, last + 1).every((s) => inMiddle(s[other])), "straight from the middle layer");
   }
   if (idea.kind === "bottom-turn") {
@@ -120,7 +137,7 @@ function check(start: CrossState, moves: readonly number[], idea: Idea): void {
       const offs = idea.edges.map((x) => bottomOffset(states[i], x));
       claim(offs.every((o) => o !== null && o !== 0 && o === offs[0]) && idea.edges.every((x) => states[i + 1][x] === 8 + 2 * x), "match each other, then home");
     } else {
-      claim(goesIn(e, i + 1), "straight in");
+      claim(goesIn(e, i + 1) && idea.text === `${TOKENS[moves[i]]} brings the place for ${NAMES[e]}, then ${TOKENS[moves[i + 1]]} puts it in.`, "straight in");
       const without = turn(states[i], moves[i + 1]);
       claim(bottomOffset(without, e) !== null && bottomOffset(without, e) !== bottomOffset(without, other), "not at its own place without it");
     }
@@ -131,16 +148,21 @@ describe("what they say about a cross", () => {
   test("holds for a shortest way of every one of them", () => {
     const seen: Record<string, number> = {};
     let longest = 0;
+    let n = 0;
+    const missed = { along: 0, bottom: 0 };
     for (const s of all()) {
       if (isCrossDone(s)) continue;
       const way = shortest(s);
-      const idea = ideaOf(s, way, NAMES, SIDES);
+      // Every second time the other ideas, for somebody whose way had these two (any way with them does).
+      const idea = ideaOf(s, way, NAMES, SIDES, undefined, n++ % 2 ? way : []);
+      if (idea?.missed) missed[idea.missed]++;
       seen[idea?.kind ?? "none"] = (seen[idea?.kind ?? "none"] ?? 0) + 1;
       if (!idea) continue;
       longest = Math.max(longest, idea.see.length + idea.text.length);
       check(s, way, idea);
     }
     expect(Object.keys(seen).sort()).toEqual(["along", "bottom-turn", "flipped-bottom", "flipped-top", "none", "swapped", "together"]);
+    expect(Math.min(missed.along, missed.bottom)).toBeGreaterThan(10_000);
     // Nothing to say is the exception, and what is said can be read in one go.
     expect(seen.none / 190_080).toBeLessThan(0.12);
     expect(longest).toBeLessThan(260);
@@ -148,7 +170,8 @@ describe("what they say about a cross", () => {
   test("the check itself notices a wrong turn", () => {
     const s = readCross(applyMoves(solvedState(), FLIPPED))!;
     const way = shortest(s);
-    const idea = ideaOf(s, way, NAMES, SIDES)!;
+    // (their own way had the turn that does two jobs)
+    const idea = ideaOf(s, way, NAMES, SIDES, undefined, way)!;
     expect(idea.kind).toBe("flipped-bottom");
     check(s, way, idea);
     expect(() => check(s, way.map((m) => (m + 3) % 18), idea)).toThrow();
@@ -162,7 +185,7 @@ test("with the colours and the place of the cube in the hands, whatever is at th
     const held = applyMoves(solvedState(), FLIPPED);
     const a = { caseState: encodeState(unreframe(held, frame))!, frameId: frame.id, moves: [], isDNF: false };
     const idea = seenIdea(a, { tokens: shortest(readCross(held)!).map((m) => TOKENS[m]) })!;
-    expect(idea.see.toLowerCase()).toContain(`${name.toLowerCase()}-`);
+    expect(`${idea.see} ${idea.text}`.toLowerCase()).toContain(`${name.toLowerCase()}-`);
     expect(idea.frame.id).toBe(frame.id);
     const at = idea.caption === "Your scramble" ? held : applyMoves(held, idea.caption.replace("Your scramble after ", ""));
     expect(encodeState(reframe(idea.state, frame))).toBe(encodeState(at));
@@ -181,7 +204,10 @@ test("before the same cross is planned again only what can be seen in the scramb
     if (!idea) continue;
     const said = idea.cue;
     if (said === null) late++;
-    else {
+    else if (said.startsWith("One turn does") || said.startsWith("Turn the bottom")) {
+      early++;
+      continue;
+    } else {
       early++;
       expect(idea.caption).toBe("Your scramble");
       expect(encodeState(idea.state)).toBe(caseState);

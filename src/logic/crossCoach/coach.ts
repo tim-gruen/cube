@@ -21,6 +21,7 @@ import { type Frame, FRAMES, type State, reframe } from "@wodzik/cubecore/core";
 import { type CrossSolver, crossCandidates, distinctSolutions, pacer } from "./candidates";
 import { B, faceOf, tokensOf } from "./crossModel";
 import { NOTICEABLE, type YTurn, Y_TURNS, afterRotation, effortOf } from "./effort";
+import { ideaTurns } from "../crossTraining/ideaDrill";
 import { type Judged, reasonsFor } from "./reasons";
 import { colourName, edgeNames, edgeSteps, solutionSteps } from "./steps";
 import type { CoachOptions, CoachedSolution } from "./types";
@@ -88,6 +89,7 @@ export async function coachCrossWith(solver: CrossSolver, state: State, frame: F
     effort: r.effort,
     regrips: r.regrips,
     steps: edgeSteps(start, r.moves),
+    along: ideaTurns(start, r.moves, "along").length > 0,
     front: r.rotation ? { colour: colourName(rotatedFrame(frame, r.rotation).face.F), avoidsB: usesB(r.moves) && !usesB(r.turned) } : null,
   });
   const judged = list.map(judge);

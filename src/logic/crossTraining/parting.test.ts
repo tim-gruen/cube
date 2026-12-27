@@ -99,9 +99,9 @@ function check(start: CrossState, own: readonly number[], better: readonly numbe
       claim(at > k && EDGES.every((x) => x === e || inAfter(states, ms, x) <= k || inAfter(states, ms, x) > at), "first");
     }
     if (p.text) {
-      const [, one, two] = p.text.match(/^(\S+) puts \S+ in and takes \S+ into the middle layer, from where (\S+) puts it in\.$/)!;
+      const [, one, x, y] = p.text.match(/^(\S+) puts (\S+) in and brings (\S+) along\.$/)!;
       const [i, j] = [inAfter(theirs, better, b), inAfter(theirs, better, a)];
-      claim(TOKENS[better[i - 1]] === one && TOKENS[better[j - 1]] === two && theirs[i][a] >> 1 >= 8 && theirs[i - 1][a] >> 1 < 8 && j > i, "along");
+      claim(TOKENS[better[i - 1]] === one && edge(x) === b && edge(y) === a && theirs[i][a] >> 1 >= 8 && theirs[i - 1][a] >> 1 < 8 && j > i, "along");
     }
   } else if ((m = what.match(/^needed (\w+) turns for (white-\w+); (\w+) (?:is|are) enough\.$/))) {
     const e = edge(m[2]);
@@ -132,7 +132,8 @@ test("on the cube in the hands: the user's own turns, whatever is at the bottom,
       const a = { caseState: encodeState(unreframe(held, frame))!, frameId: frame.id, moves, isDNF: false };
       const p = partingOf(start, own, better, NAMES);
       const idea = seenIdea(a, { tokens: better.map((m) => TOKENS[m]) });
-      if (!p) continue;
+      // An idea the cross needs and this way did without is worth more.
+      if (!p || idea!.see.match(/^(One in, one along|Turn the bottom first)\.$/)) continue;
       said++;
       expect(idea!.see.replace(/\w+-\w+/g, "x")).toBe(p.see.replace(/\w+-\w+/g, "x"));
       if (p.edges.length) expect(idea!.see).toContain(`${name.toLowerCase()}-`);
@@ -180,7 +181,7 @@ describe("where the ways part", () => {
   test("the sentence asked for", () => {
     const p = partingOf([22, 19, 10, 1], parseTokens("R' F D' F' D' R2 F'".split(" ")), parseTokens("D' R F' B'".split(" ")), NAMES)!;
     expect(p.see).toBe("You put white-blue in alone; it goes in together with white-green.");
-    expect(p.text).toBe("They are on opposite sides: F' puts one in, B' the other.");
+    expect(p.text).toBe("Opposite sides: F' puts one in, B' the other.");
     const q = partingOf([4, 7, 3, 0], parseTokens("B' R D2 R F' D L F2 R' F2".split(" ")), parseTokens("R2 F U' F2 D L F'".split(" ")), NAMES)!;
     expect(`${q.see} ${q.text}`).toBe("You needed four turns for white-blue; one is enough. R2 puts it in.");
   });

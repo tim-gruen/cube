@@ -39,7 +39,7 @@ import { type StopStory, aroundStop, stopOf } from "../logic/crossTraining/stops
 import { openTurns } from "../services/drillNav";
 import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
 import { seenDrill } from "../logic/crossTraining/ideaTry";
-import { EdgeWords } from "./crossTraining/EdgeWords";
+import { Named } from "./practice/Named";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
@@ -195,10 +195,10 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
           )}
           {says?.text && !says.solution && says.text !== text && (
             <p className="text-[18px] leading-snug text-gray-200 max-w-[50ch]" data-testid="advice">
-              {says.text}
+              <Named>{says.text}</Named>
             </p>
           )}
-          {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
+          {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]"><Named>{facts.join(" ")}</Named></p>}
           {analysis.length > 0 && (
             <div>
               <p className="text-[15px] text-gray-400">{pairsOf(a.type) ? "Your cross" : "Your turns"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
@@ -275,11 +275,11 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
             {(v.passed === false || wasted) && !a.follow && !a.isDNF && <span className="pl-3 font-medium tabular-nums text-gray-300">{formatTimeMs(a.timeMs)}</span>}
           </h2>
           <p className="mt-1 max-w-[56ch] text-[18px] leading-snug text-gray-200 sm:text-[22px]" data-testid="why" data-now="why">
-            {v.why}
+            <Named>{v.why}</Named>
           </p>
           {(text || (wasted && coached === null)) && (
             <p className={`mt-2 min-h-[1.875rem] max-w-[58ch] text-[18px] sm:text-[22px] leading-snug text-pretty ${v.passed === false ? "font-semibold text-white" : "text-gray-200"}`} data-testid="todo" data-now="todo">
-              {text && <EdgeWords text={text} />}
+              {text && <Named>{text}</Named>}
             </p>
           )}
           {note && (
@@ -306,7 +306,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         says?.solution &&
         !bare && (
           <div>
-            <p className="text-[15px] text-gray-400 max-sm:truncate">{says.text ?? says.caption}</p>
+            <p className="text-[15px] text-gray-400 max-sm:truncate"><Named>{says.text ?? says.caption}</Named></p>
             <Ways beside={{ ...beside, yours: undefined }} front={says.solution.front} player={player} playRef={playRef} bottom={playBottom} />
           </div>
         )

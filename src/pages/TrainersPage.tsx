@@ -149,7 +149,7 @@ import { Ways } from "../components/crossTraining/CoachedWay";
 import { type PlayedWay, useWayPlayer } from "../components/crossTraining/useWayPlayer";
 import { type WaysBeside, turnsOf } from "../logic/crossTraining/beside";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
-import { EdgeWords } from "../components/crossTraining/EdgeWords";
+import { Named } from "../components/practice/Named";
 import { IdeaLesson } from "../components/crossTraining/IdeaLesson";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
@@ -1535,12 +1535,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {connected && planning ? (
                 <div className="flex flex-col gap-3" data-testid="cue" data-now="cue">
                   {info && <p className="text-[22px] text-gray-300">{ended(info)}</p>}
-                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance"><EdgeWords text={sameAgain ?? ask ?? cue} /></h2>}
+                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance"><Named>{sameAgain ?? ask ?? cue}</Named></h2>}
                   {limit > 0 && <PlanClock startedAt={readyAt} limit={limit} beeps={settings.sounds} />}
                 </div>
               ) : connected ? (
                 <>
-                  <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
+                  <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]"><Named>{goal}</Named></h2>
                   <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}{f2lMark && `${markText(f2lMark)} `}{f2lMark?.mark !== "moves" && "Your first turn starts the time."}</p>
                 </>
               ) : (
@@ -1611,7 +1611,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     {connected && scrambling && <div className={inBlock && !info ? "" : "mt-6"}><NextButton label="Skip" onClick={newCase} bottom={heard ? bottomSide : null} /></div>}
                     {missing && (
                       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="missing" data-now="offer">
-                        <p className="max-w-[46ch] text-pretty text-[18px] leading-snug text-gray-200">{missing.text}</p>
+                        <p className="max-w-[46ch] text-pretty text-[18px] leading-snug text-gray-200"><Named>{missing.text}</Named></p>
                         <button className={SECONDARY} onClick={() => takeUp(missing.idea)}>
                           Practise "{DRILL_TEXT[missing.idea].label}"
                         </button>
@@ -1636,7 +1636,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]" data-now="hint">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
-              {hint.front && `, with ${hint.front} in front`}
+              <Named>{hint.front && `, with ${hint.front} in front`}</Named>
             </p>
           )}
           {(ready || active) && revealed && (

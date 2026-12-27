@@ -19,8 +19,8 @@ import { edgesOnly } from "../../logic/crossTraining/seen";
 import { type FollowCase, type FollowState, followPlanned, followStart, followTurn, followView } from "../../logic/followCube";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { CUBE_ROOM, PAGE, REST, SCREEN, cubeSide } from "../practice/layout";
+import { Named } from "../practice/Named";
 import { NextButton } from "../practice/NextButton";
-import { EdgeWords } from "./EdgeWords";
 import { HoldLabel } from "./HoldLabel";
 import { QUIET } from "./ui";
 
@@ -123,7 +123,7 @@ export function IdeaLesson({ idea, bottom, note, onEnd, line }: Props) {
           </div>
           {part === "along" && <HoldLabel frame={example.frame} />}
           <p className="min-h-[3.75rem] max-w-[38ch] text-pretty text-[22px] font-semibold leading-snug" aria-live="polite" data-testid="lesson-says" data-now="todo">
-            <EdgeWords text={undoing ? `${view.wrong} was another turn. Take it back.` : said} />
+            <Named>{undoing ? `${view.wrong} was another turn. Take it back.` : said}</Named>
           </p>
           {part === "along" && (
             <div className="flex min-h-[4.5rem] items-center gap-4" data-now="time">

@@ -175,9 +175,9 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "cross-moves": () => ({
     kind: "drill",
     how: [
-      "Find the edges that lie wrong: the cross colour on the side, on top or at the bottom. They need two turns each. Let a turn that puts another edge in bring one along.",
+      "Let the turn that puts one cross edge in bring a wrong one to the middle.",
+      "Wrong is an edge on top or at the bottom with its cross colour on the side. It needs two turns.",
       "Is an edge one turn from the bottom, but over the wrong place? Turn the bottom under it first.",
-      "Count the turns of your plan. More than 7? Look for another start.",
     ],
     cue: "Count the cross turns before you start. Over 7, look for another start.",
     exercise: { skill: "cross" },
