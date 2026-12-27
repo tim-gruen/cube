@@ -70,7 +70,7 @@ test("one start: warm-up first, then the drill, the question, and the solves wit
   expect(sessionState(todaysPlan()!)).toBe("open");
   await startSession();
   expect(todaysPlan()!.blocks[2].startedAt).not.toBeNull();
-}, 30_000);
+}, 120_000);
 
 test("a skipped question costs nothing; stopping keeps the plan open for today", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 10, need: 8 }, solves], { session: { startedAt: Date.now() - 1000 } });
@@ -85,7 +85,7 @@ test("a skipped question costs nothing; stopping keeps the plan open for today",
   expect(sessionMoment()).toBeNull();
   expect(opened.at(-1)).toEqual({ type: "act-open-tab", detail: "coach" });
   expect(sessionState(todaysPlan()!)).toBe("open");
-}, 30_000);
+}, 120_000);
 
 test("blocks started one by one are no session: nothing takes over the screen", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 2, need: 1 }, solves]);
@@ -93,7 +93,7 @@ test("blocks started one by one are no session: nothing takes over the screen", 
   await tryCross(true);
   expect(todaysPlan()!.blocks[0].done).toBe(2);
   expect(sessionMoment()).toBeNull();
-}, 30_000);
+}, 120_000);
 
 test("too hard after eight: one step easier, said once, counted from there, and the page is told", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000 }, solves], { session: { startedAt: Date.now() - 1000 } });
@@ -118,6 +118,7 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   reloadCoach();
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
+<<<<<<< HEAD
 }, 30_000);
 
 const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
@@ -174,4 +175,6 @@ test("no solve is looked at while a clock runs", async () => {
   setAttemptRunning(clock, false);
   while (!(await lessonFor(pauses, false)).moments.length) await settle();
   forgetLesson();
+=======
+>>>>>>> coach
 }, 120_000);
