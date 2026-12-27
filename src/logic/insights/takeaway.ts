@@ -347,7 +347,7 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
     }
     case "oll_look":
       what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;
-      next = u!.aufMs > 300 ? `You turned the top and looked again. ${cueFor({ id: "auf-before" })}` : cueFor({ id: "oll-see" });
+      next = u!.aufMs > 300 ? `You turned the top and looked again. ${cueFor({ id: "auf-before" })}` : cueFor({ id: "oll-before" });
       break;
     case "pll_look":
       what = `You waited ${s1(lookBefore(u!))} before ${caseWord(u)}.`;

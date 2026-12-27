@@ -10,7 +10,7 @@ import { passesThrough, unchecked } from "./doneWatch";
 import { lineParts, longestPause, moveSpans, timing } from "./execution";
 import { gripMatters, holdFrame, holdText, regrip } from "./grip";
 import { LENGTHS, pickMixedLevel } from "./mixed";
-import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, verdict } from "./passMark";
+import { DEFAULT_PASS_MARK, advice, countsAsPass, misses, passes, rushed, verdict } from "./passMark";
 import { planClock } from "./planning";
 import { stepChange, stepIndex, stepResults, stepText, stepsFor } from "./progression";
 import { aroundGesture, createRetryGesture } from "./retryGesture";
@@ -108,9 +108,20 @@ describe("pass mark", () => {
     const stop = { moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850 };
     expect(verdict(attempt({ overhead: 1, passed: true }), DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "No pause, 1 move longer than needed.", passed: true });
     expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3.");
-    expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Before you start, know what comes after move 2.");
+    expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Go through moves 3 and 4 in your head first.");
+    expect(advice(attempt({ passed: false, ...stop, moveCount: 3 }), DEFAULT_PASS_MARK)).toBe("Go through move 3 in your head first.");
+    expect(advice(attempt({ passed: false, isDNF: true }), DEFAULT_PASS_MARK)).toMatch(/to the last turn/);
     expect(verdict(attempt({ passed: false, overhead: 4 }), DEFAULT_PASS_MARK).why).toBe("It was 4 moves longer than needed.");
     expect(verdict(attempt({ passed: false, overhead: 4, planMs: 17000, planSeconds: 15, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3.");
+  });
+  test("planned too briefly: said after the third stop with a short look, and only then", () => {
+    const stop = (planMs: number, endedAt: number, over: Partial<TrainerAttempt> = {}) => attempt({ endedAt, planMs, passed: false, moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850, ...over });
+    const list = [stop(1400, 1), stop(2000, 2), attempt({ endedAt: 3, planMs: 1000, passed: true }), stop(1400, 4)];
+    expect(list.map((a, i) => rushed(a, list.slice(0, i + 1), DEFAULT_PASS_MARK))).toEqual([false, false, false, true]);
+    expect(advice(list[3], DEFAULT_PASS_MARK, true)).toBe("You looked for 1.4 s. Take 10 s. Do not turn before you can say the last turn.");
+    // A long look that still stops is another matter, and a repeat may be planned quickly.
+    expect(rushed(stop(9000, 5), [...list, stop(9000, 5)], DEFAULT_PASS_MARK)).toBe(false);
+    expect(rushed(stop(1400, 5, { retry: true }), list, DEFAULT_PASS_MARK)).toBe(false);
   });
   test("a verdict given stands when the mark changes later", () => {
     expect(verdict(attempt({ passed: true, overhead: 2 }), { maxOver: 0, maxPauseMs: 300 }).passed).toBe(true);
@@ -165,20 +176,22 @@ describe("mixed", () => {
 describe("progression", () => {
   const r = (s: string) => [...s].map((c) => c === "+");
   const levels = { min: 1, max: 8 };
-  test("up on eight passes, back on six misses, otherwise it stays", () => {
-    expect(["++++++++", "+-+++-++++", "-+--+---", "++-++--+++", ""].map((x) => stepChange(r(x)))).toEqual([1, 1, -1, 0, 0]);
+  test("up on seven passes, back on six misses, otherwise it stays", () => {
+    expect(["+++++++", "+-+++-++-+", "-+--+---", "+--++--+++", ""].map((x) => stepChange(r(x)))).toEqual([1, 1, -1, 0, 0]);
   });
   test("longer crosses first, then mixed, and only then a time limit", () => {
     const steps = stepsFor("cross", levels, "plan");
     expect(steps.map((s) => stepText(s, true))).toEqual([
-      "3 moves, no time limit", "4 moves, no time limit", "5 moves, no time limit", "6 moves, no time limit", "7 moves, no time limit",
+      "3 moves, no time limit", "4 moves, no time limit", "5 moves, no time limit", "6 moves, no time limit",
       "mixed, no time limit", "mixed, 15 s to plan", "mixed, 10 s to plan", "mixed, 8 s to plan",
     ]);
     expect(stepsFor("cross", levels, "free").at(-1)).toEqual({ length: null, limit: 0 });
     expect(stepsFor("fb", { min: 3, max: 8 }, "free").map((s) => s.length)).toEqual([3, 4, 5, 6, 7, 8]);
     expect(stepIndex(steps, { length: 1, limit: 0 })).toBe(0);
+    // Longer than all of them: the mixed ones.
     expect(stepIndex(steps, { length: 8, limit: 0 })).toBe(4);
-    expect(stepIndex(stepsFor("cross", levels, "free"), { length: null, limit: 8 })).toBe(5);
+    expect(stepIndex(stepsFor("cross", levels, "free"), { length: null, limit: 8 })).toBe(4);
+    expect(stepsFor("cross-pair", levels, "plan").map((s) => [s.length, s.limit])).toEqual([[3, 0], [4, 0], [5, 0], [6, 0], [null, 0], [null, 30], [null, 20], [null, 15]]);
   });
   test("counts this step, mode and slot since the last change; repeats don't count", () => {
     const scope = { type: "cross" as const, variant: "", virtual: false, trainMode: "plan" as const };

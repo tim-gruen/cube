@@ -30,6 +30,8 @@ import { typicalAt } from "../insights/levels";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
+import type { TurnSpeed } from "../turnSpeed";
+import { turningFindings } from "../turning/words";
 import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
@@ -284,7 +286,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
   const enough = (id: PartId) => s1(targetParts(LEVEL_PARTS[level])[id] + TURN_ALLOWANCE_MS);
-  slow("oll_recog", `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-see" }, ["cases:oll"]);
+  slow("oll_recog", `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-before" }, ["cases:oll"]);
   slow("pll_recog", `You need {t} to see the PLL. ${enough("pll_recog")} is enough for sub-${level}.`, { id: "pll-see" }, ["cases:pll"]);
   // where the top goes before an algorithm, or the last turn of the solve
   const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));
@@ -564,8 +566,8 @@ export function candidates(rows: readonly CoachRow[], level: Level): Candidate[]
   return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
-/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, once they are read. */
-export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null): Finding[] {
+/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, `turning`: the slow sequences, once they are read. */
+export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null, turning: TurnSpeed | null = null): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
   const asked = candidates(rows, level);
   const family = (cs: Candidate[], alpha: number) => {
@@ -590,8 +592,8 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));
-    // seen late: all cases mixed; else the dearest one alone, and a pair that takes a detour needs the shorter way first
-    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see` } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
+    // seen late: all cases mixed, the dearest one shown; else the dearest one alone, and a pair that takes a detour needs the shorter way first
+    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see`, kind, name: items[0].name } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
     out.push({
       id: set,
       part: cs[0].part,
@@ -614,5 +616,5 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  return withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW));
+  return [...withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW)), ...turningFindings(turning)].sort((a, b) => b.effectMs - a.effectMs);
 }

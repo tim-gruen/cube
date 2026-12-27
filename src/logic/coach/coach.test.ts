@@ -196,10 +196,13 @@ describe("the plan", () => {
     SLOW
   );
   const seenLate = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
+  const lateOnly = (k: string) => Object.fromEntries(Object.entries(seenLate).filter(([id]) => id.startsWith(`${k}:`)).map(([id, v]) => [id, { ...v, ms: 2600 }]));
   const weak: [string, HistoryOptions["plants"], string[]][] = [
     ["first pair", { firstPairMs: 1200 }, ["cross-pair", "first_pair"]],
     ["pauses", { pairWaitMs: 450 }, ["lookahead", "f2l_flow"]],
     ["last layer", { cases: seenLate }, ["recog", "last_layer"]],
+    ["OLL alone", { cases: lateOnly("oll") }, ["ll-flow", "last_layer"]],
+    ["PLL alone", { cases: lateOnly("pll") }, ["recog", "last_layer"]],
     ["cross", { crossPauseMs: 900 }, ["cross", "cross_flow"]],
   ];
   for (const [name, plant, [drill, solveMark]] of weak)
@@ -221,6 +224,19 @@ describe("the plan", () => {
       },
       SLOW
     );
+  test(
+    "a few OLLs seen late: those, from every side; what tells them stands with it",
+    () => {
+      const names = ["OLL 33", "OLL 45", "OLL 27", "OLL 21"];
+      const rs = rows({ seed: 3, solves: 400, plants: { cases: Object.fromEntries(names.map((n) => [`oll:${n}`, { ms: 1800, see: true }])) } });
+      const f = findingsOf(rs, 12).find((x) => x.id === "cases:oll")!;
+      expect(f.how).toMatchObject({ id: "oll-see", kind: "oll" });
+      expect(names).toContain(f.how!.name!);
+      expect(f.skill).toBe("recog:oll");
+      expect(draftBlock("recog:oll", { rows: rs, level: 12, history: [] }).spec).toMatchObject({ type: "recog", kind: "oll" });
+    },
+    SLOW
+  );
   test(
     "no habit stands out, or only some algorithms are slow: F2Ls to a beat, and it says that this is a default; never faster F2Ls",
     () => {
@@ -244,7 +260,7 @@ describe("the plan", () => {
     () => {
       const late = Object.fromEntries(Object.entries(seenLate).map(([k, v]) => [k, { ...v, ms: 450 }]));
       const skills = [1, 2, 3, 4, 5, 6].map((seed) => makePlan(input(rows({ seed, plants: { cases: late } }))).blocks[0].skill);
-      expect(skills.filter((s) => s.startsWith("recog:")).length).toBeGreaterThanOrEqual(5);
+      expect(skills.filter((s) => s.startsWith("recog:") || s === "ll-flow").length).toBeGreaterThanOrEqual(5);
     },
     SLOW
   );
@@ -254,7 +270,9 @@ describe("the plan", () => {
       const num = (s: string, re: RegExp) => Number(s.match(re)?.[1]);
       const all: [HistoryOptions["plants"], RegExp, RegExp, RegExp | null][] = [
         [{ firstPairMs: 1200 }, /You wait ([\d.]+) s/, /first pair within ([\d.]+) s/i, /within ([\d.]+) s/],
-        [{ cases: seenLate }, /You need ([\d.]+) s/, /within ([\d.]+) s/, null],
+        [{ cases: seenLate }, /need ([\d.]+) s/, /(?:within|stop over) ([\d.]+) s/, null],
+        [{ cases: lateOnly("oll") }, /need ([\d.]+) s/, /stop over ([\d.]+) s/, null],
+        [{ cases: lateOnly("pll") }, /need ([\d.]+) s/, /begun within ([\d.]+) s/, null],
         [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
         [{ detours: true }, /takes (\d+) moves/, /At most (\d+) moves/, null],
       ];
@@ -268,6 +286,21 @@ describe("the plan", () => {
         }
       // a fifth of the way; always under it, also for somebody who is there
       expect([firstMark(1800, 500), firstMark(1000, 900), firstMark(700, 900), firstMark(1340, 1300)]).toEqual([1500, 900, 600, 1200]);
+    },
+    SLOW
+  );
+  test(
+    "slow tries in the exercise do not make the first mark of the last layer easier than the average of the solves",
+    () => {
+      const rs = rows({ seed: 3, plants: { cases: seenLate } });
+      const at = (skill: "recog:pll" | "ll-flow", ms: number) => {
+        const tries = Array.from({ length: 12 }, (_, i) => ({ endedAt: i + 1, type: skill === "ll-flow" ? "ll-flow" : "ll-see", slot: "pll", passed: true, recognitionMs: ms, flow: { waitMs: ms }, timeMs: 1, moveCount: 1 })) as unknown as PlanInput["attempts"];
+        return (draftBlock(skill, { rows: rs, level: 12, history: [], attempts: ms ? tries : [] }).spec as { maxMs: number }).maxMs;
+      };
+      for (const skill of ["recog:pll", "ll-flow"] as const) {
+        expect(at(skill, 4000)).toBe(at(skill, 0));
+        expect(at(skill, 700)).toBeLessThan(at(skill, 0));
+      }
     },
     SLOW
   );
@@ -431,6 +464,30 @@ describe("progress", () => {
     const attempts = [pairs(600), pairs(null), pairs(1200), pairs(600, { firstPair: { ...firstPair, waitMs: 1500 } }), pairs(600, { secondPair: undefined }), pairs(600, { type: "cross-pair" }), pairs(600, { targetLength: 3 })];
     expect(countBlock(b, { attempts, solves: [] })).toEqual({ done: 5, passed: 2 });
   });
+  test("crosses are judged against the shortest way, and following a piece by its answer", () => {
+    const d = draftBlock("cross", { rows: [], level: 12, history: [] });
+    expect(d.spec.type === "cross" && d.spec.maxMoves - d.spec.level).toBe(1);
+    expect(d.goal).toContain("at most one move more than the shortest way");
+    for (const [skill, type] of [["first-corner", "cross-corner"], ["first-edge", "cross-edge"]] as const) {
+      const b = draftBlock(skill, { rows: [], level: 12, history: [] });
+      expect(b.spec).toEqual({ type, level: 3, bottom: b.spec.type === type ? b.spec.bottom : "" });
+      const spec = { type, level: 3, bottom: "U" };
+      const said = (passed: boolean, over: Partial<CoachAttempt> = {}) => attempt({ type, targetLength: 3, trainMode: "plan", passed, longestPauseMs: 5000, moveCount: 9, ...over });
+      const attempts = [said(true), said(false), said(true, { retry: true }), said(true, { hintUsed: true }), said(true, { targetLength: 5 }), said(true, { type: "cross" })];
+      expect(countBlock(block({ target: 9, spec }), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
+    }
+  });
+  test("the first pair is practised at the step the cross trainer is at", () => {
+    const pairs = draftBlock("first-pair", { rows: [], level: 12, history: [] });
+    expect(pairs.spec.type).toBe("cross-pair");
+    // where the solver is, the trainer's own rule says (crossTraining/climbNow.test)
+    const at = (type: "cross-corner" | "cross-edge" | "cross-pair", length: number | null) => draftBlock("first-pair", { rows: [], level: 12, history: [], climb: { type, length } });
+    expect(at("cross-corner", 3).spec).toMatchObject({ type: "cross-corner", level: 3 });
+    expect(at("cross-edge", 5).spec).toMatchObject({ type: "cross-edge", level: 5 });
+    // mixed in the trainer; a block has one length
+    expect(at("cross-edge", null).spec).toMatchObject({ type: "cross-edge", level: 6 });
+    expect(at("cross-pair", 3).spec).toMatchObject({ type: "cross-pair", level: 4 });
+  });
   test("cross and first pair: as the trainer judges it, each attempt once", () => {
     const b = block({ target: 9, spec: { type: "cross-pair", level: 3, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 } });
     const pair = (waitMs: number | null, over: Partial<CoachAttempt> = {}) => attempt({ type: "cross-pair", targetLength: 3, longestPauseMs: 300, firstPair: { crossTurns: 4, crossMoves: 4, crossMs: 900, slots: ["FR"], startTurn: 4, waitMs }, ...over });
@@ -457,6 +514,14 @@ describe("progress", () => {
     ]);
     // one that cannot say anything about the mark takes no place
     expect(shareSolves(blocks, [2500, 2600, 2700, 2800].map((at) => ({ at })), (_, s) => s.at !== 2500).get("b")!.map((x) => x.at)).toEqual([2500, 2600, 2700]);
+  });
+  test("the exercises that ask which case it is, and those from the last pair on", () => {
+    const see = (over: object) => attempt({ type: "ll-see", slot: "oll", face: "D", recognitionMs: 900, passed: true, ...over });
+    const recog = block({ spec: { type: "recog", kind: "oll", bottom: "U", maxMs: 1000 } });
+    // whatever colour is down; too late, the wrong algorithm, two of them, the other set, once more
+    expect(countBlock(recog, { attempts: [see({}), see({ recognitionMs: 1300 }), see({ passed: false }), see({ slot: "pll" }), see({ retry: true })], solves: [] })).toEqual({ done: 3, passed: 1 });
+    const flow = (over: object) => attempt({ type: "ll-flow", flow: { pairTurns: 4, ollTurns: 11, oll: "OLL 27", edges: "all", waitMs: 600, ...over } });
+    expect(countBlock(block({ target: 9, spec: { type: "ll-flow", maxMs: 800 } }), { attempts: [flow({}), flow({ waitMs: 900 }), flow({ oll: null, waitMs: null }), see({})], solves: [] })).toEqual({ done: 3, passed: 2 });
   });
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });

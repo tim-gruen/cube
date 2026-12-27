@@ -147,7 +147,11 @@ function tried(b: StoredBlock): string {
   const x = b.spec;
   switch (x.type) {
     case "cross":
-      return `crosses without a stop over ${s1(x.maxPauseMs)}, in at most ${x.maxMoves} moves`;
+      return `crosses without a stop over ${s1(x.maxPauseMs)}, in at most ${x.maxMoves === x.level + 1 ? "one move more than the shortest way" : `${x.maxMoves} moves`}`;
+    case "cross-corner":
+      return "times you knew where the corner was after the cross";
+    case "cross-edge":
+      return "times you knew where the corner or its edge was after the cross";
     case "cross-pair":
       return `times the first pair came within ${s1(x.maxWaitMs)} of the cross`;
     case "cross-pairs":
@@ -158,6 +162,10 @@ function tried(b: StoredBlock): string {
       return `F2Ls without ${x.step === "find" ? "a stop inside a pair" : x.step === "two" ? "a stop inside two pairs" : "a stop between pairs"} and without turns for nothing`;
     case "recog":
       return `${x.kind.toUpperCase()}s started within ${s1(x.maxMs)}`;
+    case "ll-flow":
+      return `times the OLL came within ${s1(x.maxMs)} of the last pair`;
+    case "turns":
+      return `times ${x.sequence.join(" ")}, evenly`;
     case "drill":
       return x.maxMs >= MINUTE ? `times ${caseName(x.kind, x.name)} without a mistake` : `times ${caseName(x.kind, x.name)} under ${s1(x.maxMs)}, without a mistake`;
     case "alike":
@@ -233,8 +241,8 @@ export function choicesFor(skill: SkillId): Choice[] | null {
       { id: "forgot", text: "I forgot the plan on the way", how: { id: "cross-stops" }, then: "Then going through it with closed eyes is the right exercise." },
       { id: "unfinished", text: "My plan was not finished", how: { id: "plan-longer" }, then: "Take longer to plan. Speed comes back by itself." },
     ];
-  if (skill === "recog:oll" || skill === "recog:pll") {
-    const kind = skill === "recog:oll" ? "oll" : "pll";
+  if (skill === "recog:oll" || skill === "recog:pll" || skill === "ll-flow") {
+    const kind = skill === "recog:pll" ? "pll" : "oll";
     return [
       { id: "case", text: "I did not see which case it was", how: null, then: "Then this stays your exercise." },
       { id: "top", text: "I knew it, but not where the top has to go", how: { id: "auf-before", kind }, then: "Next time look at where the top has to go, before it turns." },
@@ -246,6 +254,8 @@ export function choicesFor(skill: SkillId): Choice[] | null {
 export function questionAfter(b: StoredBlock, plan: StoredPlan, history: readonly StoredPlan[]): Choice[] | null {
   if (plan.session?.asked || isSolves(b.skill) || b.id !== drillOf(plan)?.id) return null;
   if (b.done - b.passed < MISSES) return null;
+  // following a piece has no stop to ask about
+  if (b.spec.type === "cross-corner" || b.spec.type === "cross-edge") return null;
   const lately = history.some((p) => p.day < plan.day && daysBetween(p.day, plan.day) <= ANSWER_DAYS && p.session?.answer?.skill === b.skill);
   return lately ? null : choicesFor(b.skill);
 }
@@ -303,7 +313,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** On the first day of a drill that changes how something is done. */
 export const isNew = (drill: StoredBlock, history: readonly StoredPlan[], day: string): boolean => markOf(drill.skill) && !history.some((p) => p.day < day && p.blocks.some((b) => b.skill === drill.skill && b.done > 0));
-const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|solves|clean)/.test(s);
+const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|ll-flow|turns|solves|clean)/.test(s);
 export const NEW_TEXT = "Your times may go up while this is new. That is fine: watch the exercise, not the clock.";
 
 // ─── the end ───
@@ -336,7 +346,7 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
   const now = drillOf(today);
   if (now?.done && now.skill === main.skill && !!now.how?.easier === !!main.how?.easier) {
     const [a, b] = [now.spec, main.spec];
-    if ("level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-move crosses.`;
+    if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-move crosses.`;
     const asked = (x: StoredBlock) => x.goal.replace(/, in \d+ of \d+.*$/, "");
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
   }

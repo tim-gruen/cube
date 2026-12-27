@@ -16,6 +16,10 @@ const AS_HELD: Record<string, string> = { U: "D", D: "U", R: "L", L: "R", F: "F"
 export interface Habits {
   /** "F D": turning D after F takes this many times as long. */
   slow?: Record<string, number>;
+  /** "D'": this turn takes so many times as long after any turn. */
+  slowTurn?: Record<string, number>;
+  /** "U2": the second quarter comes this long after the first, ms (else about 60). */
+  second?: Record<string, number>;
   /** How far every pair of turns strays from the model of its own, as people's do (0.08 = 8 %). */
   own?: number;
   /** Turning follows the finger model, not one speed for all. */
@@ -24,12 +28,12 @@ export interface Habits {
 }
 
 /** The same solves with these habits in their times, and the grip recorded. `factors`: what each pair ("F D") came out at. */
-export function withHabits(solves: readonly SolveRecord[], { slow = {}, own = 0, model = false, seed = 1 }: Habits = {}): { solves: SolveRecord[]; factors: Map<string, number> } {
+export function withHabits(solves: readonly SolveRecord[], { slow = {}, slowTurn = {}, second = {}, own = 0, model = false, seed = 1 }: Habits = {}): { solves: SolveRecord[]; factors: Map<string, number> } {
   const r = rng(seed);
   const factors = new Map<string, number>();
   const factorOf = (last: number, move: number) => {
     const key = tokensOf([last, move]).join(" ");
-    if (!factors.has(key)) factors.set(key, Math.exp(r.normal() * own) * (slow[key] ?? 1));
+    if (!factors.has(key)) factors.set(key, Math.exp(r.normal() * own) * (slow[key] ?? 1) * (slowTurn[tokensOf([move])[0]] ?? 1));
     return factors.get(key)!;
   };
   const out = solves.map((s) => {
@@ -49,6 +53,10 @@ export function withHabits(solves: readonly SolveRecord[], { slow = {}, own = 0,
       const gap = Math.min(s.moves[first].relativeMs - s.moves[first - 1].relativeMs, 250);
       longer.set(first, gap * (factorOf(last, move) * (model ? 0.35 + 0.65 * addedTurning(turns[k - 2]?.move, last, move) : 1) - 1));
     });
+    for (const { move, first } of turns) {
+      const ms = second[tokensOf([move])[0]];
+      if (ms) longer.set(first + 1, ms * Math.exp(r.normal() * 0.2) - (s.moves[first + 1].relativeMs - s.moves[first].relativeMs));
+    }
     let shift = 0;
     const moves = s.moves.map((m, i) => {
       shift += longer.get(i) ?? 0;

@@ -18,7 +18,8 @@ How today's practice runs, when it changes, and what is said. Code: `logic/coach
 
 - **Inside a block**, once at most. Easier: from 8 tries on, a quarter or fewer passed. Harder: ten or more, all passed; for crosses under 6 moves 8 in 10. Never in the last four tries. How often chance alone does it (`session.test.ts`): with 6 in 10, the rate the marks aim at, 1 in 20 blocks gets easier, and a short cross grows in up to 2 in 10. That one is meant to be loose: a move more costs little and is taken back the next day.
 - **From day to day**: passed, a step harder; less than half of what was asked, a step easier; else the same.
-- **Length before time.** A cross grows to 6 moves (the average shortest cross has 5.8) before its time shrinks. Who averages up to 17 s starts the cross with a pair at 4 moves, up to 13 s at 5.
+- **Length before time.** A cross grows to 6 moves (the average shortest cross has 5.8) before its time shrinks. The cross with a pair starts at 4 moves, for an average up to 13 s at 5. A cross may take one move more than its shortest way.
+- **Steps in front of an exercise** are not the plan's. Lookahead (`lookahead/steps`) and the first pair (`crossTraining/climb`: one corner, corner and edge, pair) have their own rule; the plan asks where the user is. The tries of a block count there too (`crossTraining/climbNow`), so whoever only practises with the plan climbs as well. Two pairs are a weakness of their own to the plan.
 - **First marks** lie a fifth of the way from the average to the goal and always at least 0.1 s under the average shown.
 
 Difficulty that follows the learner is supported (06, recommendation 1). No meta-analysis names a best success rate ([review](https://eprints.leedsbeckett.ac.uk/id/eprint/12281), [the same for coaches](https://msl.kin.educ.ubc.ca/sites/default/files/publication-files/PrePrint_ChallengeFrameworkforCOACHING_dEC2021_JSS.pdf)), so all numbers above are ours.

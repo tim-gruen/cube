@@ -15,6 +15,7 @@ import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
 import { LookTogether } from "../components/example/Look";
+import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import { bestChange, changeText } from "../logic/coach/review";
@@ -40,7 +41,7 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
   // two stages with the same weakness: neither has to be the longest, together they are what the plan is about
   const seeing = gap.parts.filter((p) => p.id === "oll_recog" || p.id === "pll_recog");
-  if (plan && drillOf(plan)?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
+  if (plan && /^(recog:|ll-flow)/.test(drillOf(plan)?.skill ?? "") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
   const share = worst.overMs > gap.overMs / 2 ? "Most of it is" : "The largest part of it is";
   return `${share} ${STAGE[worst.id]}${worst.id === "f2l" ? cause(plan) : ""}.`;
@@ -127,7 +128,8 @@ export default function CoachPage() {
           {c.week && <Week week={c.week} practised={c.practised} said={better} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">
-            <Findings findings={c.findings} plan={c.plan} whys={c.whys} />
+            <Findings findings={c.findings.filter((f) => !isTurning(f))} plan={c.plan} whys={c.whys} />
+            <Turning findings={c.findings.filter(isTurning)} />
             <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
             <EveryPart gap={c.gap} />
           </div>

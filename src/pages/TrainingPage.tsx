@@ -24,9 +24,11 @@
  * coach's timed blocks count whole ones.
  *
  * The exercises about a whole set ("Say the last turn", look-alikes) are
- * components/algDrill/LastLayerDrill.
+ * components/algDrill/LastLayerDrill, a few turns for the fingers alone
+ * components/turning/TurnDrill.
  */
 
+import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
@@ -36,6 +38,7 @@ import { doneTokens, sequenceProgress, sequenceTarget } from "../logic/cubecoreS
 import { buildCaseSetupAlg, finalOrientationAfterAlg, identityOrientation, stripLeadingRotations } from "../logic/moveParser";
 import { followHold, heldMove, holdAfter, holdWithin } from "../logic/algDrill/hold";
 import { type Part, type TurnTrace, isRealPart, partAround, partText, readTurns, tokensOf, turnNumber } from "../logic/algDrill/turns";
+import { slowTurn } from "../logic/algDrill/slowTurn";
 import { weakTurn } from "../logic/algDrill/weakTurn";
 import { type Family, frameForBottom } from "../logic/trainerCatalog";
 import type { Orientation } from "../types/cube";
@@ -67,7 +70,9 @@ import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
 import { BlockSteps } from "../components/practice/HowTo";
 import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
+import { HowItLooks } from "../components/algDrill/HowItLooks";
 import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
+import { TurnDrill } from "../components/turning/TurnDrill";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
 import { DrillResults } from "../components/algDrill/DrillResults";
@@ -122,11 +127,14 @@ const startHold = (meta: AlgGroupMeta | undefined): Frame => {
 export default function TrainingPage({ request }: { request?: DrillRequest | null }) {
   const [exercise, setExercise] = useState<LastLayerRequest | null>(() => lastLayerOf(request));
   const [seen, setSeen] = useState(request);
+  const [turns, setTurns] = useState(request?.exercise === "turns");
   if (request !== seen) {
     setSeen(request);
+    setTurns(request?.exercise === "turns");
     setExercise(lastLayerOf(request));
   }
   const [group, setGroup] = useState<string | null>(null);
+  if (turns) return <TurnDrill key={`${request?.block}|${request?.sequence}`} sequence={request?.sequence} block={request?.block} onAlgorithms={() => setTurns(false)} />;
   if (exercise)
     return (
       <LastLayerDrill
@@ -141,13 +149,13 @@ export default function TrainingPage({ request }: { request?: DrillRequest | nul
     );
   return (
     <SessionProvider config={TRAINING_CONFIG}>
-      <AlgorithmDrill request={request?.exercise === "last-turn" || request?.exercise === "alike" ? null : (request ?? null)} group={group} onExercise={setExercise} />
+      <AlgorithmDrill request={request?.exercise && request.exercise !== "part" ? null : (request ?? null)} group={group} onExercise={setExercise} />
     </SessionProvider>
   );
 }
 
 const lastLayerOf = (r: DrillRequest | null | undefined): LastLayerRequest | null =>
-  r?.exercise === "last-turn" ? { kind: "pll", exercise: "last-turn", block: r.block } : r?.exercise === "alike" ? { kind: r.group === "oll" ? "oll" : "pll", exercise: "alike", cases: r.cases, block: r.block } : null;
+  !r?.exercise || r.exercise === "part" || r.exercise === "turns" ? null : { kind: r.group === "oll" ? "oll" : "pll", exercise: r.exercise, cases: r.cases, block: r.block };
 
 /** `group`: come back from one of the exercises about this whole group. */
 function AlgorithmDrill({ request, group: backTo, onExercise }: { request: DrillRequest | null; group: string | null; onExercise: (e: LastLayerRequest) => void }) {
@@ -466,6 +474,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   }, [solvedKey, choosing]);
   const solveTraces = solved?.key === solvedKey ? solved.traces : null;
   const weak = useMemo(() => weakTurn([...times.flatMap((t) => t.turns ?? []), ...(solveTraces ?? [])], fullTokens.length), [times, solveTraces, fullTokens]);
+  // the tries here alone, once there are enough: what was slow in solves may have been the case, not the turn
+  const slow = useMemo(() => {
+    const here = times.flatMap((t) => t.turns ?? []);
+    const s = slowTurn(here, fullTokens);
+    return s.state === "few" ? slowTurn([...(solveTraces ?? []), ...here], fullTokens) : s;
+  }, [times, solveTraces, fullTokens]);
   const startPart = (p: Part, at: number) => {
     moveBuffer.clear();
     proved.current = false;
@@ -631,7 +645,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} withSolves={!!solveTraces?.length} onPart={(p) => startPart(p, "at" in weak ? weak.at : p.from)} />
+              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
             </div>
           )}
         </div>
@@ -664,7 +679,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           centres={{
             on: trackingEnabled,
             toggle: () => {
-              localStorage.setItem(trackingStorageKey(group), String(!trackingEnabled));
+              keep(trackingStorageKey(group), String(!trackingEnabled));
               setTrackingEnabled(!trackingEnabled);
               setCentres(identityOrientation());
               again();

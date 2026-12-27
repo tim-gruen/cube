@@ -42,6 +42,7 @@ export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"
   }
   if (skill === "recog:oll") return (r) => (r.oll.ok ? r.oll.look : null);
   if (skill === "recog:pll") return (r) => (r.pll.ok ? r.pll.look : null);
+  if (skill === "ll-flow") return (r) => (r.oll.ok ? r.oll.look : null);
   if (skill.startsWith("drill:")) {
     const [, kind, ...rest] = skill.split(":");
     const name = rest.join(":");
@@ -50,6 +51,8 @@ export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"
     return (r) => (r[k].ok && r[k].case === name ? r[k].look + r[k].exec : null);
   }
   if (skill === "last-turn") return (r) => (r.pll.ok ? r.lastAuf : null);
+  // where such turns are: the turning of the whole solve, no single part of it
+  if (skill.startsWith("turns:")) return (r) => r.parts.f2l_turn + r.parts.oll_exec + r.parts.pll_exec;
   if (skill.startsWith("alike:")) {
     // what went wrong whenever one of them came up
     const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
@@ -82,12 +85,14 @@ const SKILL_NAME: Record<string, string> = {
   "slots:BL": "Back left slot",
   "recog:oll": "Seeing the OLL",
   "recog:pll": "Seeing the PLL",
+  "ll-flow": "Seeing the OLL",
   clean: "Mistakes",
   "last-turn": "Wait before the last turn",
   solves: "Whole solve",
 };
 export function skillName(skill: SkillId): string {
   if (SKILL_NAME[skill]) return SKILL_NAME[skill];
+  if (skill.startsWith("turns:")) return `Turning, after ${skill.slice(6)}`;
   const [, kind, ...rest] = skill.split(":");
   if (skill.startsWith("alike:")) return rest[0] ? `${rest.join(":").split("+").join(" or ")}${kind === "pll" ? " perm" : ""}` : `${kind.toUpperCase()}s that look alike`;
   return kind === "pll" ? `${rest.join(":")} perm` : rest.join(":");
