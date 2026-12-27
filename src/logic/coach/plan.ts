@@ -58,6 +58,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
+import type { Limit } from "../checkup/types";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
@@ -110,6 +111,8 @@ export interface PlanInput {
   attempts?: readonly CoachAttempt[];
   /** The step the lookahead drill is at; absent: to the beat. */
   step?: Step;
+  /** What the last check-up named (services/checkup), while it holds. */
+  limit?: Limit;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -140,9 +143,20 @@ const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
 /** Seeing the OLL or the PLL. */
 const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
+/** A check-up named it: a second, separate reason. It settles close calls and no more. A rule of thumb. */
+const TESTED = 1.25;
+/** Whether practising this works on what the check-up named. */
+function isLimit({ skill, part }: Pick<Subject, "skill" | "part">, limit: Limit): boolean {
+  const plan = part === "cross" || skill === "first-pair";
+  const pairs = part === "f2l_wait" && !plan;
+  const last = part === "auf" || part.endsWith("_recog");
+  if (limit === "eyes") return plan || pairs || last;
+  if (limit === "hands") return part.endsWith("_exec") || (part === "f2l_turn" && skill !== "slots:moves");
+  return limit === "plan" ? plan : limit === "pairs" ? pairs : limit === "last" && last;
+}
 
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level">): Subject[] {
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit">): Subject[] {
   const { gap, findings, rows, level } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
@@ -222,8 +236,13 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
   const ft = findings.find((f) => f.id.startsWith("fingers:") && f.skill);
   if (ft) add({ skill: ft.skill!, part: ft.part ?? "f2l_turn", stage: "fingers", reachMs: lift(0, ft), why: ft.title }, ft);
+  // the tier goes by what the solves show; what a check-up named only sorts within it
   const tier = (s: Subject) => (s.proven && s.reachMs >= PROVEN_MS ? 2 : s.stage === "f2l" && !s.proven ? 1 : 0);
-  return out.filter((s) => s.reachMs >= 30).sort((a, b) => tier(b) - tier(a) || b.reachMs - a.reachMs);
+  return out
+    .filter((s) => s.reachMs >= 30)
+    .map((s) => ({ tier: tier(s), s: isLimit(s, input.limit ?? null) ? { ...s, reachMs: s.reachMs * TESTED } : s }))
+    .sort((a, b) => b.tier - a.tier || b.s.reachMs - a.s.reachMs)
+    .map((x) => x.s);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
 const caseWhy = (c: CaseItem) => `${caseName(c.kind, c.name)} takes you ${s1(c.meanMs)}. No other ${c.kind.toUpperCase()} costs you more, for how often it comes up.`;
@@ -353,7 +372,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const x = n([15, 8], [20, 11]);
     // like the cross trainer's own mark: a fixed number judges nothing where the shortest way is much shorter
     const maxMoves = moves + 1;
-    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one move more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
+    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one turn more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
   }
   if (skill === "first-corner" || skill === "first-edge") {
     const type = followed!;
@@ -401,12 +420,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const whole = what === "moves" || what === "all";
     const slots = whole ? ALL : (what.split("+") as Slot[]);
     const prev = last?.spec.type === "f2l" ? last.spec.max : undefined;
-    const x = whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
+    // fewer turns: the pair that took too many turns is done again after each, so an F2L takes twice as long
+    const x = what === "moves" ? n([8, 9], [8, 13]) : whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
     if (what === "moves") {
       const goal = LEVEL_MOVES[level].f2l;
       const now = kept.length >= FEWEST ? mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0))) : goal * 1.5;
       const max = Math.round(prev === undefined ? Math.min(Math.round(now) - 1, now - Math.max(0, now - goal) * STEP) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
-      return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
+      return { title: `${x.target} F2Ls in fewer turns`, goal: `At most ${max} turns, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const slotOf = slotNames(rows).of;
@@ -417,6 +437,10 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const max = mark(last, prev, fresh, tenth(goal));
     if (whole) return { title: `${x.target} fast F2Ls`, goal: `Cross to last pair in less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
     return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, goal: `In less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
+  }
+  if (skill === "f2l-cases") {
+    const x = n([8, 5], [16, 9]);
+    return { title: `${x.target} F2L cases, mixed`, goal: `The short way without help, ${inOf(x)}`, ...x, spec: { type: "f2l-cases", bottom } };
   }
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";

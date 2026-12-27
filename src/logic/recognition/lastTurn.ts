@@ -43,12 +43,27 @@ export function references(turns: string | readonly Move[]): Reference[] {
 /** The last turn this picture needs, by the sticker. */
 export const turnShown = (view: View, r: Reference): LastTurnName => TURNS[(ROUND.indexOf(view.stickers[r.at]) - sideOf(r.at) - r.shift + 8) % 4];
 
-/** The case before the algorithm, as it looks when no last turn is needed. */
-export const viewBefore = (turns: string): View => viewOf(applyMoves(solvedState(), invert(toFaceTurns(turns).moves)));
+/**
+ * An algorithm as written, in turns, without turns of the top before and after
+ * it: some are listed with one. Those before it only bring it into position,
+ * those after it are part of the last turn, and so they are taken in what was
+ * played (`shownBefore`). The rule must speak of the same turn.
+ */
+export function withoutTopTurns(alg: string): Move[] {
+  const moves = toFaceTurns(alg.replace(/[()]/g, " ")).moves;
+  let [from, to] = [0, moves.length];
+  while (from < to && moves[from].family === "U") from++;
+  while (to > from && moves[to - 1].family === "U") to--;
+  return moves.slice(from, to);
+}
 
-const PLACE = ["left", "middle", "right"];
-/** "the left sticker on the front" */
-export const stickerName = (s: Sticker) => `the ${PLACE[s % 3]} sticker on the ${s < 12 ? "front" : "right side"}`;
+/** The case before the algorithm, as it looks when no last turn is needed. */
+export const viewBefore = (turns: readonly Move[]): View => viewOf(applyMoves(solvedState(), invert(turns)));
+
+/** In the row of six, from left to right. */
+const PLACE = ["far left sticker in front", "middle sticker in front", "right sticker in front", "left sticker on the right side", "middle sticker on the right side", "far right sticker on the right side"];
+/** "the far left sticker in front" */
+export const stickerName = (s: Sticker) => `the ${PLACE[s - 9]}`;
 /** Which side the sticker's colour belongs to in this picture: "front", "left", … */
 export const colourSide = (view: View, r: Reference) => SIDE_NAME[ROUND.indexOf(view.stickers[r.at])];
 /** For each side its colour may belong to, what the last turn is: none first. */

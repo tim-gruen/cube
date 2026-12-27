@@ -124,6 +124,8 @@ export type SkillId =
   | "two-pairs"
   | "lookahead"
   | `slots:${string}`
+  /** F2L cases without a good solution, mixed, back over the days (logic/f2lDrills/schedule). */
+  | "f2l-cases"
   | `drill:${string}`
   /** An algorithm that goes wrong: at any speed, only without a mistake. */
   | `fix:${string}`
@@ -161,6 +163,8 @@ export type BlockSpec =
   | { type: "cross-edge"; level: number; bottom: string }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** Single pairs, asked without the way: right in the fewest turns, without help. */
+  | { type: "f2l-cases"; bottom: string }
   /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */
   | { type: "lookahead"; step?: Step }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }

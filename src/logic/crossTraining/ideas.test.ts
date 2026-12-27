@@ -5,7 +5,7 @@ import { applyMoves, encodeState, reframe, solvedState, unreframe } from "@wodzi
 import { type CrossState, B, D, EDGES, F, L, R, TOKENS, bottomOffset, crossKey, faceOf, isCrossDone, isHalf, isOpposite, readCross, turn } from "../crossCoach/crossModel";
 import { BOTTOM_COLOURS, frameForBottom } from "../trainerCatalog";
 import { type Idea, ideaOf } from "./ideas";
-import { seenIdea } from "./seen";
+import { lookFor, seenIdea } from "./seen";
 import { crossTable } from "./shortScramble";
 
 /** Leaves white-green at the bottom, turned over. */
@@ -167,4 +167,27 @@ test("with the colours and the place of the cube in the hands, whatever is at th
     const at = idea.caption === "Your scramble" ? held : applyMoves(held, idea.caption.replace("Your scramble after ", ""));
     expect(encodeState(reframe(idea.state, frame))).toBe(encodeState(at));
   }
+});
+
+test("before the same cross is planned again only what can be seen in the scramble is said, never the first turns of the way", () => {
+  let [early, late] = [0, 0];
+  const frame = frameForBottom("U");
+  for (const s of crossTable().byLength[5].filter((_, i) => i % 97 === 0)) {
+    const way = shortest(s).map((m) => TOKENS[m]);
+    // Any cube with this cross: the way backwards from the solved one.
+    const held = applyMoves(solvedState(), [...way].reverse().map((t) => (t.includes("2") ? t : t.includes("'") ? t[0] : `${t}'`)).join(" "));
+    const caseState = encodeState(unreframe(held, frame))!;
+    const idea = seenIdea({ caseState, frameId: frame.id }, { tokens: way });
+    if (!idea) continue;
+    const said = lookFor(idea);
+    if (said === null) late++;
+    else {
+      early++;
+      expect(idea.caption).toBe("Your scramble");
+      expect(encodeState(idea.state)).toBe(caseState);
+      expect(said).toBe(`${idea.see} Find a shorter way from there.`);
+    }
+    expect(said === null).toBe(idea.caption !== "Your scramble");
+  }
+  expect([early > 0, late > 0]).toEqual([true, true]);
 });

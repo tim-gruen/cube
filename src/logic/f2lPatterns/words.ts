@@ -83,7 +83,7 @@ export function statementText(s: Statement): StatementText {
         title,
         line: `${title.slice(0, -1)}, in ${n} of ${f2ls} F2Ls.`,
         how: { id: key === "wrong" ? "wrong-slot" : inside ? "undo-inside" : "undo-start" },
-        counts: `In ${n} of ${f2ls} F2Ls, about ${n1(turns)} turns each time.${key === "filler" ? " The top back and forth, moves taken back, or a detour." : ""}`,
+        counts: `In ${n} of ${f2ls} F2Ls, about ${n1(turns)} turns each time.${key === "filler" ? " The top back and forth, turns taken back, or a detour." : ""}`,
       };
     }
     case "choice":

@@ -62,6 +62,11 @@ describe("what stands out", () => {
     expect(howTo(first.how).how.length).toBeGreaterThan(0);
     expect(rest.length).toBeLessThanOrEqual(1);
   });
+  test("nothing about stops and moves where only the answer is judged: the cross may be slow there", () => {
+    const list = tries(20, seededRandom(3), () => ({ overhead: 1, pauseMs: 900, at: 4 }));
+    expect(habits(list, DEFAULT_PASS_MARK).map((x) => x.id)).toContain("stops-late");
+    expect(habits(list.map((a) => ({ ...a, type: "cross-corner" as const, follow: { slot: "FR", asked: "corner" as const, right: true } })), DEFAULT_PASS_MARK)).toEqual([]);
+  });
   test("finds where the stops come", () => {
     const random = seededRandom(3);
     const late = habits(tries(20, random, () => ({ overhead: 1, pauseMs: 900, at: 4 })), DEFAULT_PASS_MARK);
