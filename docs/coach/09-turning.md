@@ -47,7 +47,7 @@ It **cannot** tell a bad fingertrick from a sequence the model is wrong about. A
 
 Only turning, never thinking: inside OLL and PLL algorithms and within a pair, without the first gap; a stop ends a run. Each stretch is compared with its own middle, so fast and slow days cancel out. A finding needs 25 solves or drills, 12 last layers, 20 % slower (30 % for four or five turns), 4.5 standard errors, both halves of the history, three different neighbourhoods, and 30 ms a solve. Turns that arrive in one Bluetooth packet have no times and are left out. All limits [P].
 
-Checked with made-up histories: nothing in 90 of 300 solves without a weakness (recorded rotations) and in 36 of 400 solves (without). A D' that takes 1.9 times as long was found in 12 of 12, a U2 whose second quarter takes 0.26 s in 7 of 12 without recorded rotations: there only last layers done with an algorithm of the app's lists, written without wide turns, slices or rotations, say how the cube was held. Counting rotations makes it see more.
+Checked with made-up histories: nothing was claimed in any of 90 histories of 300 solves without a weakness (recorded rotations), nor in any of 36 histories of 400 solves (without). A D' that takes 1.9 times as long was found in 12 of 12, a U2 whose second quarter takes 0.26 s in 7 of 12 without recorded rotations: there only last layers done with an algorithm of the app's lists, written without wide turns, slices or rotations, say how the cube was held. Counting rotations makes it see more.
 
 `services/turning` reads the 500 newest solves in slices and keeps the answer until 20 new ones have come.
 
@@ -59,9 +59,13 @@ Checked with made-up histories: nothing in 90 of 300 solves without a weakness (
 2. **15 faster**, to end before a line: 1.8, 1.4, 1.2, then 1.05 times what these turns take *this user* where nothing is wrong (`evenGaps`). Two passed: a step on. Two missed: a step back.
 3. **5 inside** an algorithm of the user's that has the turns; only those turns are judged. Without such an algorithm, part 2 is longer.
 
-A repetition begins with the first turn and ends with the last, wherever the cube is. A wrong turn ends it and nothing has to be undone. After a part one sentence, the first that fits: wrong turns, too far, a half turn in two, the same turn late, uneven, slower than your own, even.
+A repetition begins with the first turn and ends with the last, wherever the cube is. A wrong turn ends it and nothing has to be undone. After a part one sentence, the first that fits: wrong turns, too far, a half turn in two, the same turn late, uneven, not at full speed yet, even.
 
-It is drawn as the solve line: turning solid, waiting an empty gap. The cube does not report when a turn *begins*, so a turn is drawn as long as it should take beside the others, and the rest is the gap.
+"The same turn late" needs at least four repetitions and 40 % of the part, and three quarters of the uneven ones at that turn [P]. With three turns one of the two gaps is always the longer one: at a third of the part, evenly turned repetitions that scatter by 25 % were called late in about one part of ten, now in about one of seventy. Slowly, R2 and L2 are never called two turns: a wrist that goes half way round slowly takes that long.
+
+Somebody who looks at another page goes on where they were, for half an hour.
+
+It is drawn as the solve line: turning solid, waiting an empty gap. The cube does not report when a turn *begins*, so a turn is drawn as long as it should take beside the others, and the rest is the gap. A gap is drawn only where the repetition is judged late, so picture and sentence agree.
 
 ## Sources
 
