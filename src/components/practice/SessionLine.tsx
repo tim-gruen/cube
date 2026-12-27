@@ -42,6 +42,8 @@ interface Props {
 export function SessionLine({ block: id, turning = false, looking = false, brief = false, noCue = false, bottom = null }: Props) {
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
   useLayoutEffect(practise, []);
+  // from the plan further down a long page
+  useLayoutEffect(() => void window.scrollTo(0, 0), [id]);
   const block = todaysBlock(id);
   // the day's plan was made anew meanwhile
   if (!block) return <Row onStop={leave} />;

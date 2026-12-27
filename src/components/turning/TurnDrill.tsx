@@ -218,7 +218,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
   const fingers = fingering(tokens);
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 pt-4 pb-16 sm:px-8" data-testid="turn-drill" data-part={over ? "done" : part} data-reps={reps.length}>
+    <div className="mx-auto w-full max-w-[1280px] px-4 pt-4 pb-6 sm:px-8" data-testid="turn-drill" data-part={over ? "done" : part} data-reps={reps.length}>
       {block ? (
         <SessionLine block={block} noCue />
       ) : (
@@ -298,11 +298,12 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
               </li>
             ))}
           </ol>
-          <p className="max-w-prose text-[18px] text-pretty text-gray-200">{handStep(kind, hard ?? tokens.at(-1))}</p>
-          <p className="max-w-prose text-[15px] text-gray-400">
+          {/* in a block it is read once, then the pictures are enough */}
+          {(!block || !reps.length) && <p className="max-w-prose text-[18px] text-pretty text-gray-200">{handStep(kind, hard ?? tokens.at(-1))}</p>}
+          {!block && <p className="max-w-prose text-[15px] text-gray-400">
             The cube cannot see your fingers. It only tells when each turn is finished.
             {found && !reps.length ? ` ${slowTitle(found)}` : ""}
-          </p>
+          </p>}
         </section>
       </div>
     </div>

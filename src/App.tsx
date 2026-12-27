@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from "react";
 import { type AnalyzeRequest, onOpenAnalyze } from "./services/analyzeNav";
 import { type DrillRequest, onOpenDrill } from "./services/drillNav";
 import { setOpened } from "./services/practising";
@@ -109,6 +109,8 @@ export default function App() {
     setTrainerRequest(null);
     if (t === "cross" || t === "steps") setTrainerEntry(t);
   });
+  // the top of the new page, however far down the last one was read
+  useLayoutEffect(() => void window.scrollTo(0, 0), [tab]);
   // Analyze a scramble from anywhere (a solve's analysis…): switch to the tab with it filled in.
   const [analyzeRequest, setAnalyzeRequest] = useState<AnalyzeRequest | null>(null);
   useEffect(

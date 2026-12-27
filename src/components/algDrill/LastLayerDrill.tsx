@@ -458,7 +458,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? FLOW_TYPE[kind] : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="last-layer-drill">
+    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${block ? "pb-4" : "pb-16"}`} data-testid="last-layer-drill">
       {block ? (
         <SessionLine block={block} turning={turning} bottom={side} />
       ) : (
@@ -575,7 +575,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         </div>
 
         {/* on a phone the case comes first: it is the question. Covered, it would only push the result down */}
-        <div className={`w-full max-w-[18rem] sm:max-w-[27rem] mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
+        <div className={`w-full max-w-[18rem] ${block ? "sm:max-w-[min(27rem,calc(100vh-22rem))]" : "sm:max-w-[27rem]"} mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
           <div className={`relative w-full ${!see && viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}

@@ -1271,7 +1271,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     );
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
+    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"} text-white`}>
       {review && reviewed && (
         <TrainerReview
           key={review.attempt.id}
@@ -1399,7 +1399,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </div>
 
       <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className="min-w-0 lg:min-h-[27rem]" data-testid="panel" data-phase={covered ? "covered" : state.phase}>
+        <div className={`min-w-0 ${inBlock ? "lg:min-h-[min(27rem,calc(100vh-22rem))]" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
               {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : f2lMark?.mark !== "moves" && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
@@ -1515,7 +1515,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           )}
         </div>
 
-        <div className={`w-full max-w-[27rem] mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
+        <div className={`w-full ${inBlock ? "max-w-[min(27rem,calc(100vh-22rem))]" : "max-w-[27rem]"} mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
           <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}
@@ -1536,7 +1536,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {peek?.caption}
             </p>
           </div>
-          <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView ? "" : "hidden"}`}>
+          <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView && !inBlock ? "" : "hidden"}`}>
             <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>

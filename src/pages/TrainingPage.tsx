@@ -595,7 +595,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="algorithm-drill">
+    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
       {inBlock ? (
         <SessionLine block={inBlock} turning={active && !blockDone} bottom={bottomSide} />
       ) : (
@@ -682,7 +682,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       </div>
 
       <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={state.phase}>
+        <div className={`min-w-0 ${inBlock ? "" : "lg:min-h-[27rem]"} flex flex-col gap-8`} data-testid="panel" data-phase={state.phase}>
           <div>
             {!cube.connected ? (
               <NoCube lost={null} virtual error={cube.error} onConnect={() => void cube.connect()} />
@@ -752,6 +752,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           )}
         </div>
         <DrillCube
+          only={!!inBlock}
           cubeRef={cubeRef}
           flatCubeRef={flatCubeRef}
           viewPrefs={viewPrefs}
