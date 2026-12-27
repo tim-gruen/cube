@@ -35,7 +35,7 @@ import { nextToSee, seeWeights, seenAfter } from "../../logic/algDrill/see";
 import { viewOf as pictureOf } from "../../logic/recognition/cues";
 import { shownBefore } from "../../logic/recognition/lastTurn";
 import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/algDrill/alikes";
-import { isRepeat, strayed } from "../../logic/algDrill/round";
+import { isLeftOver, isRepeat, strayed } from "../../logic/algDrill/round";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
 import { trend } from "../../logic/crossTraining/trends";
 import { untilStill } from "../../logic/crossTraining/scrambling";
@@ -252,8 +252,11 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     return alikeCase(kind, [nextToSee(weights.size > 4 ? weights : seeWeights(kind, data, seen), gone.current)], frame);
   };
 
-  const finish = (outcome: "solved" | "other") => {
+  /** When the last case ended, and whether the hands had come to rest by then. */
+  const ended = useRef({ at: -Infinity, rested: false });
+  const finish = (outcome: "solved" | "other", rested = false) => {
     clearTimeout(rest.current);
+    ended.current = { at: performance.now(), rested };
     const c = currentRef.current!;
     const list = movesRef.current;
     const timed = list.map((m) => ({ move: m.move, at: m.timestamp }));
@@ -323,7 +326,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     if (!checks.f2lSolved(s)) return setStuck(true);
     const onlyTop = ["", "U", "U2", "U'"].some((u) => isSolved(u ? applyMoves(s, u) : s));
     // solved but for the top: telling cases apart is done, the last turn is still being thought about
-    if (onlyTop && kind === "pll") return lastTurn ? undefined : finish("solved");
+    if (onlyTop && kind === "pll") return lastTurn ? undefined : finish("solved", true);
     finish("other");
   };
 
@@ -345,6 +348,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       const p = phaseRef.current;
       if (!c || !move) return;
       if (p === "covered") {
+        const { at, rested } = ended.current;
+        if (move[0] === frame.face.U && isLeftOver(performance.now() - at, rested)) return void (ended.current = { at: performance.now(), rested: false });
         // the bottom is the face of "once more": it uncovers nothing
         if (move[0] !== frame.face.D) reveal();
         return;
@@ -419,6 +424,9 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const turning = phase === "turning";
   const recede = turning ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
   const covered = phase === "covered";
+  /** How the last one went, until the next one is there: beside a new question its number and its cues would be taken for this one's. */
+  const told = phase === "case" ? null : result;
+  const nextText = current?.retry ? "The same one again." : "The next one.";
   const bottomName = BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase();
   const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? "ll-flow" : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
@@ -493,13 +501,13 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
             </div>
           ) : (
             <>
-              {result?.flow && <FlowResult t={result.flow.t} moves={result.flow.moves} state={result.state} frame={frame} mark={mark} />}
-              {result?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, result.name)} right={result.passed} seenMs={result.seenMs} mark={mark} did={result.did} own={result.did === result.name} twoSteps={!!result.twoSteps} front={frontColour(frame)} />}
-              {result && !result.flow && !see && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
-              {result?.shown && (!result.passed || attempts.filter((a) => a.type === "last-turn" && a.caseName === result.name && a.passed).length < 3) && (
-                <LastTurnShown view={result.shown.view} reference={result.shown.ref} turn={result.shown.turn} hold={result.shown.hold} />
+              {told?.flow && <FlowResult t={told.flow.t} moves={told.flow.moves} state={told.state} frame={frame} mark={mark} />}
+              {told?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, told.name)} right={told.passed} seenMs={told.seenMs} mark={mark} did={told.did} own={told.did === told.name} twoSteps={!!told.twoSteps} front={frontColour(frame)} />}
+              {told && !told.flow && !see && <ResultText kind={kind} result={told} lastTurn={lastTurn} />}
+              {told?.shown && (!told.passed || attempts.filter((a) => a.type === "last-turn" && a.caseName === told.name && a.passed).length < 3) && (
+                <LastTurnShown view={told.shown.view} reference={told.shown.ref} turn={told.shown.turn} hold={told.shown.hold} />
               )}
-              {result && !result.flow && !lastTurn && (!result.passed || (result.seenMs ?? 0) > mark) && <WhatTellsIt kind={kind} view={pictureOf(result.state, frame)} did={result.did} frame={frame} />}
+              {told && !told.flow && !lastTurn && (!told.passed || (told.seenMs ?? 0) > mark) && <WhatTellsIt kind={kind} view={pictureOf(told.state, frame)} did={told.did} frame={frame} />}
               {cube.connected && covered && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <p className="text-[22px] font-semibold">Turn the top to see {current?.retry ? "it again" : "the next one"}.</p>
@@ -519,7 +527,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{flow ? "Dot, line, L or cross? Say it, then the pair and the OLL without a stop." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
+                <p className="text-[22px] text-gray-200">{flow ? "Dot, line, L or cross? Say it, then the pair and the OLL without a stop." : lastTurn ? `${nextText} Bring it into position and say its last turn, then start.` : `${nextText} Which is it?`}</p>
               )}
             </>
           )}
