@@ -66,7 +66,7 @@ import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
-import { TRIES } from "../turning/judge";
+import { TRIES as TURN_TRIES } from "../turning/judge";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -424,7 +424,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   if (skill.startsWith("turns:")) {
     // ten slow, fifteen faster, five in an algorithm: the drill has its own order, longer days do not stretch it
     const name = skill.slice(6);
-    const target = TRIES;
+    const target = TURN_TRIES;
     const need = Math.ceil(target * NEED - 1e-9);
     return { title: `${target} times ${name}`, goal: `Evenly, first slowly and then faster, ${inOf({ need, target })}`, target, need, minutes: 5, spec: { type: "turns", sequence: name.split(" ") } };
   }
