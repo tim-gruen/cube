@@ -66,17 +66,14 @@ export function Steps({ how }: { how: readonly string[] }) {
   );
 }
 
-/** What the exercise is and what counts, then how to see that it works. */
+/** What the exercise is and what counts, and whose advice it is. */
 function Exercise({ how, planned }: { how: PracticeRef; planned: boolean }) {
   const h = howTo(how);
   const draft = planned ? null : practiceDraft(how);
   return (
     <>
       {h.exercise && "offApp" in h.exercise ? <p>The app has no exercise for this. Without it: {h.exercise.offApp}</p> : draft && <p>What counts: {inner(draft.goal)}.</p>}
-      <p>
-        It works when: {inner(h.check)}
-        {h.basis === "thumb" && " These steps are a rule of thumb."}
-      </p>
+      {h.basis === "thumb" && <p>These steps are a rule of thumb.</p>}
     </>
   );
 }

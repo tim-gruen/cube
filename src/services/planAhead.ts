@@ -1,0 +1,80 @@
+/**
+ * Today's plan, made when the site opens and not only when somebody looks at
+ * the Coach page: until then the Solve page had an opinion of its own, and two
+ * coaches with two opinions are worse than none (docs/coach/11-critique.md 7).
+ *
+ * It reads what the Coach page reads (services/coachData, services/f2lPatterns:
+ * both kept, so on most days that is a handful of solves), in the same slices
+ * of 12 ms, and only between attempts: with the clock running or the cube
+ * being turned it stops at once. When the plan is there it lets go. A tab left
+ * open over night makes the next day's plan when it is looked at again.
+ */
+
+import { progressOf } from "../logic/coach/goal";
+import { practised } from "../logic/coach/review";
+import { watchBetweenAttempts } from "./attemptState";
+import { coachSnapshot, onCoachData, openCoachData, pauseCoachData } from "./coachData";
+import { ensurePlan, setPlanPending, storedPlans, todaysPlan } from "./coachPlan";
+import { f2lPatternsRead, onF2lPatterns, openF2lPatterns } from "./f2lPatterns";
+
+/** The first page comes first. */
+const WAIT_MS = 1500;
+
+/** One plan: null once it is made. */
+let going: (() => void) | null = null;
+
+function prepare(): void {
+  if (going || (todaysPlan() && !todaysPlan()!.own)) return;
+  setPlanPending(true);
+  let between = false;
+  let made = false;
+  const look = () => {
+    if (made || !between) return;
+    if (!f2lPatternsRead()) return;
+    const data = coachSnapshot();
+    if (!data.ready || data.done < data.total) return;
+    made = true;
+    ensurePlan(data.rows, progressOf(data.times).averageMs);
+    // it is told to everyone in a microtask, and only then is nothing pending any more
+    setTimeout(finish, 0);
+  };
+  const close = [
+    openCoachData(() => practised(storedPlans(), []).map((p) => p.since)),
+    openF2lPatterns(),
+    onCoachData(look),
+    onF2lPatterns(look),
+    watchBetweenAttempts((b) => {
+      between = b;
+      pauseCoachData(!b);
+      look();
+    }),
+  ];
+  const finish = () => {
+    if (!going) return;
+    going = null;
+    for (const c of close) c();
+    pauseCoachData(false);
+    setPlanPending(false);
+  };
+  going = finish;
+}
+
+/** From the start of the app on. Returns the end of it. */
+export function planAhead(): () => void {
+  const missing = !todaysPlan();
+  // said at once, so that nothing else is recommended for the first second
+  if (missing) setPlanPending(true);
+  const timer = setTimeout(prepare, WAIT_MS);
+  const again = () => {
+    if (document.visibilityState === "visible") prepare();
+  };
+  document.addEventListener("visibilitychange", again);
+  window.addEventListener("focus", again);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", again);
+    window.removeEventListener("focus", again);
+    going?.();
+    setPlanPending(false);
+  };
+}

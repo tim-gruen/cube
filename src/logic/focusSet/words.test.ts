@@ -24,7 +24,8 @@ describe("focus set words", () => {
     expect(nextWords({ ...done, results: done.results.map((x, i) => ({ ...x, pass: i < 4 })) })).toBe("Next set the same: no wait over 0.9 s before a pair, until three in four pass.");
     // a block of the plan: the coach sets the next mark
     const block = { id: "b", spec: { type: "solves" as const, mark: "f2l_flow" as const, maxMs: 600 }, need: 6 };
-    expect(nextWords({ ...done, block })).toBe("The plan asked for 6.");
+    expect([summaryWords({ ...done, block }), nextWords({ ...done, block })]).toEqual(["Passed: 6 of 8. Average 14.00, 0.4 s faster than usual.", ""]);
+    expect(nextWords({ ...done, block: { ...block, need: 7 } })).toBe("The plan asked for 7. The coach sets the next mark from this.");
     expect(nextWords({ ...done, target: 900 })).toContain("at the target");
   });
 });
