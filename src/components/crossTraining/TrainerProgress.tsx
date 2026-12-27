@@ -32,15 +32,8 @@ function TrendLine({ metric }: { metric: Metric }) {
     if (at !== null) return values.length - at === 1 ? "The latest" : `${values.length - at - 1} before the latest`;
     if (before === null) return "";
     if (metric.format(now!) === metric.format(before)) return "Same as before";
-    const down = now! < before;
-    return (
-      <>
-        <span aria-hidden style={{ color: down ? "var(--insight-fast)" : "var(--insight-slow)" }}>
-          {down ? "▼" : "▲"}
-        </span>{" "}
-        was {metric.format(before)}
-      </>
-    );
+    // no arrow and no colour: ten attempts against ten prove nothing
+    return `was ${metric.format(before)}`;
   };
   return (
     <figure className="min-w-0 max-w-72">
