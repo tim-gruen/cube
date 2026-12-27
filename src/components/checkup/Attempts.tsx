@@ -6,8 +6,9 @@
  * is logic/checkup/tasks.
  *
  * Every attempt is handed over at once (`onTrial`), so stopping costs nothing.
- * While the cube is turned the page is empty. The bottom face four times: once
- * more (or, for a last-layer case: not known, go on).
+ * While the cube is turned the page is empty. The bottom face four times: an F2L
+ * once more, a last-layer case is not known, and a cross that was begun is a
+ * plan that did not hold: it counts as lost, or only the good ones would.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +19,8 @@ import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { strayed } from "../../logic/algDrill/round";
 import { CROSSES, CROSS_LENGTH, CROSS_WARMUP, type Next, REPS, SETS, minutesLeft, nextOf } from "../../logic/checkup/tasks";
 import type { Run, Trial } from "../../logic/checkup/types";
-import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
+import { LOST_MS } from "../../logic/checkup/measure";
+import { GESTURE_TURNS, createRetryGesture } from "../../logic/crossTraining/retryGesture";
 import { afterSlip, untilStill } from "../../logic/crossTraining/scrambling";
 import { shortScramble } from "../../logic/crossTraining/shortScramble";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
@@ -180,6 +182,13 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   const again = () => {
     const n = currentRef.current?.next;
     if (!n) return;
+    const list = movesRef.current;
+    if (n.task === "cross" && list.length > GESTURE_TURNS) {
+      setCurrent(null);
+      setNote("");
+      const ms = Math.round(list[list.length - 1 - GESTURE_TURNS].timestamp - list[0].timestamp);
+      return onTrial({ task: "cross", at: Date.now(), ms, turns: collapseIdenticalMoves(list.slice(0, -GESTURE_TURNS).map((m) => m.move)).length, stopMs: Math.max(ms, LOST_MS + 1), gaveUp: true });
+    }
     if (n.task !== "ll") return void prepare(n);
     clearTimeout(timer.current);
     setCurrent(null);
@@ -231,6 +240,11 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   });
 
   useEffect(() => {
+    // it went with an attempt in the hands: that one is gone
+    if (!cube.connected && phaseRef.current === "turning") {
+      setNote("The cube disconnected. That one does not count.");
+      setPhase("scramble");
+    }
     if (next && cube.connected) void prepare(next);
     return () => {
       asking.current++;
@@ -264,7 +278,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   const mask = useMemo(() => buildMask(kind === "oll" ? CFOP_MASKS.oll : CFOP_MASKS.pll, frame), [kind, frame]);
   if (!next) return null;
   const bottom = BOTTOM_COLOURS.find(([f]) => f === run.bottom)![1].toLowerCase();
-  const { part, count, title, text } = said(next, kind, run.ll.length);
+  const { part, count, title, text } = said(next, kind, run.ll.length, phase === "scramble");
   const times = next.task === "f2l" ? run.trials.flatMap((t) => (t.task === "f2l" && t.set === next.set ? [t.ms] : [])) : [];
   const scramble = current?.scramble;
 
@@ -328,7 +342,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
 
       <div className={`mt-auto flex flex-col gap-1 ${turning && !stuck ? "invisible" : ""}`}>
         <p className={stuck ? "text-[22px] text-white" : "text-[15px] text-gray-400"}>
-          {next.task === "ll" ? `You do not know the case? Turn the ${bottom} face four times to go on.` : `Something went wrong? Turn the ${bottom} face four times and do it again.`}
+          {next.task === "ll" ? `You do not know the case? Turn the ${bottom} face four times to go on.` : next.task === "cross" ? `Cannot finish it? Turn the ${bottom} face four times to go on.` : `Something went wrong? Turn the ${bottom} face four times and do it again.`}
         </p>
         <button className={`${QUIET} -ml-3 self-start font-normal`} onClick={onStop}>
           Stop here and go on later
@@ -338,20 +352,28 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   );
 }
 
-function said(next: Next, kind: "oll" | "pll", cases: number): { part: number; count: string; title: string; text: string } {
+function said(next: Next, kind: "oll" | "pll", cases: number, scrambling: boolean): { part: number; count: string; title: string; text: string } {
   if (next.task === "cross")
     return {
       part: 1,
       count: `cross ${next.n + 1} of ${CROSSES}`,
-      title: "A cross with closed eyes",
-      text: `Plan all of it, as long as you like. Close your eyes and turn it. Lost? Open them and finish it.${next.n < CROSS_WARMUP ? " The first one is to get used to it." : ""}`,
+      title: scrambling ? "Scramble" : "Plan the whole cross",
+      text: scrambling
+        ? `Next is a cross with closed eyes.${next.n < CROSS_WARMUP ? " The first one is to get used to it." : ""}`
+        : "Take as long as you like. Then close your eyes and turn it. Lost? Open them and finish it.",
     };
   if (next.task === "f2l")
     return {
       part: 2,
       count: `F2L ${next.set + 1} of ${SETS}, time ${next.rep + 1} of ${REPS}`,
-      title: next.rep ? "The same F2L again" : "A new F2L",
-      text: next.rep ? "The same way as before, faster. You know what comes." : `The cross is done. Solve it as in a solve. It comes ${REPS} times, until you know it by heart.`,
+      title: scrambling ? "Scramble" : next.rep ? "The same F2L again" : "Solve the F2L",
+      text: scrambling
+        ? next.rep
+          ? "It leads to the same F2L again."
+          : `Next is an F2L. It comes ${REPS} times, until you know it by heart.`
+        : next.rep
+          ? "The same way as before, faster. You know what comes."
+          : "The cross is done. Solve it as in a solve.",
     };
   return {
     part: 3,
