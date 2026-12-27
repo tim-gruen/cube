@@ -14,7 +14,7 @@ import type { TurnTrace } from "../turnSpeed";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 5;
+export const ROW_VERSION = 6;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -100,7 +100,8 @@ export interface CoachRow {
   parts: PartTimes;
   /** The cross colour's face (what goes down). */
   face: string | null;
-  cross: { moves: number; pause: number; ok: boolean };
+  /** `from`: where its four edges began (crossCoach/crossModel crossKey, cross at the bottom), so that the shortest way can be looked up. Absent: no scramble. */
+  cross: { moves: number; pause: number; ok: boolean; from?: number };
   /** In the order they were solved. */
   pairs: PairRow[];
   oll: LastLayerRow;
@@ -161,7 +162,8 @@ export const isSmall = (skill: SkillId) => /^(drill|learn|fix|turns):/.test(skil
 export const isSolves = (skill: SkillId) => skill === "solves" || skill.startsWith("solves:");
 
 /** What each solve of a timer block must show to pass (progress.ts `solveTry`). */
-export type SolveMark = "any" | "first_pair" | "f2l_flow" | "f2l_inside" | "f2l_turns" | "cross_flow" | "last_layer" | "clean" | "time";
+/** `f2l_flow`: only waits before a pair, in plans from before 27 December 2026; `f2l_stops` counts one inside a pair as well. */
+export type SolveMark = "any" | "first_pair" | "f2l_flow" | "f2l_stops" | "f2l_inside" | "f2l_turns" | "cross_flow" | "last_layer" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =

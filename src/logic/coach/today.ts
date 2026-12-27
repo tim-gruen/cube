@@ -34,6 +34,8 @@ function measured(b: StoredBlock, rows: readonly CoachRow[], level: Level): { no
   const gap = (of: (r: CoachRow) => number | null) => avg(of) + TURN_ALLOWANCE_MS;
   switch (b.skill) {
     case "cross":
+      // which crosses cost the time says more than all of them together
+      if (b.how?.id === "cross-along" || b.how?.id === "cross-bottom-turn") return null;
       return { now: avg((r) => r.parts.cross), goal: L.cross, say: (x) => `Your cross takes ${x}.` };
     case "first-pair":
     case "first-corner":

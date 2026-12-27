@@ -7,12 +7,13 @@
  * Pure.
  */
 
-import { type Face, applyMoves, invert, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { type Face, applyMoves, invert, parseAlg, reframe, solvedState } from "@wodzik/cubecore/core";
 import { inTwoSteps, statesOf } from "../algDrill/flow";
 import { heldMove } from "../algDrill/hold";
 import { compareAlg } from "../insights/algCompare";
 import { heldSlot } from "../f2lPatterns/held";
 import { heldAt } from "../insights/f2lFlow";
+import { INSIDE_STOP_MS } from "../insights/gapTargets";
 import type { PairSlot } from "../lookahead/turns";
 import { frameForBottom } from "../trainerCatalog";
 import { isSkip, usable } from "../insights/baselines";
@@ -20,10 +21,11 @@ import type { Mistake, SolveFacts, UnitFacts } from "../insights/types";
 import type { SolveRecord } from "../../types/solve";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { readSolve, traceOf } from "../turnSpeed";
+import { crossKey, readCross } from "../crossCoach/crossModel";
 import { caseInfo } from "./cases";
 import type { CoachRow, LastLayerRow, PairRow, PartTimes, Slip } from "./types";
 
-type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves" | "startRotation" | "rotations"> & { planMs?: number };
+type RowRecord = Pick<SolveRecord, "id" | "endedAt" | "timeMs" | "cfop" | "moves" | "startRotation" | "rotations"> & { planMs?: number; scramble?: string };
 
 /**
  * Some standard F2L algorithms put the pair in twisted, or take a piece out
@@ -95,15 +97,13 @@ export function slotNames(rows: readonly CoachRow[]): { held: boolean; of: (p: P
   return { held, of: held ? (p) => p.held : (p) => p.slot };
 }
 
-/** Under this no gap is a stop, however fast the rest of the pairs went (as in the lookahead drill, lookahead/free). */
-const STOP_MS = 600;
-/** …and a slow solver's own turns are no stops either. */
+/** Beside INSIDE_STOP_MS: a slow solver's own turns are no stops either. */
 const STOP_TIMES = 2;
 /** The longest stop inside each pair, against how fast the pairs of this solve were turned. */
 function stopsInside(f2l: readonly UnitFacts[], moves: RowRecord["moves"]): number[] {
   const gaps = f2l.map((u) => (u.startMove === null || u.endMove === null ? [] : moves.slice(u.startMove + 1, u.endMove + 1).map((m, i) => m.relativeMs - moves[u.startMove! + i].relativeMs)));
   const all = gaps.flat().sort((a, b) => a - b);
-  const least = Math.max(STOP_MS, (all[Math.floor(all.length / 2)] ?? 0) * STOP_TIMES);
+  const least = Math.max(INSIDE_STOP_MS, (all[Math.floor(all.length / 2)] ?? 0) * STOP_TIMES);
   return gaps.map((g) => Math.max(0, ...g.filter((ms) => ms > least)));
 }
 
@@ -123,6 +123,18 @@ function stepsOf(u: UnitFacts, moves: RowRecord["moves"], down: Face | undefined
   // the state they began from, as far as they changed it
   const start = applyMoves(solvedState(), invert(parseAlg(names.join(" "))));
   return inTwoSteps(kind, u.case.name, statesOf(start, names, frame), raw, frame) ? { steps: 2 } : {};
+}
+
+/** Where the edges of the cross are after the scramble. */
+function crossFrom(scramble: string | undefined, down: Face | undefined): number | null {
+  if (!scramble || !down) return null;
+  try {
+    const at = readCross(reframe(applyMoves(solvedState(), scramble), frameForBottom(down)));
+    return at && crossKey(at);
+  } catch {
+    // a scramble that is no list of turns
+    return null;
+  }
 }
 
 /** Null: not a CFOP solve. */
@@ -179,6 +191,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
 
   const turns = rec.cfop && rec.startRotation !== undefined ? traceOf(readSolve({ ...rec, cfop: rec.cfop, method: "CFOP", isDNF: false })) : [];
   const c = cross[0];
+  const from = crossFrom(rec.scramble, down as Face | undefined);
   return {
     id: f.id,
     at: f.endedAt,
@@ -186,7 +199,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
     pop: f.population,
     parts,
     face: rec.cfop?.find((b) => b.stage === "cross")?.detail ?? null,
-    cross: { moves: c?.moves ?? 0, pause: (c?.pauseMs ?? 0) + (c?.lookMs ?? 0), ok: !!c && usable(c) && c.mistakeMs === 0 },
+    cross: { moves: c?.moves ?? 0, pause: (c?.pauseMs ?? 0) + (c?.lookMs ?? 0), ok: !!c && usable(c) && c.mistakeMs === 0, ...(from !== null && { from }) },
     pairs,
     oll: last(oll),
     pll: last(pll),
