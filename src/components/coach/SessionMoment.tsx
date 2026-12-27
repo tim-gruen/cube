@@ -1,9 +1,12 @@
 /**
  * Between two blocks of today's session (services/session), over whatever page
- * is open: what was just reached, what comes next and the one thing to think
- * of. Read from half a metre with the cube in both hands, so there is nothing
- * else on it, and one side turned all the way round goes on. It asks nothing:
- * see logic/coach/session.
+ * is open: the name of what comes next, the one thing to do, the goal. Read
+ * from half a metre with the cube in both hands, so there is nothing else on
+ * it. One gesture everywhere: the bottom four times does what the big button
+ * says, so the button's text is the only explanation. Any other side does the
+ * same, except where the question has a no.
+ *
+ * One question in all, before the first session: whether to talk (services/voice).
  *
  * Now and then, before the drill, it offers a look at two solves of the user's
  * own (services/lesson): on the cube in the hand, or straight on.
@@ -18,48 +21,20 @@
  */
 
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Face } from "@wodzik/cubecore/core";
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { isRound, roundTurn } from "../../logic/coach/roundTurn";
-import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
-import { type Moment, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
+import { frameForBottom } from "../../logic/trainerCatalog";
+import { type Moment, answerVoice, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
 import { bottomColour } from "../../services/holdColour";
 import { solveTitle } from "../../logic/example/words";
 import { GoThrough } from "../example/Look";
 import { PRIMARY, QUIET } from "./parts";
 
-const colourOf = (f: Face) => BOTTOM_COLOURS.find(([x]) => x === f)!;
-
-/** The sides around you, left to right, the back last: turning the top round is a habit, so it is no answer. */
-function sidesFor(n: number): Face[] {
-  const { L, F, R, B } = frameForBottom(bottomColour("cross")).face;
-  return n === 2 ? [L, R] : [L, F, R, B].slice(0, n);
-}
-
-interface Answer {
-  id: string;
-  text: string;
-  give: () => void;
-}
-/** What is asked, the answers, and what skipping does; null: nothing is asked. */
-function asked(m: Moment, connected: boolean, look: () => void): { title: string; answers: Answer[]; skip: () => void } | null {
-  if (m.kind === "lesson")
-    return {
-      title: m.title,
-      answers: [
-        { id: "look", text: connected ? "Go through them on my cube" : "Go through them", give: look },
-        { id: "on", text: "Straight to the exercise", give: goOn },
-      ],
-      skip: goOn,
-    };
-  return null;
-}
-
 export default function SessionMoment() {
   const m = useSyncExternalStore(onSessionMoment, sessionMoment);
   // a new moment starts over: focus, and the turns so far
   if (m?.kind === "round") return <Round key={m.id} text={m.text} think={m.think} />;
-  return m && <Shown key={m.kind === "next" ? m.next.id : m.kind} m={m} />;
+  return m && <Shown key={m.kind === "next" ? m.id : m.kind} m={m} />;
 }
 
 /** Long enough to read ten words. */
@@ -78,25 +53,23 @@ function Round({ text, think }: { text: string; think: string }) {
   );
 }
 
+const HEAD = "max-w-[24ch] text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]";
 function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   const cube = useSmartCubeConnection();
   const failed = useSyncExternalStore(onSessionMoment, sessionFailed);
   const [turned, setTurned] = useState<{ face: string; done: number } | null>(null);
-  const main = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const connected = !!cube?.session;
   const [looking, setLooking] = useState(false);
-  const ask = asked(m, connected, () => setLooking(true));
-  const sides = ask ? sidesFor(ask.answers.length) : [];
   const capture = cube?.captureMoves;
 
+  /** What the big button says. */
+  const main = m.kind === "voice" ? "Yes" : m.kind === "lesson" ? (connected ? "Go through them on my cube" : "Go through them") : m.kind === "end" ? "Done" : "Start";
+  const go = () => (m.kind === "voice" ? answerVoice(true) : m.kind === "lesson" ? setLooking(true) : goOn());
+
   const act = useRef<(face: string) => void>(() => {});
-  act.current = (face) => {
-    if (!ask) return goOn();
-    const k = sides.indexOf(face as Face);
-    if (k < 0) ask.skip();
-    else ask.answers[k].give();
-  };
+  act.current = (face) => (m.kind === "voice" && face !== frameForBottom(bottomColour("cross")).face.D ? answerVoice(false) : go());
   useEffect(() => {
     if (!capture) return;
     const round = roundTurn(performance.now());
@@ -109,7 +82,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     return () => void release();
   }, [capture]);
   useEffect(() => {
-    (main.current ?? box.current)?.focus();
+    (button.current ?? box.current)?.focus();
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     return () => {
@@ -117,14 +90,14 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     };
   }, []);
 
-  // Escape, and the browser's back button (hooks/usePageHistory): skips a question, else the same as "Later"
+  // Escape, and the browser's back button (hooks/usePageHistory): back to the Coach page; past the solves, straight to the exercise
   const onKey = (e: KeyboardEvent) => {
     e.nativeEvent.stopPropagation();
     if (e.key !== "Escape") return;
-    if (ask) ask.skip();
+    if (m.kind === "lesson") goOn();
     else leave();
   };
-  const hint = !connected ? "" : ask ? `Turn the side of that colour all the way round. Any other side goes straight to the exercise.` : "Or turn one side of the cube all the way round.";
+  const hint = !connected ? "" : m.kind === "voice" ? "Bottom four times is yes, any other side four times is no." : "Bottom four times does the same.";
   return (
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
@@ -138,56 +111,55 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
                 </p>
               ))}
             </div>
+          ) : m.kind === "voice" ? (
+            <h2 className={HEAD}>Shall I talk to you while you practise?</h2>
           ) : m.kind === "lesson" ? (
-            <div className="flex max-w-[46ch] flex-col gap-3 text-[22px] leading-snug text-pretty text-gray-300">
-              {(m.reached || m.better) && <p>{[m.reached, m.better].filter(Boolean).join(" ")}</p>}
-              {m.why && <p className="text-white">{m.why}</p>}
-            </div>
-          ) : (
-            <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-300">{[m.reached, m.verdict, m.opening?.better].filter(Boolean).join(" ")}</p>
-          )}
-          {ask && (
             <>
-              <h2 className="max-w-[24ch] text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{ask.title}</h2>
-              {m.kind === "lesson" && (
-                <ul className="flex max-w-[52ch] flex-col gap-3">
-                  {m.moments.map((x) => (
-                    <li key={x.solveId} className="text-[18px] leading-snug text-pretty text-gray-200 sm:text-[22px]">
-                      {x.title}
-                      {x.timeMs !== null && <span className="block text-[15px] text-gray-400">{solveTitle(x.at, x.timeMs)}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Answers answers={ask.answers} sides={sides} turned={turned} />
+              <div className="flex max-w-[46ch] flex-col gap-3 text-[22px] leading-snug text-pretty text-gray-300">
+                {m.better && <p>{m.better}</p>}
+                {m.why && <p className="text-white">{m.why}</p>}
+              </div>
+              <h2 className={HEAD}>{m.title}</h2>
+              <ul className="flex max-w-[52ch] flex-col gap-3">
+                {m.moments.map((x) => (
+                  <li key={x.solveId} className="text-[18px] leading-snug text-pretty text-gray-200 sm:text-[22px]">
+                    {x.title}
+                    {x.timeMs !== null && <span className="block text-[15px] text-gray-400">{solveTitle(x.at, x.timeMs)}</span>}
+                  </li>
+                ))}
+              </ul>
             </>
-          )}
-          {m.kind === "next" && (
-            <div className="flex flex-col gap-3">
-              {m.opening?.why && <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-white">{m.opening.why}</p>}
-              <h2 className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">Next: {m.next.title}</h2>
-              <p className="max-w-[46ch] text-[18px] leading-snug text-gray-400">{m.next.goal}.</p>
-              {m.next.think && <p className="mt-3 max-w-[34ch] text-[22px] leading-snug text-pretty text-white sm:text-[28px]">{m.next.think}</p>}
-              {m.opening?.note && <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-400">{m.opening.note}</p>}
+          ) : (
+            <div className="flex flex-col gap-5">
+              <h2 className={HEAD}>{m.name}</h2>
+              {m.say && <p className="max-w-[34ch] text-[22px] leading-snug text-pretty text-white sm:text-[28px]">{m.say}</p>}
+              <p className="max-w-[40ch] text-[22px] leading-snug text-pretty text-gray-300">Goal: {m.goal}.</p>
+              {m.note && <p className="max-w-[46ch] text-[18px] leading-snug text-pretty text-gray-400">{m.note}</p>}
             </div>
           )}
           <div className="flex flex-col gap-3">
-            {(m.kind === "next" || m.kind === "end") && (
-              <button ref={main} className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={goOn}>
-                {m.kind === "end" ? "Done" : `Start ${m.next.title}`}
-              </button>
-            )}
-            <Hint text={hint} turned={ask ? null : turned} />
+            <button ref={button} className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={go}>
+              {main}
+            </button>
+            <Hint text={hint} turned={turned} />
             {failed && <p className="text-[18px] text-gray-200">That could not be opened. Try once more.</p>}
             {m.kind !== "end" && (
-              <div className="flex flex-wrap gap-2">
-                <button className={`${QUIET} ${m.kind === "next" || m.kind === "lesson" ? "-ml-3" : ""}`} onClick={() => end()}>
-                  Stop for today
-                </button>
-                {m.kind === "next" && (
-                  <button className={QUIET} onClick={leave}>
-                    Later
+              <div className="-ml-3 flex flex-wrap gap-2">
+                {m.kind === "voice" ? (
+                  <button className={QUIET} onClick={() => answerVoice(false)}>
+                    No
                   </button>
+                ) : (
+                  <>
+                    {m.kind === "lesson" && (
+                      <button className={QUIET} onClick={goOn}>
+                        Straight to the exercise
+                      </button>
+                    )}
+                    <button className={QUIET} onClick={() => end()}>
+                      Stop for today
+                    </button>
+                  </>
                 )}
               </div>
             )}
@@ -215,27 +187,5 @@ function Hint({ text, turned }: { text: string; turned: { done: number } | null 
       {text}
       {turned && <Quarters done={turned.done} />}
     </p>
-  );
-}
-
-function Answers({ answers, sides, turned }: { answers: readonly Answer[]; sides: readonly Face[]; turned: { face: string; done: number } | null }) {
-  return (
-    <ul className="flex flex-col gap-2">
-      {answers.map((c, k) => {
-        const [face, name, hex] = colourOf(sides[k]);
-        return (
-          <li key={c.id}>
-            <button onClick={c.give} className="flex min-h-16 w-full items-center gap-5 rounded-xl bg-white/[0.04] px-5 py-3 text-left text-[22px] leading-snug text-gray-100 hover:bg-white/[0.08] sm:text-[24px]">
-              <span className="flex w-20 shrink-0 flex-col items-center gap-1 text-[15px] text-gray-300">
-                <span aria-hidden className="size-8 rounded-md border border-black/40" style={{ background: hex }} />
-                {name}
-              </span>
-              <span className="min-w-0 flex-1">{c.text}</span>
-              {turned?.face === face && <Quarters done={turned.done} />}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

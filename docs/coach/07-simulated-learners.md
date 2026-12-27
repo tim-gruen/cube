@@ -285,6 +285,27 @@ The page's own patterns may only speak about that subject. About others it says 
 - These learners are uneven everywhere. There is no one weakness to find, so variety is worth much.
 - The coach spends 22 to 27 % of its days on one PLL, the oracle 0 to 1 %. `subjectsOf` credits a drill for one case with what the three dearest cases cost. Crediting it with its own case alone gave 2.08 instead of 2.03 s with `plain` before the last merge, which is too little to be sure. Not changed.
 
+### After the second critique
+
+The plan was changed: one algorithm takes five minutes at most and never the day, every set of solves has a mark, fast F2Ls only when the check-up names the hands. Same study, seconds won per solve in 56 days:
+
+| Solvers | Kind | Before | The coach now | Random drill | Random drill without fast F2Ls |
+|---|---|---|---|---|---|
+| 1 to 24 | plain | 2.04 | 2.09 | 2.10 | 2.05 |
+| 1 to 24 | other | 2.79 | 2.71 | 2.62 | 2.57 |
+| 25 to 72 | plain | not run | 2.11 | 1.95 | 1.90 |
+| 25 to 72 | other | not run | 2.71 | 2.44 | 2.39 |
+
+- **On the first 24 plain solvers it is a tie.** The other solver lost 0.08 s there against the plan before.
+- **On 48 new ones it is ahead**, by 0.16 ± 0.06 and 0.27 ± 0.09 s (standard error). These 48 were added after the first 24 had been seen.
+- **It wins by choosing, not by avoiding one drill.** The random drill was allowed fast F2Ls, which the coach no longer gives. Without them it does 0.05 s worse, and over all 72 the coach is ahead of it by 0.16 ± 0.05 s (53 of 72) and 0.26 ± 0.07 s (52 of 72).
+- Days on a single PLL: 26 % before, none now (plain).
+- Two variants were tried on solvers 25 to 72. A focus of 7 days instead of 14 gained 0.03 and 0.04 s, too little to change a rule for. A second F2L part beside the first gained nothing. Neither was adopted. A third (counting a stuck weakness at half its worth) was stopped before it had a result.
+- Solvers 1 to 72 are used up for choosing. A new plan has to be confirmed once on 73 to 144.
+- "Before" is measured with the simulator's fix (the easier steps of the lookahead drill were not practised in it), so it differs a little from the table above.
+
+This lead comes from a simulator whose learners share the coach's idea of what a drill trains. It says nothing yet about people.
+
 ## What this cannot tell
 
 - Whether real practice works, or how fast. Every learning number is assumed. Differences between plans are worth more than their seconds.
