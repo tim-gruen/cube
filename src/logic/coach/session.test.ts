@@ -131,6 +131,9 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
   // stopped after four tries: nothing learned from four
   expect(endText(plan([did(drill, 1, 4), solves]), 4 * MIN, null)).toEqual(["You did 4 of 12 F2Ls."]);
+  // what a title asks for is not what was done
+  const said = (title: string) => endText(plan([did({ ...drill, title }, 1, 4)]), 4 * MIN, null)[0];
+  expect(["12 solves without a mistake, slower is fine", "12 F2Ls in fewer turns", "12 fast F2Ls"].map(said)).toEqual(["You did 4 of 12 solves.", "You did 4 of 12 F2Ls.", "You did 4 of 12 F2Ls."]);
 });
 
 test("the guess: once, before the result of the solves, and the answer is what was measured", () => {

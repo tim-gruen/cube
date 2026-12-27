@@ -38,7 +38,7 @@ import { recentFacts, start, stop } from "../../services/focusSet";
 import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
-import { startSession } from "../../services/session";
+import { comesNext, startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
@@ -250,7 +250,7 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains) {
     );
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
-  const next = running ?? plan.blocks.find((b) => !isDone(b));
+  const next = comesNext(plan);
   return next && cube && !starter
     ? <NextBlock key={next.id} block={next} begun={plan.blocks.some((b) => b.startedAt !== null)} trains={trains} />
     : cube && !next && !starter ? <Offer trains={trains} quiet lead={<p className="pr-2 text-[18px] text-gray-300">Today's plan is done.</p>} />

@@ -85,6 +85,8 @@ function show(next: Moment | null): void {
 const lastDone = (p: StoredPlan) => Math.max(p.session?.startedAt ?? 0, ...p.blocks.map((b) => Math.max(b.startedAt ?? 0, b.lastAt ?? 0)));
 const spent = (p: StoredPlan, now = Date.now()) => spentMs(p, p.session?.startedAt ?? now, now);
 const next = (p: StoredPlan) => nextBlock(p, spent(p));
+/** What the button opens; null: today's session is done. */
+export const comesNext = next;
 
 /** For the button: not begun, under way, or done for today. */
 export function sessionState(p: StoredPlan): "new" | "open" | "done" {
