@@ -1,5 +1,5 @@
 /** The exercises that are not the timer: Lookahead, last layer, algorithms, turning, F2L cases, free and in a session. */
-import { BLOCKS, back, fresh, now, open, p, page, quarters, start, turn, way } from "./drive";
+import { BLOCKS, back, fresh, now, open, p, page, quarters, start, turn, way, held } from "./drive";
 
 const test = (id: string) => `[data-testid=${id}]`;
 const NEXT = test("next");
@@ -42,7 +42,6 @@ const cubeScramble = async () => {
   return quarters(await p.run(() => (document.querySelector("cube-scramble") as any).scramble as string));
 };
 /** As the page letters it for yellow at the bottom. */
-const held = (m: string) => (({ U: "D", D: "U", R: "L", L: "R", F: "F", B: "B" }) as Record<string, string>)[m[0]] + m.slice(1);
 
 /** Look, turn, result: of a case on the screen. */
 const onScreen = async (result: string[], prefix = "") => {
