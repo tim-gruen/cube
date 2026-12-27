@@ -273,9 +273,9 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "f2l-pauses": () => ({
     kind: "drill",
     how: [
-      "Turn the last three turns of a pair slower than the rest. Hold the cube steady.",
-      "Use them to look at the top and into the open slots. Look for the next corner, then for its edge.",
-      "Lost it? Do the next pair slower from its first turn.",
+      "Turn slower than you could, one turn a beat. Hold the cube steady.",
+      "In the last three turns of a pair, look at the top and into the open slots. Look for the next corner, then for its edge.",
+      "You do not see them? Stop until you do. The beat comes down by itself.",
     ],
     cue: "Once a pair is joined on top, stop watching it and look for the next corner.",
     exercise: { skill: "lookahead" },
@@ -693,7 +693,7 @@ export const NEXT = {
   inside: "You keep stopping inside a pair: go through it to its end before its first turn.",
   asked: "You keep losing the next pair: follow only its corner, and look for the edge in the last three turns.",
   change: "You keep stopping between the two: go through the second one to its end as well before you start.",
-  stop: "You keep stopping between pairs: turn the last three turns of a pair slower and find a corner in them.",
+  stop: "You keep stopping between pairs: do not watch the last three turns of a pair, find a corner in them.",
   slow: "You keep falling behind the beat: turn on every beat, also in pairs you know by heart.",
   turns: "Your F2Ls keep taking too many turns: take the pair that needs the fewest first.",
 };

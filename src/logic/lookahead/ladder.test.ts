@@ -297,8 +297,8 @@ describe("the one sentence after a missed try", () => {
   test("the same miss three times in ten is said to keep happening", () => {
     const [x] = said({ tries: 12, miss: 1, seed: 8, lostWay: { stop: 1 } }, 1);
     const text = (misses: (Miss | null)[]) => nextText({ verdict: x.v, step: "beat", row: x.row, statements: [], misses });
-    expect(text(["stop", null, "stop", null])).toMatch(/^Turn the last three/);
-    expect(text(["stop", null, "stop", "slow", "stop"])).toMatch(/^You keep stopping between pairs: turn/);
-    expect(text(["stop", null, "stop", ...Array(8).fill(null), "stop"])).toMatch(/^Turn/);
+    expect(text(["stop", null, "stop", null])).toMatch(/^Do not watch the last three/);
+    expect(text(["stop", null, "stop", "slow", "stop"])).toMatch(/^You keep stopping between pairs: do not/);
+    expect(text(["stop", null, "stop", ...Array(8).fill(null), "stop"])).toMatch(/^Do not/);
   });
 });

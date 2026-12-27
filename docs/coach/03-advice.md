@@ -19,7 +19,7 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | findings: disasters | After a mistake, stop for a moment and look | half | clean solves | `bad-solves`, or the part most time was lost in |
 | findings: fast-or-slow | Speed elsewhere will not make you steadier; this will | no | no | the entry of that part |
 | findings: first-pair | Find the first pair during inspection, keep your eyes on it | half | yes | `first-pair` |
-| findings: F2L pauses | Turn slower and never stop: look for the next pair | no | yes | `f2l-pauses` between pairs, `pair-stop` inside one |
+| findings: F2L pauses | Turn slower and never stop: look for the next pair | no | yes | the step of the lookahead drill you are at (`find-first`, `two-in-one`, `f2l-pauses`) between pairs, `pair-stop` inside one |
 | findings: a late pair | Slow down a little on the pair before it | half | yes | `late-pair` |
 | findings: back slots, one slot | Practise the two back slots alone | no | yes | `slot-slow` |
 | findings: F2L moves | Look up your longest pair cases | half | wrong one (beat drill) | `f2l-moves`, F2Ls that count moves |
@@ -38,7 +38,7 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | timer: a solve's takeaway | names the slip and one thing to do | yes | no | own texts, now only in the full analysis of one solve |
 | timer: patterns (`solveFeedback/advice`) | one cue each | yes | 5 of 13 | cue and exercise of the entry |
 | timer: a set missed by turning slowly | Turn at your normal speed. Slower turning only hides the wait. | no | – | cue of `f2l-pauses` |
-| lookahead drill | says why it stopped, never what to do | no | you are in it | `f2l-pauses`, `hidden-piece`, `rotations`, `late-pair` |
+| lookahead drill | says why it stopped, never what to do | no | you are in it | one sentence after a miss, `NEXT` in the catalogue |
 
 ## Mistakes, by cause
 
@@ -46,7 +46,7 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 
 | In the data | Entry | Practised with |
 |---|---|---|
-| turn taken back within the first two turns of a pair | `undo-start` | F2Ls to a beat |
+| turn taken back within the first two turns of a pair | `undo-start` | F2Ls with the next pair found first |
 | … later in the pair | `undo-inside` | F2Ls that count moves, no clock |
 | … in the cross | `cross-undo` | crosses |
 | OLL or PLL that breaks | `alg-wrong` with its name | first only the turns it goes wrong at, then all of it slowly; only clean ones count (skill `fix:`) |
@@ -107,3 +107,21 @@ Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
 - At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
 
 `basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, predicting the last turn, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.
+
+## The lookahead drill: three steps
+
+From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two pairs; then without a stop). Code: `logic/lookahead/steps`, `free`, `judge`.
+
+| Step | Entry | A try is missed by |
+|---|---|---|
+| Find first | `find-first` | a stop inside a pair (0.6 s more than an own turn), turns for nothing |
+| Two in one go | `two-in-one` | a stop before the second or the last pair (0.4 s more than an own turn), turns for nothing |
+| To the beat | `f2l-pauses` | a missed beat between pairs, turns for nothing, falling behind |
+
+- An own turn is the middle gap inside the pairs of the same try, so turning slowly is never taken for a stop.
+- Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
+- Whoever has turned to the beat before there were steps stays there.
+- Help (the bottom face four times) counts as missed: first where the pair is, then the way.
+- After a miss: one fact, one sentence (`logic/lookahead/next`). "Often", "you keep" only for a proven pattern, or the same miss three times in the newest ten.
+- The cube does not see eyes. No text says "you did not look".
+- "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.

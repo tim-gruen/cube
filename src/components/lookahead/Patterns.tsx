@@ -6,11 +6,14 @@
  * the counts are there all the same, and it says what is missing.
  */
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { MIN_F2LS, type Report } from "../../logic/f2lPatterns/patterns";
 import type { Source } from "../../logic/f2lPatterns/rows";
 import { NOT_HELD, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
+import { checkText, drillCheck } from "../../logic/lookahead/check";
+import { coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
+import { getTrainerAttempts } from "../../services/trainerStore";
 import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More, PRIMARY, QUIET, Section } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
@@ -69,12 +72,13 @@ export function Patterns({ onBack }: { onBack: () => void }) {
             <div className="flex flex-col gap-5">
               <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
               <button className={`${PRIMARY} self-start`} onClick={onBack}>
-                Start the beat
+                Start the drill
               </button>
             </div>
           )}
           {/* nothing to say above: the cases are the first thing to do */}
           {!statements.length && report.weak.length > 0 && cases}
+          <InSolves />
           {n > 0 && <Slots report={report} />}
           {(statements.length > 0 || !report.weak.length) && cases}
           {n > 0 && <Turns report={report} />}
@@ -82,6 +86,24 @@ export function Patterns({ onBack }: { onBack: () => void }) {
         </>
       )}
     </main>
+  );
+}
+
+/** Whether it helps where it counts; nothing until there is something to compare. */
+function InSolves() {
+  useEffect(() => openCoachData(), []);
+  const { all, allRead, done, total } = useSyncExternalStore(onCoachData, coachSnapshot);
+  const text = useMemo(() => {
+    const began = getTrainerAttempts().find((a) => a.type === "lookahead")?.endedAt;
+    const c = allRead && total > 0 && done === total && began !== undefined ? drillCheck(all, began, Date.now()) : null;
+    return c && checkText(c);
+  }, [all, allRead, done, total]);
+  if (!text) return null;
+  return (
+    <Section title="Since you began this drill">
+      <p className="max-w-prose text-[18px] leading-snug text-gray-100">{text.title}</p>
+      <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{text.line}</p>
+    </Section>
   );
 }
 
