@@ -25,12 +25,13 @@ import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId
 export const MIN_SIDE = 15;
 /**
  * And before anything is compared: evenings with it, and solves since. One
- * evening is one mood. 20 solves on three evenings find a wait that fell by
- * 30 % in 6 to 9 of 10 cases, and see one that is not there in about 1 of 15;
+ * evening is one mood. 18 solves are what three of the shortest evenings with
+ * slow solves leave. About 20 on three evenings find a wait that fell by
+ * 30 % in 6 to 8 of 10 cases, and see one that is not there in about 1 of 14;
  * 60 would find it in 9 of 10 and take three times as long
  * (scripts/compare-noise.ts, docs/coach/13-session.md).
  */
-export const COMPARE = { days: 3, solves: 20 };
+export const COMPARE = { days: 3, solves: 18 };
 /** Finding pairs without a clock is slow on purpose: a rise in its first days is the exercise, not a result. */
 const NEW_DAYS = 7;
 const SIDE = 100;
