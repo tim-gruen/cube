@@ -32,7 +32,7 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 - **Nothing moves** after 4 days of practice *and* 60 solves: the easier exercise. 4 more days without a change: another weakness. The critique asks for 4 days *or* 60 solves. We take both, because four days with three solves each show nothing. With 60 solves on each side a change of about 0.15 s in one wait can be seen.
 - **The part got better, the solves did not**, for 300 solves: another part. Ours.
 - **It came back** without practice, or the test failed: it goes first again.
-- The page leads with the largest change that is no luck (95 % interval). It never says the practice caused it.
+- The page leads with the largest change that may be said (`stats.ts` `clearly`: 1 in 100, read every evening). It never says the practice caused it.
 
 ## When practice is judged
 

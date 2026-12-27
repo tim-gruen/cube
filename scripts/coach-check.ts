@@ -1,14 +1,16 @@
 /**
- * Is the coach right? Three questions to it, each ONE command, with its table
+ * Is the coach right? Five questions to it, each ONE command, with its table
  * at the end (docs/coach/07-simulated-learners.md):
  *
  *   bun scripts/coach-check.ts names [plain|other]   one weakness of known size: which name does the coach give it, and when
  *   bun scripts/coach-check.ts calm  [plain|other]   solvers without a weakness: what is claimed all the same
  *   bun scripts/coach-check.ts plans [plain|other]   weeks of practice by the coach's plan, next to simpler plans (under 15 minutes)
+ *   bun scripts/coach-check.ts cured [plain|other]   one fault practised for weeks and cured, cured by half, or not: does the review see which, and on which evening (over an hour)
+ *   bun scripts/coach-check.ts calls [plain|other]   nobody changes and the review is read on 28 evenings: who hears "better" or "worse" at least once
  *
  *   --jobs 5       processes side by side
  *   --seeds 8      solvers for each line of the table
- *   --keep DIR     names, calm: keep the solves read, for asking again with other rules
+ *   --keep DIR     names, calm, cured, calls: keep the solves read, for asking again with other rules
  *
  * `plain` is the solver the rules were looked at with, `other` the one held
  * back. A seed gives the same result every time. DEV ONLY, no part of the tests.
@@ -16,9 +18,11 @@
 import "../src/testSetup";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { subjectsOf } from "../src/logic/coach/plan";
+import { practised, weekOf } from "../src/logic/coach/review";
 import type { SkillId } from "../src/logic/coach/types";
 import { countTopics } from "../src/logic/solveFeedback/patterns";
 import { type Policy, START, type Saved, addSolve, look, nothingSaved, run } from "../src/testing/coachRun";
+import { EVENINGS, FAULTS, LEFT, type Outcome, type Practice, everyDay, lateOn, lookAfter, plansOf, practise, unchanged } from "../src/testing/cured";
 import { type HumanSkills, humanAt, person } from "../src/testing/human";
 import { learner, leftOver, ratesOf } from "../src/testing/learner";
 import { rng } from "../src/testing/madeSolve";
@@ -42,7 +46,10 @@ const SOLVES = 300;
 const LOOKS = [50, 75, 100, 150, 200, 250, 300];
 const SIZES = [300, 600, 1200];
 
-type Task = { kind: "names"; seed: number; name: string; size: number } | { kind: "calm"; seed: number } | { kind: "plans"; seed: number; policy: Policy };
+const WEEKS = [1, 2, 4];
+const OUTCOMES = Object.keys(LEFT) as Outcome[];
+
+type Task = { kind: "cured"; seed: number; name: string } | { kind: "calls"; seed: number; form: number } | { kind: "names"; seed: number; name: string; size: number } | { kind: "calm"; seed: number } | { kind: "plans"; seed: number; policy: Policy };
 
 /** SOLVES solves, 15 a day, newest first; read as the app reads them. */
 function solvesOf(key: string, skills: HumanSkills, seed: number, facts: boolean): Saved & { all: Saved["facts"] } {
@@ -63,6 +70,32 @@ function solvesOf(key: string, skills: HumanSkills, seed: number, facts: boolean
   if (file) writeFileSync(file, JSON.stringify(out));
   return out;
 }
+/** One fault practised: what the review says of it, by outcome and weeks. */
+function curedWork(name: string, seed: number): Pick<Result, "said" | "first"> {
+  const file = KEEP && `${KEEP}/${model}-${name.replace(/\W+/g, "_")}-${seed}.json`;
+  const p: Practice = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : practise(FAULTS[name], seed, solverAt, nature);
+  if (file && !existsSync(file)) writeFileSync(file, JSON.stringify(p));
+  const say = (o: Outcome, evenings: number): Said => {
+    const { rows, now } = lookAfter(p, o, evenings);
+    const [x] = practised(plansOf(FAULTS[name], evenings), rows, now);
+    return x.verdict === "faster" ? "better" : x.stuck ? "no change" : "cannot tell";
+  };
+  const first = (o: Outcome) => Array.from({ length: 4 * EVENINGS }, (_, e) => e + 1).find((e) => say(o, e) === "better") ?? Infinity;
+  return { said: Object.fromEntries(OUTCOMES.flatMap((o) => WEEKS.map((w) => [`${o}${w}`, say(o, w * EVENINGS)]))), first: { cured: first("cured"), half: first("half") } };
+}
+const LOOKED = 28;
+/** Read on every evening: by subject, whether it ever said something, though nothing changed. */
+function callsWork(seed: number, form: number): Record<string, string[]> {
+  const file = KEEP && `${KEEP}/${model}-${form * 100}-${seed}.json`;
+  const all: Practice["before"] = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : unchanged(seed, form, solverAt, nature);
+  if (file && !existsSync(file)) writeFileSync(file, JSON.stringify(all));
+  const out: Record<string, string[]> = {};
+  const evenings = Array.from({ length: LOOKED }, (_, e) => ({ e: e + 1, ...lateOn(all, e + 1, everyDay) }));
+  for (const [name, fault] of Object.entries(FAULTS)) out[name] = evenings.map(({ e, rows, now }) => practised(plansOf(fault, e, everyDay), rows, now)[0].verdict).filter((v) => v === "faster" || v === "slower");
+  out["the last seven days"] = evenings.flatMap(({ rows, now }) => weekOf(rows, [], now).way ?? []);
+  return out;
+}
+type Said = "better" | "no change" | "cannot tell";
 /** What was known after `n` solves. */
 const after = (s: Saved, n: number): Saved => {
   const until = START + Math.floor((n - 1) / 15) * DAY + ((n - 1) % 15) * 50_000;
@@ -71,6 +104,8 @@ const after = (s: Saved, n: number): Saved => {
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 function work(t: Task): object {
+  if (t.kind === "cured") return { ...t, ...curedWork(t.name, t.seed) };
+  if (t.kind === "calls") return { ...t, calls: callsWork(t.seed, t.form) };
   const average = AVERAGES[t.seed % 3];
   if (t.kind === "plans") {
     const at = [14_000, 15_500, 17_500][t.seed % 3];
@@ -101,6 +136,8 @@ function tasksOf(): Task[] {
   if (study === "names") return seedsOf(Number(option("seeds", "6"))).flatMap((seed) => Object.keys(PLANTS).flatMap((name) => SIZES.map((size): Task => ({ kind: "names", seed, name, size }))));
   if (study === "calm") return seedsOf(Number(option("seeds", "60"))).map((seed) => ({ kind: "calm", seed }));
   if (study === "plans") return seedsOf(Number(option("seeds", "24"))).flatMap((seed) => POLICIES.map((policy): Task => ({ kind: "plans", seed, policy })));
+  if (study === "calls") return seedsOf(Number(option("seeds", "100"))).flatMap((seed) => FORMS.map((form): Task => ({ kind: "calls", seed, form })));
+  if (study === "cured") return seedsOf(Number(option("seeds", "40"))).flatMap((seed) => Object.keys(FAULTS).map((name): Task => ({ kind: "cured", seed, name })));
   return [];
 }
 
@@ -109,7 +146,9 @@ function tasksOf(): Task[] {
 const row = (cells: readonly (string | number)[]) => console.log(`| ${cells.join(" | ")} |`);
 const head = (cells: readonly string[]) => (row(cells), row(cells.map(() => "---")));
 type Look = { n: number; name: Name; skill: SkillId | null; fits: boolean; said: string[]; titles: string[]; others: Name[]; ms: number };
-type Result = { focus: (SkillId | null)[]; share: number; name: string; size: number; seed: number; average: number; policy: Policy; won: number; changes: number; looks: Look[]; topics: Record<string, number> };
+/** How far a day is off: a guess, so two are tried. */
+const FORMS = [0.02, 0.05];
+type Result = { said: Record<string, Said>; first: { cured: number | null; half: number | null }; form: number; calls: Record<string, string[]>;  focus: (SkillId | null)[]; share: number; name: string; size: number; seed: number; average: number; policy: Policy; won: number; changes: number; looks: Look[]; topics: Record<string, number> };
 
 function tables(all: Result[]): void {
   if (study === "names") {
@@ -129,6 +168,35 @@ function tables(all: Result[]): void {
         row([name, ...cells, PLANTS[name].drill ? mine.filter((r) => r.looks.at(-1)!.fits).length : "", half === Infinity ? "–" : half]);
       }
     }
+  }
+  if (study === "cured") {
+    const share = (rs: Result[], key: string, said: Said) => Math.round((100 * rs.filter((r) => r.said[key] === said).length) / rs.length);
+    console.log(`\nPercent of ${all.length / Object.keys(FAULTS).length} solvers told "better" / "no change" after ${WEEKS.join(", ")} weeks; the rest: cannot tell yet (${model})\n`);
+    head(["fault", ...OUTCOMES.flatMap((o) => WEEKS.map((w) => `${o}, ${w}`))]);
+    const line = (name: string, rs: Result[]) => row([name, ...OUTCOMES.flatMap((o) => WEEKS.map((w) => `${share(rs, `${o}${w}`, "better")} / ${share(rs, `${o}${w}`, "no change")}`))]);
+    for (const name of Object.keys(FAULTS)) line(name, all.filter((r) => r.name === name));
+    line("all", all);
+    console.log("\nFirst called better, on the evening (half of the solvers / 9 in 10; –: later than 20)\n");
+    head(["fault", "cured", "half cured"]);
+    const at = (rs: Result[], o: "cured" | "half", q: number) => {
+      const xs = rs.map((r) => r.first[o] ?? Infinity).sort((a, b) => a - b);
+      const x = xs[Math.ceil(xs.length * q) - 1];
+      return x === Infinity ? "–" : x;
+    };
+    const evening = (name: string, rs: Result[]) => row([name, ...(["cured", "half"] as const).map((o) => `${at(rs, o, 0.5)} / ${at(rs, o, 0.9)}`)]);
+    for (const name of Object.keys(FAULTS)) evening(name, all.filter((r) => r.name === name));
+    evening("all", all);
+  }
+  if (study === "calls") {
+    const n = all.length / FORMS.length;
+    console.log(`\nOf 100 people who do not change, so many hear "better" or "worse" at least once in ${LOOKED} evenings (${model}, ${n} people)\n`);
+    head(["subject", ...FORMS.map((f) => `form ±${f * 100} %`), "only better"]);
+    const names = Object.keys(all[0].calls);
+    const heard = (name: string, rs: Result[], what = "") => (100 * rs.filter((r) => r.calls[name].some((v) => !what || v === what)).length) / rs.length;
+    const of = (f: number) => all.filter((r) => r.form === f);
+    for (const name of names) row([name, ...FORMS.map((f) => heard(name, of(f)).toFixed(0)), (heard(name, all, "faster") + heard(name, all, "better")).toFixed(0)]);
+    const subjects = names.filter((x) => FAULTS[x]);
+    row(["one subject, on average", ...FORMS.map((f) => mean(subjects.map((x) => heard(x, of(f)))).toFixed(0)), mean(subjects.map((x) => heard(x, all, "faster"))).toFixed(0)]);
   }
   if (study === "calm") {
     const n = all.length;
@@ -176,7 +244,7 @@ if (args.includes("--worker")) {
 } else {
   if (KEEP) mkdirSync(KEEP, { recursive: true });
   const tasks = tasksOf();
-  if (!tasks.length) throw new Error("names, calm or plans?");
+  if (!tasks.length) throw new Error("names, calm, plans, cured or calls?");
   const began = Date.now();
   // what costs the most first, so that no process is left alone with it
   const order = tasks.map((_, i) => i).sort((a, b) => Number(isSlow(tasks[b])) - Number(isSlow(tasks[a])));

@@ -20,8 +20,8 @@ function rig(options: ConstructorParameters<typeof SimulatedCube>[0] = {}, proto
   cube.sendCommand({ type: "REQUEST_FACELETS" });
   const lose = (move: string) => cube.setStateSilently(applyMoves((cube as unknown as { state: Uint8Array }).state, move));
   const again = (move: string) => emit(cube, { type: "MOVE", timestamp: performance.now(), face: 0, direction: 0, move, localTimestamp: null, cubeTimestamp: null });
-  /** A turn the driver kept back: it has the time it came, `ago` ms before now. */
-  const keptBack = (move: string, ago: number) => emit(cube, { type: "MOVE", timestamp: performance.now() - ago, face: 0, direction: 0, move, localTimestamp: performance.now() - ago, cubeTimestamp: null });
+  /** A turn the driver kept back: it has the time it came. */
+  const keptBack = (move: string, came: number) => emit(cube, { type: "MOVE", timestamp: came, face: 0, direction: 0, move, localTimestamp: came, cubeTimestamp: null });
   const report = () => cube.sendCommand({ type: "REQUEST_FACELETS" });
   const inStep = () => statesEqual(session.state, (cube as unknown as { state: Uint8Array }).state);
   return { cube, session, turns, jumps, lose, again, keptBack, report, inStep };
@@ -68,11 +68,13 @@ describe("a turn that got lost", () => {
       const r = rig({}, "gan-gen4");
       r.cube.turn("B");
       r.lose("U R F' L");
+      // before the report, however long that takes to be read
+      const came = performance.now();
+      await wait(2);
       r.report();
-      const from = performance.now();
       await wait(late);
       r.again("U");
-      for (const m of ["R", "F'", "L"]) r.keptBack(m, performance.now() - from + 5);
+      for (const m of ["R", "F'", "L"]) r.keptBack(m, came);
       r.cube.turn("D");
       r.report();
       await settled();
