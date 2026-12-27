@@ -648,7 +648,7 @@ function Lookahead() {
     );
   }
 
-  if (patterns) return <Patterns onBack={() => (setPatterns(false), cube.connected && start())} />;
+  if (patterns) return <Patterns fromDrill={!asked?.patterns} onBack={() => (setPatterns(false), cube.connected && start())} />;
 
   // one sentence: of the set once it is done, else for the next try
   const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;

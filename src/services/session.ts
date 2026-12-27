@@ -44,7 +44,7 @@ import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
+import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { stop as putSetAway } from "./focusSet";
 import { setOpened } from "./practising";
@@ -317,6 +317,8 @@ function look(): void {
   const done = doneIn(p);
   const was = known;
   known = { day: p.day, done };
+  // Practised in another tab: that one leads on. Two would both speak and open the next block, and what is said here is out of date.
+  if (changedElsewhere()) return void (moment && show(null));
   if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
