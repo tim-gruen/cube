@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, coachProgressChanged, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
+import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
 import { end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { setAttemptRunning } from "./attemptState";
@@ -168,3 +168,17 @@ test("no solve is looked at while a clock runs", async () => {
   while (!(await lessonFor(pauses, false)).moments.length) await settle();
   forgetLesson();
 }, 120_000);
+
+test("a block finished in another tab is that tab's to go on from", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 19, passed: 19, target: 20 }, solves], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  // what the other tab stored, and how this one hears of it
+  const text = JSON.parse(localStorage.getItem(COACH_KEY)!);
+  Object.assign(text.plans[0].blocks[0], { done: 20, passed: 20, lastAt: Date.now() });
+  localStorage.setItem(COACH_KEY, JSON.stringify(text));
+  heardFromOtherTab();
+  await settle();
+  expect(todaysBlock("x")!.done).toBe(20);
+  expect(sessionMoment()).toBeNull();
+  expect(opened).toEqual([]);
+  expect(todaysPlan()!.blocks[1].startedAt).toBeNull();
+});

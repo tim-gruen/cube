@@ -100,6 +100,19 @@ export function onCoachPlanChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 export const coachPlanVersion = () => version;
+let elsewhere = false;
+/** While listeners are told: the change was made in another tab of the site. */
+export const changedElsewhere = (): boolean => elsewhere;
+/** Another tab stored a change. */
+export function heardFromOtherTab(): void {
+  memory = null;
+  elsewhere = true;
+  try {
+    notify();
+  } finally {
+    elsewhere = false;
+  }
+}
 
 // ─── goal, minutes, plans ───
 
@@ -330,9 +343,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   queueMicrotask(dropOldSet);
   // another tab
   window.addEventListener("storage", (e) => {
-    if (e.key !== COACH_KEY) return;
-    memory = null;
-    notify();
+    if (e.key === COACH_KEY) heardFromOtherTab();
   });
 }
 
