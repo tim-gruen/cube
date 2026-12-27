@@ -8,6 +8,8 @@ import { NEXT, PRACTICE_IDS, type PracticeRef, howTo, instruction, skillOf } fro
 const REFS: PracticeRef[] = [
   ...PRACTICE_IDS.map((id): PracticeRef => ({ id })),
   { id: "case-slow", kind: "pll", name: "T" },
+  { id: "case-new", kind: "oll", name: "OLL 44" },
+  { id: "case-new", kind: "pll", name: "Ga" },
   { id: "case-long", kind: "f2l", name: "F2L 5" },
   { id: "case-late", kind: "f2l", name: "F2L 5", slots: ["BL"] },
   { id: "alg-wrong", kind: "oll", name: "OLL 33" },

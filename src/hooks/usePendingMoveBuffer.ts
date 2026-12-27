@@ -36,26 +36,33 @@ export interface PendingMoveBuffer {
    */
   flush: (deliver: (move: string, timestamp: number) => boolean) => void;
   clear: () => void;
+  /** The move just submitted was the attempt's last: keep what comes from here to the next flush. The phase says so only after the next render, and a turn can be sooner. */
+  ended: () => void;
 }
 
 export function usePendingMoveBuffer(phase: Phase): PendingMoveBuffer {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const endedRef = useRef(false);
   const pendingRef = useRef<Array<{ move: string; timestamp: number }>>([]);
   // Stable identity so pages can list it in effect deps / callbacks freely.
   const apiRef = useRef<PendingMoveBuffer | null>(null);
   if (!apiRef.current) {
     apiRef.current = {
       capture: (move, timestamp) => {
-        if (phaseRef.current !== "done" && phaseRef.current !== "idle") return false;
+        if (!endedRef.current && phaseRef.current !== "done" && phaseRef.current !== "idle") return false;
         pendingRef.current.push({ move, timestamp });
         return true;
       },
       flush: (deliver) => {
+        endedRef.current = false;
+        // the reset just before is not rendered yet: a turn coming in till then belongs to this attempt, not behind it
+        phaseRef.current = "setup";
         const pending = pendingRef.current;
         pendingRef.current = [];
         for (let i = 0; i < pending.length; i++) {
           if (!deliver(pending[i].move, pending[i].timestamp)) {
+            endedRef.current = true;
             // Retain the undelivered tail — note capture() may have appended
             // NEW moves to pendingRef during delivery (it's a fresh array).
             pendingRef.current = [...pending.slice(i + 1), ...pendingRef.current];
@@ -65,6 +72,9 @@ export function usePendingMoveBuffer(phase: Phase): PendingMoveBuffer {
       },
       clear: () => {
         pendingRef.current = [];
+      },
+      ended: () => {
+        endedRef.current = true;
       },
     };
   }

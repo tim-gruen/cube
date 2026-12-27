@@ -13,7 +13,8 @@
  * Pure.
  */
 
-import type { TurnTrace } from "./turns";
+import { type Part, type TurnTrace, isRealPart, partAround } from "./turns";
+import type { WeakTurn } from "./weakTurn";
 
 export const MIN_EVEN = 5;
 const RECENT = 12;
@@ -47,4 +48,16 @@ export function slowTurn(traces: readonly TurnTrace[], tokens: readonly string[]
     .filter(({ g, i }) => over(g, i, usualMs) && seen.filter((s) => over(s[i], i, median(s.filter((x) => x > 0)))).length >= seen.length * SHARE)
     .sort((a, b) => b.g - allowed(b.i, usualMs) - (a.g - allowed(a.i, usualMs)))[0];
   return slow ? { state: "slow", at: slow.i, gaps, usualMs, overMs: slow.g - allowed(slow.i, usualMs), tries: seen.length } : { state: "even", gaps, usualMs, tries: seen.length };
+}
+
+/** What goes wrong comes before what is slow; a stop is seen better in the line. */
+export const saysWrong = (weak: WeakTurn, slow: SlowTurn): boolean => weak.state === "slip" || weak.state === "spread" || (weak.state === "stall" && slow.state !== "slow");
+
+/** The turns worth practising alone: around the one it breaks at, else around the slow one. Null: none, or nearly the whole algorithm. `weak` null: not known yet. */
+export function toPractise(tokens: readonly string[], weak: WeakTurn | null, slow: SlowTurn): { part: Part; at: number } | null {
+  if (!weak) return null;
+  const at = saysWrong(weak, slow) ? ("at" in weak ? weak.at : null) : slow.state === "slow" ? slow.at : null;
+  if (at === null) return null;
+  const part = partAround(tokens, at);
+  return isRealPart(tokens, part) ? { part, at } : null;
 }

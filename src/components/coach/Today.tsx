@@ -1,8 +1,9 @@
 /**
  * Today's plan: a short list and one button. It starts the session, which then
  * leads from block to block by itself (services/session), or goes on with it.
- * The reason is given only for the block that is next. Another one can be
- * started from its row; nothing has to be ticked off.
+ * The reason is given only for the block that is next, and for a case to
+ * learn, which has nothing to do with the weakness of the day. Another one can
+ * be started from its row; nothing has to be ticked off.
  */
 
 import { useState } from "react";
@@ -85,7 +86,7 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
               <div className={`flex min-w-0 flex-col gap-0.5 ${on ? "flex-1" : ""}`}>
                 <span className={`text-lg leading-snug ${on ? "font-semibold text-white" : isDone(b) ? "text-gray-400" : "text-gray-200"}`}>{b.title}</span>
                 {!isDone(b) && <span className="text-[15px] text-gray-400">{b.goal}.</span>}
-                {on && (b.intro || b.why) && <span className="text-[15px] text-gray-400">{[b.intro, whys.get(practiceKey(b)) ?? b.why].filter(Boolean).join(" ")}</span>}
+                {(on || (b.skill.startsWith("learn:") && !isDone(b))) && (b.intro || b.why) && <span className="text-[15px] text-gray-400">{[b.intro, whys.get(practiceKey(b)) ?? b.why].filter(Boolean).join(" ")}</span>}
                 <span className="text-[15px]">
                   <Count b={b} />
                 </span>

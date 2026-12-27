@@ -8,7 +8,7 @@
  * (overhead over optimal) is a stored fact, not a later re-computation.
  */
 
-import type { FlowTry } from "../logic/algDrill/flow";
+import type { FlowTry, PllFlowTry } from "../logic/algDrill/flow";
 import type { LastTurn } from "../logic/algDrill/lastTurn";
 import type { MoveRecord } from "./session";
 import type { RotationRecord } from "./solve";
@@ -55,7 +55,8 @@ export type TrainerType =
   /** One repetition of a few turns (components/turning/TurnDrill): `caseName` the turns, `slot` the part of the drill ("slow", "faster", "inside"). */
   | "turns"
   | "ll-see"
-  | "ll-flow";
+  | "ll-flow"
+  | "ll-flow-pll";
 
 export interface TrainerAttempt {
   id: string;
@@ -153,6 +154,8 @@ export interface TrainerAttempt {
   twoSteps?: true;
   /** ll-flow: the stop before the OLL (logic/algDrill/flow). */
   flow?: FlowTry;
+  /** ll-flow-pll: the stop before the PLL. */
+  pllFlow?: PllFlowTry;
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;

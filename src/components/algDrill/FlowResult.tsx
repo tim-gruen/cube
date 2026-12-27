@@ -1,8 +1,8 @@
-/** "From the last pair into the OLL": how long it stopped, what the edges on top were, and how it goes over many. */
+/** "From the last pair into the OLL", "From the OLL into the PLL": how long it stopped, what there was to see before, and how it goes over many. */
 
 import { useMemo } from "react";
 import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
-import { type EdgeShape, type FlowTry, flowParts, flowPasses, sideDoneFrom } from "../../logic/algDrill/flow";
+import { type CornerShape, type EdgeShape, type FlowTry, type PllFlowTry, cornersOf, flowParts, flowPasses, seamOf, sideDoneFrom } from "../../logic/algDrill/flow";
 import { judgedTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { viewOf } from "../../logic/recognition/cues";
@@ -15,9 +15,13 @@ import { CueCube } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const EDGES: Record<EdgeShape, string> = { none: "a dot, no edge", line: "a line", corner: "an L", all: "a cross" };
+const CORNERS: Record<CornerShape, string> = { right: "solved", neighbours: "an adjacent swap", diagonal: "a diagonal swap" };
+const PART = { f2l: "Last pair", oll: "OLL", pll: "PLL" } as const;
+/** The stickers to look at: the edges on top; the corners in front and on the right. */
+const LOOK_AT = { oll: [1, 3, 4, 5, 7], pll: [9, 11, 12, 14] };
 
 interface Props {
-  t: FlowTry;
+  t: FlowTry | PllFlowTry;
   moves: readonly { move: string; at: number }[];
   /** The cube before the first turn. */
   state: State;
@@ -27,54 +31,63 @@ interface Props {
 
 export function FlowResult({ t, moves, state, frame, mark }: Props) {
   const passed = flowPasses(t, mark);
-  const parts = useMemo(() => flowParts(t, moves), [t, moves]);
-  // the top as the pair left it, from the side the OLL was done
+  const { first, stages, name, waitMs, afterTop, twoSteps } = useMemo(() => seamOf(t), [t]);
+  const kind = stages[1];
+  const parts = useMemo(() => flowParts({ first, stages, waitMs }, moves), [first, stages, waitMs, moves]);
+  // the top as the first part left it, from the side the second was done
   const seen = useMemo(() => {
     const turns = moves.map((m) => m.move);
-    const hold = (t.oll && sideDoneFrom("oll", t.oll, turns.slice(t.pairTurns, t.ollTurns), frame)) || frame;
-    return { hold, view: viewOf(applyMoves(state, turns.slice(0, t.pairTurns).join(" ")), hold) };
-  }, [t, moves, state, frame]);
-  const colours = [
-    ["Last pair", shadesOf("f2l")[0]],
-    ["OLL", shadesOf("oll")[0]],
-  ] as const;
+    const end = "pll" in t ? t.pllTurns : t.ollTurns;
+    const hold = (name && sideDoneFrom(kind, name, turns.slice(first, end), frame)) || frame;
+    return { hold, view: viewOf(applyMoves(state, turns.slice(0, first).join(" ")), hold) };
+  }, [t, name, kind, first, moves, state, frame]);
+  const title = name && kind === "pll" ? `PLL ${name}` : name;
   return (
     <div className="flex flex-col gap-6" data-testid="result" data-passed={passed}>
       <div>
-        <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{t.oll === null ? "The pair did the OLL as well" : `${judgedTime(t.waitMs!, mark)} before the OLL`}</p>
-        {t.oll && (
+        <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">
+          {name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : `${judgedTime(waitMs!, mark)} before the ${PART[kind]}`}
+        </p>
+        {title && (
           <p className="mt-2 text-[18px] text-gray-300 tabular-nums">
-            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {t.oll}. Up to {seconds(mark)} counts.
+            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {title}. Up to {seconds(mark)} counts.
           </p>
         )}
       </div>
-      <div className="grid grid-cols-[7rem_1fr] items-center gap-5" data-testid="edges" data-edges={t.edges}>
-        <CueCube kind="oll" view={seen.view} frame={seen.hold} marked={[1, 3, 4, 5, 7]} className="w-full" />
-        <div className="max-w-[32ch] text-pretty">
-          <p className="text-[22px] text-gray-100">
-            The edges on top were: <span className="font-semibold">{EDGES[t.edges]}</span>.
-          </p>
-          {!passed && <p className="mt-1 text-[18px] text-gray-300">{t.afterTop ? "You turned the top first and looked then. Decide where it goes, then turn it once." : "Did you know it before the pair went in?"}</p>}
+      {(kind === "oll" || name) && (
+        <div className="grid grid-cols-[7rem_1fr] items-center gap-5" data-testid={kind === "oll" ? "edges" : "corners"} data-shape={"pll" in t ? cornersOf(name!) : t.edges}>
+          <CueCube kind={kind} view={seen.view} frame={seen.hold} marked={LOOK_AT[kind]} className="w-full" />
+          <div className="max-w-[32ch] text-pretty">
+            <p className="text-[22px] text-gray-100">
+              {kind === "oll" ? "The edges on top were: " : "The corners were: "}
+              <span className="font-semibold">{"pll" in t ? CORNERS[cornersOf(name!)] : EDGES[t.edges]}</span>.
+            </p>
+            {!passed && (
+              <p className="mt-1 text-[18px] text-gray-300">
+                {afterTop ? "You turned the top first and looked then. Decide where it goes, then turn it once." : kind === "oll" ? "Did you know it before the pair went in?" : "Did you know it when the OLL ended?"}
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       <div className="flex max-w-xl flex-col gap-2">
         <SolveLine
-          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: judgedTime(t.waitMs!, mark) }) }))}
-          description={`${seconds(parts.at(-1)!.to)} in all${t.waitMs === null ? "" : `, ${seconds(t.waitMs)} between the pair and the OLL`}`}
+          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: judgedTime(waitMs!, mark) }) }))}
+          description={`${seconds(parts.at(-1)!.to)} in all${waitMs === null ? "" : `, ${seconds(waitMs)} between the ${stages[0] === "f2l" ? "pair" : "OLL"} and the ${PART[kind]}`}`}
         />
         <ul className="flex flex-wrap gap-x-5 text-[15px] text-gray-400">
-          {colours.map(([label, colour]) => (
-            <li key={label} className="flex items-center gap-2">
-              <span className="size-3 rounded-sm" style={{ background: colour }} aria-hidden /> {label}
+          {stages.map((s) => (
+            <li key={s} className="flex items-center gap-2">
+              <span className="size-3 rounded-sm" style={{ background: shadesOf(s)[0] }} aria-hidden /> {PART[s]}
             </li>
           ))}
         </ul>
       </div>
-      {t.twoSteps && t.oll && (
+      {twoSteps && name && (
         <p className="flex flex-wrap items-center gap-x-3 text-[18px] text-gray-300">
-          You did {t.oll} in two steps. One algorithm does it.
-          <button className={QUIET} onClick={() => openDrill({ group: "oll", caseName: t.oll! })}>
-            Learn {t.oll}
+          You did {title} in two steps. One algorithm does it.
+          <button className={QUIET} onClick={() => openDrill({ group: kind, caseName: name })}>
+            Learn {title}
           </button>
         </p>
       )}
@@ -82,23 +95,27 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
   );
 }
 
-/** Over many: the stop, and the pair before it, which must not get slower for it. */
-export function FlowTrend({ attempts, mark }: { attempts: readonly TrainerAttempt[]; mark: number }) {
-  const mine = attempts.filter((a) => a.type === "ll-flow" && !a.retry && a.flow);
+/** Over many: the stop, and the part before it, which must not get slower for it. */
+export function FlowTrend({ kind, attempts, mark }: { kind: "oll" | "pll"; attempts: readonly TrainerAttempt[]; mark: number }) {
+  const mine = attempts.flatMap((a) => {
+    const t = kind === "oll" ? a.flow : a.pllFlow;
+    return t && !a.retry ? [{ ...seamOf(t), moves: a.moves }] : [];
+  });
   const last = mine.slice(-10);
   if (last.length < 3) return null;
-  const waits = trend(mine.map((a) => a.flow!.waitMs ?? undefined));
-  const perTurn = trend(mine.flatMap((a) => (a.flow!.pairTurns > 1 ? [a.moves[a.flow!.pairTurns - 1].relativeMs / (a.flow!.pairTurns - 1)] : [])));
+  const waits = trend(mine.map((a) => a.waitMs ?? undefined));
+  const perTurn = trend(mine.flatMap((a) => (a.first > 1 ? [a.moves[a.first - 1].relativeMs / (a.first - 1)] : [])));
   const slower = perTurn.now !== null && perTurn.before !== null && perTurn.now > perTurn.before * 1.15;
+  const before = kind === "oll" ? "pair" : "OLL";
   return (
     <div className="flex flex-col gap-2 max-w-[46ch] text-pretty text-[18px] text-gray-300" data-testid="flow-trend">
       <p>
         <span className="font-semibold text-white">
-          {last.filter((a) => flowPasses(a.flow!, mark)).length} of the last {last.length} without a longer stop.
+          {last.filter((a) => flowPasses(a, mark)).length} of the last {last.length} without a longer stop.
         </span>{" "}
-        {waits.now !== null && `Between the pair and the OLL you usually stop for ${seconds(waits.now)}${waits.before !== null ? `, over the ten before it was ${seconds(waits.before)}` : ""}.`}
+        {waits.now !== null && `Between the ${before} and the ${PART[kind]} you usually stop for ${seconds(waits.now)}${waits.before !== null ? `, over the ten before it was ${seconds(waits.before)}` : ""}.`}
       </p>
-      {slower && <p>Your last pair got slower meanwhile. Turning it evenly is fine, stopping in it is not.</p>}
+      {slower && <p>Your {kind === "oll" ? "last pair" : "OLL"} got slower meanwhile. Turning it evenly is fine, stopping in it is not.</p>}
     </div>
   );
 }

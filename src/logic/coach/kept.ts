@@ -9,6 +9,8 @@
  * and five tries are ours: with five tries somebody at 7 in 10 passes 5 of 6
  * tests, somebody at 3 in 10 one of 6 (kept.test.ts).
  *
+ * A case that is being learned comes back by days of its own (coach/lessons).
+ *
  * Pure.
  */
 
@@ -47,7 +49,7 @@ export function pastOf(history: readonly StoredPlan[], day: string): Map<SkillId
 export function testFor(history: readonly StoredPlan[], day: string, not: readonly SkillId[]): StoredBlock | null {
   const due = [...pastOf(history, day)]
     .map(([skill, x]) => ({ skill, x, days: daysBetween(x.practice.day, day) }))
-    .filter(({ skill, x, days }) => !x.test && isPassed(x.practice.b) && days >= TEST_AFTER && days <= TOO_OLD && !not.includes(skill) && x.practice.b.spec.type !== "solves")
+    .filter(({ skill, x, days }) => !x.test && isPassed(x.practice.b) && days >= TEST_AFTER && days <= TOO_OLD && !not.includes(skill) && x.practice.b.spec.type !== "solves" && !skill.startsWith("learn:"))
     .sort((a, b) => b.days - a.days)[0];
   if (!due) return null;
   const { part, title, goal, spec, how, skill } = due.x.practice.b;

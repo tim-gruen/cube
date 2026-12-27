@@ -25,7 +25,8 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | findings: F2L moves | Look up your longest pair cases | half | wrong one (beat drill) | `f2l-moves`, F2Ls that count moves |
 | findings: F2L speed | Repeat your most common cases until they run | no | wrong one (beat drill) | `f2l-speed`, fast F2Ls |
 | findings: cross stop | Plan the cross to its last move, turn it in one go | half | yes | `cross-stops` |
-| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see` |
+| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see`, and `pll-before` once pictures go fast enough |
+| findings: a case done with two algorithms | Learn its one algorithm, from memory, and come back to it | no | yes | `case-new` |
 | findings: cross moves | Look for one shorter way when it is over 7, or one over the shortest | half | yes | `cross-moves` |
 | findings: U turns | Decide the U turn while the algorithm before it runs | half | wrong one for the last turn | `auf-before`, or `auf-last` when most of it is at the end |
 | findings: a slow case | Drill it until it runs without a stop, or find a better algorithm | half | yes | `case-slow`; `case-long` when a pair takes a detour |
@@ -135,6 +136,8 @@ Steps to the first pair (`crossTraining/climb`): one corner, a corner and its ed
 - Lookahead: slow down the last three moves of a pair and look for the next one, keep the cube still ([Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). One move per beat, corner first, then its edge ([Cubefreak, lookahead](https://defhacks.github.io/cubefreak-mirror/speed/articles/lookahead.html)).
 - Cross with closed eyes until there are no mistakes; PLL from two sides ([Cubefreak, tips](https://defhacks.github.io/cubefreak-mirror/speed/articles/tips.html)).
 - The last pair into the OLL, edges first: dot, line, L or cross (`oll-before`; [Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). Cubefreak finds an OLL very hard to foresee, see 10-last-layer.md.
+- The corners of the PLL in the last three turns of the OLL (`pll-before`): a rule of thumb, the same framework one step later. Not named by a source we read.
+- One new case at a time, read three times, then from memory, again after 1, 3 and 7 days (`case-new`): spaced practice helps in general (S30 in 01-research.md); the days and counts are rules of thumb.
 - PLL from two sides, corners first (`pll-see`; [Sarah Strong](https://sarah.cubing.net/3x3x3/pll-recognition-guide)). The cue for each picture is computed.
 - The last turn from one sticker before the PLL starts (`auf-last`; [McNeill](https://www.jaydenmcneillcubing.com/blog/blog-post-five-7llsk)). Which sticker is computed for the algorithm in use.
 - One corner first, then its edge, then the pair, with closed eyes (`first-corner`, `first-edge`): T1, T10 and T16 in 06-coaching-evidence.md.
