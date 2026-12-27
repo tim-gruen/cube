@@ -239,17 +239,17 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const usualPer = per.f2l_turn / t.f2lMoves;
   add("f2l-moves", moves, t.f2lMoves, 3, {
     part: "f2l_turn",
-    title: `Your F2L takes ${mMoves.toFixed(0)} moves, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
+    title: `Your F2L takes ${mMoves.toFixed(0)} turns, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
     how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
-    evidence: [`About ${t.f2lMoves.toFixed(0)} moves are ${at}, and each one takes you ${s2(mPer)}.`],
+    evidence: [`About ${t.f2lMoves.toFixed(0)} turns are ${at}, and each one takes you ${s2(mPer)}.`],
   });
   add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
     part: "f2l_turn",
-    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} moves a second.`,
+    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} turns a second.`,
     how: { id: "f2l-speed" },
     effectMs: (mPer - usualPer) * mMoves,
-    evidence: [`A move takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each move, so it does not come from making many of them.`],
+    evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each turn, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
@@ -267,7 +267,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
   add("cross-moves", cMoves, t.crossMoves, 1, {
     part: "cross",
-    title: `Your cross takes ${mean(cMoves).toFixed(1)} moves.`,
+    title: `Your cross takes ${mean(cMoves).toFixed(1)} turns.`,
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],

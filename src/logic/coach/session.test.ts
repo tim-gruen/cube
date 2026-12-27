@@ -93,9 +93,9 @@ test("a step moves one thing, and what is asked is said the same way as in the p
   }
   const cross = draftBlock("cross", { rows: [], level: 12, history: [] }).spec;
   expect(cross).toMatchObject({ level: 5, maxPauseMs: 600 });
-  expect(stepSpec(cross, "easier", 12)).toMatchObject({ spec: { level: 4, maxPauseMs: 600 }, words: "the crosses are one move shorter" });
+  expect(stepSpec(cross, "easier", 12)).toMatchObject({ spec: { level: 4, maxPauseMs: 600 }, words: "the crosses are one turn shorter" });
   // length first, then time
-  expect(stepSpec(cross, "harder", 12)).toMatchObject({ spec: { level: 6, maxPauseMs: 600 }, words: "the crosses are one move longer" });
+  expect(stepSpec(cross, "harder", 12)).toMatchObject({ spec: { level: 6, maxPauseMs: 600 }, words: "the crosses are one turn longer" });
   expect(stepSpec({ ...cross, level: 6 } as BlockSpec, "harder", 12)).toMatchObject({ spec: { level: 6, maxPauseMs: 500 }, words: "a stop may last 0.5 s" });
   // timed solves are the test, the lookahead drill has its own beat, a slow drill has no mark
   expect([solves.spec, drill.spec, draftBlock("fix:pll:T", { rows: [], level: 12, history: [] }).spec].map((x) => stepSpec(x, "easier", 12))).toEqual([null, null, null]);

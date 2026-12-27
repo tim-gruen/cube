@@ -14,6 +14,7 @@ import { mergeBackup, newAttempts } from "../logic/backupMerge";
 import { migrateAlgorithmStorage, resetAlgorithmStorageMigration } from "./algGroupRegistry";
 import { attemptRecords, recordDb, solveRecords } from "./db";
 import { type RecordName, isQuotaError } from "./dbRecords";
+import { CHECKUP_KEY, mergedCheckups } from "./checkup";
 import { clearStoredFacts } from "./insightStore";
 import { ORIENTATION_BACKUP_KEY, allOrientationTracks, clearOrientationTracks, importOrientationTracks, pruneOrientationTracks } from "./orientationTracks";
 import { getSessions } from "./solveStore";
@@ -43,6 +44,8 @@ const KEY_PREFIXES = [
   "nact_coach",
   "nact_voice",
   "nact_lookahead",
+  // the check-ups (services/checkup)
+  "nact_checkup",
   // the trainers' settings and levels, the focus set and its marks, what was said about the solves, the other blindfold times
   "nact_trainers",
   "nact_focus_set",
@@ -191,7 +194,7 @@ export interface MergeCounts {
 }
 
 /**
- * The backup's solves, trainer attempts and gyro tracks are added to the ones
+ * The backup's solves, trainer attempts, check-ups and gyro tracks are added to the ones
  * here (logic/backupMerge: a session of the same name is taken as this one);
  * every other key here stays.
  */
@@ -212,6 +215,8 @@ export async function mergeBackupFile(text: string): Promise<MergeCounts> {
     }
     throw err;
   }
+  const checked = mergedCheckups(data[CHECKUP_KEY]);
+  if (checked) write(CHECKUP_KEY, checked);
   await takeTracks(data);
   return { added: r.added, skipped: r.skipped, invalid: r.invalid, sessionsAdded: r.sessionsAdded, attemptsAdded: attempts.length };
 }

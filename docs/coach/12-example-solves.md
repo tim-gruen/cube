@@ -77,11 +77,11 @@ So it is **shorter than a real solve in F2L**, by about 6 turns, and turns the c
 
 ## Which pair was taken
 
-An easier pair was passed over only when **all** of this is true: both its pieces on top; at most 7 turns; at least 3 fewer than the pair taken, as it was really turned; and the F2L as a whole at least 2 turns longer without it. The pair taken gets the credit for what it set up.
+An easier pair was passed over only when **all** of this is true: both its pieces on top; at most 7 turns; at least 3 fewer than the pair taken, as it was really turned; and the F2L as a whole at least 2 turns longer without it, whichever order the other pairs then go in. The pair taken gets the credit for what it set up. All of it as the cube was held, where the gyroscope knows it. (Without trying every order, 9 of 92 made-up blames were for a choice that was as good.) The page says "ready" for a joined pair or one of at most 4 turns, else "easier", and gives no count for the whole F2L: next to the turns of the two pairs it only confused.
 
 A habit is named (F2L patterns, Coach) only after 20 such pairs, with at least 8 passed over, more than 25 % of them or one kind clearly more than the others (p < 0.01, corrected for all the questions), at least 0.3 turns an F2L, and still there in the newest F2Ls. Kinds: any, those at the back, the joined ones, the whole cube turned instead.
 
-Planted in made-up F2Ls, found in so many of 8 histories, at 60 / 120 / 250 F2Ls: always front slots first 1 / 5 / 8; never the joined pair 3 / 7 / 8; any pair at random 3 / 3 / 7. Nothing planted, or only a taste: 0 false in 120 histories.
+Planted in made-up F2Ls, found in so many of 8 histories, at 60 / 120 / 250 F2Ls: always front slots first 0 / 1 / 8; never the joined pair 1 / 7 / 7; any pair at random 0 / 0 / 5. Nothing planted, or only a taste: 0 false in 24 histories at each size. (Before every order was tried: 1 / 5 / 8, 3 / 7 / 8, 3 / 3 / 7. It takes longer to say so now, and blames nobody whose choice was as good.)
 
 **Do not expect it often.** In made-up F2Ls an easy pair of this kind is there about every second time; the count in `insights/pairChoice.ts` found 14 of 584 pairs passed over. That is why the reasons in the example matter more than the statistic.
 

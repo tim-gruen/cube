@@ -12,7 +12,7 @@
  */
 
 import type { AlgGroup, AlgorithmCase, AlgorithmVariant, AlgorithmAttempt, LearningStatus, DisplayConfig } from "../types/algorithm";
-import { loadOverlayed, saveOverlay, saveOverlayStructural } from "./algOverlayStore";
+import { algorithmsChanged, loadOverlayed, saveOverlay, saveOverlayStructural } from "./algOverlayStore";
 import {
   applyRecordAttempt,
   applySetLearningStatus,
@@ -192,6 +192,7 @@ export function saveAlgGroupStructural(group: AlgGroup, cases: AlgorithmCase[]):
 /** Wipe localStorage and reload from the original JSON files (or, for a user-created group, back to empty). */
 export function resetAlgGroup(group: AlgGroup): void {
   localStorage.removeItem(storageKey(group));
+  algorithmsChanged();
 }
 
 // ─── Mutations ───

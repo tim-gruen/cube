@@ -27,14 +27,16 @@ import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { practised } from "../logic/coach/review";
-import { stepNow } from "../logic/coach/session";
+import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
+import { heldLimit } from "./checkup";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
-import { betterWayOf, f2lReport } from "./f2lPatterns";
+import { f2lSchedule } from "./f2lCases";
+import { betterWayOf, f2lReport, weakCase } from "./f2lPatterns";
 import { climbStep } from "./climbStep";
 import { lookaheadSettings, openLookahead } from "./lookahead";
 import { getSubgroupCases } from "./algGroupRegistry";
@@ -141,9 +143,19 @@ const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP };
-  return makePlan(input);
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit() };
+  return withCases(makePlan(input), input);
 };
+/** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */
+function withCases(plan: StoredPlan, input: PlanInput): StoredPlan {
+  const due = plan.minutes > 15 && input.gap ? f2lSchedule().due : [];
+  if (!due.length || plan.blocks.length < 2 || plan.blocks.some((b) => b.skill === "f2l-cases")) return plan;
+  const why = due.length === 1 ? `${due[0].caseId} comes back today.` : `${due.length} F2L cases without a good solution come back today.`;
+  const block: StoredBlock = { id: `${plan.day}-cases-f2l-cases`, startedAt: null, done: 0, passed: 0, ...draftBlock("f2l-cases", input, false), skill: "f2l-cases", part: "f2l_turn", why };
+  // not between the day's drill and its solves: those two take turns (coach/session roundsOf)
+  const at = plan.blocks.findIndex((b) => b.id === drillOf(plan)?.id) + 2;
+  return { ...plan, blocks: [...plan.blocks.slice(0, at), block, ...plan.blocks.slice(at)] };
+}
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
 const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves" && p.blocks[0].why === "" && p.blocks[0].spec.type === "solves" && p.blocks[0].spec.mark === "any";
 
@@ -352,7 +364,12 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
   }
   // no case with it: the trainer draws one of this kind from where the cube is, so the first scramble is as short as the next ones
   const open = { bottom: spec.bottom as Face, virtual: false };
-  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
+  if (spec.type === "f2l-cases") {
+    const { name, slots } = howOf(block) ?? {};
+    const slot = slots?.[0] ?? (name ? weakCase(name)?.slot : undefined);
+    return openTrainer({ type: "f2l-case", bottom: open.bottom, virtual: false, block: { id: block.id }, ...(name && !block.done && { first: { caseId: name, slot: slot ?? "FR" } }) });
+  }
+  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id, f2l: { mark: spec.mark, max: spec.max } } });
   const { type, level, bottom: _, ...cross } = spec;
   // following a piece is judged by the answer alone
   openTrainer({ ...open, type, level, block: { id: block.id, ...("maxPauseMs" in cross && { cross }), ...(again && { again }) } });
@@ -459,7 +476,7 @@ export function blockStep(id: string): Step | null {
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
-  spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
+  spec.type === "f2l-cases" ? "f2l" : spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
 const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
 

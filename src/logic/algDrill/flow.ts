@@ -1,7 +1,7 @@
 /**
  * "From the last pair into the OLL": the last pair and the OLL as one stretch.
  * What it trains is in neither of the two: the eyes go to the top while the
- * pair still goes in. First only the edges, none, a line, a corner or all;
+ * pair still goes in. First only the edges: dot, line, L or cross;
  * that is half of the case, and coaches do not agree that more can be seen
  * (docs/coach/06-coaching-evidence.md, recommendation 7; 10-last-layer.md).
  *
@@ -42,7 +42,7 @@ export function flowCase(frame: Frame, random: () => number = Math.random): Stat
   }
 }
 
-/** What the edges on top show once the pair is in: two opposite, two side by side, … */
+/** What the edges on top show once the pair is in: a dot, a line, an L (`corner`), a cross (`all`) */
 export type EdgeShape = "none" | "line" | "corner" | "all";
 export function edgeShape({ stickers }: View): EdgeShape {
   const [back, left, right, front] = [1, 3, 5, 7].map((i) => stickers[i]).map((x) => x === "U");
@@ -163,15 +163,22 @@ export function flowParts(t: FlowTry, moves: readonly { at: number }[]): FlowPar
 }
 
 const ROUND = "FLBR";
+/** Turns of the top before and after say nothing, not even next to a D (an algorithm that ends in D' U, turned without that U). */
 const turnsOf = (groups: readonly Group[]): string => {
-  const g = groups.map((x) => Object.keys(x.net).sort().map((f) => f + x.net[f]).join(""));
-  while (g[0]?.[0] === "U" && g[0].length === 2) g.shift();
-  while (g.at(-1)?.[0] === "U" && g.at(-1)!.length === 2) g.pop();
-  return g.join(" ");
+  const g = groups.map((x) => Object.keys(x.net).sort().map((f) => f + x.net[f]));
+  const withoutTop = (i: number) => (g[i] = g[i].filter((t) => t[0] !== "U")).length === 0;
+  while (g.length && withoutTop(0)) g.shift();
+  while (g.length && withoutTop(g.length - 1)) g.pop();
+  return g.map((x) => x.join("")).join(" ");
 };
-/** The turns of every listed algorithm from every side, and the side it is easiest to turn from. `variants` keeps its list as long as the algorithms stay. */
-const ways = new WeakMap<object, Map<string, { y: number; effort: number }>>();
-function waysOf(kind: LastLayer, name: string): Map<string, { y: number; effort: number }> {
+/** The turns of every listed algorithm from every side, and the side it is turned from: that of the user's own, else the easiest. `variants` keeps its list as long as the algorithms stay. */
+interface Way {
+  y: number;
+  effort: number;
+  own: boolean;
+}
+const ways = new WeakMap<object, Map<string, Way>>();
+function waysOf(kind: LastLayer, name: string): Map<string, Way> {
   const list = variants(kind, name);
   let m = ways.get(list);
   if (!m) {
@@ -181,7 +188,8 @@ function waysOf(kind: LastLayer, name: string): Map<string, { y: number; effort:
       for (let y = 0; y < 4; y++) {
         const key = turnsOf(v.groups[y]);
         const had = m.get(key);
-        if (!had || effort < had.effort) m.set(key, { y, effort });
+        const way: Way = { y, effort, own: v.isDefault };
+        if (!had || (way.own !== had.own ? way.own : effort < had.effort)) m.set(key, way);
       }
     }
   }
@@ -190,9 +198,9 @@ function waysOf(kind: LastLayer, name: string): Map<string, { y: number; effort:
 /**
  * From which side a case was done: the hold in which the turns are one of the
  * user's algorithms for it. That is the side it was seen from. Where two of
- * them are the same turns written for two sides, the one that is easier to
- * turn as written: nobody does a sledgehammer with the back. Null: none of
- * them. `frame`: a hold with the right colour on top.
+ * them are the same turns written for two sides, the one the user has chosen,
+ * else the one that is easier to turn as written: nobody does a sledgehammer
+ * with the back. Null: none of them. `frame`: a hold with the right colour on top.
  */
 export function sideDoneFrom(kind: LastLayer, name: string, moves: readonly string[], frame: Frame): Frame | null {
   const best = waysOf(kind, name).get(turnsOf(reduceGroups(moves.map((m) => heldMove(m, frame)))));

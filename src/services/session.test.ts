@@ -54,7 +54,7 @@ test("one start: warm-up first, then the drill, the question, and the solves wit
   expect(opened.at(-1)).toMatchObject({ type: "act-open-trainer", detail: { type: "cross", level: 5, block: { id: "x" } } });
   for (let i = 0; i < 20; i++) await tryCross(i % 3 > 0);
   const m = sessionMoment()!;
-  expect(m).toMatchObject({ kind: "question", reached: "13 of 20 crosses without a stop over 0.5 s, in at most 8 moves." });
+  expect(m).toMatchObject({ kind: "question", reached: "13 of 20 crosses without a stop over 0.5 s, in at most 8 turns." });
   if (m.kind !== "question") throw new Error();
   answerQuestion(m.choices[1]);
   expect(sessionMoment()).toMatchObject({ kind: "next", said: "Take longer to plan. Speed comes back by itself.", next: { title: "15 timed solves", think: "Use the whole inspection: start when you know the last turn of the cross." } });
@@ -99,8 +99,8 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   await tryCross(false);
   const b = todaysPlan()!.blocks[0];
   expect(b).toMatchObject({ done: 8, passed: 1, need: 11, spec: { level: 4 }, changed: { done: 8, passed: 1, harder: false } });
-  expect(b.goal).toBe("No stop over 0.5 s and at most 8 moves, in 10 of 12");
-  expect(todaysBlock("x")!.note).toBe("Only 1 of 8 passed. From now on the crosses are one move shorter.");
+  expect(b.goal).toBe("No stop over 0.5 s and at most 8 turns, in 10 of 12");
+  expect(todaysBlock("x")!.note).toBe("Only 1 of 8 passed. From now on the crosses are one turn shorter.");
   expect(opened).toMatchObject([{ type: "act-open-trainer", detail: { level: 4, block: { id: "x", again: true } } }]);
   // an old length does not count any more, the new one does, and the sentence has been said
   await tryCross(true, 5);
@@ -109,7 +109,7 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysBlock("x")!.note).toBeUndefined();
   // once a block only
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12, spec: { level: 4 } });
-  expect(sessionMoment()).toMatchObject({ reached: "11 of 12 crosses without a stop over 0.5 s, in at most 8 moves." });
+  expect(sessionMoment()).toMatchObject({ reached: "11 of 12 crosses without a stop over 0.5 s, in at most 8 turns." });
   // kept over a reload
   reloadCoach();
   coachProgressChanged();

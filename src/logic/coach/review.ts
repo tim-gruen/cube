@@ -32,7 +32,7 @@ export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"
   if (skill === "first-pair") return (r) => (r.pairs[0]?.ok ? r.pairs[0].look : null);
   if (skill === "two-pairs") return (r) => (r.pairs[1]?.ok ? r.pairs[1].look : null);
   if (skill === "lookahead") return (r) => r.parts.f2l_wait;
-  if (skill === "slots:all" || skill === "slots:moves") return (r) => r.parts.f2l_turn;
+  if (skill === "slots:all" || skill === "slots:moves" || skill === "f2l-cases") return (r) => r.parts.f2l_turn;
   if (skill.startsWith("slots:")) {
     const slots = skill.slice(6).split("+");
     return (r) => {
@@ -78,6 +78,7 @@ const SKILL_NAME: Record<string, string> = {
   lookahead: "Waiting in F2L",
   "slots:all": "Turning in F2L",
   "slots:moves": "Turning in F2L",
+  "f2l-cases": "F2L cases",
   "slots:BR+BL": "Back slots",
   "slots:FR": "Front right slot",
   "slots:FL": "Front left slot",

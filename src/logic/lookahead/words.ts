@@ -31,7 +31,7 @@ export function lostText(l: LostMoment): string {
     case "to-and-fro":
       return `You turned the top back and forth ${l.before ? "before" : "at"} ${pair}.`;
     case "undone":
-      return `At ${pair} you turned ${l.turns > 2 ? "some moves" : "a move"} and took ${l.turns > 2 ? "them" : "it"} back.`;
+      return `At ${pair} you made ${l.turns > 2 ? "some turns" : "a turn"} and took ${l.turns > 2 ? "them" : "it"} back.`;
     case "detour":
       return l.beganHeld && l.held ? `You got ${pairWords(l.beganHeld, l.pair)} ready, then put the ${SLOT_WORDS[l.held]} one in.` : `${l.turns} turns at ${pair} brought it no closer.`;
     case "wrong":

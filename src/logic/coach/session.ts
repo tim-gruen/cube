@@ -147,7 +147,7 @@ function tried(b: StoredBlock): string {
   const x = b.spec;
   switch (x.type) {
     case "cross":
-      return `crosses without a stop over ${s1(x.maxPauseMs)}, in at most ${x.maxMoves === x.level + 1 ? "one move more than the shortest way" : `${x.maxMoves} moves`}`;
+      return `crosses without a stop over ${s1(x.maxPauseMs)}, in at most ${x.maxMoves === x.level + 1 ? "one turn more than the shortest way" : `${x.maxMoves} turns`}`;
     case "cross-corner":
       return "times you knew where the corner was after the cross";
     case "cross-edge":
@@ -157,11 +157,13 @@ function tried(b: StoredBlock): string {
     case "cross-pairs":
       return "times both pairs came in time";
     case "f2l":
-      return x.mark === "moves" ? `F2Ls in at most ${x.max} moves` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
+      return x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
       return `F2Ls without ${x.step === "find" ? "a stop inside a pair" : x.step === "two" ? "a stop inside two pairs" : "a stop between pairs"} and without turns for nothing`;
     case "recog":
       return `${x.kind.toUpperCase()}s started within ${s1(x.maxMs)}`;
+    case "f2l-cases":
+      return "F2L cases the short way, without help";
     case "ll-flow":
       return `times the OLL came within ${s1(x.maxMs)} of the last pair`;
     case "turns":
@@ -313,7 +315,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** On the first day of a drill that changes how something is done. */
 export const isNew = (drill: StoredBlock, history: readonly StoredPlan[], day: string): boolean => markOf(drill.skill) && !history.some((p) => p.day < day && p.blocks.some((b) => b.skill === drill.skill && b.done > 0));
-const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|ll-flow|turns|solves|clean)/.test(s);
+const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|ll-flow|turns|f2l-cases|solves|clean)/.test(s);
 export const NEW_TEXT = "Your times may go up while this is new. That is fine: watch the exercise, not the clock.";
 
 // ─── the end ───
@@ -346,7 +348,7 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
   const now = drillOf(today);
   if (now?.done && now.skill === main.skill && !!now.how?.easier === !!main.how?.easier) {
     const [a, b] = [now.spec, main.spec];
-    if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-move crosses.`;
+    if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
     const asked = (x: StoredBlock) => x.goal.replace(/, in \d+ of \d+.*$/, "");
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
   }

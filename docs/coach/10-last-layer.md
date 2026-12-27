@@ -10,7 +10,7 @@ The site knew when a case was seen late and sent the user to repeat it. A coach 
 
 | Moment | What to do | Exercise | Entry | Source |
 |---|---|---|---|---|
-| Last pair into the OLL | Say what the edges on top will be: none, line, corner or all | "From the last pair into the OLL" | `oll-before` | Zemdegs, lookahead framework [C] |
+| Last pair into the OLL | Say what the edges on top will be: dot, line, L or cross | "From the last pair into the OLL" | `oll-before` | Zemdegs, lookahead framework [C] |
 | PLL | From two sides, without turning the cube: corners first, then equal stickers | "See it from two sides" | `pll-see` | Strong, 2-side guide [C]; Cubefreak, tips [C] |
 | OLL | Edges, then corners, then the side stickers | the same, for OLL | `oll-see` | order is a rule of thumb; which stickers tell is computed [A] |
 | Last turn | One sticker, before the first turn of the PLL | "Say the last turn" | `auf-last` | McNeill, the last turn [C]; sticker computed [A] |
@@ -27,8 +27,8 @@ On the cube model, for all cases and all four positions of the top:
 
 - PLL: 284 pictures of front and right, colours included; 71 when only the pattern matters. No two cases share one, so two sides are always enough.
 - OLL: 215 pictures of top, front and right, none shared. The top alone leaves up to 6 cases open.
-- Every cue shown is checked to hold for its case from that side and for no other case. This is a test, `logic/recognition/cues.test.ts`. A cue is the shortest set of statements we found, not necessarily the one a strong cuber uses.
-- Last turn: all 21 default PLLs have a marked sticker in view. The table in 06 §4 comes out the same. It is computed for the algorithm and the starting side the user really used. Without a sticker of its side's colour, the shift is computed and included in the rule.
+- Every cue shown is checked to hold for its case from that side and for no other case. This is a test, `logic/recognition/cues.test.ts`. The words are those of two-side guides (bar, headlights, bookends, checkerboard, opposite and adjacent colours), a side described as a whole. A cue is the smallest set of such statements, the most telling first: one or two for 65 of the 71 PLL pictures, and for six of them (G and T) also "All four colours".
+- Last turn: all 21 default PLLs have a marked sticker in view. The table in 06 §4 comes out the same. It is computed for the algorithm and the starting side the user really used. Without a sticker of its side's colour, the shift is computed and included in the rule: 158 of the 1370 listed PLL algorithms, none of the defaults. Checked for all 1370, from every side, with every last turn. Where two listed algorithms are the same turns from two sides, the user's chosen one says from which it was seen; an H turned from the opposite side looks alike and cannot be told apart. Turns of the top written before or after an algorithm are left out of its rule: such a U is part of the last turn.
 
 ## How a weakness leads here
 
@@ -44,6 +44,7 @@ When OLL and PLL are both late, the one with more to gain comes first. The first
 
 ## What it does not know
 
+- Somebody who does the U written at the end of an algorithm and then another turn of the top has corrected, for this exercise. No default algorithm ends in one.
 - Whether the user really said the edges or the last turn, or guessed. Only the stop is measured.
 - Why a turn is slow. A regrip, a finger and a doubt look the same in the turns.
 - With a picture on the screen, seeing includes the way from the eyes to the hands. The time is not that of a solve, and the two are never put into one average.

@@ -49,7 +49,7 @@ import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
-import { type RoundTurn, isRound, roundTurn } from "../logic/coach/roundTurn";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
 import { frameQuaternion } from "../logic/frameView";
@@ -160,18 +160,14 @@ function Lookahead() {
   // ─── the cube ───
 
   const lastMoveAt = useRef(0);
-  /** While halted: one side all the way round goes on, so that a session of the plan needs no mouse here either. */
-  const haltedRound = useRef<RoundTurn | null>(null);
-  const goOnRef = useRef(() => {});
-  useEffect(() => {
-    haltedRound.current = halted ? roundTurn(performance.now()) : null;
-  }, [halted]);
+  /** After four missed the hands are still on the cube: the sign for help takes what is easier. */
+  const [gesture] = useState(createRetryGesture);
+  const easierRef = useRef(() => {});
   const cube = useSmartCube({
     onMove: (move, t) => {
       lastMoveAt.current = performance.now();
       submitCubeMove(move, t);
-      // the last quarter first: the next scramble starts from where the cube is now
-      if (haltedRound.current && isRound(haltedRound.current.push(move, t))) setTimeout(() => goOnRef.current(), 0);
+      if (gesture.push(move, t)) easierRef.current();
     },
   });
   const sessionRef = useRef(cube.session);
@@ -421,7 +417,13 @@ function Lookahead() {
   };
   // in a block of the plan the step is the plan's: changing it here would leave the block
   const back = block ? null : easier(step);
-  goOnRef.current = () => (back ? choose(back) : goOn());
+
+  const takeEasier = () => (back ? choose(back) : goOn());
+  easierRef.current = takeEasier;
+  useEffect(() => {
+    if (halted) gesture.arm(bottom);
+    return () => gesture.disarm();
+  }, [halted, bottom, gesture]);
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
@@ -597,7 +599,7 @@ function Lookahead() {
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
               <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block ? "find" : step, bottomName)}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button className={PRIMARY} onClick={() => goOnRef.current()}>
+                <button className={PRIMARY} onClick={takeEasier}>
                   {back ? `Go to "${STEP_NAME[back]}"` : "Go on"}
                 </button>
                 {back && (
@@ -606,7 +608,7 @@ function Lookahead() {
                   </button>
                 )}
               </div>
-              {cube.session && <p className="text-[18px] leading-snug text-gray-300">Or turn one side of the cube all the way round.</p>}
+              <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>
             </div>
           ) : (
           <div className="flex min-h-28 flex-col gap-4 sm:min-h-32">
