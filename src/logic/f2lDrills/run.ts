@@ -22,7 +22,7 @@
 
 import { type Frame, type Move, type State, applyMoves, checks, formatAlg, invert, parseAlg, simplify, solvedState, statesEqual, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { F2L_WAYS } from "../f2lPatterns/cases";
-import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../f2lPatterns/good";
+import { clearlyBetter, goodSolution, positionOf, solves, withAuf, writtenTurns } from "../f2lPatterns/good";
 import { followSequence } from "../cubecoreSequence";
 import { type FollowView, type Leg, followView } from "../followCube";
 import { heldAlg } from "../frameView";
@@ -166,6 +166,12 @@ export function isWell(task: PairTask, moves: readonly Turned[]): boolean {
   if (own.length <= n + SLACK) return true;
   return own.length < n + 3 && !clearlyBetter({ caseId: task.way.caseId, tokens: task.way.tokens, turns: n, written: task.way.written }, own);
 }
+
+/** The turns of a try as they were made: the way shown has as many as it is written with, whatever the cube reports for a slice. */
+export const turnsMade = (task: PairTask, o: Outcome): number => {
+  const own = countTurns(o.moves).map((m) => heldLetter(task.frame, m));
+  return pairText(own) === pairText(task.way.tokens) && own.length === task.way.tokens.length ? writtenTurns(task.way.written) : o.turns;
+};
 
 /** A quarter turn of the cube; `cube`: where it is after it. */
 export function turn(r: Run, cube: State, move: string, t: number, random: () => number = Math.random): Run {

@@ -114,8 +114,8 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const facts = [
     plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
-    a.firstPair && `The cross took ${(a.firstPair.crossMs / 1000).toFixed(1)} s and ${a.firstPair.crossMoves} moves, and the shortest way is ${a.optimalLength}. With the ${a.secondPair ? "pairs" : "pair"} it was ${a.moveCount} moves.`,
-    plan && !a.firstPair && !a.isDNF && `${a.moveCount} moves, and the shortest way is ${a.optimalLength}.`,
+    a.firstPair && `The cross took ${(a.firstPair.crossMs / 1000).toFixed(1)} s and ${a.firstPair.crossMoves} turns, and the shortest way is ${a.optimalLength}. With the ${a.secondPair ? "pairs" : "pair"} it was ${a.moveCount} turns.`,
+    plan && !a.firstPair && !a.isDNF && `${a.moveCount} turns, and the shortest way is ${a.optimalLength}.`,
     a.caseName && `This was ${a.caseName}.`,
     plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
   ].filter(Boolean);
@@ -170,9 +170,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
           {v.why}
         </p>
-        {(todo || (long && coached === null)) && (
+        {(todo || (repeats && !long) || (long && coached === null)) && (
           <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
-            {todo && `${repeats ? "Same scramble again. " : ""}${idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : todo}`}
+            {(todo || !long) && `${repeats ? "Same scramble again. " : ""}${idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : (todo ?? "")}`}
           </p>
         )}
       </div>
@@ -218,7 +218,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
           ) : (
             shortest && (
               <>
-                <p className="text-[15px] text-gray-400">{shortest.shared > 0 ? `${shortest.tokens.length} moves, starting like yours` : `A way in ${shortest.tokens.length} moves`}</p>
+                <p className="text-[15px] text-gray-400">{shortest.shared > 0 ? `${shortest.tokens.length} turns, starting like yours` : `A way in ${shortest.tokens.length} turns`}</p>
                 <Way tokens={shortest.tokens} quietFirst={shortest.shared} onStep={onReplay && (() => onReplay(shortest.alg))} />
               </>
             )
@@ -260,14 +260,14 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
             {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
             {analysis.length > 0 && (
               <div>
-                <p className="text-[15px] text-gray-400">{pairsOf(a.type) ? "Your cross" : "Your moves"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
+                <p className="text-[15px] text-gray-400">{pairsOf(a.type) ? "Your cross" : "Your turns"}{(a.wastedMoveCount ?? 0) > 0 ? ". The underlined ones brought it no closer." : ""}</p>
                 <div className="flex flex-wrap items-center -ml-2">
                   {analysis.map((m, i) => (
                     <button
                       key={i}
                       onClick={() => onReplay?.(undefined, i)}
                       disabled={!onReplay}
-                      aria-label={`Move ${i + 1}, ${m.move}${m.wasted ? ", no closer" : ""}. Show the shortest way from here`}
+                      aria-label={`Turn ${i + 1}, ${m.move}${m.wasted ? ", no closer" : ""}. Show the shortest way from here`}
                       title="Show the shortest way from here"
                       className={`h-10 min-w-10 px-2 rounded-lg text-[18px] font-medium tabular-nums text-gray-200 hover:bg-white/[0.08] ${m.wasted ? "underline decoration-2 underline-offset-4" : ""}`}
                       style={m.wasted ? { textDecorationColor: "var(--insight-slow)" } : undefined}
@@ -285,7 +285,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
             )}
             {!coach && optimalSolutions.length > 0 && (
               <div>
-                <p className="text-[15px] text-gray-400">{a.optimalLength ? `Ways in ${a.optimalLength} ${a.optimalLength === 1 ? "move" : "moves"}` : "The algorithm"}</p>
+                <p className="text-[15px] text-gray-400">{a.optimalLength ? `Ways in ${a.optimalLength} ${a.optimalLength === 1 ? "turn" : "turns"}` : "The algorithm"}</p>
                 <ul>
                   {optimalSolutions.map((sol) => (
                     <li key={sol} className="flex items-center gap-1 text-[18px] tabular-nums text-gray-200">

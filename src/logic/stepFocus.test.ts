@@ -108,10 +108,10 @@ describe("captions (fixture solve 13)", () => {
     const f = stepFocuses(r, r.cfop!, cases, computePairEfficiency(r, facts), facts.units);
     expect(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.caption]))).toEqual({
       cross: "Cross · white edges",
-      "f2l-1": "Pair 1 · green–red pair → front-left slot · F2L 34 (std L' U L U2 L' U L) · 7 moves, optimal 5",
-      "f2l-2": "Pair 2 · blue–red pair → back-left slot · AF2L 11 (a piece stuck in the front-right slot) · 9 moves, optimal 5",
-      "f2l-3": "Pair 3 · green–orange pair → front-right slot · F2L 30 (std U' R U R' U' R U R') · 8 moves, optimal 7",
-      "f2l-4": "Pair 4 · blue–orange pair → back-right slot · F2L 27 (std U' R' U2 R' F R F' R) · 8 moves, optimal 7",
+      "f2l-1": "Pair 1 · green–red pair → front-left slot · F2L 34 (std L' U L U2 L' U L) · 7 turns, optimal 5",
+      "f2l-2": "Pair 2 · blue–red pair → back-left slot · AF2L 11 (a piece stuck in the front-right slot) · 9 turns, optimal 5",
+      "f2l-3": "Pair 3 · green–orange pair → front-right slot · F2L 30 (std U' R U R' U' R U R') · 8 turns, optimal 7",
+      "f2l-4": "Pair 4 · blue–orange pair → back-right slot · F2L 27 (std U' R' U2 R' F R F' R) · 8 turns, optimal 7",
       oll: "OLL 24",
       pll: "PLL V",
       auf: "AUF",
@@ -123,7 +123,7 @@ describe("captions (fixture solve 13)", () => {
 
   it("while the solver works: the moves without the optimal", () => {
     const f = stepFocuses(r, r.cfop!, cases, null, facts.units);
-    expect(f["f2l-1"].caption).toBe("Pair 1 · green–red pair → front-left slot · F2L 34 · 7 moves");
+    expect(f["f2l-1"].caption).toBe("Pair 1 · green–red pair → front-left slot · F2L 34 · 7 turns");
   });
 
   it("nothing for other methods", () => {

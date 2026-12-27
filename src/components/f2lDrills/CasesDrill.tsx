@@ -10,7 +10,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { F2L_WAYS } from "../../logic/f2lPatterns/cases";
-import { type Outcome, type PairTask, type Run, caseTask } from "../../logic/f2lDrills/run";
+import { type Outcome, type PairTask, type Run, caseTask, turnsMade } from "../../logic/f2lDrills/run";
 import { type Asked, type CaseItem, itemKey, nextCase } from "../../logic/f2lDrills/schedule";
 import { comingText, turnsText } from "../../logic/f2lDrills/words";
 import type { PairSlot } from "../../logic/lookahead/turns";
@@ -70,6 +70,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     const c = nowRef.current!;
     // the first go says how well it is known, those after it are the lesson
     if (run.tries !== 1) return;
+    // "Right" about the case before has no place over one that went wrong
+    if (run.phase !== "done") setSaid("");
     session.current = [...session.current, { ...c.item, ok: o.how === "right" }];
     saveCaseTry(c.item, c.task.frame, c.task.way, o, c.again);
     coachProgressChanged();
@@ -78,7 +80,7 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     (run: Run) => {
       const c = nowRef.current!;
       const well = run.tries === 1 && run.last?.how === "right";
-      setSaid(run.skipped ? null : `${well ? `Right, ${turnsText(run.last!.turns)}.` : "Three times right."} ${comingText(f2lSchedule(), c.item)}`.trim());
+      setSaid(run.skipped ? null : `${well ? `Right, ${turnsText(turnsMade(run.task, run.last!))}.` : "Three times right."} ${comingText(f2lSchedule(), c.item)}`.trim());
       // left out: not asked again now
       if (!run.tries) session.current = [...session.current, { ...c.item, ok: true }];
       next();

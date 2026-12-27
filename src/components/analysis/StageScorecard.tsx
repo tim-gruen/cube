@@ -72,7 +72,7 @@ interface StageScorecardProps {
 
 type Col = "look" | "auf" | "pause" | "turn" | "moves" | "total";
 const COLS: readonly Col[] = ["look", "auf", "pause", "turn", "moves", "total"];
-const COL_LABEL: Record<Col, string> = { look: "Look", auf: "AUF", pause: "Pause", turn: "Turn", moves: "Moves", total: "Total" };
+const COL_LABEL: Record<Col, string> = { look: "Look", auf: "AUF", pause: "Pause", turn: "Turning", moves: "Turns", total: "Total" };
 
 interface Row {
   id: string;
@@ -214,7 +214,7 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   const d = stageCase.done;
   if (!d) {
     return (
-      <span className="text-[13px] text-gray-400" title="The moves did none of this case's algorithms — intuitive, or one you haven't added to the set">
+      <span className="text-[13px] text-gray-400" title="The turns did none of this case's algorithms — intuitive, or one you haven't added to the set">
         own way
       </span>
     );
@@ -222,7 +222,7 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   // Variant names start with the case's ("OLL 39 [Main] - (R U F)"): the rest says which.
   const short = d.variantName.startsWith(stageCase.name) ? d.variantName.slice(stageCase.name.length).replace(/^\s*-?\s*/, "") : d.variantName;
   return (
-    <span className="text-[13px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "move" : "moves"}` : ""}`}>
+    <span className="text-[13px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "turn" : "turns"}` : ""}`}>
       done with {short || "its algorithm"}
       {d.setup > 0 && <span className="text-gray-400"> after {d.setup} more</span>}
     </span>
@@ -236,7 +236,7 @@ function AlgLine({ unit }: { unit: UnitFacts }) {
   const kind = unit.group.toUpperCase();
   const text =
     a.kind === "execution"
-      ? `Went wrong at move ${a.step}: ${a.played} instead of ${a.expected} (${a.alg})${a.restart ? " — started again" : a.finalCase ? ` — then ${kind} ${a.finalCase}` : ""}`
+      ? `Went wrong at turn ${a.step}: ${a.played} instead of ${a.expected} (${a.alg})${a.restart ? " — started again" : a.finalCase ? ` — then ${kind} ${a.finalCase}` : ""}`
       : a.kind === "misrecognition"
         ? `Did the ${kind} ${a.did} — the case was ${kind} ${a.was}`
         : a.kind === "twoLook"
@@ -253,7 +253,7 @@ function AlgLine({ unit }: { unit: UnitFacts }) {
 function rotationWords(r: UnitRotations, cross: boolean): string {
   return [...r.before, ...r.inside]
     .sort((a, b) => a.toMs - b.toMs)
-    .map((x) => `${x.move} ${x.before ? "before the first move" : cross ? "during it" : "mid-pair"} (${sec(x.ms)} s)`)
+    .map((x) => `${x.move} ${x.before ? "before the first turn" : cross ? "during it" : "mid-pair"} (${sec(x.ms)} s)`)
     .join(" · ");
 }
 
@@ -264,7 +264,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[13px] text-gray-400" title="Each pair still open when this one started: its case and the moves of its standard algorithm (alg, +1 for an AUF) — or the fewest moves (opt) when a piece was stuck in another slot">
+        <span className="text-[13px] text-gray-400" title="Each pair still open when this one started: its case and the turns of its standard algorithm (alg, +1 for an AUF) — or the fewest turns (opt) when a piece was stuck in another slot">
           Open pairs here
         </span>
         {opts.map((o) => {
@@ -275,7 +275,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
               key={o.slot}
               className={`text-[13px] rounded-md px-1.5 py-0.5 tabular-nums ${o.chosen ? "bg-white/10 text-gray-100 font-semibold" : "bg-white/[0.04] text-gray-300"}`}
               style={isEasier ? { color: "var(--insight-fast)" } : undefined}
-              title={`${o.slot}: ${caseWords(o)}${cost !== null ? ` — ${cost} moves${o.stdAlg ? ` (${o.stdAlg})` : o.optimalAlg ? ` (fewest: ${o.optimalAlg})` : ""}` : ""}${o.chosen ? " — the one you solved" : ""}`}
+              title={`${o.slot}: ${caseWords(o)}${cost !== null ? ` — ${cost} turns${o.stdAlg ? ` (${o.stdAlg})` : o.optimalAlg ? ` (fewest: ${o.optimalAlg})` : ""}` : ""}${o.chosen ? " — the one you solved" : ""}`}
             >
               {o.slot} <span className="font-sans">{o.caseId ?? (o.trapped ? "stuck" : "—")}</span> · {o.stdAlgMoves !== null ? `alg ${o.stdAlgMoves}` : `opt ${o.optimal ?? "…"}`}
               {o.chosen && <span className="font-sans font-normal text-gray-400"> ← you</span>}
@@ -285,7 +285,7 @@ function PairOptions({ eff, choice }: { eff: PairEfficiency; choice: PairChoice 
       </div>
       {easier && choice && (
         <p className={`text-[13px] ${choice.flag ? "" : "text-gray-400"}`} style={choice.flag ? { color: "var(--insight-slow)" } : undefined}>
-          {easier.slot} was {caseWords(easier)} — {choice.easierCost} moves
+          {easier.slot} was {caseWords(easier)} — {choice.easierCost} turns
           {choice.later
             ? choice.flag
               ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}.`
@@ -324,14 +324,14 @@ function OpenRow({
     <div className="flex flex-col gap-1.5 px-2 py-2">
       <p className="text-[13px] text-gray-400 break-all leading-relaxed">{u.startMove === null ? "—" : renderMoves(u)}</p>
       {rotations && rotations.count > 0 && (
-        <p className="text-[13px] text-gray-400" title="From the gyroscope: the time between moves each took (what overlapped a move counts as turning)">
+        <p className="text-[13px] text-gray-400" title="From the gyroscope: the time between turns each took (what overlapped a turn counts as turning)">
           <span className="rotation-mark font-semibold">{rotations.count === 1 ? "1 rotation" : `${rotations.count} rotations`}</span>: {rotationWords(rotations, u.id === "cross")}
         </p>
       )}
       <AlgLine unit={u} />
       {pair && (pair.eff.others?.length ?? 0) > 0 && <PairOptions eff={pair.eff} choice={pair.choice} />}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="sm:hidden text-[13px] text-gray-400 tabular-nums">{u.moves} moves</span>
+        <span className="sm:hidden text-[13px] text-gray-400 tabular-nums">{u.moves} turns</span>
         {isRealCase(c) && (
           <button
             onClick={(e) => {
@@ -346,7 +346,7 @@ function OpenRow({
         )}
         {c?.after ? (
           <span className="text-[13px] text-gray-400" title="A piece of the pair was stuck in another slot: the case came up once it was out">
-            after {c.after} {c.after === 1 ? "move" : "moves"}
+            after {c.after} {c.after === 1 ? "turn" : "turns"}
           </span>
         ) : null}
         {isRealCase(c) && c.done !== undefined && <DoneWith stageCase={c} />}
@@ -356,11 +356,11 @@ function OpenRow({
           (!solverFacts ? (
             <span className="text-[13px] text-gray-400 animate-pulse">optimal …</span>
           ) : optimal === undefined ? null : u.moves <= optimal ? (
-            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours too`}>
+            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} turns — yours too`}>
               the fewest possible
             </span>
           ) : (
-            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} moves — yours took ${u.moves}`}>
+            <span className="text-[13px] font-semibold rounded-md px-1.5 py-0.5 bg-white/[0.06] text-gray-200" title={`The shortest cross here is ${optimal} turns — yours took ${u.moves}`}>
               the shortest way takes {optimal}
             </span>
           ))}
@@ -476,26 +476,26 @@ export function StageScorecard({
                       <span
                         className={`text-[13px] font-semibold ${choice.flag ? "" : "text-gray-400"}`}
                         style={choice.flag ? { color: "var(--insight-slow)" } : undefined}
-                        title={`When this pair started, ${choice.easier.slot} was ${caseWords(choice.easier)} — ${choice.easierCost} moves${choice.later ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}` : ""}`}
+                        title={`When this pair started, ${choice.easier.slot} was ${caseWords(choice.easier)} — ${choice.easierCost} turns${choice.later ? `; by pair ${choice.later.unit.slice(4)} it was ${choice.later.cost}` : ""}`}
                       >
                         easier: {choice.easier.slot}
                       </span>
                     )}
                     {row.unit && isSkipUnit(row.unit) && <span className="text-[13px] font-bold text-gray-400">skip</span>}
                     {row.unit?.xcross && (
-                      <span className="text-[13px] font-bold text-gray-400" title="The cross and this pair were finished by the same move: not compared with your usual cross / pair">
+                      <span className="text-[13px] font-bold text-gray-400" title="The cross and this pair were finished by the same turn: not compared with your usual cross / pair">
                         xcross
                       </span>
                     )}
                     {row.values.mistake > 0 && (
-                      <span className="text-[13px] tabular-nums font-semibold" style={{ color: "var(--insight-slow)" }} title="Time taken by mistakes (undone moves, an AUF fumble, an algorithm that fell apart)">
+                      <span className="text-[13px] tabular-nums font-semibold" style={{ color: "var(--insight-slow)" }} title="Time taken by mistakes (undone turns, an AUF fumble, an algorithm that fell apart)">
                         ✕ {sec(row.values.mistake)}
                       </span>
                     )}
                     {rot && rot.count > 0 && (
                       <span
                         className="text-[13px] tabular-nums font-semibold rotation-mark"
-                        title={`${rot.count === 1 ? "1 cube rotation" : `${rot.count} cube rotations`} (from the gyroscope): ${rotationWords(rot, row.unit!.id === "cross")} — the time between moves spent turning the cube (inside Look / Pause / Turn here; Cube rotations in the budget)`}
+                        title={`${rot.count === 1 ? "1 cube rotation" : `${rot.count} cube rotations`} (from the gyroscope): ${rotationWords(rot, row.unit!.id === "cross")} — the time between turns spent on turning the whole cube (inside Look / Pause / Turning here; Cube rotations in the budget)`}
                       >
                         ↻ {rot.count}
                         {rot.ms >= 10 && ` · ${sec(rot.ms)}`}
@@ -519,7 +519,7 @@ export function StageScorecard({
                         <div
                           className={`text-[13px] leading-[17px] whitespace-nowrap ${pairEfficiency === null ? "text-gray-400 animate-pulse" : ""}`}
                           style={eff?.flag ? { color: "var(--insight-slow)" } : undefined}
-                          title="The fewest moves for this pair from where it started · its case's standard algorithm (+1 for an AUF)"
+                          title="The fewest turns for this pair from where it started · its case's standard algorithm (+1 for an AUF)"
                         >
                           {eff ? `best ${eff.optimal}${eff.stdAlgMoves !== null ? `, alg ${eff.stdAlgMoves}` : ""}` : "best …"}
                         </div>

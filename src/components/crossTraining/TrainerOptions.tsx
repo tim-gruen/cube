@@ -115,7 +115,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
         )}
         {(judged || (!plan && difficultyOf(def, s) === "auto")) && (
           <Row label="Passes with">
-            <Choices value={s.passMark.maxOver} options={OVER_CHOICES.map((n) => [n, n ? `${n} extra` : "No extra moves"] as const)} onPick={(maxOver) => onChange({ passMark: { ...s.passMark, maxOver } })} />
+            <Choices value={s.passMark.maxOver} options={OVER_CHOICES.map((n) => [n, n ? `${n} extra` : "No extra turns"] as const)} onPick={(maxOver) => onChange({ passMark: { ...s.passMark, maxOver } })} />
           </Row>
         )}
         {judged && (
@@ -153,7 +153,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
         )}
         <Row label="Without the mouse">
           <p className="text-[15px] text-gray-300 sm:pt-2 max-w-[60ch]">
-            Turn the {BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase()} face four times the same way. {plan ? "While you plan: the first move, and four more turns a solution. Once you have started: you give up." : "Before you start: the first move, and four more turns a solution. Later: another case."} Afterwards: the same case again, or another one when that is coming anyway.
+            Turn the {BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase()} face four times the same way. {plan ? "While you plan: the first turn, and four more turns a solution. Once you have started: you give up." : "Before you start: the first turn, and four more turns a solution. Later: another case."} Afterwards: the same case again, or another one when that is coming anyway.
           </p>
         </Row>
         <Row label="Cases">

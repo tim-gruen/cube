@@ -17,7 +17,7 @@
 
 import { FACELETS, FRAMES, type Frame, type State, applyMove, applyMoves, checks, decodeState, solvedState, view } from "@wodzik/cubecore/core";
 import { algEffort } from "../crossCoach/algEffort";
-import { clearlyBetter, easiestReading } from "../f2lPatterns/good";
+import { clearlyBetter, easiestReading, writtenTurns } from "../f2lPatterns/good";
 import { heldSlot, heldTokens } from "../f2lPatterns/held";
 import type { Lost } from "../f2lPatterns/read";
 import { type RawF2l, read } from "../f2lPatterns/rows";
@@ -111,7 +111,8 @@ export function readPairs(raw: RawF2l, findWay: FindWay, known?: ReadonlySet<str
 
 const turnsWholeCube = (written: string) => /(^|\s)[xyzdu]/.test(written);
 export function worthIt(way: GoodWay, own: readonly string[], rotated: boolean): boolean {
-  const saved = own.length - way.tokens.length;
+  // the cube may report fewer turns than are to be made (B f is one half turn of B to it)
+  const saved = own.length - Math.max(way.tokens.length, writtenTurns(way.written));
   const good = { caseId: way.caseId, tokens: way.tokens, turns: way.tokens.length, written: way.written };
   if (saved >= MIN_SAVED && clearlyBetter(good, own)) return true;
   return rotated && saved >= 0 && !turnsWholeCube(way.written) && algEffort(way.written) <= easiestReading(own) + ROTATION;

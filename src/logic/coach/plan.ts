@@ -237,7 +237,7 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   if (!late && !extra && !slots && !slow) {
     if (says?.f2l === "turn") add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: reach(gap.f2l.speedMs, own, "f2l"), why: `Your last check-up says it: ${says.why}` });
     else if (says?.f2l === "see" && wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `Your last check-up says it: ${says.why}` });
-    else if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
+    else if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit costs you much time. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
   } else if (late && pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
     add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);

@@ -79,16 +79,16 @@ export function stepIndex(steps: readonly Step[], at: Step): number {
 export function changeText(from: Step, to: Step, results: readonly boolean[]): string {
   const passed = `${results.filter(Boolean).length} of ${results.length}`;
   const longer = from.length !== null && to.length !== null ? to.length - from.length : 0;
-  if (longer > 0) return `${passed}. Now with ${longer === 1 ? "one more move" : `${longer} more moves`}.`;
-  if (longer < 0) return `${passed}. Now with ${longer === -1 ? "one move" : `${-longer} moves`} less.`;
+  if (longer > 0) return `${passed}. Now with ${longer === 1 ? "one more turn" : `${longer} more turns`}.`;
+  if (longer < 0) return `${passed}. Now with ${longer === -1 ? "one turn" : `${-longer} turns`} less.`;
   if (to.length === null && from.length !== null) return `${passed}. Now mixed, like real solves.`;
-  if (from.length === null && to.length !== null) return `${passed}. Back to crosses of ${to.length} moves.`;
+  if (from.length === null && to.length !== null) return `${passed}. Back to crosses of ${to.length} turns.`;
   return `${passed}. Now ${to.limit ? `with ${to.limit} s to plan` : "without a time limit"}.`;
 }
 
 /** "5 moves, no limit" */
 export function stepText(step: Step, plan: boolean): string {
-  const length = step.length === null ? "mixed" : `${step.length} ${step.length === 1 ? "move" : "moves"}`;
+  const length = step.length === null ? "mixed" : `${step.length} ${step.length === 1 ? "turn" : "turns"}`;
   return plan ? `${length}, ${step.limit ? `${step.limit} s to plan` : "no time limit"}` : length;
 }
 

@@ -116,21 +116,21 @@ describe("what should I have done", () => {
   });
 
   test("the verdict in words", () => {
-    expect(reviewVerdict({ made: 7, fewest: 4, analysis: nine })).toEqual({ title: "You took 7 moves, 4 would do", detail: "Your first 2 moves were right. Then F2 brought it no closer.", at: 2 });
-    expect(reviewVerdict({ made: 5, fewest: 4, analysis: [row("U", 4, 4)] }).detail).toBe("Your first move, U, brought it no closer.");
-    expect(reviewVerdict({ made: 1, fewest: 1, analysis: [] }).title).toBe("1 move, the fewest there are");
-    expect(reviewVerdict({ made: 14, fewest: 0, analysis: [] }).title).toBe("You took 14 moves");
-    expect(reviewVerdict({ made: 0, fewest: 5, analysis: [], preview: true }).title).toBe("5 moves from here");
+    expect(reviewVerdict({ made: 7, fewest: 4, analysis: nine })).toEqual({ title: "You took 7 turns, 4 would do", detail: "Your first 2 turns were right. Then F2 brought it no closer.", at: 2 });
+    expect(reviewVerdict({ made: 5, fewest: 4, analysis: [row("U", 4, 4)] }).detail).toBe("Your first turn, U, brought it no closer.");
+    expect(reviewVerdict({ made: 1, fewest: 1, analysis: [] }).title).toBe("1 turn, the fewest there are");
+    expect(reviewVerdict({ made: 14, fewest: 0, analysis: [] }).title).toBe("You took 14 turns");
+    expect(reviewVerdict({ made: 0, fewest: 5, analysis: [], preview: true }).title).toBe("5 turns from here");
   });
 
   test("the coach's verdict: his sentence, and his move found among the runs", () => {
     // R R U F: turn 3 (F) is the third move as shown
     const spans = reviewSpans(attempt(["R", "R", "U", "F"]));
     const say = (over = {}, made = 6) => reviewVerdict({ made, fewest: 4, analysis: nine, spans, comparison: { ...compared, ...over } });
-    expect(say()).toEqual({ title: "You took 6 moves, 4 would do", detail: "Turn U instead.", at: 2 });
+    expect(say()).toEqual({ title: "You took 6 turns, 4 would do", detail: "Turn U instead.", at: 2 });
     expect(say({ divergedAt: 1 }).at).toBe(0);
     expect(say({ divergedAt: 4 }).at).toBeNull(); // stopped on the way: no move to mark
-    expect(say({ right: true })).toEqual({ title: "You took 6 moves", detail: "Turn U instead.", at: null });
-    expect(say({ right: true }, 4).title).toBe("4 moves, the fewest there are");
+    expect(say({ right: true })).toEqual({ title: "You took 6 turns", detail: "Turn U instead.", at: null });
+    expect(say({ right: true }, 4).title).toBe("4 turns, the fewest there are");
   });
 });

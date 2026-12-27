@@ -61,15 +61,23 @@ export function viewsOf(start: State, frame: Frame, moves: readonly TimedMove[])
 /**
  * After how many quarter turns each slot was filled for good (0: it was from the start).
  * `inHalf(i)`: view i is the middle of a half turn. The cross may stand there with a pair
- * out (the R2 of R' U2 R2 U R2 U R), which is no moment at all: that pair was not taken out.
+ * out (the R2 of R' U2 R2 U R2 U R), which is no moment at all: that pair was not taken out,
+ * and one that seems to be in there is not done yet either.
  */
 export function filledAt(views: readonly State[], inHalf: (i: number) => boolean = () => false): Map<PairSlot, number> {
   const out = new Map<PairSlot, number>();
+  const passing = new Set<number>();
+  const had = new Set<PairSlot>();
+  views.forEach((v, i) => {
+    if (!checks.crossSolved(v)) return;
+    if (inHalf(i) && [...had].some((s) => !checks.pairSolved(v, s))) return passing.add(i);
+    for (const s of checks.solvedPairs(v)) had.add(s);
+  });
   for (const slot of checks.SLOTS) {
     let at = views.length - 1;
     // back over every moment the cross stood; putting another pair in takes both apart for a few turns
     for (let i = views.length - 1; i >= 0; i--) {
-      if (!checks.crossSolved(views[i])) continue;
+      if (passing.has(i) || !checks.crossSolved(views[i])) continue;
       if (!checks.pairSolved(views[i], slot)) {
         if (inHalf(i)) continue;
         break;

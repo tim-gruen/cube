@@ -78,6 +78,8 @@ export function schedule(tries: readonly CaseTry[], weak: readonly Pick<WeakCase
     if (t.type !== "f2l-case" || !t.caseName || !slot) continue;
     const x = of({ caseId: t.caseName, slot });
     if (t.retry) x.lessons++;
+    // made while the computer's clock was ahead: by it the case would not come back for as long as that was
+    else if (dayOf(t.endedAt) > today) continue;
     else if (!x.tests.has(dayOf(t.endedAt))) x.tests.set(dayOf(t.endedAt), t.passed === true);
   }
   const out: Schedule = { due: [], coming: [], kept: [] };

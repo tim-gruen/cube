@@ -72,3 +72,21 @@ test("a session mixes: due, others in between, what went wrong once more after t
   expect(names(session)[3]).toBe("F2L 1");
   expect(names(session)).toContain("F2L 3");
 });
+
+test("a try made while the clock was ahead does not put the case off, nor hide the tries since", () => {
+  const ahead = at(400, true);
+  expect(names(schedule([at(-2, false), ahead], [], T).due)).toEqual(["F2L 25"]);
+  expect(schedule([ahead, at(0, true)], [weak("F2L 25")], T).coming).toMatchObject([{ well: 1, inDays: 3 }]);
+});
+
+test("the day ends at four in the morning, also when the clocks change", () => {
+  const local = (month: number, day: number, h: number): CaseTry => ({ ...at(0, false), endedAt: new Date(2026, month, day, h, 30).getTime() });
+  const on = (month: number, day: number, h: number) => new Date(2026, month, day, h, 30).getTime();
+  // failed at half past midnight: that was still the day before
+  expect(schedule([local(11, 2, 0)], [], on(11, 2, 1)).due).toEqual([]);
+  expect(names(schedule([local(11, 2, 0)], [], on(11, 2, 5)).due)).toEqual(["F2L 25"]);
+  for (const [m, d] of [[2, 28], [9, 24]]) {
+    expect(schedule([local(m, d, 23)], [], on(m, d + 1, 3)).due).toEqual([]);
+    expect(names(schedule([local(m, d, 23)], [], on(m, d + 1, 5)).due)).toEqual(["F2L 25"]);
+  }
+});
