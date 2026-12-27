@@ -76,6 +76,18 @@ describe("the answer", () => {
     expect(readFollowing(slow, caseState, frame, f).answer).toMatchObject({ turns: 3 });
   });
 
+  test("a fast answer with the face of the last cross turn is one: by its time, or by the turn after it", () => {
+    const frame = frameForBottom("U");
+    const caseState = after(solvedState(), turnsOf("F R", frame));
+    const f = { slot: "FR" as const, asked: "corner" as const };
+    const at = (gap: number, more = "") => {
+      const cross = turnsOf("R' F'", frame);
+      return readFollowing([...cross, ...turnsOf(`F' ${more}`, frame, cross[1].timestamp + gap)], caseState, frame, f).answer?.turns ?? null;
+    };
+    expect(at(300)).toBe(3);
+    expect(at(170)).toBeNull();
+    expect(at(170, "R")).toBe(3);
+  });
   test("the words name the place by its colours", () => {
     const frame = frameForBottom("U");
     // The corner of the front right slot taken up to the top by R, as held.
