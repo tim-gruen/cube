@@ -1,0 +1,202 @@
+/**
+ * "From the last pair into the OLL": the last pair and the OLL as one stretch.
+ * What it trains is in neither of the two: the eyes go to the top while the
+ * pair still goes in. First only the edges, none, a line, a corner or all;
+ * that is half of the case, and coaches do not agree that more can be seen
+ * (docs/coach/06-coaching-evidence.md, recommendation 7; 10-last-layer.md).
+ *
+ * What is read from the turns: the stop from the pair's last turn until the
+ * algorithm is under way. A stop after a turn of the top is told apart: the
+ * hands had begun before the eyes were done, which is another habit than
+ * looking late. What came after the OLL is not judged.
+ *
+ * Pure.
+ */
+
+import { FRAMES, type Frame, type State, applyMove, applyMoves, checks, invert, parseAlg, solvedState, toFaceTurns, unreframe, view } from "@wodzik/cubecore/core";
+import { F2L_CASES, type F2LSlot, OLL_CASES, PLL_CASES, recognizeOll } from "@wodzik/cubecore/cfop";
+import { algEffort } from "../crossCoach/algEffort";
+import { type Group, reduceGroups, variants } from "../insights/algCompare";
+import type { LastLayer } from "./alikes";
+import { type View, viewOf } from "../recognition/cues";
+import { heldMove } from "./hold";
+import { FLOW_MS } from "./lastTurn";
+import type { TimedMove } from "./turns";
+
+const AUFS = ["", "U", "U2", "U'"] as const;
+const SLOTS: readonly F2LSlot[] = ["FR", "FL", "BR", "BL"];
+/** A pair to put in without thinking: the eyes have something else to do. Turns of its algorithm. */
+const EASY_PAIR = 8;
+
+const lengthOf = (alg: string) => alg.split(/\s+/).filter((t) => t && !/^[xyz]/.test(t)).length;
+
+/** Cross and three pairs done; an easy last pair in any slot, any OLL and PLL after it (put in another way, it is another OLL). */
+export function flowCase(frame: Frame, random: () => number = Math.random): State {
+  const pick = <X>(xs: readonly X[]) => xs[Math.floor(random() * xs.length)];
+  const slot = pick(SLOTS);
+  const pairs = F2L_CASES.map((c) => String((c.algs as Record<F2LSlot, string>)[slot])).filter((a) => lengthOf(a) <= EASY_PAIR);
+  for (;;) {
+    const way = `${pick(AUFS)} ${pick(pairs)} ${pick(AUFS)} ${pick(OLL_CASES).alg} ${pick(AUFS)} ${pick(PLL_CASES).alg} ${pick(AUFS)}`;
+    const s = applyMoves(solvedState(), invert(toFaceTurns(way).moves));
+    if (!checks.f2lSolved(s)) return unreframe(s, frame);
+  }
+}
+
+/** What the edges on top show once the pair is in: two opposite, two side by side, … */
+export type EdgeShape = "none" | "line" | "corner" | "all";
+export function edgeShape({ stickers }: View): EdgeShape {
+  const [back, left, right, front] = [1, 3, 5, 7].map((i) => stickers[i]).map((x) => x === "U");
+  const n = [back, left, right, front].filter(Boolean).length;
+  return n === 4 ? "all" : n === 0 ? "none" : (back && front) || (left && right) ? "line" : "corner";
+}
+
+export interface FlowTry {
+  /** Turns until the pair was in, and until the OLL was done. */
+  pairTurns: number;
+  ollTurns: number;
+  /** "OLL 33"; null: the pair left nothing to do. */
+  oll: string | null;
+  edges: EdgeShape;
+  /** The longest stop until the OLL was under way; null: nothing to do. */
+  waitMs: number | null;
+  /** That stop came after a turn of the top. */
+  afterTop?: true;
+  /** The OLL was done as two algorithms. */
+  twoSteps?: true;
+}
+
+/** Turns of the top alone settle nothing. */
+const others = (moves: readonly string[], top: string) => moves.filter((m) => m[0] !== top).length;
+/** Fewer turns than this are no algorithm. */
+const ALGORITHM = 4;
+
+/**
+ * Whether these turns did the case as two algorithms: on the way there was a
+ * last layer again, for an OLL one with its edges done, for a PLL one with
+ * nothing but pieces to move. Many of the algorithms listed for a case go
+ * through such a place: those count only with a stop there.
+ * `states[i]`: after i turns, as held.
+ */
+export function inTwoSteps(kind: LastLayer, name: string, states: readonly State[], moves: readonly TimedMove[], frame: Frame): boolean {
+  const top = frame.face.U;
+  if (kind === "oll" && checks.topEdgesOriented(states[0])) return false;
+  const names = moves.map((m) => m.move);
+  const listed = sideDoneFrom(kind, name, names, frame) !== null;
+  for (let i = 1; i < moves.length; i++) {
+    const s = states[i];
+    if (!checks.f2lSolved(s) || !(kind === "oll" ? checks.topEdgesOriented(s) : checks.topOriented(s))) continue;
+    if (others(names.slice(0, i), top) < ALGORITHM || others(names.slice(i), top) < ALGORITHM) continue;
+    if (!listed) return true;
+    for (let j = i; j < moves.length; j++) {
+      if (moves[j].at - moves[j - 1].at > FLOW_MS) return true;
+      if (names[j][0] !== top) break;
+    }
+  }
+  return false;
+}
+
+/** The states these turns go through, as held in `frame`, the start first. */
+export function statesOf(start: State, moves: readonly string[], frame: Frame): State[] {
+  let s = start;
+  const out = [view(s, frame)];
+  for (const m of moves) {
+    for (const t of parseAlg(m)) s = applyMove(s, t);
+    out.push(view(s, frame));
+  }
+  return out;
+}
+
+/** `moves` as the cube reports them, from `start` until all of the top has one colour; `frame`: how it is held (the front may be any side). Null: they do not end there. */
+export function readFlow(start: State, moves: readonly TimedMove[], frame: Frame): FlowTry | null {
+  const top = frame.face.U;
+  const states = statesOf(start, moves.map((m) => m.move), frame);
+  const pairTurns = states.findIndex((s) => checks.f2lSolved(s));
+  const ollTurns = states.findIndex((s, i) => i >= pairTurns && checks.f2lSolved(s) && checks.topOriented(s));
+  if (pairTurns < 0 || ollTurns < 0) return null;
+  const edges = edgeShape(viewOf(applyMoves(start, moves.slice(0, pairTurns).map((m) => m.move).join(" ")), frame));
+  if (pairTurns === ollTurns) return { pairTurns, ollTurns, oll: null, edges, waitMs: null };
+  const oll = recognizeOll(states[pairTurns])?.id ?? null;
+  let waitMs = 0;
+  let afterTop = false;
+  for (let i = pairTurns; i < ollTurns; i++) {
+    const gap = i ? moves[i].at - moves[i - 1].at : 0;
+    if (gap > waitMs) [waitMs, afterTop] = [gap, i > pairTurns];
+    if (moves[i].move[0] !== top) break;
+  }
+  const two = oll !== null && inTwoSteps("oll", oll, states.slice(pairTurns, ollTurns + 1), moves.slice(pairTurns, ollTurns), frame);
+  return { pairTurns, ollTurns, oll, edges, waitMs, ...(afterTop && { afterTop: true as const }), ...(two && { twoSteps: true as const }) };
+}
+
+/** The one judgement of the exercise. Nothing to do after the pair says nothing about looking: it does not fail. */
+export const flowPasses = (t: FlowTry, maxMs: number): boolean => (t.waitMs ?? 0) <= maxMs;
+
+/** A stretch of turning, or of standing still (`stage` null). */
+export interface FlowPart {
+  stage: "f2l" | "oll" | null;
+  from: number;
+  to: number;
+  /** The stop before the OLL. */
+  theStop?: true;
+}
+/** One turn, for drawing: nobody knows when it began. */
+const TURN_MS = 150;
+/** The try as time, from its first turn. */
+export function flowParts(t: FlowTry, moves: readonly { at: number }[]): FlowPart[] {
+  const out: FlowPart[] = [];
+  const zero = moves[0].at - TURN_MS;
+  let named = false;
+  moves.forEach((m, i) => {
+    const to = m.at - zero;
+    const prev = i ? moves[i - 1].at - zero : 0;
+    const stage = i < t.pairTurns ? "f2l" : "oll";
+    const still = i > 0 && to - prev > FLOW_MS;
+    if (still) {
+      const theStop = !named && stage === "oll" && t.waitMs === to - prev;
+      named ||= theStop;
+      out.push({ stage: null, from: prev, to: to - TURN_MS, ...(theStop && { theStop: true as const }) });
+    }
+    const last = out.at(-1);
+    if (last && last.stage === stage) last.to = to;
+    else out.push({ stage, from: still ? to - TURN_MS : prev, to });
+  });
+  return out;
+}
+
+const ROUND = "FLBR";
+const turnsOf = (groups: readonly Group[]): string => {
+  const g = groups.map((x) => Object.keys(x.net).sort().map((f) => f + x.net[f]).join(""));
+  while (g[0]?.[0] === "U" && g[0].length === 2) g.shift();
+  while (g.at(-1)?.[0] === "U" && g.at(-1)!.length === 2) g.pop();
+  return g.join(" ");
+};
+/** The turns of every listed algorithm from every side, and the side it is easiest to turn from. `variants` keeps its list as long as the algorithms stay. */
+const ways = new WeakMap<object, Map<string, { y: number; effort: number }>>();
+function waysOf(kind: LastLayer, name: string): Map<string, { y: number; effort: number }> {
+  const list = variants(kind, name);
+  let m = ways.get(list);
+  if (!m) {
+    ways.set(list, (m = new Map()));
+    for (const v of list) {
+      const effort = algEffort(v.alg);
+      for (let y = 0; y < 4; y++) {
+        const key = turnsOf(v.groups[y]);
+        const had = m.get(key);
+        if (!had || effort < had.effort) m.set(key, { y, effort });
+      }
+    }
+  }
+  return m;
+}
+/**
+ * From which side a case was done: the hold in which the turns are one of the
+ * user's algorithms for it. That is the side it was seen from. Where two of
+ * them are the same turns written for two sides, the one that is easier to
+ * turn as written: nobody does a sledgehammer with the back. Null: none of
+ * them. `frame`: a hold with the right colour on top.
+ */
+export function sideDoneFrom(kind: LastLayer, name: string, moves: readonly string[], frame: Frame): Frame | null {
+  const best = waysOf(kind, name).get(turnsOf(reduceGroups(moves.map((m) => heldMove(m, frame)))));
+  if (!best) return null;
+  const front = frame.face[ROUND[best.y] as "F" | "L" | "B" | "R"];
+  return FRAMES.find((f) => f.face.D === frame.face.D && f.face.F === front) ?? null;
+}

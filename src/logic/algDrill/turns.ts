@@ -1,9 +1,9 @@
 /**
  * Where in an algorithm a try went wrong or stood still.
  *
- * Read from the turns while they are at hand; what is kept with the try is two
+ * Read from the turns while they are at hand; what is kept with the try is a few
  * numbers (AlgorithmAttempt.turns), since tries live in localStorage by the
- * thousand. A place is the index of a written move.
+ * thousand; the time of every turn only with the newest (withoutOldGaps). A place is the index of a written move.
  *
  * Pure.
  */
@@ -21,6 +21,23 @@ export interface TurnTrace {
   slip?: number;
   /** The move that was waited for. */
   stall?: number;
+  /** Of a try without a wrong turn: ms from the turn before to each written move, 0 where there was none (the first, a rotation). */
+  gaps?: number[];
+}
+
+/** So many tries keep the time of every turn: older ones say how it was, and cost room. */
+const KEEP_GAPS = 20;
+/** Tries with a new one at the end: the time of every turn goes from all but the newest. The same list when there is nothing to take away. */
+export function withoutOldGaps<A extends { turns?: TurnTrace }>(tries: readonly A[]): A[] {
+  let left = KEEP_GAPS;
+  const out = [...tries];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const t = out[i].turns;
+    if (!t?.gaps || left-- > 0) continue;
+    const { gaps: _, ...rest } = t;
+    out[i] = { ...out[i], turns: rest };
+  }
+  return out;
 }
 
 /** A gap is a stop from this long on, and from this many times the usual gap of the same try. */
@@ -61,6 +78,10 @@ export function readTurns(alg: string, moves: readonly TimedMove[], orientation?
     const usual = gaps.map((g) => g.ms).sort((a, b) => a - b)[gaps.length >> 1];
     const longest = gaps.reduce((a, b) => (b.ms > a.ms ? b : a));
     if (longest.ms >= Math.max(STALL_MS, usual * STALL_TIMES)) trace.stall = longest.token;
+  }
+  if (trace.slip === undefined && tracker.progress.done === tracker.steps.length) {
+    // a half turn done as two quarters, a slice as two faces: one written move, its longest wait
+    trace.gaps = Array.from({ length: of }, (_, i) => Math.round(Math.max(0, ...gaps.filter((g) => g.token === i).map((g) => g.ms))));
   }
   return trace;
 }

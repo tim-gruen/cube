@@ -15,6 +15,8 @@ const REFS: PracticeRef[] = [
   { id: "misread", kind: "pll", name: "Ja", did: "Jb" },
   { id: "misread", kind: "pll", name: "Gc", did: "Ga" },
   { id: "misread", kind: "oll", name: "OLL 7", did: "OLL 33" },
+  { id: "oll-see", kind: "oll", name: "OLL 33" },
+  { id: "pll-see", kind: "pll", name: "V" },
   { id: "slot-slow", slots: ["BR", "BL"] },
   { id: "slot-slow", slots: ["FL"] },
   { id: "slot-unseen", slots: ["BL"] },
@@ -24,6 +26,12 @@ const REFS: PracticeRef[] = [
   { id: "late-pair", pair: 4 },
   { id: "late-pair", pair: 2 },
   { id: "slow-turns", sequence: ["R", "U'", "D"] },
+  { id: "slow-turns", sequence: ["U2"], within: ["R", "U2", "R'"], turns: "double" },
+  { id: "slow-turns", sequence: ["D'"], within: ["R'", "D'", "R"], turns: "turn" },
+  { id: "slow-turns", sequence: ["U", "B'"], within: ["B", "U", "B'"] },
+  { id: "slow-turns", sequence: ["R'", "F"], within: ["R'", "F", "R"] },
+  { id: "slow-turns", sequence: ["R", "L'"], within: ["R", "L'", "U"] },
+  { id: "slow-turns", sequence: ["R", "D"] },
 ];
 
 describe("how to practise", () => {

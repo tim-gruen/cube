@@ -22,7 +22,8 @@ interface Props {
   /** Null: this page has no say in it. */
   bottom: Face | null;
   onBottom: (face: Face) => void;
-  viewPrefs: CaseViewPrefs;
+  /** Null: the page decides what is seen of the cube. */
+  viewPrefs: CaseViewPrefs | null;
   /** Following centres that algorithms with slices leave turned; undefined: not on this page. */
   centres?: { on: boolean; toggle: () => void; reset: () => void };
   /** Scrambled on the cube, or on the screen only; undefined: there is no choice. */
@@ -69,7 +70,7 @@ export function DrillOptions({ bottom, onBottom, viewPrefs, centres, onCube, cub
         )}
         <Row label="Cube on screen">
           <div className="flex flex-wrap items-center gap-1 [&_button]:min-h-10 [&_button]:gap-2 [&_button]:rounded-lg [&_button]:px-3 [&_button]:text-[15px] [&_button]:font-medium [&_svg]:size-4">
-            <CaseViewToggles {...viewPrefs} flat={!onCube} />
+            {viewPrefs && <CaseViewToggles {...viewPrefs} flat={!onCube} />}
             <CubeTools />
           </div>
         </Row>

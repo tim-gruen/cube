@@ -42,6 +42,8 @@ export interface TrainerReviewRequest {
   solution?: string;
   /** Open on the best way on from this one of your moves. */
   moveIndex?: number;
+  /** Open on the attempt as it was turned. */
+  mine?: boolean;
   /** Solutions from the position one is at, no attempt to judge. */
   preview?: boolean;
 }
@@ -182,7 +184,7 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
   // Not another solution first and this one a moment later: the player would change under one's eyes.
   const wait = picked === null && coach !== "used" && (coach === "asked" || loading || (left !== null && !repaired && !unrepaired && !!c?.stage));
   const shown = picked ?? solutions[0] ?? null;
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(request.mine ?? false);
   const [following, setFollowing] = useState(false);
 
   const asked = useRef(0);

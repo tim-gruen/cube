@@ -6,6 +6,7 @@
  * drifting copy.
  */
 
+import { withoutOldGaps } from "./algDrill/turns";
 import type { AlgorithmCase, AlgorithmVariant, AlgorithmAttempt, LearningStatus } from "../types/algorithm";
 import { computeVariantStatsAttempts } from "./statistics";
 
@@ -44,7 +45,7 @@ export function applyRecordAttempt(
   const next = [...cases];
   const algList = [...next[ci].algList];
   const times = algList[vi].times;
-  algList[vi] = recalcStats({ ...algList[vi], times: [...times, withRunLengthCube(times, attempt)] });
+  algList[vi] = recalcStats({ ...algList[vi], times: withoutOldGaps([...times, withRunLengthCube(times, attempt)]) });
   next[ci] = { ...next[ci], algList };
   return next;
 }

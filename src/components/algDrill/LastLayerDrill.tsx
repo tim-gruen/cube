@@ -1,11 +1,18 @@
 /**
- * Two small exercises about a whole last-layer group, on the algorithm page:
+ * The exercises about a whole last-layer group, on the algorithm page:
  *
+ * - "See it from two sides": any case, and only the top, the front and the
+ *   right to go by, as in a solve. After a miss: what tells it from there
+ *   (logic/algDrill/see, logic/recognition).
  * - "Say the last turn": any PLL. Knowing the U turn after it before the
- *   algorithm ends; whether it followed without a stop, the turns tell
+ *   algorithm starts, by the one sticker that shows it (logic/recognition/
+ *   lastTurn); whether it followed without a stop, the turns tell
  *   (logic/algDrill/lastTurn).
  * - "Tell similar cases apart": a set of cases that are taken for one another,
  *   mixed (logic/algDrill/alikes). Right when the case's own algorithm was done.
+ * - "From the last pair into the OLL": in one go. How long it stopped, the
+ *   turns tell (logic/algDrill/flow). On the cube by itself: the
+ *   pair has to be watched in the hands.
  *
  * One round: a case, the turns, how it went. With the cases on the screen (the
  * default: twenty in a few minutes, the cube stays as it is) the next one is
@@ -22,6 +29,10 @@ import { CFOP_MASKS, OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
 import type { MoveRecord } from "../../types/session";
 import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
 import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
+import { type FlowTry, flowCase, flowPasses, inTwoSteps, readFlow, statesOf } from "../../logic/algDrill/flow";
+import { nextToSee, seeWeights, seenAfter } from "../../logic/algDrill/see";
+import { viewOf as pictureOf } from "../../logic/recognition/cues";
+import { shownBefore } from "../../logic/recognition/lastTurn";
 import { type AlikeSet, algorithmDone, alikeCase, alikeSets } from "../../logic/algDrill/alikes";
 import { isRepeat, strayed } from "../../logic/algDrill/round";
 import { sequenceProgress } from "../../logic/cubecoreSequence";
@@ -32,7 +43,7 @@ import { howTo } from "../../logic/practice/howTo";
 import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
 import { alikeData, alikeResults } from "../../services/alikeData";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
-import { coachProgressChanged } from "../../services/coachPlan";
+import { blockSpec, coachProgressChanged, practiceDraft } from "../../services/coachPlan";
 import { setAttemptRunning } from "../../services/attemptState";
 import { activeCubeId } from "../../services/cubeRegistry";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
@@ -45,18 +56,24 @@ import { AlgCaseVisualisation } from "../AlgCaseVisualisation";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { MoveSequenceDisplay } from "../MoveSequenceDisplay";
 import { BlockLine } from "../crossTraining/BlockLine";
-import { SolveClock } from "../crossTraining/Clocks";
+import { SolveClock, StillClock } from "../crossTraining/Clocks";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
 import { QUIET, SELECT } from "../crossTraining/ui";
 import { DrillOptions } from "./DrillOptions";
+import { FlowResult, FlowTrend } from "./FlowResult";
+import { LastTurnShown } from "./LastTurnShown";
+import { SeeResult, SeeTrend, WhatTellsIt } from "./SeeResult";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "./ExerciseSelect";
 
 /** No turn for this long after a last layer that is not the one asked for: that was the whole algorithm. */
 const REST_MS = 900;
-/** Fewer turns than this, those of the top left out, are no algorithm. */
-const ALGORITHM_TURNS = 5;
+/** Fewer turns than this, those of the top left out, are no algorithm. A Sune has four. */
+const ALGORITHM_TURNS = 4;
+/** From the last pair on a stop is what it is about: only a long one means that something is wrong. */
+const FLOW_REST_MS = 6000;
 const ON_CUBE_KEY = "nact_ll_drill_on_cube";
+const FLOW_ON_CUBE_KEY = "nact_ll_flow_on_cube";
 
 type Phase =
   /** Getting the next one, or doing its scramble. */
@@ -79,7 +96,21 @@ interface Result {
   lastTurn: LastTurn | null;
   /** The case whose algorithm it was, when that was another one. */
   did: string | null;
+  /** The cube as the case was shown. */
+  state: State;
+  /** See it: how long that took. */
+  seenMs?: number;
+  twoSteps?: true;
+  /** A PLL solved: what showed its last turn before it began. */
+  shown?: ReturnType<typeof shownBefore>;
+  flow?: { t: FlowTry; moves: { move: string; at: number }[] };
 }
+
+/** The mark of the exercise: the block's, else what a block of today would ask for. */
+const markOf = (exercise: LastLayerRequest["exercise"], kind: "oll" | "pll", block?: string): number => {
+  const spec = (block && blockSpec(block)) || practiceDraft({ id: exercise === "flow" ? "oll-before" : `${kind}-see` })?.spec;
+  return spec?.type === "recog" || spec?.type === "ll-flow" ? spec.maxMs : exercise === "flow" ? 900 : 1500;
+};
 
 const caseText = (kind: "oll" | "pll", name: string) => (kind === "pll" ? `PLL ${name}` : name);
 /** "Ja and Jb", "Ga, Gb, Gc and Gd" */
@@ -90,9 +121,9 @@ const algOf = (kind: "oll" | "pll", name: string) => (kind === "oll" ? OLL_CASES
 
 const readOnCube = () => {
   try {
-    return localStorage.getItem(ON_CUBE_KEY) === "true";
+    return { small: localStorage.getItem(ON_CUBE_KEY) === "true", flow: localStorage.getItem(FLOW_ON_CUBE_KEY) !== "false" };
   } catch {
-    return false;
+    return { small: false, flow: true };
   }
 };
 
@@ -104,9 +135,14 @@ interface Props extends LastLayerRequest {
 
 export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise, onAlgorithms }: Props) {
   const lastTurn = exercise === "last-turn";
+  const see = exercise === "see";
+  const flow = exercise === "flow";
+  const alike = exercise === "alike";
   const [bottom, setBottom] = useState<Face>(() => bottomColour("ll"));
   const frame = useMemo(() => frameForBottom(bottom), [bottom]);
-  const [onCube, setOnCube] = useState(readOnCube);
+  const [onCubeSet, setOnCubeSet] = useState(readOnCube);
+  // what is seen of the cube is the point of "see it": the one in the hands shows all its sides
+  const onCube = see ? false : flow ? onCubeSet.flow : onCubeSet.small;
   const [showOptions, setShowOptions] = useState(false);
   const viewPrefs = useCaseViewPrefs(false, "practice");
   const [attempts, setAttempts] = useState(getTrainerAttempts);
@@ -114,7 +150,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   // ─── which cases ───
 
   // The solves are read in the background; the sets that need them come up when they are.
-  useEffect(() => (lastTurn ? undefined : openCoachData()), [lastTurn]);
+  useEffect(() => (alike || see ? openCoachData() : undefined), [alike, see]);
   const dataVersion = useSyncExternalStore(onCoachData, coachDataVersion);
   const sets = useMemo((): AlikeSet[] => {
     const own = alikeSets(kind, alikeData(kind, coachSnapshot().rows, getTrainerAttempts()));
@@ -125,7 +161,11 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   /** Kept once turning has begun: new data must not change the exercise under the hands. */
   const begun = useRef<string | null>(null);
   const set = sets.find((s) => setKey(s.names) === (picked ?? begun.current)) ?? sets[0];
-  const names = lastTurn ? undefined : set.names;
+  const names = alike ? set.names : undefined;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const mark = useMemo(() => (see || flow ? markOf(exercise, kind, block) : 0), [exercise, kind, block, dataVersion > 0]);
+  /** See it: what came up in this sitting. */
+  const gone = useRef<{ name: string; missed: boolean }[]>([]);
 
   // ─── the round ───
 
@@ -194,7 +234,21 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     if (!way || !statesEqual(applyMoves(from, way), c.state)) return setFailed(true);
     begin({ ...c, retry, scramble: { text: formatAlg(way), from } }, "scramble");
   };
-  const draw = (): LastLayerCase => (lastTurn ? pllWithLastTurn(frame) : alikeCase(kind, set.names, frame));
+  const draw = (): LastLayerCase => {
+    if (lastTurn) return pllWithLastTurn(frame);
+    if (flow) return { name: "", state: flowCase(frame) };
+    if (!see) return alikeCase(kind, set.names, frame);
+    const all = getTrainerAttempts();
+    const tries = all.filter((a) => a.type === "ll-see" && a.slot === kind && !a.retry && a.caseName);
+    // twice in a row with two algorithms: the one for it is not known yet, and nobody can see what they do not know
+    const recent = new Map<string, boolean[]>();
+    for (const a of tries) recent.set(a.caseName!, [...(recent.get(a.caseName!) ?? []), !!a.twoSteps].slice(-2));
+    const unknown = new Set([...recent].filter(([, two]) => two.length === 2 && two.every(Boolean)).map(([name]) => name));
+    const data = alikeData(kind, coachSnapshot().rows, all);
+    const seen = tries.map((a) => ({ name: a.caseName!, passed: !!a.passed, ms: a.recognitionMs ?? null }));
+    const weights = seeWeights(kind, data, seen, unknown);
+    return alikeCase(kind, [nextToSee(weights.size > 4 ? weights : seeWeights(kind, data, seen), gone.current)], frame);
+  };
 
   const finish = (outcome: "solved" | "other") => {
     clearTimeout(rest.current);
@@ -203,17 +257,21 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const timed = list.map((m) => ({ move: m.move, at: m.timestamp }));
     const turn = outcome === "solved" && lastTurn ? lastTurnOf(c.state, timed, frame) : null;
     const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
-    const passed = outcome === "solved" && (!lastTurn || (turn !== null && inOneGo(turn)));
+    const whole = flow ? readFlow(c.state, timed, frame) : null;
+    const twoSteps = see && outcome === "solved" && inTwoSteps(kind, c.name, statesOf(c.state, timed.map((m) => m.move), frame), timed, frame);
+    const seenMs = see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current);
+    const passed = flow ? whole !== null && flowPasses(whole, mark) : outcome === "solved" && !twoSteps && (!lastTurn || (turn !== null && inOneGo(turn)));
+    const shown = lastTurn && outcome === "solved" ? shownOf(c, timed.map((m) => m.move)) : null;
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
     // the exercise goes on whatever happens to the record
-    setResult({ name: c.name, passed, lastTurn: turn, did });
+    setResult({ name: c.name, passed, lastTurn: turn, did, state: c.state, ...(see && { seenMs }), ...(twoSteps && { twoSteps }), ...(shown && { shown }), ...(whole && { flow: { t: whole, moves: timed } }) });
+    if (see && !c.retry) gone.current.push({ name: c.name, missed: !passed || seenMs > mark });
     void next(outcome === "other" ? { ...c, retry: true } : undefined);
     saveTrainerAttempt({
       id: crypto.randomUUID(),
       endedAt: Date.now(),
-      type: lastTurn ? "last-turn" : "ll-alike",
-      slot: kind,
-      caseName: c.name,
+      type: lastTurn ? "last-turn" : see ? "ll-see" : flow ? "ll-flow" : "ll-alike",
+      ...(!flow && { slot: kind, caseName: c.name }),
       face: frame.face.D,
       frameId: frame.id,
       targetLength: 0,
@@ -222,7 +280,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       scramble: c.scramble?.text ?? "",
       caseState: encodeState(c.state) ?? undefined,
       virtual: !c.scramble,
-      recognitionMs: Math.max(0, list[0].timestamp - shownAt.current),
+      recognitionMs: seenMs,
       timeMs,
       execMs: timeMs,
       moves: list,
@@ -230,6 +288,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       passed,
       ...(turn && { lastTurn: turn }),
       ...(did && { did }),
+      ...(twoSteps && { twoSteps }),
+      ...(whole && { flow: whole }),
       ...(c.retry && { retry: true }),
       isDNF: outcome === "other" && lastTurn,
       cube: activeCubeId(),
@@ -238,9 +298,24 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     setAttempts(getTrainerAttempts());
   };
 
+  /** Its own turns, without those of the top before and after, say which algorithm it was and from which side. */
+  const shownOf = (c: Current, all: string[]) => {
+    const top = frame.face.U;
+    let from = 0;
+    while (from < all.length && all[from][0] === top) from++;
+    let to = all.length;
+    while (to > from && all[to - 1][0] === top) to--;
+    try {
+      return shownBefore(c.name, applyMoves(c.state, all.slice(0, from).join(" ")), all.slice(from, to), frame);
+    } catch {
+      return null; // the exercise goes on without it
+    }
+  };
+
   /** The hands rest: was that an algorithm, and whose? */
   const settle = () => {
     if (phaseRef.current !== "turning" || !stateRef.current) return;
+    if (flow) return setStuck(true);
     const s = viewOf(stateRef.current, frame);
     if (movesRef.current.filter((m) => m.move[0] !== frame.face.U).length < ALGORITHM_TURNS) return;
     if (!checks.f2lSolved(s)) return setStuck(true);
@@ -295,13 +370,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       clearTimeout(rest.current);
       const s = viewOf(stateRef.current!, frame);
       if (kind === "oll" ? checks.f2lSolved(s) && checks.topOriented(s) : isSolved(stateRef.current!)) return finish("solved");
-      rest.current = setTimeout(settle, REST_MS);
+      rest.current = setTimeout(settle, flow ? FLOW_REST_MS : REST_MS);
     },
   });
 
   const key = names ? setKey(names) : "";
   useEffect(() => {
     setResult(null);
+    gone.current = [];
     void next(undefined, true);
     return () => {
       clearTimeout(rest.current);
@@ -337,19 +413,19 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
 
   // ─── on screen ───
 
-  const mask = useMemo(() => buildMask(kind === "oll" ? CFOP_MASKS.oll : CFOP_MASKS.pll, frame), [kind, frame]);
+  const mask = useMemo(() => (flow ? null : buildMask(kind === "oll" ? CFOP_MASKS.oll : CFOP_MASKS.pll, frame)), [flow, kind, frame]);
   const turning = phase === "turning";
   const recede = turning ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
   const covered = phase === "covered";
   const bottomName = BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase();
-  const started = lastTurn ? attempts.some((a) => a.type === "last-turn") : attempts.some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
+  const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? "ll-flow" : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="last-layer-drill">
       <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
         <GroupSelect group={kind} onPick={onAlgorithms} />
         <ExerciseSelect kind={kind} exercise={exercise} onPick={(e) => (e ? onExercise(e) : onAlgorithms(kind))} />
-        {!lastTurn && (
+        {alike && (
           <select aria-label="Cases" className={SELECT} value={setKey(set.names)} onChange={(e) => setPicked(e.target.value)}>
             {sets.map((s) => (
               <option key={setKey(s.names)} value={setKey(s.names)}>
@@ -398,17 +474,24 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={phase}>
           {turning ? (
             <div>
-              <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />
+              {/* what counts is the look, and that is over */}
+              {see ? <StillClock ms={Math.max(0, (moves[0]?.timestamp ?? shownAt.current) - shownAt.current)} /> : <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />}
               {stuck ? (
-                <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">That is no last layer any more. Turn the {bottomName} face four times to see the case again.</p>
+                <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">{flow ? "Go on until the top has one colour." : "That is no last layer any more."} {flow ? "Lost? Turn" : "Turn"} the {bottomName} face four times to {flow && onCube ? "get this one again" : "see the case again"}.</p>
               ) : null}
               <button className={`${QUIET} mt-3 -ml-3`} onClick={again}>
-                See the case again
+                {flow ? "Start this one again" : "See the case again"}
               </button>
             </div>
           ) : (
             <>
-              {result && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
+              {result?.flow && <FlowResult t={result.flow.t} moves={result.flow.moves} state={result.state} frame={frame} mark={mark} />}
+              {result?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, result.name)} right={result.passed} seenMs={result.seenMs} mark={mark} did={result.did} own={result.did === result.name} twoSteps={!!result.twoSteps} />}
+              {result && !result.flow && !see && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
+              {result?.shown && (!result.passed || attempts.filter((a) => a.type === "last-turn" && a.caseName === result.name && a.passed).length < 3) && (
+                <LastTurnShown view={result.shown.view} reference={result.shown.ref} turn={result.shown.turn} hold={result.shown.hold} />
+              )}
+              {result && !result.flow && !lastTurn && (!result.passed || (result.seenMs ?? 0) > mark) && <WhatTellsIt kind={kind} view={pictureOf(result.state, frame)} did={result.did} frame={frame} />}
               {cube.connected && covered && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <p className="text-[22px] font-semibold">Turn the top to see {current?.retry ? "it again" : "the next one"}.</p>
@@ -420,41 +503,49 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               {!result && (
                 <p className="text-[22px] max-w-[36ch] text-pretty text-gray-200">
                   {phase === "scramble" ? "Do the scramble. Then " : ""}
-                  {lastTurn
-                    ? `${phase === "scramble" ? "d" : "D"}o the PLL, and know its last turn before it ends.`
+                  {flow
+                    ? `${phase === "scramble" ? "l" : "L"}ook at the last pair as long as you like. Say what the edges on top will be when it is in: none, line, corner or all. Then the pair and the OLL without a stop.`
+                    : lastTurn
+                    ? `${phase === "scramble" ? "b" : "B"}ring the PLL into its starting position and say its last turn. Then start.`
                     : `${phase === "scramble" ? "s" : "S"}ay which one it is, then do its algorithm.`}
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{lastTurn ? "The next one. What is its last turn?" : "The next one. Which is it?"}</p>
+                <p className="text-[22px] text-gray-200">{flow ? "The next one. Say the edges first: none, line, corner or all." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
               )}
             </>
           )}
           <div className={`flex flex-col gap-8 ${turning ? "invisible" : ""}`}>
-            {lastTurn && !started && (
+            {!alike && !started && (
               <ol className="flex list-decimal flex-col gap-1 pl-5 max-w-prose text-[15px] text-gray-300 marker:text-gray-500">
-                {howTo({ id: "auf-last" }).how.map((s) => (
+                {howTo({ id: lastTurn ? "auf-last" : flow ? "oll-before" : `${kind}-see` }).how.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ol>
             )}
-            {!lastTurn && <SideBySide kind={kind} set={set} frame={frame} attempts={attempts} />}
+            {alike && <SideBySide kind={kind} set={set} frame={frame} attempts={attempts} />}
             {lastTurn && <LastTurnTrend attempts={attempts} />}
+            {see && <SeeTrend kind={kind} attempts={attempts} mark={mark} />}
+            {flow && <FlowTrend attempts={attempts} mark={mark} />}
           </div>
         </div>
 
-        {/* on a phone the case comes first: it is the question */}
-        <div className="w-full max-w-[18rem] sm:max-w-[27rem] mx-auto max-lg:order-first" data-testid="cube">
-          <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
+        {/* on a phone the case comes first: it is the question. Covered, it would only push the result down */}
+        <div className={`w-full max-w-[18rem] sm:max-w-[27rem] mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
+          <div className={`relative w-full ${!see && viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
               mask={mask}
               orientation={frame}
-              followGyro
-              hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+              // turned with the cube, or with the sides behind on show, it would ask another question
+              followGyro={!see}
+              // both sides wide enough to compare their stickers
+              {...(see && { cameraLatitude: 32, cameraLongitude: 38 })}
+              dragInput={see ? "none" : "auto"}
+              hintFacelets={!see && viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}
-              backView={viewPrefs.backView}
+              backView={see ? "none" : viewPrefs.backView}
             />
             {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
@@ -468,16 +559,16 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
             setBottomColour("ll", face);
             setBottom(face);
           }}
-          viewPrefs={viewPrefs}
-          onCube={{
+          viewPrefs={see ? null : viewPrefs}
+          onCube={see ? undefined : {
             on: onCube,
             set: (on) => {
               try {
-                localStorage.setItem(ON_CUBE_KEY, String(on));
+                localStorage.setItem(flow ? FLOW_ON_CUBE_KEY : ON_CUBE_KEY, String(on));
               } catch {
                 // for this visit only
               }
-              setOnCube(on);
+              setOnCubeSet((o) => ({ ...o, [flow ? "flow" : "small"]: on }));
             },
           }}
           cubeName={cube.connected ? (cube.deviceName ?? "Smart cube") : null}
@@ -521,6 +612,7 @@ function LastTurnTrend({ attempts }: { attempts: ReturnType<typeof getTrainerAtt
   const last = mine.slice(-10);
   if (last.length < 3) return null; // the line above says how that one went
   const waits = trend(mine.map((a) => a.lastTurn!.waitMs ?? undefined));
+  const looks = trend(mine.map((a) => a.recognitionMs));
   return (
     <div className="flex flex-col gap-2" data-testid="last-turn-trend">
       <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
@@ -529,6 +621,8 @@ function LastTurnTrend({ attempts }: { attempts: ReturnType<typeof getTrainerAtt
         </span>{" "}
         {waits.now !== null && `The usual wait before the last turn is ${seconds(waits.now)}${waits.before !== null ? `, over the ten before it was ${seconds(waits.before)}` : ""}.`}
       </p>
+      {/* seeing it before the PLL is no gain if that takes as long */}
+      {looks.now !== null && looks.before !== null && <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">Before the PLL you look for {seconds(looks.now)}, over the ten before it was {seconds(looks.before)}.</p>}
       <p className="text-[15px] text-gray-400">Up to {seconds(FLOW_MS)} counts as one go. That is a rule of thumb.</p>
     </div>
   );
