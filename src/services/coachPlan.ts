@@ -28,7 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
-import { heldLimit } from "./checkup";
+import { heldLimit, heldSays } from "./checkup";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
@@ -133,7 +133,7 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
 
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, solves: rows.length, minSolves: MIN_GAP, limit: heldLimit() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */

@@ -14,8 +14,9 @@ import { mergeCheckups } from "../logic/backupMerge";
 import { mostFace } from "../logic/coach/plan";
 import { drawF2l, drawLastLayer, SETS } from "../logic/checkup/tasks";
 import type { Checkup, Limit, Run, Trial } from "../logic/checkup/types";
-import { AGAIN_DAYS, HOLDS_DAYS, checkupOf, daysSince } from "../logic/checkup/verdict";
-import { MIN_SOLVES, solvesFor } from "../logic/checkup/measure";
+import { because } from "../logic/checkup/words";
+import { AGAIN_DAYS, HOLDS_DAYS, type Says, checkupOf, daysSince, saysOf } from "../logic/checkup/verdict";
+import { MIN_SOLVES, lastLayerMatters, solvesFor } from "../logic/checkup/measure";
 import type { CoachRow } from "../logic/coach/types";
 import type { Level } from "../logic/insights/levels";
 import { frameForBottom } from "../logic/trainerCatalog";
@@ -83,6 +84,11 @@ export function heldLimit(now = Date.now()): Limit {
   const last = latestCheckup();
   return last && daysSince(last.at, now) <= HOLDS_DAYS ? last.limit : null;
 }
+/** The same for what it is sure of about F2L and the last layer. */
+export function heldSays(now = Date.now()): Says | null {
+  const last = latestCheckup();
+  return last && daysSince(last.at, now) <= HOLDS_DAYS ? saysOf(last, because(last)) : null;
+}
 /** The one begun and not finished. */
 export function runningCheckup(now = Date.now()): Run | null {
   const { run } = state();
@@ -94,16 +100,18 @@ export function checkupDue(now = Date.now()): boolean {
   return !last || daysSince(last.at, now) >= AGAIN_DAYS;
 }
 
-/** A new one, with cases the last one did not have. */
-export function beginCheckup(rows: readonly CoachRow[], now = Date.now()): Run {
+/** A new one, with cases the last one did not have; of the last layer only where it may be the limit. */
+export function beginCheckup(rows: readonly CoachRow[], level: Level, now = Date.now()): Run {
   const bottom = mostFace(rows) as Face;
   const frame = frameForBottom(bottom);
+  const f2ls = Array.from({ length: SETS }, () => drawF2l(frame));
   const run: Run = {
     id: `checkup-${now}`,
     startedAt: now,
     bottom,
-    f2l: Array.from({ length: SETS }, () => encodeState(drawF2l(frame))!),
-    ll: drawLastLayer(frame, new Set(latestCheckup()?.cases)),
+    f2l: f2ls.map((x) => encodeState(x.state)!),
+    ways: f2ls.map((x) => x.way),
+    ll: lastLayerMatters(solvesFor(rows, latestCheckup()?.at ?? null), level) ? drawLastLayer(frame, new Set(latestCheckup()?.cases)) : [],
     trials: [],
   };
   commit({ run });

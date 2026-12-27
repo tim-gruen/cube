@@ -4,7 +4,7 @@ import { computeFacts } from "../insights/facts";
 import { LEVEL_TARGETS } from "../insights/levels";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
-import { MIN_SOLVES, findingsOf } from "./findings";
+import { type Finding, MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
 import { type PlanInput, draftBlock, firstMark, makePlan, replan, subjectsOf, tuned } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
@@ -568,6 +568,22 @@ describe("the review", () => {
     SLOW
   );
 });
+
+test("what a check-up is sure of decides between two exercises", () => {
+  const i = input(rows({ seed: 1 }));
+  const bare = { ...i, findings: [] };
+  const f2l = (f2l: "see" | "turn" | null) => subjectsOf({ ...bare, says: { f2l, look: null, why: "Because." } }).find((s) => s.stage === "f2l");
+  expect([f2l(null)?.skill, f2l("see")?.skill, f2l("turn")?.skill]).toEqual(["lookahead", "lookahead", "slots:all"]);
+  expect(f2l("turn")?.why).toBe("Your last check-up says it: Because.");
+  // slow turns and pauses, both in the solves: the hands were measured alone
+  const slow = { id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: "slots:all", how: { id: "f2l-speed" } } as unknown as Finding;
+  const both = { ...i, findings: [slow] };
+  const skill = (says: "see" | "turn") => subjectsOf({ ...both, says: { f2l: says, look: null, why: "" } }).find((s) => s.stage === "f2l")?.skill;
+  expect([skill("see"), skill("turn")]).toEqual(["lookahead", "slots:all"]);
+  const late = { id: "part:oll_recog", title: "Late.", effectMs: 900, part: "oll_recog", skill: "ll-flow", how: { id: "oll-before" } } as unknown as Finding;
+  const oll = (look: "unknown" | "late") => subjectsOf({ ...i, findings: [late], says: { f2l: null, look, why: "" } }).find((s) => s.stage === "oll")?.skill;
+  expect([oll("unknown"), oll("late")]).toEqual(["recog:oll", "ll-flow"]);
+}, SLOW);
 
 test("what a check-up named counts for more in the plan, and changes nothing else", () => {
   const i = input(rows({ seed: 1 }));
