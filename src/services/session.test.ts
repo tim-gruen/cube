@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
+import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, isHeld, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { deleteSolve, saveSolve } from "./solveStore";
 import type { SolveRecord } from "../types/solve";
@@ -208,6 +208,11 @@ test("made easier at the last try of its round: the solves are open, not the cro
   opened.length = 0;
   await tryCross(false);
   expect(todaysPlan()!.blocks[0].changed).toMatchObject({ done: 8, harder: false });
+  // missed: its page keeps saying why, and is not opened anew with the new length
+  expect(opened).toEqual([]);
+  expect(isHeld("x")).toBe(true);
+  afterBlock();
+  await settle();
   expect(todaysPlan()!.session!.on).toBe("y");
   expect(opened).toEqual([{ type: "act-open-tab", detail: "solve" }]);
 }, 120_000);
@@ -272,6 +277,35 @@ test("the last try of a block was missed: its page keeps saying why until the us
   expect(sessionMoment()).toMatchObject({ kind: "next", id: "y" });
   expect(afterWords()).toBe("Back to the plan");
 });
+
+test("the last try of a round was missed: the solves wait for the user; a pass goes on by itself", async () => {
+  // (from now: the crosses of the round before are not its own)
+  const round = () => store([{ ...cross, startedAt: Date.now(), target: 8, need: 5 }, { ...solves, target: 4, need: 2 }], { session: { startedAt: Date.now(), on: "x" } });
+  round();
+  for (let i = 0; i < 3; i++) await tryCross(true);
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].done).toBe(4);
+  expect(sessionMoment()).toBeNull();
+  expect(isHeld("x")).toBe(true);
+  expect(afterWords()).toBe("Go on");
+  expect(todaysPlan()!.session!.on).toBe("x");
+  afterBlock();
+  await settle();
+  expect(isHeld("x")).toBe(false);
+  expect(sessionMoment()).toMatchObject({ kind: "round", text: "Now 2 timed solves." });
+  leave();
+  // tried again there instead: missed again it stays, passed it goes on
+  round();
+  for (let i = 0; i < 5; i++) await tryCross(i < 3);
+  expect(isHeld("x")).toBe(true);
+  await tryCross(true);
+  expect(isHeld("x")).toBe(false);
+  expect(sessionMoment()).toMatchObject({ kind: "round", text: "Now 2 timed solves." });
+  leave();
+  round();
+  for (let i = 0; i < 4; i++) await tryCross(i > 0);
+  expect(sessionMoment()).toMatchObject({ kind: "round", text: "Now 2 timed solves." });
+}, 120_000);
 
 test("practised right after the miss already: nothing left to read", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 1, need: 1 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });

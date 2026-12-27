@@ -14,15 +14,15 @@ import type { TrainerType } from "../../types/trainer";
 import { cueFor } from "../../logic/practice/howTo";
 import { blockHow, coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
 import { practise } from "../../services/practising";
-import { afterBlock, afterWords, leave } from "../../services/session";
+import { afterBlock, afterWords, isHeld, leave } from "../../services/session";
 import { QUIET } from "../crossTraining/ui";
 import { NextButton } from "./NextButton";
 
-/** The block this page was opened for is finished: going back to the plan is then the page's main button. */
+/** The block this page was opened for is finished, or its round with a miss that is to be read: going on is then the page's main button (`afterBlock`). */
 export function useBlockDone(running: string | null): boolean {
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
   const block = running ? todaysBlock(running) : null;
-  return !!block && block.done >= block.target;
+  return !!block && (block.done >= block.target || isHeld(block.id));
 }
 
 interface Props {
@@ -47,14 +47,15 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
   const block = todaysBlock(id);
   // the day's plan was made anew meanwhile
   if (!block) return <Row onStop={leave} />;
-  const done = block.done >= block.target && !brief;
+  const over = block.done >= block.target;
+  const done = (over || isHeld(id)) && !brief;
   const first = block.done === 0 && !brief;
   const how = blockHow(id);
   const cue = noCue ? "" : how ? cueFor(how) : block.why;
   const goal = block.goal && `${block.goal}.`;
   return (
     <div data-testid="block" className={turning ? "invisible" : ""}>
-      <Row count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done ? undefined : leave} />
+      <Row count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done && over ? undefined : leave} />
       {first && (
         <div className={`mt-2 flex max-w-[46ch] flex-col gap-1 text-[22px] leading-snug text-pretty ${looking ? "max-lg:hidden lg:invisible" : ""}`}>
           <p className="text-white">{goal}</p>
@@ -68,7 +69,7 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
       )}
       {done && (
         <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-3">
-          <p className="py-2 text-[22px] text-gray-100 tabular-nums">Done, {block.passed} passed.</p>
+          {over && <p className="py-2 text-[22px] text-gray-100 tabular-nums">Done, {block.passed} passed.</p>}
           <NextButton label={afterWords()} onClick={afterBlock} bottom={bottom} main />
         </div>
       )}

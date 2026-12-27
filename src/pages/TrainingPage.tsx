@@ -782,12 +782,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
                   moveBuffer.clear();
                   setPart(null);
                 }}
-                bottom={bottomSide}
+                bottom={inBlock && blockDone ? null : bottomSide}
               />
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
-              {!learn && <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} bottom={bottomSide ?? undefined} />}
+              {!learn && <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} bottom={(inBlock && blockDone ? null : bottomSide) ?? undefined} />}
               {(!inBlock || learn === "new") && (group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
               {(group === "oll" || group === "pll") && !coachBlock && currentCase.algList.length > 1 && (
                 <CompareChooser

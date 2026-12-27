@@ -335,11 +335,13 @@ const onCalm = (fn: () => void) => {
 };
 export const useCalm = (): Calm => useSyncExternalStore(onCalm, calmNow);
 
-/** A finished block whose last try was missed: its page says why, and is left only when that has been read. */
+/** The block whose last try, or the last one of its round, was missed: its page says why, and is left only when that has been read. */
 let reading: string | null = null;
 /** The timer has nothing to go on with by the cube, a few turns in a row have nothing to read, and an F2L case is turned right before it counts. */
 const explains = (b: StoredBlock) => !["solves", "turns", "f2l-cases"].includes(b.spec.type);
-/** What a page's button says and does when its block is done. */
+/** Its page waits for "Go on", as a finished one does. */
+export const isHeld = (id: string): boolean => reading === id;
+/** What a page's button says and does when its block is done, or its round. */
 export const afterWords = (): string => (reading ? "Go on" : "Back to the plan");
 export function afterBlock(): void {
   const p = todaysPlan();
@@ -361,18 +363,29 @@ function look(): void {
   // Practised in another tab: that one leads on. Two would both speak and open the next block, and what is said here is out of date.
   if (changedElsewhere()) return void (moment && show(null));
   if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
-  // stopped, or still at the last try of a block
-  if (isAway(p) || reading) return;
+  if (isAway(p)) return;
+  const missed = (x: StoredBlock) => explains(x) && !wasRead() && x.passed === was.passed.get(x.id);
+  if (reading) {
+    // tried again there instead of going on: a pass goes on by itself
+    const held = p.blocks.find((x) => x.id === reading);
+    if (held && !missed(held)) {
+      reading = null;
+      finished(p, held);
+    }
+    return;
+  }
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
-  if (b && explains(b) && !wasRead() && b.passed === was.passed.get(b.id)) return void (reading = b.id);
+  if (b && missed(b)) return void (reading = b.id);
   if (b) return finished(p, b);
   // the share of this round is done: the other one's turn, but only from the one whose turn it was
   const pair = roundsOf(p);
   const now = pair && roundNow(pair);
   const on = p.session.on;
   const last = pair?.find((x) => x.id === on);
-  if (pair && now && last && on !== now.id) nextRound(now, leftInRound(pair, now), last);
+  if (!pair || !now || !last || on === now.id) return;
+  if (missed(last)) reading = last.id;
+  else nextRound(now, leftInRound(pair, now), last);
 }
 onCoachPlanChange(look);
 /** Exercises whose page says nothing itself (the cross, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */

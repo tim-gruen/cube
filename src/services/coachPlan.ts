@@ -28,7 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, stepNow } from "../logic/coach/session";
+import { drillOf, roundNow, roundsOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { askedOf } from "../logic/lookahead/words";
@@ -304,6 +304,12 @@ function fromClearedTimes(b: StoredBlock): void {
   if (b.base) for (const v of algsOf(b)) if (v.times.length < (b.base[v.id] ?? 0)) b.base[v.id] = 0;
 }
 
+/** The solves that take turns with it are next. */
+function roundOver(b: StoredBlock): boolean {
+  const pair = roundsOf(todaysPlan() ?? { blocks: [] });
+  return !!pair?.some((x) => x.id === b.id) && roundNow(pair)?.id !== b.id;
+}
+
 /** What is there before today's practice adds to it. */
 const FIRST_TRIES = 5;
 /** Counts today's started blocks again. True: something changed. */
@@ -339,8 +345,8 @@ function recount(): boolean {
     // once everything is counted and kept
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
-      // the cross trainer was opened with the old length and mark. Not when the session has gone on to its next round: it is set up anew when its turn comes
-      if (stepped && !isAway(todaysPlan() ?? {}) && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      // the cross trainer was opened with the old length and mark. Not when its round is over: it is set up anew when its turn comes, and until then its page may still say why the last try was missed
+      if (stepped && !(on && roundOver(stepped)) && !isAway(todaysPlan() ?? {}) && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }

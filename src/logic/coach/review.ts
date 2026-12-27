@@ -298,7 +298,7 @@ function weeks(p: Practised): string {
   return `${head}${main} ${isCase(p.skill) ? `It has to come up ${timesWords(least - l.n)}` : `${least - l.n} more timed ${least - l.n === 1 ? "solve" : "solves"}`} ${isCase(p.skill) ? "to show" : "show"} whether it holds without the drill.`;
 }
 const timesWords = (n: number) => (n === 1 ? "once more" : `${n} more times`);
-const inner = (s: string) => (/^[A-Z][a-z]/.test(s) ? `the ${s[0].toLowerCase()}${s.slice(1)}` : s);
+const inner = (s: string) => (/^[A-Z][a-z]/.test(s) && !s.endsWith(" perm") ? `the ${s[0].toLowerCase()}${s.slice(1)}` : s);
 
 /** What the goal has there, as `Practised.after` counts it; null: nothing to compare with. */
 function goalOf(skill: SkillId, level: Level): number | null {
