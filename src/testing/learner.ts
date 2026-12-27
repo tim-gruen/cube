@@ -23,7 +23,7 @@ import { casesOf } from "../logic/coach/cases";
 import { markFor } from "../logic/coach/plan";
 import type { CoachAttempt, DrillTry } from "../logic/coach/progress";
 import { type SkillId, type StoredBlock } from "../logic/coach/types";
-import { type HumanSkills, gapFor, humanAt, weightOf } from "./human";
+import { type HumanSkills, type Nature, gapFor, humanAt, weightOf } from "./human";
 import { SLOTS, type Rng } from "./madeSolve";
 
 export interface Rates {
@@ -81,12 +81,14 @@ export interface Learner {
   floor: HumanSkills;
   rates: Rates;
   practised: Set<string>;
+  /** How this one waits and turns; none: as human.ts has it. */
+  nature?: Nature;
 }
 
-export function learner(skills: HumanSkills, rates: Rates): Learner {
+export function learner(skills: HumanSkills, rates: Rates, nature?: Nature): Learner {
   const best = humanAt(9_000);
   const floor = Object.fromEntries(Object.entries(skills).map(([k, v]) => [k, best[k] === undefined || k === "tired" || k === "slip-ms" ? (k === "slip-ms" ? v : 0) : Math.min(best[k], v * 0.9)]));
-  return { skills: { ...skills }, settled: { ...skills }, floor, rates, practised: new Set() };
+  return { skills: { ...skills }, settled: { ...skills }, floor, rates, practised: new Set(), nature };
 }
 
 const close = (l: Learner, k: string, dose: number) => {

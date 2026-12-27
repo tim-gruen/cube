@@ -57,7 +57,7 @@ export const planOf = (saved: Saved, v: View, day: string, minutes: PlanMinutes 
 
 /** One more timed solve, read as the app reads it. */
 export function addSolve(saved: Saved, l: Learner, r: Rng, at: { n: number; endedAt: number; inSitting: number; dayForm: number }): CoachRow | null {
-  const rec = humanSolve(l.skills, r, { id: `made-${at.n}`, sessionId: "human", ...at });
+  const rec = humanSolve(l.skills, r, { id: `made-${at.n}`, sessionId: "human", ...at }, l.nature);
   const facts = computeFacts(rec, undefined, null);
   const row = facts && rowOf(facts, rec);
   if (!facts || !row) return null;
@@ -65,7 +65,7 @@ export function addSolve(saved: Saved, l: Learner, r: Rng, at: { n: number; ende
   const f2l = raw && f2lRowOf(raw, knownWays());
   saved.rows = [row, ...saved.rows].slice(0, KEEP);
   saved.facts = [facts, ...saved.facts].slice(0, 60);
-  if (f2l) saved.f2l = [f2l, ...saved.f2l].slice(0, 250);
+  if (f2l) saved.f2l = [f2l, ...saved.f2l].slice(0, KEEP);
   return row;
 }
 
