@@ -155,7 +155,7 @@ function tried(b: StoredBlock): string {
     case "f2l":
       return x.mark === "moves" ? `F2Ls in at most ${x.max} moves` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
-      return "F2Ls without a stop between pairs and without turns for nothing";
+      return `F2Ls without ${x.step === "find" ? "a stop inside a pair" : x.step === "two" ? "a stop inside two pairs" : "a stop between pairs"} and without turns for nothing`;
     case "recog":
       return `${x.kind.toUpperCase()}s started within ${s1(x.maxMs)}`;
     case "drill":

@@ -84,7 +84,8 @@ import { lostSkills, testFor } from "./kept";
 import { topicOf } from "./review";
 import { toldAbout } from "./session";
 import type { Report } from "../f2lPatterns/patterns";
-import { drillText, efficiencyText } from "../f2lPatterns/words";
+import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
+import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
@@ -143,6 +144,8 @@ export interface PlanInput {
   history: readonly StoredPlan[];
   /** For marks from the trainers' own numbers. */
   attempts?: readonly CoachAttempt[];
+  /** The step the lookahead drill is at; absent: to the beat. */
+  step?: Step;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -201,14 +204,14 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
   const waiting = reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l");
   const pauses = late ? lift(waiting, late) : 0;
-  const extra = found("turns:case", "turns:stuck", "f2l-moves");
+  const extra = found("turns:case", "turns:stuck", "choice", "f2l-moves");
   const moves = extra ? lift(reach(gap.f2l.movesMs, own, "f2l"), extra) : 0;
   const speed = slots || slow ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? slow) : 0;
   if (!late && !extra && !slots && !slow) {
     if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
-  } else if (pauses >= moves && pauses >= speed) {
+  } else if (late && pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
-    add({ skill: late?.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late!.title }, late);
+    add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);
   } else if (slots && speed >= moves) add({ skill: slots.skill!, part: "f2l_turn", stage: "f2l", reachMs: speed, why: slots.title }, slots);
   else if (moves > speed) {
     // one case is worth a day only where it is a good part of all the turns too many
@@ -393,7 +396,10 @@ export function tuned(b: Pick<StoredBlock, "spec" | "need" | "target">, tries: r
   return { spec: { ...b.spec, maxMs, first: tries.length }, goal: `Your first ${TUNE}: ${s1(avg)}. Now under ${s1(maxMs)} without a mistake, in ${b.need} of ${b.target}` };
 }
 
-type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts">;
+type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step">;
+
+/** Pauses in F2L are trained by the step of the drill the solver is at, and that says how. */
+export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat"): T | PracticeRef => (how?.id === "f2l-pauses" ? STEP_HOW[step] : how);
 
 /** The drill for a skill, with its mark. `long`: from half an hour on. `how`: what the lookahead drill is set up for. */
 export function draftBlock(skill: SkillId, input: DraftInput, long = false, how: PracticeRef | null = null): Draft {
@@ -457,6 +463,12 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     return { title: `${x.target} crosses with two pairs`, ...withGoal(x, { type: "cross-pairs", level: moves, bottom, maxPauseMs: 500, maxWaitMs, maxSecondWaitMs: max }) };
   }
   if (skill === "lookahead") {
+    const step = drillSetup(how).step ?? input.step ?? "beat";
+    if (step !== "beat") {
+      // without a clock an F2L takes a minute; as many, and as many passed, as a day of the drill is judged by (lookahead/steps)
+      const x = { target: TRIES, need: GOOD, minutes: step === "find" ? 10 : 9 };
+      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${step === "find" ? "No stop inside a pair" : "No stop from the first pair to the second and from the third to the last"} and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
+    }
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
     const x = n([8, 9], [12, 13], 0.6);
     return { title: `${x.target} F2Ls${drillText(how)}`, goal: `No stop between pairs and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead" } };
@@ -599,21 +611,22 @@ function focusBefore(history: readonly StoredPlan[], day: string, rows: readonly
   const solves = rows.filter((r) => r.at >= Date.parse(since) && r.at < Date.parse(day)).length;
   return { skill, days: Math.round((Date.parse(day) - Date.parse(since)) / 86_400_000), proven: failing || solves >= FOCUS_SOLVES, easier: mine.filter((b) => b.how?.easier && isPractice(b)).length };
 }
-/** The easier exercise for a weakness; null: there is none. */
-function easierOf(skill: SkillId, how: PracticeRef | null): PracticeRef | null {
+/** The easier exercise for a weakness; null: there is none. The lookahead drill has its steps (lookahead/steps): the first is the easiest there is. */
+function easierOf(skill: SkillId, how: PracticeRef | null, at: Step = "beat"): PracticeRef | null {
+  if (skill === "lookahead") return at === "find" ? null : { ...STEP_HOW.find, easier: true };
   const r = [how, refOf(skill)].find((x) => x && howTo(x).easier && skillOf(x) === skill);
   return r ? { ...r, easier: true } : null;
 }
 
 /** Skills that had their time, or did not move with the easier exercise either, and have not rested for REST_DAYS since. */
-function resting(history: readonly StoredPlan[], day: string, rows: readonly CoachRow[], stuck: ReadonlySet<SkillId>): Set<SkillId> {
+function resting(history: readonly StoredPlan[], day: string, rows: readonly CoachRow[], stuck: ReadonlySet<SkillId>, at?: Step): Set<SkillId> {
   const out = new Set<SkillId>();
   const days = [...history].filter((p) => p.day < day).sort((a, b) => (a.day < b.day ? 1 : -1));
   const until = [day, ...days.map((p) => p.day)].filter((d) => Date.parse(day) - Date.parse(d) <= REST_DAYS * 86_400_000);
   for (const d of until) {
     const f = focusBefore(history, d, rows);
     if (!f) continue;
-    const tried = stuck.has(f.skill) && (f.easier >= EASIER_DAYS || !easierOf(f.skill, null));
+    const tried = stuck.has(f.skill) && (f.easier >= EASIER_DAYS || !easierOf(f.skill, null, at));
     if (tried || (f.proven && f.days >= FOCUS_DAYS)) out.add(f.skill);
   }
   return out;
@@ -632,7 +645,7 @@ export function makePlan(input: PlanInput): StoredPlan {
   const subjects = subjectsOf(input);
   const before = focusBefore(history, day, rows);
   const stuck = new Set((input.stuck ?? []).map((s) => familyOf(s)));
-  const rest = resting(history, day, rows, stuck);
+  const rest = resting(history, day, rows, stuck, input.step);
   for (const s of input.flat ?? []) rest.add(familyOf(s));
   const fresh = subjects.filter((s) => !rest.has(s.skill));
   const open = !rest.size || fresh.some((s) => s.reachMs >= OTHER_MS) ? fresh : subjects;
@@ -645,8 +658,8 @@ export function makePlan(input: PlanInput): StoredPlan {
   const told = weakest && toldAbout(weakest.skill, history, day);
   const meant = told ? { ...weakest, skill: skillOf(told.how!) ?? weakest.skill, how: told.how, why: `You said: "${told.text}."` } : weakest;
   const step = meant && stepOf(meant.skill, history);
-  const stepped = meant && step !== meant.skill ? { ...meant, skill: step, how: refOf(step) } : meant;
-  const smaller = stepped && !told && stuck.has(familyOf(stepped.skill)) && familyOf(stepped.skill) === before?.skill ? easierOf(stepped.skill, stepped.how) : null;
+  const stepped = meant && (step !== meant.skill ? { ...meant, skill: step, how: refOf(step) } : { ...meant, how: atStep(meant.how, input.step) });
+  const smaller = stepped && !told && stuck.has(familyOf(stepped.skill)) && familyOf(stepped.skill) === before?.skill ? easierOf(stepped.skill, stepped.how, input.step) : null;
   const focus = smaller ? { ...stepped, how: smaller } : stepped;
   /** Why this one today, where the weakness alone does not say it. */
   const intro = smaller
@@ -670,7 +683,7 @@ export function makePlan(input: PlanInput): StoredPlan {
     const seenLast = new Set(lastDay?.blocks.filter((b) => b.done > 0 && !isSolves(b.skill) && !b.test).slice(1).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
     const second = open.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
-    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, second.how), second.how));
+    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, atStep(second.how, input.step)), atStep(second.how, input.step)));
   }
   if (slow && !blocks.some((b) => b.part && /^(oll|pll)/.test(b.part))) {
     const skill: SkillId = `drill:${slow.kind}:${slow.name}`;

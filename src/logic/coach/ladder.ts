@@ -3,7 +3,8 @@
  * front of the one that trains it whole; the plan picks the step, nobody has
  * to choose. To add one: give it a SkillId, a draft in coach/plan and an entry
  * in practice/howTo, and put it in front of its skill here. Timed solves,
- * review, focus and questions then treat it as that skill.
+ * review, focus and questions then treat it as that skill. The lookahead drill
+ * is one skill with steps of its own and its own rule (lookahead/steps).
  *
  * Up after it was passed on two days, down when less than half of what was
  * asked is reached; difficulty that follows the learner is the part of this

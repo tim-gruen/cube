@@ -199,9 +199,9 @@ describe("how to train it", () => {
   });
   test("the drill is set up for exactly that", () => {
     const of = (s: Statement) => drillSetup(statementText(s).how);
-    expect(of(ALL[0])).toEqual({ focus: { kind: "slot", slot: "BL" }, pace: null, slower: false, goal: { habit: { kind: "slot", slot: "BL" } } });
+    expect(of(ALL[0])).toEqual({ step: null, focus: { kind: "slot", slot: "BL" }, pace: null, slower: false, goal: { habit: { kind: "slot", slot: "BL" } } });
     expect(of(ALL[1]).focus).toEqual({ kind: "back" });
-    expect(of(ALL[11])).toEqual({ focus: null, pace: 110, slower: false, goal: null });
-    expect(of(ALL[12])).toMatchObject({ slower: true, goal: { waste: "filler" } });
+    expect(of(ALL[11])).toEqual({ step: "beat", focus: null, pace: 110, slower: false, goal: null });
+    expect(of(ALL[12])).toMatchObject({ step: "find", focus: null });
   });
 });

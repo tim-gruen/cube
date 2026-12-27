@@ -18,7 +18,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
-import { type PlanInput, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
+import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
@@ -29,6 +29,7 @@ import { drillSetup } from "../logic/f2lPatterns/words";
 import { practised } from "../logic/coach/review";
 import { stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
+import type { Step } from "../logic/lookahead/steps";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openLastTurn } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
@@ -138,7 +139,7 @@ const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
@@ -394,26 +395,31 @@ function rowsForMarks(): readonly CoachRow[] {
 }
 const openToday = (skill: SkillId, how: PracticeRef) => state().plans.find((p) => p.day === planDay())?.blocks.find((b) => !isDone(b) && practiceKey(b) === practiceKey({ skill, how }));
 /** The exercise for it with today's marks: the block of today's plan that is about it, or as such a block would be; null: the app has none. */
-export function practiceDraft(how: PracticeRef): ReturnType<typeof draftBlock> | null {
+export function practiceDraft(asked: PracticeRef): ReturnType<typeof draftBlock> | null {
+  const { step } = lookaheadSettings();
+  const how = atStep(asked, step);
   const skill = skillOf(how);
   const planned = skill && openToday(skill, how);
   if (planned) return planned;
   const rows = rowsForMarks();
   const level = todaysPlan()?.level ?? levelFor(state().goal, rows.length ? rows.reduce((a, r) => a + r.ms, 0) / rows.length : null);
-  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[] }, state().minutes > 15, how);
+  return skill && draftBlock(skill, { rows, level, history: state().plans.filter((p) => p.day < planDay()), attempts: getTrainerAttempts() as CoachAttempt[], step }, state().minutes > 15, how);
 }
 /** Its name alone: the same whatever the marks are, so no solve is read for it. */
-export function practiceTitle(how: PracticeRef): string {
+export function practiceTitle(asked: PracticeRef): string {
+  const { step } = lookaheadSettings();
+  const how = atStep(asked, step);
   const skill = skillOf(how);
   if (!skill) return "";
-  return (openToday(skill, how) ?? draftBlock(skill, { rows: [], level: 12, history: [] }, state().minutes > 15, how)).title;
+  return (openToday(skill, how) ?? draftBlock(skill, { rows: [], level: 12, history: [], step }, state().minutes > 15, how)).title;
 }
 /**
  * Starts its exercise as a block of today: it counts, says when it is done and
  * leads back to the plan. Begun already today: goes on with that. `why`: the
  * sentence it was offered with.
  */
-export async function startPractice(how: PracticeRef, why = "", part: StoredBlock["part"] = null): Promise<void> {
+export async function startPractice(asked: PracticeRef, why = "", part: StoredBlock["part"] = null): Promise<void> {
+  const how = atStep(asked, lookaheadSettings().step);
   const skill = skillOf(how);
   if (!skill) return;
   const day = planDay();
@@ -435,6 +441,12 @@ export async function startPractice(how: PracticeRef, why = "", part: StoredBloc
 export function blockHow(id: string): PracticeRef | null {
   const b = todaysPlan()?.blocks.find((x) => x.id === id);
   return b ? howOf(b) : null;
+}
+
+/** The step of the lookahead drill this block of today is about. */
+export function blockStep(id: string): Step | null {
+  const spec = todaysPlan()?.blocks.find((x) => x.id === id)?.spec;
+  return spec?.type === "lookahead" ? (spec.step ?? "beat") : null;
 }
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */
