@@ -136,3 +136,12 @@ test("the drill is over, its solves are begun: the moment asks for what is left 
   answerQuestion(null);
   expect(sessionMoment()).toMatchObject({ kind: "next", next: { title: "3 more timed solves" } });
 });
+
+test("reloaded before the end was seen: it can still be had", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 20, passed: 15 }, { ...solves, startedAt: Date.now() - 900, done: 15, passed: 12 }], { session: { startedAt: Date.now() - 1000 } });
+  expect(sessionState(todaysPlan()!)).toBe("done");
+  expect(sessionMoment()).toBeNull();
+  await startSession();
+  expect(sessionMoment()).toMatchObject({ kind: "end" });
+  expect(todaysPlan()!.session!.endedAt).toBeGreaterThan(0);
+});

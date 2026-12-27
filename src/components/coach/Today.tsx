@@ -112,7 +112,14 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
       </ol>
       {!next && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg text-gray-200">
-          That was today's practice.
+          {/* reloaded before the end was seen */}
+          {plan.session && plan.session.endedAt === undefined ? (
+            <button className={PRIMARY} onClick={() => open("", startSession)} disabled={opening !== null}>
+              Finish today's session
+            </button>
+          ) : (
+            "That was today's practice."
+          )}
           <button className={`${QUIET} max-sm:-ml-3`} onClick={() => openTab("solve")}>
             Solve some more
           </button>
