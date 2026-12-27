@@ -44,9 +44,14 @@ export class PageHistory<T extends string> {
     // a link within the page, or an entry that is not ours; or back where it was, after a refusal
     if (!isPage(page) || typeof at !== "number" || at === this.at) return;
     // To where it was, instead of a new entry: the browser jumps over entries made without a press.
-    if (busy() || closeDialog()) return history.go(this.at - at);
-    this.page = page;
+    const from = this.at;
     this.at = at;
+    if (busy() || closeDialog()) {
+      // closing it may have opened a page, from where the browser stands now
+      if (this.at === at) history.go((this.at = from) - at);
+      return;
+    }
+    this.page = page;
     show(page);
   }
 }
