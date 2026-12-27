@@ -13,6 +13,8 @@ import { fresh, now, open, p, page, quarters, rows, start, turn } from "./drive"
 const SETUP = ["hold?", "scramble", "cube", "next?"];
 const PLAN = ["cue", "cube", "next"];
 const TURNING = ["time", "cube", "next"];
+/** Both ways of a cross on see-through cubes, until the hands go on. */
+const GLASS = "[data-testid=glass]";
 const RESULT = ["hold?", "scramble", "cube", "verdict", "why", "todo?", "note?", "next"];
 /** There is a better way: it stands there without a press. */
 const WAY = [...RESULT, "todo", "ways", "play"];
@@ -178,10 +180,11 @@ export const crossPhases: Record<string, () => Promise<void>> = {
     await turn(longCross());
     await judged();
     if (/gave up/.test(await p.run(() => document.body.innerText))) throw new Error(`a finished cross counts as given up: ${await p.run(() => document.body.innerText.slice(0, 900))}`);
-    await now("missed, with the better way", WAY);
+    await now("missed, with the better way", [...WAY, GLASS]);
     await p.press("Play it");
-    await now("playing the better way", WAY, 1500);
+    await now("playing the better way", [...WAY, GLASS], 1500);
     await scramble();
+    if (await p.run(() => !!document.querySelector("[data-testid=glass]"))) throw new Error("the see-through cubes stand over the scramble");
     await now("planning the same scramble again", PLAN);
     await turn(longCross());
     await judged();

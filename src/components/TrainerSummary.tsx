@@ -30,7 +30,7 @@ import type { WayPlayer } from "./crossTraining/useWayPlayer";
 import { ANOTHER, NextButton, SAME } from "./practice/NextButton";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
-import { waysBeside } from "../logic/crossTraining/beside";
+import { type WaysBeside, waysBeside } from "../logic/crossTraining/beside";
 import { type PassMark, advice, misses, stopText, verdict } from "../logic/crossTraining/passMark";
 import { coachSays } from "../logic/crossTraining/coachSays";
 import { crossPart, isXCross, pairLine } from "../logic/crossTraining/firstPair";
@@ -107,11 +107,13 @@ interface TrainerSummaryProps {
   onWatch?: () => void;
   /** The place in a better way that is spoken of; null: no longer. */
   onPeek?: (idea: SeenIdea | null) => void;
+  /** The user's way of a cross and a better one, for the see-through cubes; null: no longer. */
+  onBeside?: (beside: WaysBeside | null) => void;
   /** What was said to do differently. */
   onSaid?: (text: string) => void;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, story = null, flow = null, onFlow, repeats = false, player, playRef, playBottom, below, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, story = null, flow = null, onFlow, repeats = false, player, playRef, playBottom, below, onOther, onWatch, onPeek, onBeside, onSaid }: TrainerSummaryProps) {
   const plan = a.trainMode === "plan";
   const v = flow ? { passed: flow.good, head: flow.head, why: flow.why } : verdict(a, mark, story);
   // The coach and the solver only speak about the cross.
@@ -182,6 +184,13 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
     return () => onPeek?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [looking]);
+  const both = wasted && (coach || !!drill) ? beside : null;
+  useEffect(() => {
+    if (!both) return;
+    onBeside?.(both);
+    return () => onBeside?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [both]);
   const onFollowWay = useMemo(() => {
     if (!onFollow || !beside) return undefined;
     try {
