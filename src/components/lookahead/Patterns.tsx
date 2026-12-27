@@ -9,6 +9,7 @@
  */
 
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useBackLeaves } from "../../hooks/usePageHistory";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { type Answer, type Question, answers } from "../../logic/f2lPatterns/answers";
 import { MIN_F2LS, type Report, type Statement } from "../../logic/f2lPatterns/patterns";
@@ -38,7 +39,9 @@ const QUESTION: Record<Question, string> = {
 };
 const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "stuck" || s.type === "choice" ? "f2l_turn" : "f2l_wait");
 
-export function Patterns({ onBack }: { onBack: () => void }) {
+/** `fromDrill`: opened there, so the browser's back button goes back there too; else to the page it was opened from. */
+export function Patterns({ onBack, fromDrill }: { onBack: () => void; fromDrill: boolean }) {
+  useBackLeaves(fromDrill, onBack);
   const { reading, done, total, report } = useF2lPatterns();
   const n = report.f2ls.drill + report.f2ls.solve;
   const found = useMemo(() => (reading ? [] : answers(report)), [reading, report]);

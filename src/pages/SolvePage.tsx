@@ -64,6 +64,8 @@ import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
 import { type Calm, calmNow as calmAt, useCalm } from "../services/session";
+import { blockSpec, currentBlock } from "../services/coachPlan";
+import { loadSolveSession, saveSolveSession } from "../services/lastView";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
@@ -117,9 +119,14 @@ export default function SolvePage({ onSolved }: SolvePageProps) {
     ensureCustomScramblesSession();
     return getSessions();
   });
-  const [activeSessionId, setActiveSessionId] = useState<string>(
-    () => sessions.find((s) => s.name !== CUSTOM_SCRAMBLES_SESSION_NAME)?.id ?? sessions[0].id
-  );
+  const [activeSessionId, showSession] = useState<string>(() => {
+    const block = currentBlock();
+    return loadSolveSession(sessions, block !== null && blockSpec(block.id)?.type === "solves");
+  });
+  const setActiveSessionId = useCallback((id: string) => {
+    showSession(id);
+    saveSolveSession(id);
+  }, []);
   const [editModal, setEditModal] = useState<"new" | StoredSession | null>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];

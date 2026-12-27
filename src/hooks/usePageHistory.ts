@@ -12,6 +12,24 @@ function closeDialog(): boolean {
   return true;
 }
 
+/** Views open inside the page shown, the innermost last. */
+const views: (() => void)[] = [];
+function leaveView(): boolean {
+  views.at(-1)?.();
+  return views.length > 0;
+}
+/** While `open`, the browser's back button calls `leave` (the view's own way back) and stays on the page. */
+export function useBackLeaves(open: boolean, leave: () => void): void {
+  const now = useRef(leave);
+  now.current = leave;
+  useEffect(() => {
+    if (!open) return;
+    const mine = () => now.current();
+    views.push(mine);
+    return () => void views.splice(views.indexOf(mine), 1);
+  }, [open]);
+}
+
 export function usePageHistory<T extends string>(first: T, isPage: (name: unknown) => name is T, onShow: (page: T) => void): [T, (page: T) => void] {
   const [page, setPage] = useState(first);
   const pages = useRef<PageHistory<T> | null>(null);
@@ -28,6 +46,7 @@ export function usePageHistory<T extends string>(first: T, isPage: (name: unknow
       },
       busy: () => attemptGoingOn(performance.now()),
       closeDialog,
+      leaveView,
     });
     pages.current = mine;
     const moved = (e: PopStateEvent) => mine.moved(e.state);
