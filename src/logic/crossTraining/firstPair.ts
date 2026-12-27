@@ -26,6 +26,7 @@
  * 0. It is a pass (passMark) and left out of everything that averages waits.
  */
 
+import { judgedTime } from "../algDrill/judged";
 import { type Frame, FRAMES, type State, applyMoves, checks, decodeState, reframe, statesEqual, toCubies, view } from "@wodzik/cubecore/core";
 import type { FirstPair, SecondPair, TrainerAttempt } from "../../types/trainer";
 import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
@@ -140,16 +141,16 @@ function doneCross(a: TrainerAttempt): FirstPair | null {
 /** The attempt as time: the cross, then each pair after its wait (the turns made to look around are part of it). */
 export function pairLine(a: Pick<TrainerAttempt, "moves" | "secondPair">, p: FirstPair, labelFromMs: number): (LinePart & { pair: boolean })[] {
   const line = lineParts(a.moves.slice(0, p.crossTurns), labelFromMs).map((x) => ({ ...x, pair: false }));
-  const add = (start: number | null, stop: number, waitMs: number | null) => {
+  const add = (start: number | null, stop: number, waitMs: number | null, max?: number) => {
     if (start === null || waitMs === null) return;
     const end = line.at(-1)!.to;
     const later = a.moves[start].timestamp - a.moves[0].timestamp;
     const pair = lineParts(a.moves.slice(start, stop), Infinity).map((x) => ({ ...x, from: Math.max(end, x.from + later), to: x.to + later, pair: true }));
-    line.push({ from: end, to: pair[0].from, turning: false, pair: false, label: `${(waitMs / 1000).toFixed(1)} s` }, ...pair);
+    line.push({ from: end, to: pair[0].from, turning: false, pair: false, label: max === undefined ? `${(waitMs / 1000).toFixed(1)} s` : judgedTime(waitMs, max) }, ...pair);
   };
   const second = a.secondPair;
-  add(p.startTurn, second?.firstTurns ?? a.moves.length, p.waitMs);
-  if (second) add(second.startTurn, a.moves.length, second.waitMs);
+  add(p.startTurn, second?.firstTurns ?? a.moves.length, p.waitMs, p.maxWaitMs);
+  if (second) add(second.startTurn, a.moves.length, second.waitMs, second.maxWaitMs);
   return line;
 }
 

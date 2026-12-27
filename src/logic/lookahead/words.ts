@@ -9,6 +9,7 @@
 
 import type { Frame } from "@wodzik/cubecore/core";
 import type { SolveLinePart } from "../../components/SolveLine";
+import { judgedTime } from "../algDrill/judged";
 import { SLOT_WORDS } from "../f2lPatterns/held";
 import { slotColours } from "../stepFocus";
 import type { InSlot, LostMoment, PairGap, Verdict } from "./judge";
@@ -73,8 +74,9 @@ export function fact(v: Verdict): string {
   // which pairs, says hadText
   if (v.why === "next") return "You did not have the next pair.";
   if (v.why === "lost") return lostText(worstLost(v)!);
-  if (v.why === "slow") return `${sec(v.timeMs - v.limitMs!)} slower than the beat.`;
-  return v.needed === null ? `${v.turns} turns.` : `${v.turns} turns, about ${v.needed} needed.`;
+  if (v.why === "slow") return `${judgedTime(v.timeMs - v.limitMs!, 0)} slower than the beat.`;
+  if (v.needed === null) return `${v.turns} turns.`;
+  return v.turns > v.needed ? `${v.turns} turns, about ${v.needed} needed.` : v.turns === v.needed ? `${v.turns} turns, no more than good solutions take.` : `${v.turns} turns, ${v.needed - v.turns} fewer than good solutions usually take.`;
 }
 
 /** Which of the drawn pairs has this number (two can go in at once). */
