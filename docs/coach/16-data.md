@@ -40,23 +40,27 @@ GitHub recommends staying under 1 GB. How GitHub itself packs it is not known; b
 
 ## When
 
-Ten seconds after the page was opened; at the end of a session; when the cube has been still for three minutes; when the page is hidden. Only if something has changed, and never while a clock runs. The work is done in a worker. With 5,000 solves, connecting and the first save caused no long task on the page (Edge, a desktop). Getting 5,000 solves of the other computer for the first time took 6 seconds, with the page busy for 0.2 to 0.3 s twice; after that only new ones come. What failed is tried again after 1, 5, 15 and 60 minutes, and at once when the browser is back online. If only the user can put it right (an expired token), it is not tried again until the page is opened anew, and the header says so.
+Ten seconds after the page was opened; at the end of a session; when the cube has been still for three minutes; when the page is hidden. Only if something has changed, and never while a clock runs. What the other computer did waits until the cube has been still for 6 seconds with no case to look at (or three minutes, whatever is open). The work is done in a worker. With 5,000 solves, connecting and the first save caused no long task on the page (Edge, a desktop). Getting 5,000 solves of the other computer for the first time took 6 seconds, with the page busy for 0.2 to 0.3 s twice; after that only new ones come. What failed is tried again after 1, 5, 15 and 60 minutes, and at once when the browser is back online. If only the user can put it right (an expired token), it is not tried again until the page is opened anew, and the header says so.
 
 ## Between the computers
 
 “Also bring in what I did on my other computer” is on unless switched off.
 
 - **Solves and tries** are joined by their id. One that is here stays as it is. **What is missing on the other side is never a reason to delete.**
-- **Deletions** go across, whoever made the solve. Not if more than 20 went at once, or a backup was restored: that is about one browser. The other computer then keeps its copies, and saves them from then on in its own folder. A solve brought in from a file after it was deleted stays.
+- **Deletions** go across, whoever made the solve. Not if more than 20 went at once, everything was cleared, or a backup was restored: that is about one browser. The same for several at once from before the computer was first connected, as older versions did not note why they went. The other computer then keeps its copies, and saves them from then on in its own folder. A solve brought in from a file after it was deleted stays, whatever the clocks say.
 - **Edits** (don't count, another session) stay on the computer they were made on.
 - **Sessions** are joined by name, as when a backup is added.
 - **The coach's plan** stays with its computer: today's plan, the goal and the length are never touched, and what was done elsewhere does not tick off a block here. Only the plans of days that are over, and that have no plan here, are taken, so that the coach knows what was practised. The findings are made from the solves of both. So nothing flips to and fro: a plan has one owner.
 - **Check-ups** are joined by id.
 - **Settings and the times of the algorithm drill** are saved but not joined: those times have no ids, and adding them up would count them twice.
 
+If a file of the other computer has fewer solves than before and no deletion says why (edited by hand, damaged), this computer saves its copies of them in its own folder. Lines that are no solves do not come in.
+
+If there is no room in the browser for what the other computer did, what is here is saved all the same, and the settings say so.
+
 If the browser has lost this computer's data but still knows the connection, it is taken back from its own folder. If it has lost all, connecting again makes a new folder, and the old one is read as another computer's.
 
-A newer version of the site may write a newer format (`v` in `state.json`). An older one then leaves that folder alone and says that the page should be loaded again.
+A newer version of the site may write a newer format (`v` in `state.json`). An older one then leaves that folder alone and says that the page should be loaded again; it does not write over its own folder either.
 
 ## Reading it
 
@@ -70,4 +74,4 @@ bun scripts/day.ts backup.json [date]     the same from a backup file
 
 ## In the code
 
-`logic/githubSync/files` (what the files look like), `services/githubSync` (`api` GitHub, `store` the database, `run` a round, `sync.worker`), `services/githubSave` (when), `services/githubLink` (repository, token, how it went), `components/GithubSection`. The tests (`githubSync/run.test`) run two computers against a GitHub in memory (`testing/fakeGithub`): the line dead at every single call, half files, clocks years wrong, a newer version on the other side, restored backups, two tabs, two saves at once.
+`logic/githubSync/files` (what the files look like), `services/githubSync` (`api` GitHub, `store` the database, `run` a round, `sync.worker`), `services/githubSave` (when), `services/githubLink` (repository, token, how it went), `components/GithubSection`. `githubSave.alone` holds when it may happen at all. The tests in `githubSync/run.test` run two computers against a GitHub in memory (`testing/fakeGithub`): the line dead at every single call, half files, clocks years wrong, a newer version on the other side, restored backups, two tabs, two saves at once, and two histories with every step at random. It was also played once against the real GitHub (27 December 2026).

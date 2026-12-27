@@ -227,9 +227,11 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
       if (released) return false;
       released = true;
       capturesRef.current = capturesRef.current.filter((c) => c !== capture);
+      const elsewhere = moved(capture.from);
       // Also when it was turned back: a target set meanwhile starts from somewhere in between.
-      if (!capturesRef.current.length && capturedTurnRef.current) setResyncs((n) => n + 1);
-      return moved(capture.from);
+      // One of several gives it back turned: the ones below have not seen that either.
+      if (capturesRef.current.length ? elsewhere : capturedTurnRef.current) setResyncs((n) => n + 1);
+      return elsewhere;
     };
   }, []);
 

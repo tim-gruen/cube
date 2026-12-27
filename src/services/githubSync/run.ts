@@ -57,6 +57,8 @@ export interface SyncResult {
   /** Records the browser had lost, taken back from this computer's own folder. */
   tookBack: number;
   tracksIn: number;
+  /** What the other computers did could not be stored here (no room): it is still there, and comes the next time. */
+  notIn: boolean;
   /** A computer whose newer version of the site writes what this one can't read. */
   newer: string | null;
 }
@@ -87,10 +89,25 @@ export async function syncRun(api: GitHub, store: SyncStore, input: SyncInput, h
     await store.setNote("known", {});
     await store.setNote("repo", id);
   }
+  // the browser has lost the history but not the notes: all of it is to be read again
+  const history = await store.history();
+  if ((await store.note<string>("history")) !== history) {
+    await store.setNote("known", {});
+    await store.setNote("history", history);
+  }
+  if ((await store.note<number>("unshared")) === undefined) await store.setNote("unshared", (await store.all()).deletions.reduce((m, d) => (d.from ? m : Math.max(m, d.at)), 0));
   let head = await api.head();
   const others = new Map<string, FromOther>();
-  const result: SyncResult = { savedAt: 0, sent: false, solves: 0, tries: 0, others: [], computers: [], tookBack: 0, tracksIn: 0, newer: null };
-  if (input.bring) await bringIn(api, store, head, input, help, others, result);
+  const result: SyncResult = { savedAt: 0, sent: false, solves: 0, tries: 0, others: [], computers: [], tookBack: 0, tracksIn: 0, notIn: false, newer: null };
+  await ownDeletionsBack(api, store, head, input.device);
+  if (input.bring)
+    try {
+      await bringIn(api, store, head, input, help, others, result);
+    } catch (err) {
+      if (err instanceof SyncError) throw err;
+      // no room here for what is new: all the more reason to save what there is
+      result.notIn = true;
+    }
   for (let n = 1; ; n++) {
     if (await send(api, store, head, input, help, result)) break;
     if (n >= TRIES) throw new SyncError("conflict");
@@ -100,6 +117,14 @@ export async function syncRun(api: GitHub, store: SyncStore, input: SyncInput, h
   result.others = [...others.values()].filter((o) => o.solves + o.tries + o.deleted > 0);
   result.savedAt = help.now();
   return result;
+}
+
+/** A list in this computer's folder that it does not know: the browser has lost its own. Before anything comes in, or what was deleted would come again. */
+async function ownDeletionsBack(api: GitHub, store: SyncStore, head: Head, device: Device): Promise<void> {
+  const path = `${ROOT}${device.id}/deleted.jsonl`;
+  const there = head.files.find((f) => f.path === path);
+  const known = (await store.note<Notes>("known")) ?? {};
+  if (there && known[path]?.sha !== there.sha) await store.addDeletions(readDeletions(await api.read(there.sha)));
 }
 
 // ─── from the other computers ───
@@ -122,7 +147,9 @@ async function bringIn(api: GitHub, store: SyncStore, head: Head, input: SyncInp
     const deleted = at("deleted.jsonl");
     // no list any more: everything it had deleted is there again
     const listGone = !deleted && known[`${root}deleted.jsonl`] !== undefined;
-    const state = isNew(stateFile) || fresh.length || isNew(deleted) || listGone ? readState(await api.read(stateFile.sha)) : null;
+    /** Files there were, and are no more. */
+    const vanished = Object.keys(known).filter((p) => p.startsWith(root) && /\/(solves|tries)\//.test(p) && !files.some((f) => f.path === p));
+    const state = isNew(stateFile) || fresh.length || isNew(deleted) || listGone || vanished.length ? readState(await api.read(stateFile.sha)) : null;
     result.computers.push(state?.device.name ?? (await store.note<string>(`name:${folder}`)) ?? folder);
     if (!state) continue;
     await store.setNote(`name:${folder}`, state.device.name);
@@ -151,6 +178,11 @@ async function bringIn(api: GitHub, store: SyncStore, head: Head, input: SyncInp
       }
     }
 
+    /** By kind: what the days hold now of which there was more. */
+    const less = { solves: new Map<string, Set<string>>(), tries: new Map<string, Set<string>>() };
+    const dayOf = (path: string) => path.split("/").at(-1)!.replace(".jsonl", "");
+    for (const p of vanished) less[p.startsWith(`${root}solves/`) ? "solves" : "tries"].set(dayOf(p), new Set());
+
     // solves first: a track is kept only with its solve
     for (const kind of ["solves", "tries", "tracks"] as const) {
       const list = fresh.filter((f) => f.path.startsWith(`${root}${kind}/`));
@@ -169,8 +201,18 @@ async function bringIn(api: GitHub, store: SyncStore, head: Head, input: SyncInp
             tell(help, name, ids);
           }
         }
+        if (kind !== "tracks") for (const r of read) if ((known[r.path]?.n ?? 0) > r.list.length) less[kind].set(dayOf(r.path), new Set(r.list.map((x) => String(x.id))));
+        if (kind !== "tracks" && less[kind].size) {
+          await store.keepMissing(kind === "solves" ? "solves" : "attempts", folder, less[kind]);
+          less[kind].clear();
+        }
         await noted(read.map((r) => ({ path: r.path, sha: r.sha, n: r.list.length })));
       }
+    }
+    if (vanished.length) {
+      for (const kind of ["solves", "tries"] as const) if (less[kind].size) await store.keepMissing(kind === "solves" ? "solves" : "attempts", folder, less[kind]);
+      for (const p of vanished) delete known[p];
+      await store.setNote("known", known);
     }
     if (isNew(stateFile)) {
       await help.extras(state.data);
@@ -202,9 +244,14 @@ async function send(api: GitHub, store: SyncStore, start: Head, input: SyncInput
   const others = new Set(start.files.filter((f) => f.path.endsWith("/state.json")).flatMap((f) => folderOf(f.path) ?? []).filter((f) => f !== device.id));
   const known = (await store.note<Notes>("known")) ?? {};
   const data = readSettings(input.settings);
+  const statePath = `${root}state.json`;
+  // not as it was left: somebody changed it, or a newer page of this computer did
+  const touched = there.has(statePath) && (await store.note<string>("stateSha")) !== there.get(statePath);
+  if (touched && (readState(await api.read(there.get(statePath)!))?.v ?? 0) > FORMAT) throw new SyncError("old");
+  const unshared = await store.note<number>("unshared");
   const make = async () => {
     const { rows, deletions } = await store.all();
-    const made = makeFiles({ device, rows, deletions, tracks: await store.tracks(), data, app: input.app, others });
+    const made = makeFiles({ device, rows, deletions, tracks: await store.tracks(), data, app: input.app, others, unshared });
     const shas = new Map<string, string>();
     for (const [path, f] of made.files) shas.set(path, await gitSha(f.text));
     return { made, shas };
@@ -261,8 +308,11 @@ async function send(api: GitHub, store: SyncStore, start: Head, input: SyncInput
   const plain = await gitSha(made.state(0));
   result.solves = made.solves;
   result.tries = made.tries;
-  if (!changes.length && there.has(`${root}state.json`) && (await store.note<string>("state")) === plain) return true;
+  if (!changes.length && there.has(statePath) && !touched && (await store.note<string>("state")) === plain) return true;
 
+  // it may have waited long since it was asked: is it still private?
+  await api.open();
+  const state = made.state(help.now());
   const what = `${device.name}: ${count(made.solves, "solve")}, ${count(made.tries, "try", "tries")}`;
   let on: Pick<Head, "commit" | "tree"> = start;
   while (true) {
@@ -273,7 +323,7 @@ async function send(api: GitHub, store: SyncStore, start: Head, input: SyncInput
       batch.push(next as Change);
     }
     const last = !changes.length;
-    if (last) batch.push({ path: `${root}state.json`, text: made.state(help.now()) });
+    if (last) batch.push({ path: statePath, text: state });
     const next = await api.commit(on, batch, last ? what : `${device.name}: a part of the first save`);
     if (!next) return false;
     on = next;
@@ -282,6 +332,7 @@ async function send(api: GitHub, store: SyncStore, start: Head, input: SyncInput
     if (last) break;
   }
   await store.setNote("state", plain);
+  await store.setNote("stateSha", await gitSha(state));
   return true;
 }
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -56,7 +56,7 @@
 export const DB_NAME = "nact_records";
 export const DB_VERSION = 1;
 export const DELETED = "deleted";
-const META = "meta";
+export const META = "meta";
 const JOURNAL_PREFIX = "nact_journal_";
 /** localStorage: "1", the history was moved to IndexedDB in this browser; "0", a copy was begun, so the database may hold records. */
 export const MOVED_FLAG = "nact_records_moved";
@@ -107,7 +107,7 @@ export interface Row {
 /** The value of a tombstone: when it was deleted (a plain number too). */
 export interface Gone {
   at: number;
-  /** Replaced by a restored backup: that is about this browser alone. */
+  /** Replaced by a restored backup, or everything cleared: that is about this browser alone. */
   here?: true;
   /** Another computer has deleted it (its folder). */
   from?: string;
@@ -133,7 +133,8 @@ interface Patch {
 type Change = { store: RecordName } & (
   | { op: "add"; id: string; seq: number; json: string }
   | { op: "patch"; items: Patch[] }
-  | { op: "del"; ids: string[] }
+  /** `here`: the whole history cleared: that is about this browser alone (Gone.here). */
+  | { op: "del"; ids: string[]; here?: true }
   /** Lifts the tombstones: imported while the database could not be used. Only ever in the journal. */
   | { op: "undel"; ids: string[] }
 );
@@ -306,7 +307,8 @@ export class RecordStore<T extends { id: string }> {
 
   /** Everything, also the old localStorage copy: the user asked for it. */
   async clear(): Promise<void> {
-    this.delete(this.db.mode === "db" ? [...this.entries.keys()] : this.view().map((r) => r.id));
+    const ids = this.db.mode === "db" ? [...this.entries.keys()] : this.view().map((r) => r.id);
+    if (ids.length) this.db.run({ store: this.kind.name, op: "del", ids, here: true });
     await this.db.forgetLegacy(this.kind);
   }
 
@@ -528,7 +530,7 @@ export class RecordDb {
         ? `"id":${JSON.stringify(op.id)},"seq":${op.seq},"rec":${op.json}`
         : op.op === "patch"
           ? `"items":${JSON.stringify(op.items)}`
-          : `"ids":${JSON.stringify(op.ids)}`;
+          : `"ids":${JSON.stringify(op.ids)}${op.op === "del" && op.here ? `,"here":true` : ""}`;
     // The keys sort in the order the changes were made.
     const key = `${JOURNAL_PREFIX}${op.t.toString(36)}_${String(this.counter++).padStart(6, "0")}_${this.tab}`;
     if (this.writeLocal(key, `{"op":"${op.op}","store":"${op.store}","t":${op.t},${body}}`)) op.key = key;
@@ -554,7 +556,8 @@ export class RecordDb {
         const base = { store: store.kind.name, t: j.t, key, replay: true as const };
         if (j.op === "add" && store.kind.valid(j.rec)) ops.push({ ...base, op: "add", id: String(j.id), seq: Number(j.seq), json: JSON.stringify(j.rec) });
         else if (j.op === "patch" && Array.isArray(j.items)) ops.push({ ...base, op: "patch", items: j.items as Patch[] });
-        else if ((j.op === "del" || j.op === "undel") && Array.isArray(j.ids)) ops.push({ ...base, op: j.op, ids: j.ids as string[] });
+        else if (j.op === "del" && Array.isArray(j.ids)) ops.push({ ...base, op: "del", ids: j.ids as string[], ...(j.here === true && { here: true as const }) });
+        else if (j.op === "undel" && Array.isArray(j.ids)) ops.push({ ...base, op: "undel", ids: j.ids as string[] });
       } catch {
         // damaged: left there
       }
@@ -880,7 +883,7 @@ export class RecordDb {
         else
           for (const id of op.ids) {
             store.delete(id);
-            deleted.put(op.t, tombstone(op.store, id));
+            deleted.put(op.here ? ({ at: op.t, here: true } satisfies Gone) : op.t, tombstone(op.store, id));
           }
       }
     });
@@ -910,7 +913,11 @@ export class RecordDb {
         const raws = data[name]!.filter((r) => kind.valid(r)) as Raw[];
         const rows = await request(store.getAll() as IDBRequest<Row[]>);
         const have = new Set(rows.map((r) => r.id));
-        const from = new Map(rows.flatMap((r) => (r.from ? [[r.id, r.from] as const] : [])));
+        // where a record is from, and that this computer keeps it as well: lost, nobody would save it any more
+        const from = new Map(rows.flatMap((r) => (r.from ? [[r.id, { from: r.from, ...(r.mine && { mine: r.mine }) }] as const] : [])));
+        // A deletion taken back is older than this, whatever the clock of the computer it came from says.
+        const [goneKeys, goneValues] = await Promise.all([request(deleted.getAllKeys()), request(deleted.getAll() as IDBRequest<(number | Gone)[]>)]);
+        const goneAt = new Map(goneKeys.map((k, i) => [String(k), Number(typeof goneValues[i] === "number" ? goneValues[i] : (goneValues[i] as Gone)?.at) || 0]));
         let seqs: number[];
         if (how === "replace") {
           store.clear();
@@ -926,8 +933,7 @@ export class RecordDb {
           const id = r.id as string;
           if (have.has(id)) return;
           have.add(id);
-          const origin = from.get(id);
-          store.put({ id, seq: seqs[i], at, json: JSON.stringify(kind.encode(r)), kept: at, ...(origin && { from: origin }) } satisfies Row);
+          store.put({ id, seq: seqs[i], at, json: JSON.stringify(kind.encode(r)), kept: Math.max(at, goneAt.get(tombstone(name, id)) ?? 0), ...from.get(id) } satisfies Row);
           deleted.delete(tombstone(name, id));
         });
         out.set(name, await request(store.getAll() as IDBRequest<Row[]>));

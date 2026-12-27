@@ -1,11 +1,14 @@
-import { BLOCKS, back, fresh, now, open, p, page, quarters, start, turn, way } from "./drive";
+import { BLOCKS, back, fresh, held, now, open, p, page, quarters, start, turn, way } from "./drive";
 
 const scramble = async () => {
   await p.wait(() => !!(document.querySelector("cube-scramble") as any)?.scramble, "a scramble");
-  return quarters(await p.run(() => (document.querySelector("cube-scramble") as any).scramble as string));
+  // white on top only where the page says so
+  const as = await p.run(() => (document.querySelector("[data-testid=hold]")?.textContent ?? "").includes("ellow on top"));
+  const turns = quarters(await p.run(() => (document.querySelector("cube-scramble") as any).scramble as string));
+  return as ? turns.map(held) : turns;
 };
 /** One solve, finished; `odd`: a big mistake in it; `stops`: a long look before the first two pairs. */
-const solve = async (odd = false, gap = 60, stops = false) => {
+export const solve = async (odd = false, gap = 60, stops = false) => {
   await turn(await scramble(), 40);
   await Bun.sleep(300);
   const looks = stops ? [(await way("cross")).length, (await way("pair")).length] : [];

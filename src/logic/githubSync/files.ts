@@ -91,6 +91,15 @@ export function parseLines(text: string): Record<string, unknown>[] {
     }
   });
 }
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A file can be damaged or written by hand: what a page could not show does not come in. A field that is missing is an older record. */
+export function isSound(r: Record<string, unknown>, store: RecordName): boolean {
+  if (typeof r.id !== "string" || !r.id || !isNumber(r.timeMs) || r.timeMs < 0 || !Array.isArray(r.moves)) return false;
+  if (r.endedAt !== undefined && !isNumber(r.endedAt)) return false;
+  if (r.sessionId !== undefined && typeof r.sessionId !== "string") return false;
+  if (["cfop", "roux", "lbl"].some((k) => r[k] !== undefined && !Array.isArray(r[k]))) return false;
+  return (r.moves as ({ move?: unknown; relativeMs?: unknown } | null)[]).every((m) => typeof m?.move === "string" && /^[23]?[A-Za-z][w2']{0,3}$/.test(m.move) && (store === "attempts" && m.relativeMs === undefined ? true : isNumber(m.relativeMs)));
+}
 /** A value a line for each key: readable, and git stores only the lines that change. */
 const byKey = (data: Record<string, unknown>, indent = "") => {
   const keys = Object.keys(data).sort();
@@ -109,6 +118,8 @@ export interface Local {
   app: string;
   /** Folders in the repository besides this computer's: what came from one of them is kept there. */
   others: ReadonlySet<string>;
+  /** When the last deletion from before this computer was ever connected was; see ownDeletions. */
+  unshared?: number;
 }
 export interface Made {
   /** By path, without state.json: that one goes last. */
@@ -122,7 +133,7 @@ export interface Made {
 export const isOwn = (r: Pick<Row, "from" | "mine">, others: ReadonlySet<string>): boolean => !r.from || !!r.mine || !others.has(r.from);
 
 /** This computer's folder, as it should be. The same data always gives the same files. */
-export function makeFiles({ device, rows, deletions, tracks, data, app, others }: Local): Made {
+export function makeFiles({ device, rows, deletions, tracks, data, app, others, unshared }: Local): Made {
   const root = `${ROOT}${device.id}/`;
   const files: Made["files"] = new Map();
   const count = { solves: 0, attempts: 0 };
@@ -152,7 +163,7 @@ export function makeFiles({ device, rows, deletions, tracks, data, app, others }
     for (const [day, list] of days) files.set(`${root}${FOLDER_OF[store]}/${day}.jsonl`, { text: lines(list), n: list.length });
     for (const [day, list] of held) files.set(`${root}tracks/${day}.jsonl`, { text: lines(list), n: list.length });
   }
-  const gone = ownDeletions(deletions);
+  const gone = ownDeletions(deletions, unshared);
   if (gone.length) files.set(`${root}deleted.jsonl`, { text: lines(gone.map((d) => JSON.stringify({ store: d.store, id: d.id, at: d.at, ...(d.here && { here: true }) }))), n: gone.length });
   const split = (algs: boolean) => Object.fromEntries(Object.entries(data).filter(([k]) => isAlgorithms(k) === algs));
   const algorithms = split(true);
@@ -165,12 +176,17 @@ export function makeFiles({ device, rows, deletions, tracks, data, app, others }
   return { files, state, solves: count.solves, tries: count.attempts };
 }
 
-/** What was deleted on this computer (not by another one), in the order it was. Many at once are marked as its own affair. */
-export function ownDeletions(all: readonly Deletion[]): Deletion[] {
+/**
+ * What was deleted on this computer (not by another one), in the order it was.
+ * Many at once are marked as its own affair. So are several at once from
+ * before it was connected (up to `unshared`): older builds did not note that a
+ * backup had been restored, and the other computer may have the only copy.
+ */
+export function ownDeletions(all: readonly Deletion[], unshared = 0): Deletion[] {
   const own = all.filter((d) => !d.from).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   const together = new Map<number, number>();
   for (const d of own) together.set(d.at, (together.get(d.at) ?? 0) + 1);
-  return own.map((d) => (d.here || together.get(d.at)! > MANY ? { ...d, here: true } : d));
+  return own.map((d) => (d.here || together.get(d.at)! > (d.at <= unshared ? 1 : MANY) ? { ...d, here: true } : d));
 }
 export function readDeletions(text: string): Deletion[] {
   return parseLines(text).flatMap((d): Deletion[] =>

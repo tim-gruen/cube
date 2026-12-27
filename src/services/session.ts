@@ -60,12 +60,12 @@ const LIVE_MS = 30 * 60_000;
 export type Moment =
   /** Asked once, at the first start: talk while practising? */
   | { kind: "voice" }
-  /** Between two blocks only what comes next: its name, one sentence, the goal. How the last one went was seen in it, and is in the end. */
-  | { kind: "next"; id: string; name: string; say: string; note: string; goal: string }
+  /** Between two blocks: one is over (`last`; null: none was), and what comes next: its name, one sentence, the goal. */
+  | { kind: "next"; id: string; last: string | null; name: string; say: string; note: string; goal: string }
   /** Now and then before the day's drill: what got better, and the weakness in solves of the user's own. */
   | { kind: "lesson"; better: string; why: string; title: string; moments: SolveMoment[] }
   /** From one round to the next: it is open already, this only says so. */
-  | { kind: "round"; id: string; text: string; think: string }
+  | { kind: "round"; id: string; block: string; last: string; text: string; think: string }
   | { kind: "end"; sentences: string[] };
 
 let moment: Moment | null = null;
@@ -148,8 +148,13 @@ async function start(): Promise<void> {
   }
   await open(b);
 }
+/** The block opened last, and how many of it were done then: until the next one is, it has just begun again. */
+let begun: { id: string; done: number } | null = null;
+/** Nothing of this block was tried since it was opened: what it asks for, and how the cube is held, is still news. */
+export const justBegun = (b: { id: string; done: number }): boolean => b.done === (begun?.id === b.id ? begun.done : 0);
 async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Promise<void> {
   reading = null;
+  begun = { id: b.id, done: todaysPlan()?.blocks.find((x) => x.id === b.id)?.done ?? 0 };
   // a finished set still on show belongs to the block before
   putSetAway();
   if (todaysPlan()?.session?.on !== b.id)
@@ -167,7 +172,7 @@ function nextRound(b: StoredBlock, n: number, last: StoredBlock): void {
   const changed = b.changed?.done === b.done ? b.changed.said : "";
   const think = changed || thinkOf(b);
   const text = `Now ${some(n, b)}.`;
-  void open(b, { kind: "round", id: `${b.id}-${b.done}`, text, think }).then(
+  void open(b, { kind: "round", id: `${b.id}-${b.done}`, block: b.id, last: last.id, text, think }).then(
     () => say(`${text}${(changed || isSolves(b.skill)) && think ? ` ${think}` : ""}`, "ready", true),
     // it could not be opened: the full moment has a button to try again
     () => between(todaysPlan()!, last)
@@ -206,7 +211,7 @@ function between(p: StoredPlan, last: StoredBlock): void {
   if (!b) return end();
   const due = isDue(p, b);
   const lesson = due ? lessonFor(b, !better(p)) : NO_LESSON;
-  const go = ({ moments, good }: Lesson) => (moments.length ? showLesson(p, b, { moments, good }, reachedText(last)) : comesNext(p, b, reachedText(last)));
+  const go = ({ moments, good }: Lesson) => (moments.length ? showLesson(p, b, { moments, good }, reachedText(last)) : comesNext(p, b, reachedText(last), last.id));
   if (!(lesson instanceof Promise)) return go(lesson);
   // a second at most, over the page of the block before
   const ask = ++asks;
@@ -215,12 +220,12 @@ function between(p: StoredPlan, last: StoredBlock): void {
     if (ask === asks && !moment && now?.session?.endedAt === undefined && now && next(now)?.id === b.id) go(l);
   });
 }
-function comesNext(p: StoredPlan, b: StoredBlock, reached: string): void {
+function comesNext(p: StoredPlan, b: StoredBlock, reached: string, last: string | null = null): void {
   const first = b.id === drillOf(p)?.id && b.done === 0;
   const name = exerciseName(b);
   // which algorithm, which cases: the name alone does not say it
   const exact = b.test || isSmall(b.skill) ? `${b.title}.` : "";
-  show({ kind: "next", id: b.id, name, say: exact || thinkOf(b) || `${b.title}.`, note: first && isNew(b, before(p), p.day) ? NEW_TEXT : "", goal: /^[A-Z][a-z]/.test(b.goal) ? midSentence(b.goal) : b.goal });
+  show({ kind: "next", id: b.id, last, name, say: exact || thinkOf(b) || `${b.title}.`, note: first && isNew(b, before(p), p.day) ? NEW_TEXT : "", goal: /^[A-Z][a-z]/.test(b.goal) ? midSentence(b.goal) : b.goal });
   if (reached) say(reached, "ready", true);
   say(`Next: ${name}.`, undefined, true);
 }
@@ -399,6 +404,7 @@ if (typeof window !== "undefined") queueMicrotask(look);
 /** For the tests: what a reload does. */
 export function resetSession(): void {
   asks++;
+  begun = null;
   reading = null;
   moment = null;
   known = null;
