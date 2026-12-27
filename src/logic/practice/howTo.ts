@@ -372,7 +372,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     how: [
       "You see one piece but not its partner? Check the front slots. If it is not there, it is at the back left.",
       "Take another pair first if you see both of its pieces.",
-      "Otherwise bring the hidden piece up: L, a turn of the top, L'.",
+      "Otherwise turn its partner next to that slot, then bring the hidden piece up: L, a turn of the top, L'.",
     ],
     cue: "A piece you see neither on top nor in the front slots is at the back left.",
     exercise: { skill: "lookahead" },
@@ -522,7 +522,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Before the first turn of a pair, look over the top once: is there a corner with its edge on top as well? That pair is next.",
-      "More than one? Take the one that is already joined, then one at the back.",
+      "More than one? Take the one with the fewest turns. The same number? Take the one at the back.",
       "None? Take the pair whose insert brings up a piece stuck in its slot.",
     ],
     cue: "Is there a pair with both pieces on top? Take it before one with a piece in a slot.",

@@ -373,14 +373,18 @@ function Lookahead() {
   const kept = useMemo(() => (current && state.phase === "active" ? ownTurns(state.moveLog, current, showing) : null), [current, state.phase, state.moveLog, showing]);
   const at = useMemo(() => (current ? standing(current.start, current.frame, kept?.moves ?? []) : null), [current, kept]);
   const pairsIn = at?.justIn ? at.had.length : null;
+  /** Said once: a slot lifted there and back, or help asked for, comes by here again. */
+  const heard = useRef<{ of: Try | null; pairs: number }>({ of: null, pairs: 0 });
   useEffect(() => {
+    if (!pairsIn || (heard.current.of === current && pairsIn <= heard.current.pairs)) return;
+    heard.current = { of: current, pairs: pairsIn };
     // the eyes are on the pieces: heard, where looking begins
-    if (pairsIn && pairsIn < 4 && (step === "find" || (step === "two" && pairsIn === 2))) beat.signal("pair");
-  }, [pairsIn, step, beat]);
+    if (pairsIn < 4 && (step === "find" || (step === "two" && pairsIn === 2))) beat.signal("pair");
+  }, [pairsIn, step, beat, current]);
 
-  /** Shown since the last pair went in, and nothing turned yet. */
+  /** Shown since the last pair went in, and nothing turned yet. Nothing comes after the last one. */
   const last = kept?.shown.at(-1);
-  const shownNow = last && last.at === kept!.moves.length ? last.slot : null;
+  const shownNow = last && last.at === kept!.moves.length && at!.had.length < 3 ? last.slot : null;
   const shows = kept?.shown.length ?? 0;
   useEffect(() => {
     if (shows) beat.signal("pair");
@@ -540,7 +544,8 @@ function Lookahead() {
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
-    say(verdict.passed ? "Passed." : fact(verdict));
+    // after a pass nothing: the hands may go on
+    if (!verdict.passed) say(fact(verdict));
     if (step === "beat") {
       const before: PaceState = { pace, streak: settings.streak };
       change(nextPace(before, verdict.passed));

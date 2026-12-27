@@ -189,7 +189,7 @@ export const EASIER = 2;
 
 /** Side turns after the whole cube is turned by y. */
 const Y: Record<string, string> = { F: "R", R: "B", B: "L", L: "F" };
-const turnedBy = (tokens: readonly string[], y: number): string[] => (y ? turnedBy(tokens.map((t) => (Y[t[0]] ?? t[0]) + t.slice(1)), y - 1) : [...tokens]);
+export const turnedBy = (tokens: readonly string[], y: number): string[] => (y ? turnedBy(tokens.map((t) => (Y[t[0]] ?? t[0]) + t.slice(1)), y - 1) : [...tokens]);
 
 /** Letters by where they are after the core went round with a wide f, or r: what was up is then right, or behind. */
 const AROUND: Record<string, Record<string, string>> = {
@@ -238,6 +238,16 @@ function fineWays(caseId: string): Set<string> {
     fineCache.set(caseId, set);
   }
   return set;
+}
+
+let allFine: Set<string> | null = null;
+/** Whether these turns are a way the app itself lists, from whatever side: what was taught is never a mistake. */
+export function isListed(text: string): boolean {
+  if (!allFine) {
+    allFine = new Set();
+    for (const id of Object.keys(F2L_WAYS.FR)) for (const t of fineWays(id)) allFine.add(t);
+  }
+  return allFine.has(text);
 }
 
 /** Without turns in it that cancel each other: with those it is not the way it amounts to. */

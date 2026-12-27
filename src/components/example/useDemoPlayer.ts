@@ -6,8 +6,8 @@
  * What is behind: a second cube, small in the corner or as big beside it, was
  * tried, and stickers floating behind the cube. At this speed nobody looks
  * from one cube to another and back in time, and doubled stickers draw the eye.
- * It is seen from the side where nothing is hidden instead; only when a piece
- * is behind from there as well do its stickers float.
+ * It is seen from the side where hardly anything is hidden instead; only while
+ * the pair to look for has a piece behind from there as well do its stickers float.
  */
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,10 +44,7 @@ export interface DemoPlayer {
 export function useDemoPlayer(demo: Demo, speed: number, onSpeed: (s: number) => void, onPlayed: () => void): DemoPlayer {
   const { host, player } = useCubePlayer();
   const { skin } = useCubeLook();
-  const look = useMemo(() => ({ ...skin, mask: { ...skin.mask, oriented: PLACED, dimAmount: 0.75 }, hints: { ...skin.hints, enabled: demo.behind, distance: 1.8, opacity: 0.9, ignoredOpacity: 0 } }), [skin, demo.behind]);
-  useEffect(() => {
-    if (player.current) player.current.skin = look;
-  }, [player, look]);
+  const [plain, floating] = useMemo(() => [false, true].map((enabled) => ({ ...skin, mask: { ...skin.mask, oriented: PLACED, dimAmount: 0.75 }, hints: { ...skin.hints, enabled, distance: 1.8, opacity: 0.9, ignoredOpacity: 0 } })), [skin]);
   const [playing, setPlaying] = useState(false);
   const [done, setDone] = useState(0);
   const at = useRef(0);
@@ -61,15 +58,32 @@ export function useDemoPlayer(demo: Demo, speed: number, onSpeed: (s: number) =>
   const played = useRef(onPlayed);
   played.current = onPlayed;
 
+  const looks = useRef({ plain, floating });
+  looks.current = { plain, floating };
+  const worn = useRef<{ on: unknown; look: typeof plain } | null>(null);
+  const dress = useCallback(
+    (watched: number) => {
+      const p = player.current;
+      const look = demo.pairs[watched].behind ? looks.current.floating : looks.current.plain;
+      if (!p || (worn.current?.on === p && worn.current.look === look)) return;
+      worn.current = { on: p, look };
+      p.skin = look;
+    },
+    [player, demo]
+  );
+  useEffect(() => dress(watchedAt(demo, at.current)), [dress, demo, plain, floating]);
+
   const show = useCallback(
     (n: number) => {
       at.current = n;
       setDone(n);
       const p = player.current;
-      const mask = masks[watchedAt(demo, n)];
+      const watched = watchedAt(demo, n);
+      dress(watched);
+      const mask = masks[watched];
       if (p && p.mask !== mask) p.mask = mask;
     },
-    [player, masks, demo]
+    [player, masks, demo, dress]
   );
   const ms = (n: number) => turnTime(demo.tokens[n], demo.beatMs) / speedRef.current;
 

@@ -1,34 +1,33 @@
 /**
- * Today's session: what is in it, why, and one button. It starts the session,
- * which then leads from block to block by itself (services/session), or goes on
- * with it. What each block asks for, starting only one of them, and the voice
- * are on request: whoever comes every evening needs none of it.
+ * Today's session: the names of its exercises and one button. It starts the
+ * session, which then leads from block to block by itself (services/session),
+ * or goes on with it. How long, for which goal and whether it talks stand
+ * behind the "30 min": whoever comes every evening changes none of it.
+ * `WhyAndHow` is the same day on request: what each block asks for, and
+ * starting only one of them.
  */
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { exerciseName } from "../../logic/coach/names";
 import { drillOf, nextBlock, spentMs } from "../../logic/coach/session";
-import { Check } from "lucide-react";
-import { isDone, isPassed } from "../../logic/coach/progress";
+import { isDone } from "../../logic/coach/progress";
 import { PLAN_MINUTES, type StoredBlock, type StoredPlan } from "../../logic/coach/types";
-import { setMinutes, startBlock, storedPlans } from "../../services/coachPlan";
-import { sessionState, startSession } from "../../services/session";
+import { setMinutes, startBlock } from "../../services/coachPlan";
+import { beginsWarm, sessionState, startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { useVoice } from "../../hooks/useVoice";
-import { howOf, practiceKey } from "../../logic/practice/howTo";
+import { howOf } from "../../logic/practice/howTo";
 import { HowTo } from "../practice/HowTo";
-import { More, PRIMARY, QUIET } from "./parts";
+import { Fold, PRIMARY, QUIET } from "./parts";
 
-/** Begun: how far it is. */
-function Count({ b }: { b: StoredBlock }) {
-  if (b.startedAt === null) return null;
-  // blocks that ask for nothing but doing them
-  const plain = b.spec.type === "solves" && b.spec.mark === "any";
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-[15px] tabular-nums text-gray-300">
-      {isDone(b) && isPassed(b) && <Check size={18} aria-hidden />}
-      {!isDone(b) ? `${b.done} of ${b.target}${plain || !b.done ? "" : `, ${b.passed} passed`}` : plain ? "Done" : `${b.passed} of ${b.done} passed${isPassed(b) ? "" : `, ${b.need} asked`}`}
-    </span>
-  );
+const FAILED = "That could not be opened. Try once more.";
+/** Before there are solves enough for a plan: solves, and nothing to choose. */
+const isStarter = (p: StoredPlan) => p.blocks.length === 1 && p.blocks[0].skill === "solves";
+/** What the day is about, until it is done. */
+export function aboutToday(p: StoredPlan): StoredBlock | null {
+  const drill = drillOf(p);
+  return drill && !isDone(drill) ? drill : nextBlock(p, p.session ? spentMs(p, p.session.startedAt, Date.now()) : 0);
 }
 
 /** The one switch for what is said out loud, anywhere on the site. */
@@ -37,56 +36,75 @@ function Voice() {
   return (
     <label className="flex min-h-10 cursor-pointer items-center gap-3 self-start text-[15px] text-gray-300 hover:text-gray-100">
       <input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} className="size-5 accent-gray-100" />
-      {hasVoice ? "Tell me the result out loud after each try" : "Play a sound for the result of each solve"}
+      {hasVoice ? "Talk to me while I practise" : "Play a sound for the result of each solve"}
     </label>
   );
 }
 
-export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<string, string> }) {
-  const [opening, setOpening] = useState<string | null>(null);
+/** Each name once, in the order of the day. */
+function names(plan: StoredPlan): { name: string; blocks: StoredBlock[] }[] {
+  const out: { name: string; blocks: StoredBlock[] }[] = beginsWarm(plan) ? [{ name: "Warm up", blocks: [] }] : [];
+  for (const b of plan.blocks) {
+    const name = exerciseName(b);
+    const same = out.find((x) => x.name === name);
+    if (same) same.blocks.push(b);
+    else out.push({ name, blocks: [b] });
+  }
+  return out;
+}
+
+export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
+  const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
-  const now = Date.now();
-  const next = nextBlock(plan, plan.session ? spentMs(plan, plan.session.startedAt, now) : 0);
+  const [options, setOptions] = useState(false);
   const state = sessionState(plan);
-  const starter = plan.blocks.length === 1 && plan.blocks[0].skill === "solves";
-  const open = (id: string, how: () => Promise<void>) => {
-    setOpening(id);
+  const starter = isStarter(plan);
+  const start = () => {
+    setOpening(true);
     setFailed(false);
-    how()
+    startSession()
       .catch(() => setFailed(true))
-      .finally(() => setOpening(null));
+      .finally(() => setOpening(false));
   };
-  // what the day is about, until it is done
-  const drill = drillOf(plan);
-  const about = drill && !isDone(drill) ? drill : next;
-  const why = about && [about.intro, whys.get(practiceKey(about)) ?? about.why].filter(Boolean).join(" ");
-  const left = plan.blocks.filter((b) => !isDone(b));
   return (
-    <section className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h1 className="text-[28px] font-semibold leading-tight text-white">Today</h1>
-        {!starter && (
-          <div role="group" aria-label="Length of today's practice" className="-mr-3 flex">
+    <section className="flex flex-col gap-4">
+      <h2 className="text-[22px] font-semibold text-gray-100">
+        {starter ? (
+          "Today"
+        ) : (
+          <button onClick={() => setOptions(!options)} aria-expanded={options} className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 tabular-nums hover:bg-white/[0.06]">
+            Today, {plan.minutes} min
+            <ChevronDown size={18} aria-hidden className={`text-gray-400 ${options ? "rotate-180" : ""}`} />
+          </button>
+        )}
+      </h2>
+      {options && !starter && (
+        <div className="flex flex-col gap-2 pb-2">
+          <div role="group" aria-label="Length of today's practice" className="-ml-3 flex">
             {PLAN_MINUTES.map((m) => (
               <button key={m} onClick={() => setMinutes(m)} aria-pressed={plan.minutes === m} className={`min-h-10 rounded-lg px-3 text-[15px] tabular-nums ${plan.minutes === m ? "bg-white/10 font-semibold text-white" : "text-gray-400 hover:text-white"}`}>
                 {m} min
               </button>
             ))}
           </div>
-        )}
-      </div>
-      <ol className="flex flex-col gap-2">
-        {plan.blocks.map((b) => (
-          <li key={b.id} aria-current={b.id === next?.id ? "step" : undefined} className="flex items-baseline justify-between gap-4">
-            <span className={`min-w-0 text-lg leading-snug ${isDone(b) ? "text-gray-400" : b.id === about?.id ? "font-semibold text-white" : "text-gray-200"}`}>{b.title}</span>
-            <Count b={b} />
-          </li>
-        ))}
+          {goal}
+          <Voice />
+        </div>
+      )}
+      <ol className="flex flex-col gap-1.5">
+        {names(plan).map(({ name, blocks }) => {
+          const done = blocks.length > 0 && blocks.every(isDone);
+          return (
+            <li key={name} className={`flex items-center gap-2 text-lg leading-snug ${done ? "text-gray-400" : "text-gray-200"}`}>
+              {starter ? blocks[0].title : name}
+              {done && <Check size={18} role="img" aria-label="Done" />}
+            </li>
+          );
+        })}
       </ol>
-      {why && <p className="max-w-prose text-lg leading-snug text-pretty text-gray-300">{why}</p>}
-      {next ? (
-        <button className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={() => open(next.id, startSession)} disabled={opening !== null}>
-          {opening === next.id ? "Opening" : state === "new" ? "Start today's session" : "Go on with today's session"}
+      {state !== "done" ? (
+        <button className={`${PRIMARY} mt-2 self-start max-sm:self-stretch`} onClick={start} disabled={opening}>
+          {opening ? "Opening" : state === "new" ? "Start" : "Go on"}
         </button>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg text-gray-200">
@@ -96,27 +114,43 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
           </button>
         </div>
       )}
-      {failed && <p className="text-[15px] text-gray-200">That could not be opened. Try once more, or start another block.</p>}
-      {state === "new" && !starter && !storedPlans().some((p) => p.session) && (
-        <p className="max-w-prose text-[15px] text-gray-400">It begins with a short warm-up and leads you from one exercise to the next. Your hands can stay on the cube.</p>
-      )}
-      <More label="More about today">
-        <ul className="flex flex-col gap-3">
-          {left.map((b) => (
-            <li key={b.id} className="flex items-start justify-between gap-4">
-              <span className="flex min-w-0 flex-col text-[15px] text-gray-400">
-                <span className="text-gray-200">{b.title}</span>
-                {b.goal}.
-              </span>
-              <button onClick={() => open(b.id, () => startBlock(b.id))} disabled={opening !== null} className={`${QUIET} shrink-0`} aria-label={`Start only ${b.title}`}>
-                Only this
-              </button>
-            </li>
-          ))}
-        </ul>
-        {about && howOf(about) && <HowTo how={howOf(about)!} planned />}
-        <Voice />
-      </More>
+      {failed && <p className="text-[15px] text-gray-200">{FAILED}</p>}
     </section>
+  );
+}
+
+export function WhyAndHow({ plan }: { plan: StoredPlan }) {
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const about = aboutToday(plan);
+  const how = about && howOf(about);
+  const left = plan.blocks.filter((b) => !isDone(b));
+  const only = (id: string) => {
+    setOpening(true);
+    setFailed(false);
+    startBlock(id)
+      .catch(() => setFailed(true))
+      .finally(() => setOpening(false));
+  };
+  if (!left.length) return null;
+  return (
+    <Fold title="Why, and how">
+      {how && <HowTo how={how} open planned />}
+      <ul className="flex flex-col gap-4">
+        {left.map((b) => (
+          <li key={b.id} className="flex items-start justify-between gap-4">
+            <span className="flex min-w-0 max-w-prose flex-col gap-0.5 text-[15px] leading-snug text-gray-400">
+              <span className="text-gray-200">{b.title}</span>
+              <span>{b.goal}.</span>
+              {b.id !== about?.id && b.why && <span>{b.why}</span>}
+            </span>
+            <button onClick={() => only(b.id)} disabled={opening} className={`${QUIET} shrink-0`} aria-label={`Only this: ${b.title}`}>
+              Only this
+            </button>
+          </li>
+        ))}
+      </ul>
+      {failed && <p className="text-[15px] text-gray-200">{FAILED}</p>}
+    </Fold>
   );
 }

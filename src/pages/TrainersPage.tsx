@@ -781,7 +781,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const s = settingsRef.current;
     const base = attemptOf(a, moves, trainModeOf(a.def, s), false);
     if (s.sounds && base.trainMode === "plan") playTrainerSound(base.passed ? "passed" : "missed");
-    if (base.trainMode === "plan") say(base.passed ? "Passed." : `${verdict(base, s.passMark).why} ${advice(base, s.passMark) ?? ""}`);
+    if (base.trainMode === "plan" && !base.passed) say(`${verdict(base, s.passMark).why} ${advice(base, s.passMark) ?? ""}`);
     settle(a, base);
   };
 

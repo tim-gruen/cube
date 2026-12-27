@@ -25,6 +25,7 @@
  * Pure.
  */
 
+import { exerciseName, midSentence } from "./names";
 import { cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
 import { IN_OF } from "./kept";
@@ -201,16 +202,6 @@ export function reachedText(b: StoredBlock): string {
   const passed = b.passed - (b.changed?.passed ?? 0);
   return `${passed} of ${done} ${tried(b)}.`;
 }
-/** Was that enough? After reachedText. */
-export function verdictText(b: StoredBlock): string {
-  if (b.test) return isPassed(b) ? "It stays without practice." : "It comes back into your plan.";
-  if (b.spec.type === "solves" && b.spec.mark === "any") return "";
-  if (isPassed(b)) return "Passed.";
-  const short = b.need - b.passed;
-  if (short <= 2) return `${short === 1 ? "One" : "Two"} short of the mark.`;
-  return `Not passed: ${b.need - (b.changed?.passed ?? 0)} were asked. It is meant to be hard.`;
-}
-
 /** The one thing to think of in this block. */
 export const thinkOf = (b: StoredBlock): string => {
   if (isSolves(b.skill)) return b.why;
@@ -268,7 +259,7 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
-  return `Next time: ${shortTitle(main)}${solves ? `, then ${shortTitle(solves)}` : ""}.`;
+  return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
 }
 /** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText. */
 export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan)].filter(Boolean);

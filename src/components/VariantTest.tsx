@@ -128,9 +128,17 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
   const cube = useSmartCube({
     onMove: (move, timestamp) => {
       if (moveBuffer.capture(move, timestamp)) return;
-      feed(move, timestamp);
+      if (feed(move, timestamp)) moveBuffer.ended();
     },
   });
+
+  // broken off, the session has dropped its target: connected again, the same one once more
+  useEffect(() => {
+    if (!cube.connected || state.phase !== "idle") return;
+    moveBuffer.clear();
+    loadTarget();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.connected]);
 
   const displaySec = useAnimationTimer(state.startTime, state.endTime, state.phase === "active");
 

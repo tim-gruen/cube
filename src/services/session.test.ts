@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { answerVoice, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
@@ -68,10 +68,32 @@ test("one start: warm-up first, then the drill, and the solves, without a questi
   expect(todaysPlan()!.blocks[2].startedAt).not.toBeNull();
 }, 120_000);
 
+test("the voice is asked for once, before anything else, and either answer begins the session", async () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  g.speechSynthesis = { getVoices: () => [{ name: "Own", lang: "en-US", localService: true, default: true }], speak() {}, cancel() {} };
+  try {
+    store([cross, solves]);
+    await startSession();
+    expect(sessionMoment()).toEqual({ kind: "voice" });
+    expect(todaysPlan()!.session).toBeUndefined();
+    answerVoice(false);
+    await settle();
+    expect(sessionMoment()).toBeNull();
+    expect(todaysPlan()!.session).toBeDefined();
+    expect(localStorage.getItem("nact_voice")).toBe("0");
+    end();
+    leave();
+    await startSession();
+    expect(sessionMoment()?.kind).not.toBe("voice");
+  } finally {
+    delete g.speechSynthesis;
+  }
+});
+
 test("stopping keeps the plan open for today", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 10, need: 8 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000 } });
   for (let i = 0; i < 10; i++) await tryCross(i % 2 > 0);
-  expect(sessionMoment()).toMatchObject({ kind: "next", reached: "5 of 10 crosses without a stop over 0.5 s, in at most 8 turns.", next: { title: "15 timed solves", think: "The cue of the plan." } });
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "y", name: "Solves with one task", say: "The cue of the plan.", note: "", goal: "no stop" });
   end();
   expect(todaysPlan()!.session!.endedAt).toBeGreaterThan(0);
   goOn();
@@ -135,7 +157,7 @@ test("the opening: two solves of one's own with today's subject, skipped with on
   expect(todaysPlan()!.session!.lesson).toBe("lookahead");
   goOn();
   // the reason has been said
-  expect(sessionMoment()).toMatchObject({ kind: "next", opening: { better: "", why: "" }, next: { id: "l" } });
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "l", name: "Finding pairs" });
   goOn();
   await settle();
   expect(sessionMoment()).toBeNull();

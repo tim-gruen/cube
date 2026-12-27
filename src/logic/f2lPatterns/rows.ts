@@ -10,7 +10,7 @@
  * Pure.
  */
 
-import { type Face, FRAMES, type Frame, type State, applyMoves, checks, decodeState, parseAlg, solvedState, view } from "@wodzik/cubecore/core";
+import { type Face, FRAMES, type Frame, type State, applyMoves, checks, decodeState, parseAlg, solvedState, unreframe, view } from "@wodzik/cubecore/core";
 import { pairText } from "../insights/f2lAlgs";
 import { heldAt } from "../insights/f2lFlow";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
@@ -24,7 +24,7 @@ import { frameForBottom } from "../trainerCatalog";
 import type { SolveRecord } from "../../types/solve";
 import type { TrainerAttempt } from "../../types/trainer";
 import { type Choice, choiceOf } from "../example/choice";
-import { clearlyBetter } from "./good";
+import { clearlyBetter, goodSolution } from "./good";
 import { heldSlot, heldTokens } from "./held";
 import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read";
 
@@ -33,7 +33,7 @@ const NOT_HAD_TURNS = 4;
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `8.${STAGES_VERSION}`;
+export const ROW_VERSION = `9.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -181,6 +181,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
     // before a rotation that ended the wait: it is what the eyes had while looking
     const looking = raw.grip(Math.max(0, begin - 1));
     const working = raw.grip(movesTo(p.last));
+    const into = working?.face.D === raw.frame.face.D ? working : null;
     const at = piecesOf(views[begin], slot);
     const place = (s: PairSlot | null): Place => (s === null ? "top" : s === slot ? "own" : "other");
     const knownGrip = looking !== null && looking.face.D === raw.frame.face.D;
@@ -195,6 +196,8 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       }
     const own = p.used - mine.reduce((a, l) => a + l.turns, 0);
     const end = turns[p.last].last + 1;
+    // the way recommended is the one for the slot as it was held: one for a front slot is no measure for the same pair at the back
+    const good = p.good && into && into !== raw.frame ? goodSolution(view(unreframe(views[begin], raw.frame), into), heldSlot(slot, raw.frame, into)!) ?? p.good : p.good;
     return {
       n: p.n,
       slot,
@@ -207,8 +210,8 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       lostInside: mine.reduce((a, l) => a + (l.from - p.first > START_TURNS ? l.turns : 0), 0),
       used: p.used,
       // an own way that is not clearly worse is a good one
-      good: p.good && (clearlyBetter(p.good, p.tokens) ? p.good.turns : Math.max(p.good.turns, own)),
-      ideal: p.good?.turns ?? null,
+      good: good && (clearlyBetter(good, good === p.good ? p.tokens : heldTokens(p.tokens, raw.frame, into!)) ? good.turns : Math.max(good.turns, own)),
+      ideal: good?.turns ?? null,
       caseId: p.good?.caseId ?? null,
       way: pairText(p.tokens),
       corner: place(at.corner),

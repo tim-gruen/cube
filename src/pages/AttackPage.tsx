@@ -226,6 +226,16 @@ function AttackPageInner() {
   const currentCase = useMemo(() => cases.find((c) => c.name === queue[0]) ?? null, [cases, queue]);
   const variant = currentCase ? getDefaultVariant(currentCase) : undefined;
 
+  /** This attempt's turns, by which its last one is known before the page is drawn again. */
+  const turns = useRef<string[]>([]);
+  /** One turn of the cube into the attempt. True: it was the last one. */
+  const feed = (move: string, timestamp: number): boolean => {
+    submitCubeMove(move, timestamp);
+    view.addMove(move);
+    turns.current.push(move);
+    return targetProgress(turns.current)?.complete ?? false;
+  };
+
   useEffect(() => {
     if (!variant) return;
     reset();
@@ -237,13 +247,8 @@ function AttackPageInner() {
     // advances over a render — a fast solver's first moves of the NEXT case
     // can land in that gap) belong to this case: replay them, stopping if
     // they complete it (any tail waits for the case after).
-    const delivered: string[] = [];
-    moveBuffer.flush((move, timestamp) => {
-      submitCubeMove(move, timestamp);
-      view.addMove(move);
-      delivered.push(move);
-      return !targetProgress(delivered)?.complete;
-    });
+    turns.current = [];
+    moveBuffer.flush((move, timestamp) => !feed(move, timestamp));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant?.id, restartToken]);
 
@@ -253,12 +258,11 @@ function AttackPageInner() {
       // popup runs its own listener/session) — feeding them into the attack
       // underneath would advance it (or even start the session timer) unnoticed.
       if (editingCase) return;
-      if (sessionStartTime === null) setSessionStartTime(timestamp);
+      if (sessionStartTime === null) setSessionStartTime((t) => t ?? timestamp);
       // Between a case completing and the next target arming, the session
       // would DROP moves — capture them for replay instead.
       if (moveBuffer.capture(move, timestamp)) return;
-      submitCubeMove(move, timestamp);
-      view.addMove(move);
+      if (feed(move, timestamp)) moveBuffer.ended();
     },
   });
 
@@ -314,6 +318,7 @@ function AttackPageInner() {
     setQueue(applyStoredOrder(sessionKey, loadedCases.map((c) => c.name)));
     setCompleted([]);
     setSessionStartTime(null);
+    setRestartToken((t) => t + 1); // a group of one case: the next is the same one, and has to be armed as well
     moveBuffer.clear(); // fiddling right after completion doesn't belong to the fresh queue
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase, state.startTime, state.endTime]);
