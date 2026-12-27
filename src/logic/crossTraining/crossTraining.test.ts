@@ -106,14 +106,13 @@ describe("pass mark", () => {
   });
   test("the verdict says what happened in one sentence", () => {
     const stop = { moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850 };
-    expect(verdict(attempt({ overhead: 1, passed: true }), DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "No pause, 1 turn longer than needed.", passed: true });
+    expect(verdict(attempt({ overhead: 1, passed: true }), DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "No stop, 1 turn longer than needed.", passed: true });
     expect(verdict(attempt({ trainMode: "free", passed: undefined, isDNF: true, moveCount: 3 }), DEFAULT_PASS_MARK)).toMatchObject({ head: "Not passed", passed: false });
-    expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before turn 3.");
-    expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Go through turns 3 and 4 in your head first.");
-    expect(advice(attempt({ passed: false, ...stop, moveCount: 3 }), DEFAULT_PASS_MARK)).toBe("Go through turn 3 in your head first.");
+    expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You stopped for 0.8 s at turn 3.");
+    expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Your turns again. Does it stop there once more?");
     expect(advice(attempt({ passed: false, isDNF: true }), DEFAULT_PASS_MARK)).toMatch(/to the last turn/);
     expect(verdict(attempt({ passed: false, overhead: 4 }), DEFAULT_PASS_MARK).why).toBe("It was 4 turns longer than needed.");
-    expect(verdict(attempt({ passed: false, overhead: 4, planMs: 17000, planSeconds: 15, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before turn 3.");
+    expect(verdict(attempt({ passed: false, overhead: 4, planMs: 17000, planSeconds: 15, ...stop }), DEFAULT_PASS_MARK).why).toBe("You stopped for 0.8 s at turn 3.");
   });
   test("planned too briefly: said after the third stop with a short look, and only then", () => {
     const stop = (planMs: number, endedAt: number, over: Partial<TrainerAttempt> = {}) => attempt({ endedAt, planMs, passed: false, moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850, ...over });

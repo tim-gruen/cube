@@ -21,6 +21,9 @@ export type RouxSsSide = "front" | "back";
 export type TrainerType =
   | "cross"
   | "cross-case"
+  /** Crosses that need one idea: one edge in and a wrong one along; the bottom turned first (logic/crossTraining/ideaDrill). */
+  | "cross-along"
+  | "cross-bottom"
   /** The cross, and saying where one corner is afterwards; the same with its edge (logic/crossTraining/follow). */
   | "cross-corner"
   | "cross-edge"
@@ -167,6 +170,9 @@ export interface TrainerAttempt {
   secondPair?: SecondPair;
   /** Cross + one corner (and its edge): which piece was followed, and the answer. `timeMs`, `moveCount` and `overhead` are the cross's. */
   follow?: Followed;
+
+  /** Cross with one idea (logic/crossTraining/ideaDrill): how much was said before, whether every shortest way has the idea, and the turn of the user's own way that did (as held). */
+  idea?: { help: "named" | "told" | "none"; needed: boolean; used?: string };
 
   /** Plan mode: given up after the first turn (`passed` false; `timeMs` is until the last turn, no result). */
   isDNF: boolean;

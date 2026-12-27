@@ -205,6 +205,8 @@ export interface ShortScramble {
 export interface ShortOptions {
   /** This very place of the cross edges, as in this state (as held, cross down). */
   like?: State;
+  /** Any cube with this cross. */
+  cross?: CrossState;
   /** With `like`: this pair's corner as well, and its edge, exactly as there. */
   keep?: { slot: F2LSlot; pieces: "corner" | "both" };
   /** How many pairs the exercise is about; from one on, joined ones come as often as in random cubes. */
@@ -213,9 +215,9 @@ export interface ShortOptions {
 }
 
 /** A cross whose shortest way has `asked` turns (or the one of `like`), and how to get there from `from`. */
-export function shortScramble(from: State, frame: Frame, asked: number, { like, keep, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
+export function shortScramble(from: State, frame: Frame, asked: number, { like, cross, keep, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
   const { distance, byLength } = crossTable();
-  const target = like ? readCross(reframe(like, frame)) : byLength[asked]?.[Math.floor(random() * byLength[asked].length)];
+  const target = like ? readCross(reframe(like, frame)) : cross ?? byLength[asked]?.[Math.floor(random() * byLength[asked].length)];
   if (!target) throw new Error(`No cross of ${asked} turns`);
   const length = distance[crossKey(target)];
   const long = (): ShortScramble => ({ moves: null, state: like ?? unreframe(randomState({ place: { pieces: new Map(target.map((v, i) => [{ kind: "edge", id: 4 + i }, v])) }, random }), frame) });

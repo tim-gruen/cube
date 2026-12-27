@@ -9,7 +9,7 @@
 
 import { type ReactNode, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { exerciseName } from "../../logic/coach/names";
+import { exerciseKind, exerciseName } from "../../logic/coach/names";
 import { drillOf, nextBlock, spentMs } from "../../logic/coach/session";
 import { isDone } from "../../logic/coach/progress";
 import { PLAN_MINUTES, type StoredBlock, type StoredPlan } from "../../logic/coach/types";
@@ -19,6 +19,7 @@ import { openTab } from "../../services/tabNav";
 import { useVoice } from "../../hooks/useVoice";
 import { howOf } from "../../logic/practice/howTo";
 import { HowTo } from "../practice/HowTo";
+import { KindSymbol } from "../practice/KindSymbol";
 import { Fold, PRIMARY, QUIET } from "./parts";
 
 const FAILED = "That could not be opened. Try once more.";
@@ -96,6 +97,7 @@ export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
           const done = blocks.length > 0 && blocks.every(isDone);
           return (
             <li key={name} className={`flex items-center gap-2 text-lg leading-snug ${done ? "text-gray-400" : "text-gray-200"}`}>
+              <KindSymbol kind={blocks[0] ? exerciseKind(blocks[0]) : "solve"} size={22} className={`mr-1 ${done ? "opacity-45" : ""}`} />
               {starter ? blocks[0].title : name}
               {done && <Check size={18} role="img" aria-label="Done" />}
             </li>

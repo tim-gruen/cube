@@ -5,17 +5,23 @@
  * and nothing to press by mistake.
  *
  * What counts and the one thing to think of stand large until the first try
- * is over. After that they are known, and what counts is there in small.
+ * is over, each time the exercise takes its turn (a round of solves between
+ * two of the drill). After that they are known, and what counts is there in
+ * small. The symbol is the one of the plan and of the moment before it.
  */
 
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { type ReactNode, useLayoutEffect, useSyncExternalStore } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import type { TrainerType } from "../../types/trainer";
 import { cueFor } from "../../logic/practice/howTo";
-import { blockHow, coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
+import { blockHow, coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock, todaysPlan } from "../../services/coachPlan";
 import { practise } from "../../services/practising";
-import { afterBlock, afterWords, isHeld, leave } from "../../services/session";
+import { exerciseKind } from "../../logic/coach/names";
+import { isWarmUp } from "../../logic/coach/session";
+import { isSlowSet } from "../../logic/coach/types";
+import { afterBlock, afterWords, isHeld, justBegun, leave } from "../../services/session";
 import { QUIET } from "../crossTraining/ui";
+import { KindSymbol } from "./KindSymbol";
 import { NextButton } from "./NextButton";
 
 /** The block this page was opened for is finished, or its round with a miss that is to be read: going on is then the page's main button (`afterBlock`). */
@@ -49,17 +55,24 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
   if (!block) return <Row onStop={leave} />;
   const over = block.done >= block.target;
   const done = (over || isHeld(id)) && !brief;
-  const first = block.done === 0 && !brief;
+  // of a round as well: drill and solves take turns, and each time something else counts
+  const first = justBegun(block) && !over && !brief;
+  const stored = todaysPlan()?.blocks.find((b) => b.id === id);
+  const kind = stored && exerciseKind(stored);
+  const clock = stored?.spec.type !== "solves" ? undefined : isSlowSet(stored) || isWarmUp(stored) ? ("slow" as const) : ("timed" as const);
   const how = blockHow(id);
   const cue = noCue ? "" : how ? cueFor(how) : block.why;
   const goal = block.goal && `${block.goal}.`;
   return (
     <div data-testid="block" className={turning ? "invisible" : ""}>
-      <Row count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done && over ? undefined : leave} />
+      <Row symbol={kind && <KindSymbol kind={kind} size={22} className={first ? "sm:hidden" : ""} />} count={`${Math.min(block.done, block.target)} of ${block.target}`} goal={first || done ? "" : goal} onStop={done && over ? undefined : leave} />
       {first && (
-        <div className={`mt-2 flex max-w-[46ch] flex-col gap-1 text-[22px] leading-snug text-pretty ${looking ? "max-lg:hidden lg:invisible" : ""}`}>
-          <p className="text-white">{goal}</p>
-          {cue && cue !== block.goal && <p className="text-gray-300">{cue}</p>}
+        <div className={`mt-2 flex items-start gap-5 ${looking ? "max-lg:hidden lg:invisible" : ""}`}>
+          {kind && <KindSymbol kind={kind} size={56} clock={clock} className="mt-1 max-sm:hidden" />}
+          <div className="flex min-w-0 max-w-[46ch] flex-col gap-1 text-[22px] leading-snug text-pretty">
+            <p className="text-white">{goal}</p>
+            {cue && cue !== block.goal && <p className="text-gray-300">{cue}</p>}
+          </div>
         </div>
       )}
       {block.note && !done && !brief && (
@@ -77,11 +90,14 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
   );
 }
 
-function Row({ count = "", goal = "", onStop }: { count?: string; goal?: string; onStop?: () => void }) {
+function Row({ symbol, count = "", goal = "", onStop }: { symbol?: ReactNode; count?: string; goal?: string; onStop?: () => void }) {
   return (
     // on a phone what counts takes one to three lines: the same room for all
     <div className={`session-line flex min-h-10 items-start gap-x-4 sm:gap-x-6 ${goal ? "max-sm:min-h-[4.625rem]" : ""}`}>
-      <p data-now="count" className="shrink-0 whitespace-nowrap py-1.5 text-[18px] leading-7 font-semibold text-gray-100 tabular-nums">{count}</p>
+      <p data-now="count" className="flex shrink-0 items-center gap-3 whitespace-nowrap py-1.5 text-[18px] leading-7 font-semibold text-gray-100 tabular-nums">
+        {symbol}
+        {count}
+      </p>
       <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-7 text-gray-400 max-sm:leading-snug">{goal}</p>
       {onStop && (
         <button className={`${QUIET} -mr-3 shrink-0`} onClick={onStop}>

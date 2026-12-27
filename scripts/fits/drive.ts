@@ -101,6 +101,8 @@ export async function now(phase: string, names: string[], wait = 500) {
 // ─── the cube ───
 
 export const quarters = (alg: string) => (alg ?? "").split(/\s+/).filter(Boolean).flatMap((m) => (m.includes("2") ? [m[0], m[0]] : [m]));
+/** A turn as it is written for yellow on top and green in front, the way the cube reports it; and the other way round. */
+export const held = (m: string) => (({ U: "D", D: "U", R: "L", L: "R", F: "F", B: "B" }) as Record<string, string>)[m[0]] + m.slice(1);
 export const back = (ms: string[]) => [...ms].reverse().map((m) => (m.endsWith("'") ? m[0] : `${m}'`));
 export async function turn(ms: string[], gap = 90, until?: () => unknown) {
   for (const m of ms) {
@@ -124,7 +126,7 @@ export const BLOCKS: Record<string, any> = {
   lastturn: block("last-turn", "12 PLLs with the last turn", "The last turn without a stop before it, in 8 of 12", 12, { type: "last-turn" }),
   flow: block("ll-flow", "12 last pairs into the OLL", "OLL within 0.9 s, in 8 of 12", 12, { type: "ll-flow", maxMs: 900 }),
   drill: block("drill:pll:T", "20 times T perm", "Under 2.0 s without a mistake, in 12 of 20", 20, { type: "drill", kind: "pll", name: "T", maxMs: 2000 }),
-  turns: block("turns", "25 times R U R' U'", "Evenly, first slowly and then faster, in 15 of 25", 25, { type: "turns", sequence: ["R", "U", "R'", "U'"] }),
+  turns: block("turns:R U R' U'", "25 times R U R' U'", "Evenly, first slowly and then faster, in 15 of 25", 25, { type: "turns", sequence: ["R", "U", "R'", "U'"] }),
   warmup: { ...block("solves:warm-up", "3 solves to warm up", "Nothing to pass", 3, { type: "solves", mark: "any", maxMs: 0 }, "Loose and easy. The time does not matter."), need: 3 },
   slow: block("solves:f2l-inside", "5 slow solves", "No stop inside a pair, in 3 of 5", 5, { type: "solves", mark: "f2l_inside", maxMs: 500 }, "So slow that you never have to stop."),
   solves: block("solves:first-pair", "15 timed solves", "First pair within 1.5 s of the cross, in 9 of 15", 15, { type: "solves", mark: "first_pair", maxMs: 1500 }, "Pick the first corner before you start, and watch it."),
@@ -158,8 +160,8 @@ export async function fresh({ blocks = null as any, seed = "/seed.json", connect
   await Bun.sleep(500);
 }
 /** Today's session begun with this block (or these), its opening read. `between`: what stands before the exercise is shown to it. */
-export async function start(blocks: any, between?: (i: number) => Promise<void>) {
-  await fresh({ blocks: Array.isArray(blocks) ? blocks : [blocks] });
+export async function start(blocks: any, between?: (i: number) => Promise<void>, keys: Record<string, string> = {}) {
+  await fresh({ blocks: Array.isArray(blocks) ? blocks : [blocks], keys });
   await p.press("Coach");
   await p.wait(() => [...document.querySelectorAll("main button")].some((b) => /^(Start|Go on)/.test(b.textContent!.trim())), "the plan", 60_000);
   await Bun.sleep(300);
@@ -167,17 +169,30 @@ export async function start(blocks: any, between?: (i: number) => Promise<void>)
   await Bun.sleep(1500);
   await through(between);
 }
-export async function through(between?: (i: number) => Promise<void>) {
-  for (let i = 0; i < 5; i++) {
+/** On from what stands before an exercise: no voice, no solves to go through. */
+const past = () =>
+  p.run(() => {
+    const b = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog][aria-modal=true] button")];
+    (b.find((x) => /^(No|Straight to the exercise)$/.test(x.textContent!.trim())) ?? b.find((x) => /^Start/.test(x.textContent!.trim())))?.click();
+  });
+/** `stop`: up to the change of hold. */
+export async function through(between?: (i: number) => Promise<void>, stop = false) {
+  for (let i = 0; i < 6; i++) {
+    if (stop && (await p.run(() => !!document.querySelector("[data-testid=hold-change]")))) return;
+    if (await holds()) continue;
     if (!(await p.run(() => !!document.querySelector("[role=dialog][aria-modal=true]")))) return;
     await between?.(i);
-    await p.run(() => {
-      const b = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog][aria-modal=true] button")];
-      (b.find((x) => /^(No|Straight to the exercise)$/.test(x.textContent!.trim())) ?? b.find((x) => /^Start/.test(x.textContent!.trim())))?.click();
-    });
+    await past();
     await Bun.sleep(1200);
   }
 }
+/** Asked to hold the cube another way than on the page before: it is held so. */
+export const holds = async () => {
+  if (!(await p.run(() => !!document.querySelector("[data-testid=hold-change]")))) return false;
+  await p.press("I hold it like that");
+  await Bun.sleep(1200);
+  return true;
+};
 export const open = async (tab: string) => {
   if (["Solve", "Coach", "Cross", "Lookahead"].includes(tab)) await p.press(tab);
   else {
@@ -186,4 +201,5 @@ export const open = async (tab: string) => {
     await p.press(new RegExp(`^${tab}`));
   }
   await Bun.sleep(1200);
+  await holds();
 };
