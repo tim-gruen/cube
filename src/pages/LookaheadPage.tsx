@@ -623,7 +623,7 @@ function Lookahead() {
     return (
       <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "min-h-screen gap-6 py-4" : "min-h-[calc(100vh-4rem)] py-6 sm:py-10"}`}>
         <BeatLight beat={settings.light ? light : null} />
-        {inBlock && <SessionLine block={inBlock} brief />}
+        {inBlock && <SessionLine block={inBlock} brief turning={!untouched} />}
         {help && heldNow && shownState ? (
           <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} />
         ) : (
