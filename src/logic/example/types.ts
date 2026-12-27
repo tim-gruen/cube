@@ -30,10 +30,10 @@ export interface CrossWay {
   /** "no B or L moves". */
   reasons: string[];
 }
-/** By case name, as written. */
-export interface LastLayerAlgs {
-  oll: Record<string, string>;
-  pll: Record<string, string>;
+type ByCase = Record<"oll" | "pll", Record<string, string>>;
+/** By case name, as written: those the solver really uses, and what to show for the other cases. */
+export interface LastLayerAlgs extends ByCase {
+  usual?: ByCase;
 }
 /** Turns of all steps. */
 export const turnsOf = (e: ExampleSolve): number => e.steps.reduce((a, s) => a + s.tokens.length, 0);

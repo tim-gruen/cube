@@ -10,13 +10,15 @@
  *              should lie where they show, and not be thrown about meanwhile
  *   surprise   a pair with a piece stuck in another slot has no algorithm
  *
- * A beam search over crosses and orders: BEAM of the easiest so far go on.
+ * A beam search over crosses and orders: BEAM of the easiest so far go on. So
+ * few on purpose: with many, the pairs fall into place through luck nobody
+ * could have seen coming (22 turns an F2L); a person sees this pair and the next.
  * That a pair sets up or keeps the next one is not a rule of its own: it shows
  * in the ease of the one after it.
  *
  * The last layer: the solver's own algorithms, nothing is chosen by it before.
  * The weights are rules of thumb, checked against published numbers of fast
- * solves in solve.test.ts (docs/coach/07-example-solves.md).
+ * solves in solve.test.ts (docs/coach/12-example-solves.md).
  *
  * Pure, and heavy enough for a worker (services/exampleSolve).
  */
@@ -33,7 +35,7 @@ import { type Pairs, hidden, openPairs, turnPair } from "./pieces";
 import type { CrossWay, ExampleSolve, ExampleStep, LastLayerAlgs } from "./types";
 import { type Way, faceTokens, waysFor } from "./ways";
 
-const BEAM = 4;
+const BEAM = 3;
 const TURN = 0.3;
 /** Out of sight when it is its turn: up to two pieces. */
 const HIDDEN = 1.5;
@@ -132,11 +134,30 @@ export function pairReason(options: readonly Option[], slot: PairSlot, way: Way,
 
 function crossReason(cross: CrossWay, v: State): string {
   const easiest = optionsAt(v).sort((a, b) => a.turns - b.turns)[0];
-  const how = cross.reasons[0] ? `${cross.reasons[0][0].toUpperCase()}${cross.reasons[0].slice(1)}.` : `${cross.tokens.length} moves.`;
+  const first = cross.reasons.find((r) => !/more moves?$/.test(r));
+  const how = first ? `${first[0].toUpperCase()}${first.slice(1)}.` : "The easiest one to turn.";
   return easiest ? `${how} After it the ${SLOT_WORDS[easiest.slot]} pair takes ${count(easiest.turns)}.` : how;
 }
 
 /** The algorithm with the turn of the top before it that does it here; null: it does not solve this case. */
+export interface LastLayerWay {
+  caseId: string;
+  own: boolean;
+  written: string;
+  tokens: string[];
+  v: State;
+}
+/** The solver's own algorithm for the OLL or PLL of this position, else the usual one; null: a skip, or no last layer. */
+export function lastLayerWay(v: State, kind: "oll" | "pll", algs: LastLayerAlgs): LastLayerWay | null {
+  const seen = kind === "oll" ? recognizeOll(v) : recognizePll(v);
+  if (!seen) return null;
+  const done = kind === "oll" ? checks.topOriented : checks.solvedUpToAuf;
+  const alg = algs[kind][seen.id];
+  const own = alg ? fits(v, alg, done) : null;
+  const usual = algs.usual?.[kind][seen.id];
+  const way = own ?? (usual ? fits(v, usual, done) : null) ?? fits(v, seen.alg, done);
+  return way && { caseId: seen.id, own: own !== null, ...way };
+}
 function fits(v: State, alg: string, done: (s: State) => boolean): { written: string; tokens: string[]; v: State } | null {
   for (const auf of AUFS)
     try {
@@ -173,20 +194,11 @@ export function solveExample(state: State, crosses: readonly CrossWay[], algs: L
     before = options;
   });
   let v = best.v;
-  const oll = recognizeOll(v);
-  if (oll) {
-    const own = algs.oll[oll.id];
-    const way = (own ? fits(v, own, checks.topOriented) : null) ?? fits(v, oll.alg, checks.topOriented);
-    if (!way) return null;
-    steps.push({ kind: "oll", caseId: oll.id, tokens: way.tokens, written: way.written, reason: "Look at the last pair no longer than you need, then at the top." });
-    v = way.v;
-  }
-  const pll = recognizePll(v);
-  if (pll) {
-    const own = algs.pll[pll.id];
-    const way = (own ? fits(v, own, checks.solvedUpToAuf) : null) ?? fits(v, pll.alg, checks.solvedUpToAuf);
-    if (!way) return null;
-    steps.push({ kind: "pll", caseId: pll.id, tokens: way.tokens, written: way.written, reason: "Look at the front and the right side as soon as the OLL ends." });
+  for (const kind of ["oll", "pll"] as const) {
+    const way = lastLayerWay(v, kind, algs);
+    if (!way) continue;
+    const name = kind === "pll" ? `the ${way.caseId} perm` : way.caseId;
+    steps.push({ kind, caseId: way.caseId, tokens: way.tokens, written: way.written, reason: `${way.own ? "Your" : "The usual"} algorithm for ${name}.` });
     v = way.v;
   }
   if (!checks.isSolved(v))

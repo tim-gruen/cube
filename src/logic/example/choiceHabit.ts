@@ -15,6 +15,11 @@
  * is overlooked. (Taking a pair with a stuck piece instead is no kind of its
  * own: nearly every pair that is clearly harder has one.)
  *
+ * What stays in view after the pair is not asked: whichever pair is taken,
+ * another one lies in view 98 times in 100 (docs/coach/12-example-solves.md),
+ * so nothing could ever be said about it. The waits before the pair and before
+ * the one after it are measured, and only told when they are clearly longer.
+ *
  * What is usual no source gives; USUAL is a rule of thumb. Someone who took
  * any open pair without looking would pass over about four in ten.
  *
@@ -33,6 +38,8 @@ const ALPHA = 0.01;
 const MIN_COST = 0.3;
 /** A kind: so many of it and of the others, so much more often. */
 const MIN_KIND = 10;
+/** A stop is longer by at least this many turns' time. */
+const LONGER = 0.5;
 const MORE = 0.25;
 /** Solves shown as examples, at most. */
 const EXAMPLES = 5;
@@ -48,6 +55,8 @@ export interface ChoiceHabit {
   turns: number;
   /** Waited longer before the pairs taken instead, in turns; null: no clear difference. */
   wait: number | null;
+  /** … before the pair after those. */
+  after: number | null;
   p: number;
   /** Turns an F2L. */
   cost: number;
@@ -69,6 +78,25 @@ function pMore(a: number, n1: number, b: number, n0: number): number {
   if (q <= 0 || q >= 1) return 1;
   return tTail((a / n1 - b / n0 - (1 / n1 + 1 / n0) / 2) / Math.sqrt(q * (1 - q) * (1 / n1 + 1 / n0)), 1e4);
 }
+
+const CAP = 12;
+interface Placed {
+  row: F2lRow;
+  p: PairRow;
+}
+const nextOf = (x: Placed): Placed[] => {
+  const p = x.row.pairs[x.row.pairs.indexOf(x.p) + 1];
+  return p ? [{ row: x.row, p }] : [];
+};
+/** How much longer the waits before these pairs were than what is usual for their place in the order, one by one. */
+function longer(rows: readonly F2lRow[], mine: readonly Placed[]): number[] {
+  const out = new Set(mine.map((x) => x.p));
+  const key = (x: Placed) => `${x.row.src}${x.p.n}`;
+  const usual = new Map<string, number[]>();
+  for (const row of rows) for (const p of row.pairs) if (p.wait !== null && !out.has(p)) usual.set(key({ row, p }), [...(usual.get(key({ row, p })) ?? []), Math.min(CAP, p.wait)]);
+  return mine.flatMap((x) => (x.p.wait === null || !usual.has(key(x)) ? [] : [Math.min(CAP, x.p.wait) - mean(usual.get(key(x))!)]));
+}
+const clearly = (more: readonly number[], than: number, alpha: number) => (more.length >= MIN_KIND && pAbove([...more], than) < alpha ? mean(more) : null);
 
 /** `rows`: newest first. */
 export function choiceHabit(rows: readonly F2lRow[]): ChoiceHabit | null {
@@ -117,11 +145,6 @@ export function choiceHabit(rows: readonly F2lRow[]): ChoiceHabit | null {
   const cost = mine.reduce((a, x) => a + x.c.saves, 0) / rows.length;
   if (mine.length < MIN_PASSED || cost < MIN_COST) return null;
 
-  // the wait before the pair, against what is usual for its place in the order
-  const of = (x: { row: F2lRow; p: PairRow }) => `${x.row.src}${x.p.n}`;
-  const usual = new Map<string, number[]>();
-  for (const row of rows) for (const p of row.pairs) if (p.wait !== null && !p.choice?.passed) usual.set(of({ row, p }), [...(usual.get(of({ row, p })) ?? []), Math.min(12, p.wait)]);
-  const more = mine.flatMap((x) => (x.p.wait === null || !usual.has(of(x)) ? [] : [Math.min(12, x.p.wait) - mean(usual.get(of(x))!)]));
   const kindOf = (x: Seen) => found.kind !== "turned" || x.p.turned;
   return {
     kind: found.kind,
@@ -129,7 +152,8 @@ export function choiceHabit(rows: readonly F2lRow[]): ChoiceHabit | null {
     passed: mine.length,
     f2ls: rows.length,
     turns: mean(mine.map((x) => x.c.saves)),
-    wait: more.length >= MIN_KIND && pAbove(more, 0.5) < ALPHA ? mean(more) : null,
+    wait: clearly(longer(rows, mine), LONGER, ALPHA),
+    after: clearly(longer(rows, mine.flatMap(nextOf)), LONGER, ALPHA),
     p: found.p,
     cost,
     examples: mine
@@ -152,6 +176,6 @@ export function choiceText(h: ChoiceHabit): { title: string; line: string; count
   return {
     title,
     line: `${title.slice(0, -1)}, ${h.passed} times in ${h.n}.`,
-    counts: `${h.n} times ${there} was there with both pieces on top, and ${h.passed} times you took another one. That costs about ${Math.max(1, Math.round(h.turns))} turns each time.${h.wait ? " You also stop longer before those pairs." : ""}`,
+    counts: `${h.n} times ${there} was there with both pieces on top, and ${h.passed} times you took another one. That costs about ${Math.max(1, Math.round(h.turns))} turns each time.${h.wait ? " You also stop longer before those pairs." : h.after ? " You also stop longer before the pair that follows." : ""}`,
   };
 }

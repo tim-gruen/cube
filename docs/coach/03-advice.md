@@ -82,6 +82,7 @@ One weakness has one name and one number on every page.
 | Which pair of the four | F2L patterns | `first-pair`, `second-pair`, `late-pair` (pair 3, 4) |
 | After what: a long pair, a pair at the back | F2L patterns | `after-long`, `after-back` |
 | A piece out of sight, a piece stuck in a slot | F2L patterns | `hidden-piece`, `stuck-piece` |
+| An easier pair passed over (12-example-solves) | F2L patterns | `pair-choice`, a rule of thumb |
 | From which beat on it breaks down | F2L patterns | `pace-limit` |
 | Turns for nothing at the start or in the middle of a pair | F2L patterns, in seconds the coach | `undo-start`, `undo-inside` |
 | A case without a good way | F2L patterns | `case-long` when the way is too long or there are several; `alg-wrong` when it is good but turns are taken back; `case-late` when only the stop before it is long |

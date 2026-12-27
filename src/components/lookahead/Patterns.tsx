@@ -11,6 +11,7 @@ import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { MIN_F2LS, type Report } from "../../logic/f2lPatterns/patterns";
 import type { Source } from "../../logic/f2lPatterns/rows";
 import { NOT_HELD, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
+import { LookAtChoices } from "../example/Look";
 import { HowTo, PracticeButton } from "../practice/HowTo";
 import { More, PRIMARY, QUIET, Section } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
@@ -60,6 +61,7 @@ export function Patterns({ onBack }: { onBack: () => void }) {
                     <h2 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h2>
                     <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
                     <PracticeButton how={t.how} why={t.line} part={s.type === "waste" ? "mistakes" : s.type === "stuck" || s.type === "choice" ? "f2l_turn" : "f2l_wait"} className={i === 0 ? PRIMARY : SECOND} />
+                    {s.type === "choice" && <LookAtChoices examples={s.choice.examples} className={`${QUIET} -ml-3`} />}
                     <HowTo how={t.how} open={i === 0} />
                   </li>
                 );
