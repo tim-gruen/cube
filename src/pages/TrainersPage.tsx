@@ -169,7 +169,7 @@ const STEP_GROUPS = FAMILIES.filter((f) => f.id !== "cross").map(({ id, label })
 }));
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
-const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs"]);
+const BLOCK_KEEPS = new Set<string>(["grip", "gripChosen", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs"]);
 /** The last request opened: App keeps handing it over whenever this page is opened again. */
 let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */

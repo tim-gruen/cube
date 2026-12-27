@@ -78,7 +78,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
             {(["solve", "standard"] as const).map((grip) => {
               const frame = holdFrame("scramble", grip, solve);
               return (
-                <button key={grip} aria-pressed={s.grip === grip} onClick={() => onChange({ grip })} className={`${choice(s.grip === grip)} w-full py-2 text-left justify-start!`}>
+                <button key={grip} aria-pressed={s.grip === grip} onClick={() => onChange({ grip, gripChosen: true })} className={`${choice(s.grip === grip)} w-full py-2 text-left justify-start!`}>
                   <HoldPicture frame={frame} size={32} />
                   <span>
                     {holdText(frame)}

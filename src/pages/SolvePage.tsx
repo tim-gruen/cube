@@ -59,7 +59,7 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
-import { gripChoice, setGripChoice, solveHold } from "../services/holdColour";
+import { gripChoice, scrambleHold, setGripChoice, solveHold, usualGrip } from "../services/holdColour";
 import { gripMatters, holdText, scrambleFrame } from "../logic/crossTraining/grip";
 import { useOpened } from "../hooks/usePractising";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
@@ -250,12 +250,16 @@ function SolvePageInner({
   onSessionsChanged,
 }: SolvePageInnerProps) {
   const { state, submitCubeMove, startInspection, setTarget, confirmManualSetup } = useSession();
-  // Scrambled in the hold it is solved in, as in every exercise: the cube is never turned over between two of them.
-  // Chosen otherwise (Options), without a smart cube, or typed in: white on top, as scrambles are written.
+  const block = useOpened();
+  // White on top, as scrambles are written. In a session the hold it is solved in, as in every other exercise: the cube
+  // is never turned over between two of them. A choice (Options) goes for both; without a smart cube, or typed in, it is
+  // always white on top.
   const [grip, setGrip] = useState(gripChoice);
   const [custom, setCustom] = useState(false);
   const smart = useSmartCubeConnection()?.session ?? null;
-  const hold = useMemo(() => (smart && !custom ? scrambleFrame(grip, solveHold()) : IDENTITY_FRAME), [smart, custom, grip]);
+  const hold = useMemo(() => (smart && !custom ? scrambleHold(!!block, grip) : IDENTITY_FRAME), [smart, custom, grip, block]);
+  const gripNow = grip ?? usualGrip(!!block);
+  const otherGrip = gripNow === "solve" ? "standard" : "solve";
   const { cubeRef, flatCubeRef, view } = useCubeViewRefs(hold);
   const viewPrefs = useCaseViewPrefs(false, "solve");
   const { generate, use: armScramble, rearm, isScrambled, settle, begun, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
@@ -496,7 +500,6 @@ function SolvePageInner({
   }, [state.phase, state.config.useInspection, startInspection]);
 
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
-  const block = useOpened();
   const blockDone = useBlockDone(block);
   // another set of solves on the same page (the timed ones after the slow ones): it begins without a result
   const shownBlock = useRef(block);
@@ -811,15 +814,16 @@ function SolvePageInner({
                   )}
                   {cube.session && gripMatters(solveHold()) && (
                     <OptionButton
-                      hint={grip === "solve" ? "As in competition. You turn it over before you solve." : "As you solve. You never turn it over."}
+                      hint={gripNow === "solve" ? "As in competition. You turn it over before you solve." : "As you solve. You never turn it over."}
                       onClick={() => {
-                        const other = grip === "solve" ? "standard" : "solve";
-                        setGripChoice(other);
-                        setGrip(other);
+                        // back to what is usual here is no choice: it must not turn the crosses over as well
+                        const choice = otherGrip === usualGrip(!!block) ? null : otherGrip;
+                        setGripChoice(choice);
+                        setGrip(choice);
                         close();
                       }}
                     >
-                      Scramble with {holdText(scrambleFrame(grip === "solve" ? "standard" : "solve", solveHold())).toLowerCase()}
+                      Scramble with {holdText(scrambleFrame(otherGrip, solveHold())).toLowerCase()}
                     </OptionButton>
                   )}
                   {!cube.session && (
@@ -894,7 +898,7 @@ function SolvePageInner({
                   <button onClick={startNextAttempt} aria-label="Another scramble" title="Another scramble" className="grid size-10 place-items-center rounded-lg hover:bg-white/[0.06] hover:text-white">
                     <RefreshCw size={16} aria-hidden />
                   </button>
-                  {cube.session && <HoldLabel frame={hold} turn={turnsBack} small />}
+                  {cube.session && <HoldLabel frame={hold} small />}
                 </div>
               )}
               {/* the row reads from the left, like everything else on the page */}

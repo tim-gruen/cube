@@ -19,7 +19,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Frame } from "@wodzik/cubecore/core";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { holdOf, holdText } from "../../logic/crossTraining/grip";
-import { askedHold, holdAsked } from "../../services/holdAsked";
+import { askedHold, holdAsked, holdFollowed } from "../../services/holdAsked";
+import { currentBlock } from "../../services/coachPlan";
 import { onSessionMoment, sessionMoment } from "../../services/session";
 import { HoldChange } from "../practice/HoldChange";
 import { HoldCube } from "../practice/HoldCube";
@@ -41,7 +42,7 @@ export function HoldPicture({ frame, size = 40 }: { frame: Frame; size?: number 
 /** Something else is over the page: what it asks for is not read yet. */
 const covered = () => !!sessionMoment() && sessionMoment()!.kind !== "round";
 
-/** `title`: whose scramble it is, while the last result still stands below it. `turn`: the cube has to be turned over to get here, as in every try: said here and not over the page. `known`: it was said before, so it stands there in small (its room stays). `small`: a part of another line, outside a session. */
+/** `title`: whose scramble it is, while the last result still stands below it. `turn`: the cube has to be turned over to get here, as in every try: said here and not over the page. `known`: it was said before, so it stands there in small (its room stays). `small`: a part of another line, outside a session: only words, and the picture once when the hold is another one than before. */
 export function HoldLabel({ frame, title, turn = false, known = false, small = false }: { frame: Frame; title?: string; turn?: boolean; known?: boolean; small?: boolean }) {
   const session = useSmartCubeConnection()?.session ?? null;
   const { held, holdsLikeThat } = useHeld();
@@ -50,26 +51,30 @@ export function HoldLabel({ frame, title, turn = false, known = false, small = f
   const now = wrong || (turn && held === null);
 
   const [change, setChange] = useState<{ from: Frame } | null>(() => {
-    const was = askedHold();
+    // during a session always; else a page may only be passed through
+    const was = askedHold(!currentBlock());
     return was && was.id !== frame.id && !turn ? { from: was } : null;
   });
   useEffect(() => holdAsked(frame), [frame]);
   // before the first turn only: in the middle of it the cube is looked at from all sides
   const begun = useRef(false);
-  useEffect(() => session?.on("move", () => void (begun.current = true)), [session]);
-  const upsideDown = wrong && !known && !turn && !hidden;
+  useEffect(() => session?.on("move", () => {
+    begun.current = true;
+    holdFollowed();
+  }), [session]);
+  const upsideDown = wrong && !known && !turn && !small && !hidden;
   useEffect(() => {
     if (upsideDown && !begun.current && held) setChange((c) => c ?? { from: held });
   }, [upsideDown, held]);
 
   const words = holdText(frame);
-  const over = change && session && !hidden && <HoldChange frame={frame} from={change.from} onDone={() => setChange(null)} />;
+  const over = change && session && !hidden && <HoldChange frame={frame} from={change.from} onDone={() => (holdFollowed(), setChange(null))} />;
   if (small)
     return (
       <span className="flex items-center gap-2" data-testid="hold">
         {over}
         <HoldPicture frame={frame} size={22} />
-        <span className={now ? "font-semibold text-white" : "max-sm:sr-only"}>{now ? `Turn the cube: ${words[0].toLowerCase()}${words.slice(1)}` : words}</span>
+        <span className="max-sm:sr-only">{words}</span>
       </span>
     );
   if (known && !now)

@@ -60,16 +60,20 @@ One hold for a whole session, the one the user solves in (for a white cross: yel
 | Finding pairs, F2L cases, last layer, algorithm, turning | as you solve, any front for algorithms and turning | the same |
 | Opening, through solves of one's own | as that solve was held: another front may be asked for | the same, and the change is shown |
 
-"Hold it to scramble" (Cross and Steps: Options; Solve: Options) set to white on top is kept for crosses and solves: then
-the cube does go over, and every time it says so. A scramble typed in, and Solve without a smart cube, stay as scrambles
-are written: white on top. Scrambles are stored as they were.
+Free Solve, outside a session, stays as scrambles are written: white on top, green in front. The hold stands small beside
+"Scramble"; going there from the session, or back, shows the change once, not at every solve.
+
+"Hold it to scramble" (Cross and Steps: Options; Solve: Options), once chosen by hand, goes for crosses and solves
+everywhere, in the session and outside: with white on top the cube does go over in the session, and every time it says so.
+A scramble typed in, and Solve without a smart cube, are always white on top. Scrambles are stored as they were.
 
 A hold that changes cannot be missed:
 
 - `HoldLabel` is on every page that asks for a hold, and it remembers what the hands were asked for last, on whichever
   page (`services/holdAsked`). Another one now: `HoldChange` covers the page before the first turn and shows the cube being
   turned from the old hold to the new one. With a gyroscope "Right" comes by itself; without one, or where it is wrong,
-  four turns of any side or the button.
+  four turns of any side or the button. Outside a session only where the cube was turned on the page before: who only looks
+  around is not stopped.
 - The same when the gyroscope says, before an exercise's first turn, that another colour is on top.
 - The cube is taken over meanwhile: no turn made there counts.
 - Between two exercises the moment shows it already, so the page does not stop once more.

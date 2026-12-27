@@ -1,8 +1,9 @@
 /**
  * The colour on the bottom, for pages besides Steps: the one chosen there
  * (`nact_trainers`, logic/crossTraining/settings), so it is set once. And how
- * a scramble is held: as one solves, so that a session never turns the cube
- * over, or white on top as in competition.
+ * a scramble is held. Nothing chosen: white on top, as scrambles are written,
+ * when solving freely; as one solves in a session of the coach, which so never
+ * turns the cube over. Chosen ("Hold it to scramble"), it is so everywhere.
  */
 
 import type { Face, Frame } from "@wodzik/cubecore/core";
@@ -12,7 +13,7 @@ import { DEFAULT_BOTTOM, type Family, frameForBottom } from "../logic/trainerCat
 
 const KEY = "nact_trainers";
 
-function saved(): { bottom?: Partial<Record<Family, Face>>; grip?: unknown } {
+function saved(): { bottom?: Partial<Record<Family, Face>>; grip?: unknown; gripChosen?: unknown } {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -35,10 +36,14 @@ export function setBottomColour(family: Family, face: Face): void {
   }
 }
 
-export const gripChoice = (): GripChoice => (saved().grip === "standard" ? "standard" : "solve");
-export function setGripChoice(grip: GripChoice): void {
+/** null: never chosen. "solve" was also written out with every other setting, so alone it says nothing. */
+export function gripChoice(): GripChoice | null {
+  const { grip, gripChosen } = saved();
+  return grip === "standard" ? "standard" : grip === "solve" && gripChosen === true ? "solve" : null;
+}
+export function setGripChoice(grip: GripChoice | null): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...saved(), grip }));
+    localStorage.setItem(KEY, JSON.stringify({ ...saved(), grip: grip ?? "solve", gripChosen: grip !== null }));
   } catch {
     // full: it holds for this visit only
   }
@@ -46,12 +51,13 @@ export function setGripChoice(grip: GripChoice): void {
 
 /** How the cross is held to solve, and how the scramble of a solve is held. */
 export const solveHold = (): Frame => frameForBottom(bottomColour("cross"));
-export const scrambleHold = (): Frame => scrambleFrame(gripChoice(), solveHold());
+export const usualGrip = (inSession: boolean): GripChoice => (inSession ? "solve" : "standard");
+export const scrambleHold = (inSession: boolean, choice = gripChoice()): Frame => scrambleFrame(choice ?? usualGrip(inSession), solveHold());
 
 /** How the first thing a block of the coach asks for is held. */
 export function holdOfBlock({ spec }: Pick<StoredBlock, "spec">): Frame {
-  if (spec.type === "solves") return scrambleHold();
-  if (spec.type.startsWith("cross") && "bottom" in spec) return scrambleFrame(gripChoice(), frameForBottom(spec.bottom as Face));
+  if (spec.type === "solves") return scrambleHold(true);
+  if (spec.type.startsWith("cross") && "bottom" in spec) return scrambleFrame(gripChoice() ?? "solve", frameForBottom(spec.bottom as Face));
   if ("bottom" in spec && typeof spec.bottom === "string") return frameForBottom(spec.bottom as Face);
   return frameForBottom(bottomColour(spec.type === "lookahead" ? "cross" : spec.type === "f2l" || spec.type === "f2l-cases" ? "f2l" : "ll"));
 }

@@ -169,17 +169,30 @@ export async function start(blocks: any, between?: (i: number) => Promise<void>,
   await Bun.sleep(1500);
   await through(between);
 }
-export async function through(between?: (i: number) => Promise<void>) {
-  for (let i = 0; i < 5; i++) {
+/** On from what stands before an exercise: no voice, no solves to go through. */
+const past = () =>
+  p.run(() => {
+    const b = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog][aria-modal=true] button")];
+    (b.find((x) => /^(No|Straight to the exercise)$/.test(x.textContent!.trim())) ?? b.find((x) => /^Start/.test(x.textContent!.trim())))?.click();
+  });
+/** `stop`: up to the change of hold. */
+export async function through(between?: (i: number) => Promise<void>, stop = false) {
+  for (let i = 0; i < 6; i++) {
+    if (stop && (await p.run(() => !!document.querySelector("[data-testid=hold-change]")))) return;
+    if (await holds()) continue;
     if (!(await p.run(() => !!document.querySelector("[role=dialog][aria-modal=true]")))) return;
     await between?.(i);
-    await p.run(() => {
-      const b = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog][aria-modal=true] button")];
-      (b.find((x) => /^(No|Straight to the exercise)$/.test(x.textContent!.trim())) ?? b.find((x) => /^Start/.test(x.textContent!.trim())))?.click();
-    });
+    await past();
     await Bun.sleep(1200);
   }
 }
+/** Asked to hold the cube another way than on the page before: it is held so. */
+export const holds = async () => {
+  if (!(await p.run(() => !!document.querySelector("[data-testid=hold-change]")))) return false;
+  await p.press("I hold it like that");
+  await Bun.sleep(1200);
+  return true;
+};
 export const open = async (tab: string) => {
   if (["Solve", "Coach", "Cross", "Lookahead"].includes(tab)) await p.press(tab);
   else {
@@ -188,4 +201,5 @@ export const open = async (tab: string) => {
     await p.press(new RegExp(`^${tab}`));
   }
   await Bun.sleep(1200);
+  await holds();
 };

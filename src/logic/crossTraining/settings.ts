@@ -40,6 +40,8 @@ export interface TrainerSettings {
   /** Cases on the screen only, not scrambled on the cube. */
   virtual: boolean;
   grip: GripChoice;
+  /** Picked by hand: then it goes for free solves as well (services/holdColour). */
+  gripChosen: boolean;
   trainMode: TrainMode;
   difficulty: Partial<Record<TrainerType, Difficulty>>;
   autoSteps: Partial<Record<TrainerType, AutoStep>>;
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   bottom: { ...DEFAULT_BOTTOM },
   virtual: false,
   grip: "solve",
+  gripChosen: false,
   trainMode: "plan",
   difficulty: {},
   autoSteps: {},
