@@ -44,21 +44,21 @@ export function FollowQuestion({ frame, follow, asking }: Props & { asking: bool
   const { slot, asked } = follow;
   if (!asking)
     return (
-      <p className="min-h-[13rem] text-[28px] font-semibold leading-tight text-gray-300" data-testid="follow-turning">
+      <p className="min-h-[10.5rem] text-[28px] font-semibold leading-tight text-gray-300" data-testid="follow-turning" data-now="piece">
         Turn the cross.
       </p>
     );
   const [a, b] = [colourOf(frame, slot[0]), colourOf(frame, slot[1])];
   return (
-    <div className="min-h-[13rem]" role="status" data-testid="follow-question">
+    <div className="min-h-[10.5rem]" role="status" data-testid="follow-question" data-now="piece">
       <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[28px] font-semibold leading-tight text-white">
         <Piece frame={frame} sides={asked === "corner" ? `D${slot}` : slot} />
         Where is {pieceText(frame, slot, asked)}?
       </p>
-      <p className="mt-4 max-w-[34ch] text-[22px] text-gray-200">
+      <p className="mt-4 max-w-[44ch] text-[18px] sm:text-[22px] text-gray-200">
         Without looking: turn the top until it is {asked === "corner" ? `between ${a} and ${b}` : `on the ${a} side`}. Then turn any side.
       </p>
-      <p className="mt-2 text-[22px] text-gray-200">Not on top? Turn the bottom.</p>
+      <p className="mt-2 text-[18px] sm:text-[22px] text-gray-200">Not on top? Turn the bottom.</p>
     </div>
   );
 }
