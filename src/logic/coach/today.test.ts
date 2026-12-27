@@ -11,14 +11,14 @@ const rows = syntheticHistory({ solves: 60, seed: 4, days: 6, plants: { pairWait
 const block = (skill: SkillId, part: PartId, x: Partial<StoredBlock> = {}) => ({ skill, part, how: refOf(skill), ...x }) as StoredBlock;
 
 test("what you do, what it is at the goal, and what to do today", () => {
-  expect(todayText(block("lookahead", "f2l_wait", { how: { id: "find-first" } }), "why", rows, 12)).toMatch(/^You wait \d\.\d s before your pairs\. At 12 s it is about 1\.1 s\. Today: find the next pair before you turn\.$/);
+  expect(todayText(block("lookahead", "f2l_wait", { how: { id: "find-first" } }), "why", rows, 12).replaceAll("\u00a0", " ")).toMatch(/^You wait \d\.\d s before your pairs\. At 12 s it is about 1\.1 s\. Today: find the next pair before you turn\.$/);
 });
 
 test("every main subject has a sentence of its own, against a goal far away", () => {
   const all: [SkillId, PartId][] = [["cross", "cross"], ["first-pair", "f2l_wait"], ["first-corner", "f2l_wait"], ["two-pairs", "f2l_wait"], ["lookahead", "f2l_wait"], ["slots:moves", "f2l_wait"], ["slots:moves", "f2l_turn"], ["slots:all", "f2l_turn"], ["recog:oll", "oll_recog"], ["ll-flow", "oll_recog"], ["recog:pll", "pll_recog"], ["ll-flow:pll", "pll_recog"], ["clean", "mistakes"]];
   // everything takes three times as long
   const slow = rows.map((r) => ({ ...r, parts: Object.fromEntries(Object.entries(r.parts).map(([k, v]) => [k, v * 3 + 500])) as typeof r.parts, pairs: r.pairs.map((p) => ({ ...p, look: p.look * 3 + 500, pause: p.pause * 3 + 500, moves: p.moves * 3 })), oll: { ...r.oll, look: r.oll.look * 3 + 900 }, pll: { ...r.pll, look: r.pll.look * 3 + 900 } }));
-  const said = all.map(([skill, part]) => todayText(block(skill, part), "why", slow, 10));
+  const said = all.map(([skill, part]) => todayText(block(skill, part), "why", slow, 10).replaceAll("\u00a0", " "));
   for (const s of said) expect(s).toMatch(/^[A-Z][^.]*\d.*\. At 10 s it is about .*\. Today: [a-z].*[.?]$/);
   expect(new Set(said.map((s) => s.split(" At 10 s")[0])).size).toBeGreaterThanOrEqual(10);
 });

@@ -19,7 +19,8 @@ import { currentRows } from "./goal";
 import { mean } from "./stats";
 import type { CoachRow, StoredBlock } from "./types";
 
-const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** The unit never stands alone on the next line. */
+const s1 = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 /** So much over it is worth comparing; closer, both numbers would look the same. */
 const CLOSE = 1.15;
 
@@ -64,7 +65,7 @@ function measured(b: StoredBlock, rows: readonly CoachRow[], level: Level): { no
 export function todayText(b: StoredBlock, why: string, rows: readonly CoachRow[], level: Level): string {
   const m = measured(b, currentRows(rows), level);
   const unit = m?.unit ?? s1;
-  const facts = m && m.now > m.goal * CLOSE ? `${m.say(unit(m.now))} At ${level} s it is about ${unit(m.goal)}.` : why;
+  const facts = m && m.now > m.goal * CLOSE ? `${m.say(unit(m.now))} At ${level}\u00a0s it is about ${unit(m.goal)}.` : why;
   // why this one today says what is done as well
   if (b.intro) return `${b.intro} ${facts}`;
   const how = howOf(b);
