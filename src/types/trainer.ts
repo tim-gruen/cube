@@ -47,7 +47,9 @@ export type TrainerType =
   /** The exercises of the algorithm page (pages/TrainingPage), none of them one of the Steps: a few turns out of an algorithm; the U turn after a PLL; cases that look alike. */
   | "alg-part"
   | "last-turn"
-  | "ll-alike";
+  | "ll-alike"
+  /** One repetition of a few turns (components/turning/TurnDrill): `caseName` the turns, `slot` the part of the drill ("slow", "faster", "inside"). */
+  | "turns";
 
 export interface TrainerAttempt {
   id: string;

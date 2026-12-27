@@ -28,6 +28,7 @@
 import type { DrillKind } from "../coach/cases";
 import type { PartId, SkillId } from "../coach/types";
 import type { Slot } from "../insights/types";
+import { handStep, kindOf } from "../turning/fingers";
 
 /** What can be weak. Stored with the plan: keep the ids. */
 export const PRACTICE_IDS = [
@@ -103,6 +104,9 @@ export interface PracticeRef {
   breaks?: number;
   /** slow-turns: as held, ["R", "U'", "D"]. */
   sequence?: string[];
+  /** …the three to five turns it is practised in, and what of it is slow where it is not the whole: one turn, the two halves of a half turn. */
+  within?: string[];
+  turns?: "turn" | "double";
 }
 
 export type Exercise = { skill: SkillId } | { offApp: string };
@@ -652,6 +656,16 @@ const ENTRIES: Record<PracticeId, Entry> = {
     basis: "thumb",
   }),
   "slow-turns": (r) => {
+    const drill = (r.within ?? r.sequence)?.join(" ");
+    if (r.sequence?.length && drill && drill.split(" ").length > 2)
+      return {
+        kind: "drill",
+        how: [handStep(kindOf(r.sequence, r.turns), r.sequence.at(-1)), `Turn ${drill} ten times slowly. Every turn takes as long as the next.`, "Then faster in steps, only while it stays even. Last inside an algorithm that has these turns."],
+        cue: `When ${drill} comes up, let it run evenly, even if that feels slow.`,
+        exercise: { skill: `turns:${drill}` },
+        check: "These turns take no longer than your other turns.",
+        basis: "source",
+      };
     const seq = r.sequence?.join(" ") ?? "the slow turns";
     return {
       kind: "drill",
@@ -740,6 +754,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "recog:pll") return { id: "pll-see" };
   if (skill === "clean") return { id: "mistakes-mixed" };
   if (skill === "last-turn") return { id: "auf-last" };
+  if (skill.startsWith("turns:")) return { id: "slow-turns", sequence: skill.slice(6).split(" ") };
   const [what, kind, ...rest] = skill.split(":");
   if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "alike") {

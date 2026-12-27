@@ -66,6 +66,7 @@ import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
+import { TRIES } from "../turning/judge";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -213,6 +214,8 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
+  const ft = findings.find((f) => f.id.startsWith("fingers:") && f.skill);
+  if (ft) add({ skill: ft.skill!, part: ft.part ?? "f2l_turn", stage: "fingers", reachMs: lift(0, ft), why: ft.title }, ft);
   const tier = (s: Subject) => (s.proven && s.reachMs >= PROVEN_MS ? 2 : s.stage === "f2l" && !s.proven ? 1 : 0);
   return out.filter((s) => s.reachMs >= 30).sort((a, b) => tier(b) - tier(a) || b.reachMs - a.reachMs);
 }
@@ -417,6 +420,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   if (skill === "last-turn") {
     const x = n([15, 5], [25, 8]);
     return { title: `${x.target} PLLs with the last turn`, goal: `The last turn without a stop before it, ${inOf(x)}`, ...x, spec: { type: "last-turn" } };
+  }
+  if (skill.startsWith("turns:")) {
+    // ten slow, fifteen faster, five in an algorithm: the drill has its own order, longer days do not stretch it
+    const name = skill.slice(6);
+    const target = TRIES;
+    const need = Math.ceil(target * NEED - 1e-9);
+    return { title: `${target} times ${name}`, goal: `Evenly, first slowly and then faster, ${inOf({ need, target })}`, target, need, minutes: 5, spec: { type: "turns", sequence: name.split(" ") } };
   }
   // clean: solving is the drill
   const tries = n([8, 7], [12, 10]);

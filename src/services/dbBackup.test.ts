@@ -56,6 +56,20 @@ describe("backup", () => {
     expect(getSessions()).toHaveLength(1);
   });
 
+  it("repetitions of the fingertrick drill go along, whole and merged", async () => {
+    const rep = { ...attempt("t"), type: "turns", slot: "faster", caseName: "R U2 R'", passed: true } as TrainerAttempt;
+    saveTrainerAttempt(rep);
+    const text = JSON.stringify(await buildBackup());
+    localStorage.clear();
+    await importBackup(text);
+    expect(getTrainerAttempts()).toEqual([rep]);
+    await clearTrainerHistory();
+    saveTrainerAttempt(attempt("x"));
+    await mergeBackupFile(text);
+    await mergeBackupFile(text);
+    expect(getTrainerAttempts().filter((a) => a.id === "t")).toEqual([rep]);
+  });
+
   it("the coach's goal and plans go along; an import is seen at once; merging keeps the ones here", async () => {
     setGoal(10);
     const text = JSON.stringify(await buildBackup());

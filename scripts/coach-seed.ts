@@ -6,6 +6,7 @@
  * lookahead drill. `f2l-cases`: two F2L cases are done the long way in 120 tries.
  * `f2l-late`, `f2l-wasted`: F2L 4 is done in a good way, but seen late, or with turns taken back.
  * `human`: a solver as uneven as real ones (src/testing/human) instead of the smooth one, 15 solves a day.
+ * `fingers`: with rotations recorded, U2 is done as two turns and D' comes late.
  * DEV ONLY, never run by the build. Load it into a FRESH browser profile:
  * it replaces the solve history of whatever it is loaded into.
  */
@@ -16,6 +17,7 @@ import { type F2lPlants, syntheticF2ls } from "../src/testing/syntheticF2l";
 import { humanAt, humanHistory, humanSession, person } from "../src/testing/human";
 import { rng } from "../src/testing/madeSolve";
 import { type Plants, syntheticHistory } from "../src/testing/syntheticHistory";
+import { withHabits } from "../src/testing/turningHabits";
 
 const late = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
 const WEAK: Record<string, Plants> = {
@@ -27,6 +29,7 @@ const WEAK: Record<string, Plants> = {
   "back-slots": { slots: { BL: 700, BR: 700 } },
   mistakes: { mistakeShare: 0.6, mistakeMs: 2600 },
   "undone-inside": { mistakeShare: 0.6, mistakeMs: 2600, mistakeIn: { step: "pair", at: 5 } },
+  fingers: {},
   "f2l-cases": {},
   "f2l-late": {},
   "f2l-wasted": {},
@@ -44,6 +47,7 @@ const h =
   kind === "human"
     ? { solves: humanHistory({ skills: person(humanAt(15_000), rng(3), 0.3), solves: Number(solves), seed: 3, endAt }), session: humanSession("human") }
     : syntheticHistory({ solves: Number(solves), seed: 3, days: Math.max(1, Math.round(Number(solves) / 10)), endAt, plants: WEAK[kind] });
+const solvesOut = kind === "fingers" ? withHabits(h.solves, { model: true, own: 0.05, second: { U2: 260 }, slowTurn: { "D'": 1.9 } }).solves : h.solves;
 const F2L: Record<string, F2lPlants> = {
   f2l: { slots: { BL: 0.45 } },
   "f2l-cases": { longCases: ["F2L 1", "F2L 4"] },
@@ -51,5 +55,5 @@ const F2L: Record<string, F2lPlants> = {
   "f2l-wasted": { cases: { "F2L 4": { more: 0.6, way: "undone" } } },
 };
 const drill = kind.startsWith("f2l") ? { nact_trainer_attempts: JSON.stringify(syntheticF2ls({ tries: 120, seed: kind === "f2l-late" || kind === "f2l-wasted" ? 9 : 8, endAt: Date.now() - 26 * 3_600_000, plants: F2L[kind] }).map((m) => m.attempt)) } : {};
-writeFileSync(out, JSON.stringify({ nact_solves: JSON.stringify(h.solves.map(({ reducedMoves: _r, scrambleMoves: _s, moves, ...rest }) => ({ ...rest, moves: moves.map(({ move, relativeMs }) => ({ move, relativeMs })) }))), nact_sessions: JSON.stringify([h.session]), ...drill }));
+writeFileSync(out, JSON.stringify({ nact_solves: JSON.stringify(solvesOut.map(({ reducedMoves: _r, scrambleMoves: _s, moves, ...rest }) => ({ ...rest, moves: moves.map(({ move, relativeMs }) => ({ move, relativeMs })) }))), nact_sessions: JSON.stringify([h.session]), ...drill }));
 console.log(`${h.solves.length} solves written`);

@@ -24,7 +24,8 @@
  * coach's timed blocks count whole ones.
  *
  * The exercises about a whole set ("Say the last turn", look-alikes) are
- * components/algDrill/LastLayerDrill.
+ * components/algDrill/LastLayerDrill, a few turns for the fingers alone
+ * components/turning/TurnDrill.
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -68,6 +69,7 @@ import { BlockSteps } from "../components/practice/HowTo";
 import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
 import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
+import { TurnDrill } from "../components/turning/TurnDrill";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
 import { DrillResults } from "../components/algDrill/DrillResults";
@@ -122,11 +124,14 @@ const startHold = (meta: AlgGroupMeta | undefined): Frame => {
 export default function TrainingPage({ request }: { request?: DrillRequest | null }) {
   const [exercise, setExercise] = useState<LastLayerRequest | null>(() => lastLayerOf(request));
   const [seen, setSeen] = useState(request);
+  const [turns, setTurns] = useState(request?.exercise === "turns");
   if (request !== seen) {
     setSeen(request);
+    setTurns(request?.exercise === "turns");
     setExercise(lastLayerOf(request));
   }
   const [group, setGroup] = useState<string | null>(null);
+  if (turns) return <TurnDrill key={`${request?.block}|${request?.sequence}`} sequence={request?.sequence} block={request?.block} onAlgorithms={() => setTurns(false)} />;
   if (exercise)
     return (
       <LastLayerDrill
@@ -141,7 +146,7 @@ export default function TrainingPage({ request }: { request?: DrillRequest | nul
     );
   return (
     <SessionProvider config={TRAINING_CONFIG}>
-      <AlgorithmDrill request={request?.exercise === "last-turn" || request?.exercise === "alike" ? null : (request ?? null)} group={group} onExercise={setExercise} />
+      <AlgorithmDrill request={request?.exercise === "last-turn" || request?.exercise === "alike" || request?.exercise === "turns" ? null : (request ?? null)} group={group} onExercise={setExercise} />
     </SessionProvider>
   );
 }
