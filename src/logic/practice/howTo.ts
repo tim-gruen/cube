@@ -587,7 +587,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Start the OLL and let your hands do it. In its last three turns, look at the top layer in front.",
-      "As it ends, compare the two corners on the front, then the two on the right. Say it: right, neighbours or diagonal.",
+      "As it ends, look for headlights on the front, then on the right. Say it: corners solved, adjacent swap or diagonal swap.",
       "Do not turn the top to look. Go straight into the PLL.",
     ],
     cue: "In the last three turns of the OLL, look at the corners in front.",

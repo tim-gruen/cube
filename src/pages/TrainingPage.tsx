@@ -38,9 +38,10 @@ import { doneTokens, sequenceProgress, sequenceTarget } from "../logic/cubecoreS
 import { buildCaseSetupAlg, finalOrientationAfterAlg, identityOrientation, stripLeadingRotations } from "../logic/moveParser";
 import { followHold, heldMove, holdAfter, holdWithin } from "../logic/algDrill/hold";
 import { type Part, type TurnTrace, isRealPart, partAround, partText, readTurns, tokensOf, turnNumber } from "../logic/algDrill/turns";
-import { slowTurn } from "../logic/algDrill/slowTurn";
+import { slowTurn, toPractise } from "../logic/algDrill/slowTurn";
 import { weakTurn } from "../logic/algDrill/weakTurn";
-import { type Family, frameForBottom } from "../logic/trainerCatalog";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { BOTTOM_COLOURS, type Family, frameForBottom } from "../logic/trainerCatalog";
 import type { Orientation } from "../types/cube";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { attemptsForSource } from "../logic/statistics";
@@ -349,8 +350,22 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (setup) view.setSetupAlgorithm(setup, "");
     }
   };
+  /** Asked for with the cube, the bottom face four times: only the turns named, and back to the whole. */
+  const asked = useRef({ gesture: createRetryGesture(), hold }).current;
+  const changePart = () => {
+    changeHold(asked.hold);
+    if (part) {
+      moveBuffer.clear();
+      setPart(null);
+    } else if (offer) startPart(offer.part, offer.at);
+    else again();
+  };
   /** One turn of the cube into the attempt. True: it was the last one. */
   const feed = (move: string, at: number): boolean => {
+    if (asked.gesture.push(move, at)) {
+      changePart();
+      return true;
+    }
     turns.current.push({ move, at });
     const moves = turns.current.map((m) => m.move);
     const next = followHold({ notation: alg, orientation, moves, current: holdRef.current, proved: proved.current, likely: likely.current });
@@ -370,6 +385,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   useEffect(() => {
     turns.current = [];
+    asked.hold = holdRef.current;
+    asked.gesture.arm(holdWithin(holdRef.current, orientation).face.D);
     if (choosing || !alg) return reset();
     arm();
     // Turns made while the attempt before was ending belong to this one. Those
@@ -496,6 +513,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     const s = slowTurn(here, fullTokens);
     return s.state === "few" ? slowTurn([...(solveTraces ?? []), ...here], fullTokens) : s;
   }, [times, solveTraces, fullTokens]);
+  /** `solveTraces` null: the solves are still being read, and would say more. */
+  const weakShown = solveTraces || weak.state !== "few" ? weak : null;
+  const offer = toPractise(fullTokens, weakShown, slow);
   const startPart = (p: Part, at: number) => {
     moveBuffer.clear();
     proved.current = false;
@@ -535,6 +555,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   const active = state.phase === "active";
   const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
+  const bottomName = BOTTOM_COLOURS.find(([f]) => f === holdWithin(hold, orientation).face.D)![1].toLowerCase();
   const partName = part && `turns ${turnNumber(fullTokens, part.from)} to ${turnNumber(fullTokens, part.to)}`;
   // its time stays until the next first turn; with one case only when it is this one's
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
@@ -666,11 +687,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               >
                 The whole algorithm now
               </button>
+              {cube.connected && <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>}
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
+              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} withCube={cube.connected ? bottomName : undefined} />
               {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
             </div>
           )}

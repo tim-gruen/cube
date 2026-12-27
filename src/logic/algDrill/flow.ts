@@ -124,7 +124,7 @@ export function readFlow(start: State, moves: readonly TimedMove[], frame: Frame
   return { pairTurns, ollTurns, oll, edges, waitMs, ...(afterTop && { afterTop: true as const }), ...(two && { twoSteps: true as const }) };
 }
 
-/** From where the corners of a PLL are: all right, two neighbours to change, or two across. */
+/** From where the corners of a PLL are: all solved, two neighbours to swap, or two across. */
 export type CornerShape = "right" | "neighbours" | "diagonal";
 const CORNERS: Partial<Record<string, CornerShape>> = { Ua: "right", Ub: "right", H: "right", Z: "right", E: "diagonal", V: "diagonal", Y: "diagonal", Na: "diagonal", Nb: "diagonal" };
 export const cornersOf = (pll: string): CornerShape => CORNERS[pll] ?? "neighbours";

@@ -525,14 +525,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                   {flow
                     ? kind === "oll"
                       ? `${phase === "scramble" ? "s" : "S"}ay what the edges on top will be when the last pair is in: dot, line, L or cross. Then turn without a stop.`
-                      : `${phase === "scramble" ? "d" : "D"}o the OLL. As it ends, look at the corners in front: right, neighbours or diagonal? Then the PLL without a stop.`
+                      : `${phase === "scramble" ? "d" : "D"}o the OLL. As it ends, look at the corners in front: solved, adjacent or diagonal swap? Then the PLL without a stop.`
                     : lastTurn
                     ? `${phase === "scramble" ? "b" : "B"}ring the PLL into its starting position and say its last turn. Then start.`
                     : `${phase === "scramble" ? "s" : "S"}ay which one it is, then do its algorithm.`}
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{flow ? (kind === "oll" ? "Dot, line, L or cross? Say it, then the pair and the OLL without a stop." : "Right, neighbours or diagonal? Say it as the OLL ends, then the PLL without a stop.") : lastTurn ? `${nextText} Bring it into position and say its last turn, then start.` : `${nextText} Which is it?`}</p>
+                <p className="text-[22px] text-gray-200">{flow ? (kind === "oll" ? "Dot, line, L or cross? Say it, then the pair and the OLL without a stop." : "The OLL. As it ends: corners solved, adjacent or diagonal swap? Then the PLL without a stop.") : lastTurn ? `${nextText} Bring it into position and say its last turn, then start.` : `${nextText} Which is it?`}</p>
               )}
             </>
           )}

@@ -15,7 +15,7 @@ import { CueCube } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const EDGES: Record<EdgeShape, string> = { none: "a dot, no edge", line: "a line", corner: "an L", all: "a cross" };
-const CORNERS: Record<CornerShape, string> = { right: "right", neighbours: "two neighbours to change", diagonal: "diagonal" };
+const CORNERS: Record<CornerShape, string> = { right: "solved", neighbours: "an adjacent swap", diagonal: "a diagonal swap" };
 const PART = { f2l: "Last pair", oll: "OLL", pll: "PLL" } as const;
 /** The stickers to look at: the edges on top; the corners in front and on the right. */
 const LOOK_AT = { oll: [1, 3, 4, 5, 7], pll: [9, 11, 12, 14] };

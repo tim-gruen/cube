@@ -479,7 +479,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const here = attempts.flatMap((a) => (a.type === "ll-flow-pll" ? (a.pllFlow?.waitMs ?? []) : [])).slice(0, 30);
     const maxMs = mark(last, prev, Math.min(2500, underShown(here, goal, waitBeforeLL("pll", goal))), goal);
     const x = n([12, 7], [18, 11]);
-    return { title: `${x.target} times from the OLL into the PLL`, goal: `No stop over ${s1(maxMs)} between the two, ${inOf(x)}`, ...x, spec: { type: "ll-flow", into: "pll", maxMs } };
+    return { title: `${x.target} OLLs straight into the PLL`, goal: `No stop over ${s1(maxMs)} between the two, ${inOf(x)}`, ...x, spec: { type: "ll-flow", into: "pll", maxMs } };
   }
   if (skill === "ll-flow") {
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
