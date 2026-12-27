@@ -122,7 +122,7 @@ export interface TrainerAttempt {
   missedFor?: string;
   /** Lookahead: help was asked for after so many of `moves` (`hintUsed` then; the turns that asked are left out). */
   askedAt?: number[];
-  /** Lookahead, "Find first": the pairs shown for later (logic/lookahead/shown; those turns are left out of `moves`). */
+  /** Lookahead, "Find first": the pairs shown for later (logic/lookahead/shown; those turns are left out of `moves`). Empty: it was asked for and not done. */
   shown?: { at: number; slot: "FR" | "FL" | "BR" | "BL"; ms: number }[];
   /** … and how many of them were had when their turn came. */
   hadNext?: { had: number; n: number };

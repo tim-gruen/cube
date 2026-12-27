@@ -56,8 +56,11 @@ export function Controls({ step, onStep, settings, pace, bottom, onPace, onChang
           )}
           {step === "find" && (
             <label className="flex min-h-10 items-center justify-between gap-4">
-              Show the next pair with the cube
-              <input type="checkbox" checked={settings.show} onChange={(e) => onChange({ show: e.target.checked })} className="size-5 accent-gray-100" />
+              <span>
+                Show the next pair with the cube
+                <span className="block text-gray-400">Lift its slot and put it back. Front right is R R'.</span>
+              </span>
+              <input type="checkbox" checked={settings.show} onChange={(e) => onChange({ show: e.target.checked, showSince: Date.now() })} className="size-5 accent-gray-100" />
             </label>
           )}
           <label className="flex min-h-10 items-center justify-between gap-4">
