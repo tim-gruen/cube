@@ -103,7 +103,7 @@ import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
-import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { GESTURE_GAP_MS, aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
   type TrainerSettings,
@@ -789,7 +789,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const first = moves[0].timestamp;
     const s = settingsRef.current;
     const written = moves.map((m) => m.move);
-    const follow = a.follow && (gaveUp ? { ...a.follow, right: false } : followRecord(moves, a.caseState, a.frame, a.follow));
+    const follow = a.follow && followRecord(moves, a.caseState, a.frame, a.follow, gaveUp);
     const moveCount = follow?.crossMoves ?? (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const times = timing(moves, a.virtual ? shownAtRef.current : (planFrom.current ?? plannedSince(first)));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
@@ -1015,8 +1015,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!a || state.phase !== "active" || !state.moveLog.length || finished.current === a) return;
     if (a.follow) {
       const { answer } = readFollowing(state.moveLog, a.caseState, a.frame, a.follow);
-      if (answer) finish(a, state.moveLog.slice(0, answer.turns));
-      return;
+      if (!answer) return;
+      const end = () => finishRef.current(a, state.moveLog.slice(0, answer.turns));
+      if (!answer.open) return end();
+      // A little more than the gesture allows between two turns: the cube reports them late now and then.
+      const wait = setTimeout(end, GESTURE_GAP_MS + 100);
+      return () => clearTimeout(wait);
     }
     if (checked.current.attempt !== a) checked.current = { attempt: a, turns: 0 };
     const log = state.moveLog;

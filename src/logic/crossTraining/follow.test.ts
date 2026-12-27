@@ -63,7 +63,25 @@ describe("the answer", () => {
     const f = { slot: "FR" as const, asked: "corner" as const };
     const moves = turnsOf("R' F' U U", frame);
     expect(readFollowing(moves.slice(0, 1), caseState, frame, f)).toEqual({ crossTurns: null, answer: null });
-    expect(readFollowing(moves, caseState, frame, f)).toEqual({ crossTurns: 2, answer: null });
+    expect(readFollowing(moves, caseState, frame, f)).toMatchObject({ crossTurns: 2, answer: null });
+  });
+
+  test("four turns of the bottom are giving up; fewer are the answer, once no more of them come", () => {
+    const frame = frameForBottom("U");
+    const caseState = after(solvedState(), turnsOf("F R", frame));
+    const f = { slot: "FR" as const, asked: "corner" as const };
+    // Solved again: the corner is in its slot, so "not on top" would be right.
+    const cross = turnsOf("R' F'", frame);
+    const read = (alg: string, gap = 170) => readFollowing([...cross, ...turnsOf(alg, frame, 3000, gap)], caseState, frame, f).answer;
+    for (const n of [1, 2, 3]) expect(read(Array(n).fill("D").join(" "))).toMatchObject({ turns: 3, right: true, open: true });
+    for (const gap of [170, 900]) for (const m of ["D", "D'"]) expect(read(Array(4).fill(m).join(" "), gap)).toBeNull();
+    expect(read("U D D D D")).toBeNull();
+    expect(read("D D D D R")).toBeNull();
+    // Another turn, another direction or a pause ends it.
+    for (const alg of ["D R", "D D'", "D D D U"]) expect(read(alg)!.open).toBeUndefined();
+    expect(read("D D D D", 1000)).toMatchObject({ right: true });
+    // Any other side is an answer at once.
+    expect(read("R")!.open).toBeUndefined();
   });
 
   test("a last turn that goes too far and is put back is no answer; the same turn later is one", () => {
@@ -71,7 +89,7 @@ describe("the answer", () => {
     const caseState = after(solvedState(), turnsOf("F R", frame));
     const f = { slot: "FR" as const, asked: "corner" as const };
     const slip = turnsOf("R' F' F' F", frame);
-    expect(readFollowing(slip, caseState, frame, f)).toEqual({ crossTurns: 4, answer: null });
+    expect(readFollowing(slip, caseState, frame, f)).toMatchObject({ crossTurns: 4, answer: null });
     const slow = slip.map((m, i) => ({ ...m, timestamp: m.timestamp + (i > 1 ? 2000 : 0) }));
     expect(readFollowing(slow, caseState, frame, f).answer).toMatchObject({ turns: 3 });
   });
@@ -139,6 +157,17 @@ describe("the attempt", () => {
     const f = followRecord(turnsOf("R'", frame), caseState, frame, { slot: "FR", asked: "corner" });
     expect(f).toEqual({ slot: "FR", asked: "corner", right: false });
     expect(passes(make("D", { hintUsed: true }), DEFAULT_PASS_MARK)).toBe(false);
+  });
+  test("given up at the question: it says where the piece was, and the cross counts as done", () => {
+    const moves = turnsOf("R' F'", frame);
+    const follow = followRecord(moves, caseState, frame, { slot: "FR", asked: "corner" }, true);
+    expect(follow).toMatchObject({ right: false, place: "FR", crossTurns: 2, crossMoves: 2 });
+    expect(follow.said).toBeUndefined();
+    const a = make("D", { follow, isDNF: true, passed: false });
+    expect(verdict(a, DEFAULT_PASS_MARK)).toMatchObject({ head: "Not passed", passed: false });
+    expect(verdict(a, DEFAULT_PASS_MARK).why).toMatch(/^You gave up\. The white-\w+-\w+ corner was in the \w+-\w+ slot\.$/);
+    expect(advice(a, DEFAULT_PASS_MARK)).toMatch(/corner/);
+    expect(crossPart(a).isDNF).toBe(false);
   });
   test("for the solver and the coach it is the cross alone", () => {
     const c = crossPart(make("U U R"));
