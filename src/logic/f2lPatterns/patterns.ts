@@ -259,7 +259,7 @@ const QUESTIONS: readonly Question[] = [
     { habit: { kind: "after-back" }, is: (a) => a.prev?.into?.[0] === "B", known: (a) => a.prev !== null && a.prev.into !== null },
     { habit: { kind: "stuck" }, is: (a) => a.p.corner === "other" || a.p.edge === "other" },
     ...[1, 2, 3, 4].map((order): Question => ({ habit: { kind: "order", order }, is: (a) => a.p.n === order, order: true, known: (a) => order === 1 || a.p.n > 1 })),
-    { habit: { kind: "long" }, is: (a) => a.prev!.used >= LONG, known: (a) => a.prev !== null },
+    { habit: { kind: "long" }, is: (a) => a.prev !== null && a.prev.used >= LONG, known: (a) => a.prev !== null },
     { habit: { kind: "turned" }, is: (a) => a.p.turned, known: (a) => a.prev !== null },
 ];
 

@@ -24,6 +24,10 @@ const REFS: PracticeRef[] = [
   { id: "late-pair", pair: 4 },
   { id: "late-pair", pair: 2 },
   { id: "slow-turns", sequence: ["R", "U'", "D"] },
+  { id: "cross-stops", easier: true },
+  { id: "first-pair", easier: true },
+  { id: "second-pair", easier: true },
+  { id: "f2l-pauses", easier: true },
 ];
 
 describe("how to practise", () => {

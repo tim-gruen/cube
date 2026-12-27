@@ -43,7 +43,7 @@ import {
   verdictText,
   warmUp,
 } from "../logic/coach/session";
-import { practised, weeksText } from "../logic/coach/review";
+import { bestChange, changeText, numbersText, practised } from "../logic/coach/review";
 import { type GuessStage, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
 import { cueFor, howOf } from "../logic/practice/howTo";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
@@ -147,8 +147,8 @@ export function roundSeen(): void {
 function openingFor(p: StoredPlan, b: StoredBlock): Extract<Moment, { kind: "next" }>["opening"] {
   if (b.id !== drillOf(p)?.id || b.done > 0) return null;
   const history = storedPlans().filter((x) => x.day < p.day);
-  const better = practised(history, coachSnapshot().all).find((x) => x.verdict === "faster");
-  return { better: better ? weeksText(better) : "", why: b.why, note: isNew(b, history, p.day) ? NEW_TEXT : "" };
+  const better = bestChange(practised(history, coachSnapshot().all));
+  return { better: better ? changeText(better, p.level) : "", why: [b.intro, b.why].filter(Boolean).join(" "), note: isNew(b, history, p.day) ? NEW_TEXT : "" };
 }
 function between(p: StoredPlan, last: StoredBlock, said = ""): void {
   const b = next(p);
@@ -190,7 +190,7 @@ export function answerQuestion(choice: Choice | null): void {
     // the solves that follow ask for what was the matter
     const how = choice.how ?? howOf(b);
     const after = p.blocks[p.blocks.indexOf(p.blocks.find((x) => x.id === b.id)!) + 1];
-    if (how && after && isSolves(after.skill) && !isWarmUp(after) && after.startedAt === null) after.why = cueFor(how);
+    if (how && after && isSolves(after.skill) && !isWarmUp(after) && !isDone(after)) after.why = cueFor(how);
   });
   between(todaysPlan()!, b, choice?.then);
 }
@@ -224,6 +224,16 @@ export function goOn(): void {
   });
 }
 
+/** What the day was about, in today's solves and in those of the week before. */
+function numbersNow(p: StoredPlan): string {
+  const drill = drillOf(p);
+  const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
+  if (!drill || !since) return "";
+  const rowsOf = (from: number, to: number) => coachSolves().filter((s) => s.endedAt >= from && s.endedAt < to).slice(0, 100).flatMap((s) => rowOfSolve(s) ?? []);
+  return numbersText(drill.skill, rowsOf(since, Infinity), rowsOf(p.session!.startedAt - WEEK_MS, p.session!.startedAt));
+}
+const WEEK_MS = 7 * 86_400_000;
+
 /** That was it for now: by the plan, or because the user says so. What is open can still be gone on with today. */
 export function end(said = ""): void {
   const p = todaysPlan();
@@ -232,7 +242,7 @@ export function end(said = ""): void {
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
-  const sentences = endText(p, ms, planAfterToday());
+  const sentences = endText(p, ms, planAfterToday(), numbersNow(p));
   show({ kind: "end", said, sentences });
   say(said, "ready", true);
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));

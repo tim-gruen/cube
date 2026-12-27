@@ -104,6 +104,6 @@ Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
 - Cross with closed eyes until there are no mistakes; PLL from two sides ([Cubefreak, tips](https://defhacks.github.io/cubefreak-mirror/speed/articles/tips.html)).
 - First pair in inspection, fewer rotations and moves ([J Perm, F2L](https://jperm.net/3x3/cfop/f2l)).
 - Repeating algorithms, regrips, several fingerings ([Zemdegs, turning speed](https://www.cubeskills.com/blog/improving-turning-speed)).
-- At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
+- At least half of the time plain solving, *if you are satisfied with your technique*; to change it he recommends much more deliberate practice ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
 
-`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, predicting the last turn, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.
+`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, predicting the last turn, warm-up and breaks. We found no good source for these. Nothing shows that slow repetition beats fast: S32 (piano) in 01-research.md compared it with no practice. That is why an algorithm is done slowly and fast in turn, and why the numbers (ten of each) are called ours.

@@ -85,7 +85,7 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
               <div className={`flex min-w-0 flex-col gap-0.5 ${on ? "flex-1" : ""}`}>
                 <span className={`text-lg leading-snug ${on ? "font-semibold text-white" : isDone(b) ? "text-gray-400" : "text-gray-200"}`}>{b.title}</span>
                 {!isDone(b) && <span className="text-[15px] text-gray-400">{b.goal}.</span>}
-                {on && b.why && <span className="text-[15px] text-gray-400">{whys.get(practiceKey(b)) ?? b.why}</span>}
+                {on && (b.intro || b.why) && <span className="text-[15px] text-gray-400">{[b.intro, whys.get(practiceKey(b)) ?? b.why].filter(Boolean).join(" ")}</span>}
                 <span className="text-[15px]">
                   <Count b={b} />
                 </span>

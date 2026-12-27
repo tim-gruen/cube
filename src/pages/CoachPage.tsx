@@ -16,6 +16,7 @@ import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
+import { bestChange, changeText } from "../logic/coach/review";
 import { drillOf } from "../logic/coach/session";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
@@ -24,6 +25,13 @@ import { setGoal } from "../services/coachPlan";
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const STAGE = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
 
+/** The one cause, as the plan has it: what is trained today is the reason named here, or none is. */
+function cause(plan: StoredPlan | null): string {
+  const b = plan && drillOf(plan);
+  if (b?.part === "f2l_wait") return ": you stop too often";
+  if (b?.part !== "f2l_turn") return "";
+  return b.skill === "slots:moves" ? ": it takes too many turns" : b.skill === "slots:all" ? ": you turn slowly" : "";
+}
 /** Where the time goes, in one sentence. The seconds stand under the line; more of them here would ask to be added up. */
 function whereText(gap: Gap, plan: StoredPlan | null): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
@@ -31,20 +39,8 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   const seeing = gap.parts.filter((p) => p.id === "oll_recog" || p.id === "pll_recog");
   if (plan && drillOf(plan)?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
-  const share = worst.overMs > gap.overMs / 2 ? "Most of that is" : "The largest share of that is";
-  if (worst.id === "f2l") {
-    // what it is made of; which of them to train first, the plan says
-    const why = [
-      { ms: gap.f2l.pausesMs, t: "waiting" },
-      { ms: gap.f2l.movesMs, t: "extra moves" },
-      { ms: gap.f2l.speedMs, t: "slower turning" },
-    ]
-      .filter((x) => x.ms >= 250)
-      .sort((a, b) => b.ms - a.ms)
-      .slice(0, 2);
-    return `${share} in F2L${why.length ? `, through ${why.map((x) => x.t).join(" and ")}` : ""}.`;
-  }
-  return `${share} in ${STAGE[worst.id]}.`;
+  const share = worst.overMs > gap.overMs / 2 ? "Most of it is" : "The largest part of it is";
+  return `${share} ${STAGE[worst.id]}${worst.id === "f2l" ? cause(plan) : ""}.`;
 }
 
 export default function CoachPage() {
@@ -55,6 +51,7 @@ export default function CoachPage() {
   const over = avg === null ? 0 : Math.round(avg / 100) * 100 - c.level * 1000;
   const n = c.progress.solves;
   // of those it can read: a history without turns it can follow is no start
+  const better = bestChange(c.practised);
   const missing = Math.max(1, MIN_GAP - c.usable);
   const title =
     c.gap && avg !== null
@@ -91,7 +88,10 @@ export default function CoachPage() {
         {c.gap ? (
           <>
             <GoalLine gap={c.gap} />
-            <p className="max-w-prose text-lg text-gray-200">{whereText(c.gap, c.plan)}</p>
+            <p className="max-w-prose text-lg text-gray-200">
+              {better && <span className="font-semibold text-white">{changeText(better, c.level)} </span>}
+              {whereText(c.gap, c.plan)}
+            </p>
           </>
         ) : (
           !c.reading && (
@@ -115,7 +115,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
-          {c.week && <Week week={c.week} practised={c.practised} />}
+          {c.week && <Week week={c.week} practised={c.practised} said={better} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">
             <Findings findings={c.findings} plan={c.plan} whys={c.whys} />

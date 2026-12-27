@@ -29,6 +29,13 @@ const ORDER = ["first", "second", "third", "last"] as const;
 const n1 = (x: number) => String(Math.round(x));
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
+/** "three of four", "one of five", "almost all". */
+function shareText(x: number): string {
+  if (x >= 0.93) return "almost all";
+  const WORDS: [number, string][] = [[0.1, "one of ten"], [0.2, "one of five"], [0.25, "one of four"], [1 / 3, "one of three"], [0.4, "two of five"], [0.5, "half of the"], [0.6, "three of five"], [2 / 3, "two of three"], [0.75, "three of four"], [0.8, "four of five"], [0.9, "nine of ten"]];
+  return x < 0.07 ? "hardly any" : WORDS.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a))[1];
+}
+
 function habitText(h: Habit): StatementText {
   const [title, how] = ((): [string, PracticeRef] => {
     switch (h.kind) {
@@ -51,8 +58,14 @@ function habitText(h: Habit): StatementText {
     }
   })();
   const seen = `${times(h.broke)} in ${h.n}`;
+  const share = shareText(h.broke / Math.max(1, h.n));
+  const subject = title.slice(0, -1).replace("often come", "come");
+  const line =
+    h.kind === "back"
+      ? `${share[0].toUpperCase()}${share.slice(1)} pairs at the back come late. In front it is ${shareText(h.restBroke / Math.max(1, h.restN)).replace("half of the", "half of them")}.`
+      : `${subject} in ${share} ${h.kind === "order" || h.kind === "slot" ? "solves" : "cases"}.`;
   const counts = `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.`;
-  return { title, how, line: `${title.slice(0, -1)}, ${seen}.`, counts: h.atStart ? `${counts} ${NOT_HELD}` : counts };
+  return { title, how, line, counts: h.atStart ? `${counts} ${NOT_HELD}` : counts };
 }
 
 const more = (used: number, good: number) => n1(Math.max(1, used - good));
@@ -122,11 +135,13 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
       return { ...any, pace: how.holds ?? null };
     case "case-late":
       return how.name ? { ...any, focus: { kind: "case", caseId: how.name, slot: how.slots?.[0] ?? "FR" }, goal: { caseId: how.name } } : any;
+    case "f2l-pauses":
+      return how?.easier ? { ...any, slower: true } : any;
     default:
       return any;
   }
 }
-/** After "8 F2Ls": " with harder pairs at the back". */
+/** After "8 F2Ls": " with more work at the back". */
 export function drillText(how: PracticeRef | null): string {
   const { focus, pace, slower } = drillSetup(how);
   if (pace) return ` at ${pace} turns a minute`;
@@ -135,7 +150,7 @@ export function drillText(how: PracticeRef | null): string {
     case "slot":
       return ` with a harder ${SLOT_WORDS[focus.slot]} pair`;
     case "back":
-      return " with harder pairs at the back";
+      return " with more work at the back";
     case "hidden":
       return " with pieces in the back left slot";
     case "stuck":

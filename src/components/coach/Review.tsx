@@ -7,7 +7,9 @@
  * One statement about progress: the week against the four before it. The pace
  * over sixty days is another question with another number (seconds a week),
  * and side by side the two read as a contradiction; it speaks only when the
- * week has too few solves to say anything.
+ * week has too few solves to say anything. A single part is named only when the
+ * whole changed: "as fast as before, the cross better, the PLL slower" says nothing.
+ * The largest success of practice stands at the top of the page (CoachPage).
  */
 
 import type { Progress } from "../../logic/coach/goal";
@@ -27,7 +29,8 @@ function weekText(w: WeekData): string {
   }
   const { diff, lo, hi } = w.total;
   const than = "than in the four weeks before";
-  const head = hi < 0 ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : lo > 0 ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, about as fast as in the four weeks before. The difference is within the noise.`;
+  const head = hi < 0 ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : lo > 0 ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, no clear change against the four weeks before.`;
+  if (lo <= 0 && hi >= 0) return head;
   const better = w.better.length ? ` Better: ${list(w.better.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   const worse = w.worse.length ? ` Slower: ${list(w.worse.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   return head + better + worse;
@@ -42,8 +45,9 @@ function paceText(progress: Progress): string {
   return "Over the last weeks there is no clear direction.";
 }
 
-export function Week({ week, practised }: { week: WeekData; practised: readonly Practised[] }) {
-  const told = practised.find((p) => p.verdict !== "wait");
+/** `said`: what the page has told already. */
+export function Week({ week, practised, said }: { week: WeekData; practised: readonly Practised[]; said: Practised | null }) {
+  const told = practised.find((p) => p.verdict !== "wait" && p.skill !== said?.skill);
   return (
     <Section title="Last seven days">
       <div className="flex max-w-prose flex-col gap-1 text-[15px] text-gray-300">

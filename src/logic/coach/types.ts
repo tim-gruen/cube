@@ -167,6 +167,8 @@ export interface StoredBlock {
   part: PartId | null;
   title: string;
   why: string;
+  /** Why this today, where that is not just the weakness: said before `why`. */
+  intro?: string;
   /** How to practise it (practice/howTo). Absent: a plan from before there was one; refOf(skill) then. */
   how?: PracticeRef;
   goal: string;

@@ -129,11 +129,11 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
   return 12;
 }
 
-/** What got better with practice and worse again without it, and what got better without the solves following. */
+/** What got better with practice and worse again without it, and what got better without the solves following, what did not move. */
 const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
   const all = coachSnapshot().all;
   const past = practised(plans, all.length >= rows.length ? all : rows);
-  return { slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
+  return { stuck: past.flatMap((p) => (p.stuck ? [p.skill] : [])), slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
 };
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
@@ -163,6 +163,14 @@ export function ensurePlan(rows: readonly CoachRow[], averageMs: number | null):
   // not inside a render: listeners hear of it afterwards
   queueMicrotask(commit);
   return plan;
+}
+let preparing = false;
+/** The day's plan is being worked out (services/planAhead): until it is there nobody recommends anything. */
+export const planPending = (): boolean => preparing && todaysPlan() === null;
+export function setPlanPending(on: boolean): void {
+  if (preparing === on) return;
+  preparing = on;
+  notify();
 }
 /** The plan as it would be made tomorrow, for the end of a session; null: there is nothing to go by. */
 export function planAfterToday(): StoredPlan | null {
@@ -232,11 +240,11 @@ export function onBlockTry(fn: (b: StoredBlock, passed: boolean) => void): () =>
 /** The mark turned out clearly wrong: one step easier or harder, once a block. What was done so far stays as it was judged. */
 function changeStep(b: StoredBlock, level: Level): boolean {
   if (b.changed) return false;
-  const dir = stepNow({ done: b.done, passed: b.passed, left: b.target - b.done });
+  const dir = stepNow({ done: b.done, passed: b.passed, left: b.target - b.done, grows: "level" in b.spec && b.spec.level < 6 });
   const step = dir && stepSpec(b.spec, dir, level);
   if (!step) return false;
   const share = b.need / b.target;
-  b.changed = { at: Date.now() + 1, done: b.done, passed: b.passed, harder: dir === "harder", said: `${dir === "harder" ? `All ${b.done} passed` : b.passed ? `Only ${b.passed} of ${b.done} passed` : `None of ${b.done} passed`}. From now on ${step.words}.` };
+  b.changed = { at: Date.now() + 1, done: b.done, passed: b.passed, harder: dir === "harder", said: `${dir === "harder" ? (b.passed === b.done ? `All ${b.done} passed` : `${b.passed} of ${b.done} passed`) : b.passed ? `Only ${b.passed} of ${b.done} passed` : `None of ${b.done} passed`}. From now on ${step.words}.` };
   b.spec = step.spec;
   if (b.spec.type === "drill") delete b.spec.first;
   const left = b.target - b.done;

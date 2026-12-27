@@ -10,12 +10,13 @@
  * CHANGING THE EXERCISE. One step, at most once a block, and only when the
  * mark is clearly wrong. A block asks for 6 in 10. Easier: from 8 tries on, a
  * quarter or fewer passed. Harder: the first 10 or more all passed. For someone
- * the mark fits (7 in 10) that happens in about 1 of 60 and 1 of 35 blocks; a
- * mark passed 2 times in 10 is made easier in 9 of 10 (session.test.ts). Not
+ * the mark fits (6 in 10) that happens in about 1 of 20 and 1 of 160 blocks; a
+ * mark passed 2 times in 10 is made easier in 9 of 10 (session.test.ts). Short
+ * crosses only grow, so there 8 in 10 of ten tries or more are enough. Not
  * in the last 4 tries: there is nothing left to try it on. Not for the
  * lookahead drill, whose beat moves by itself, nor for timed solves: they are
  * the test of the drill, and a test does not move. Rules of thumb;
- * docs/coach/07-session.md says what is behind them.
+ * docs/coach/13-session.md says what is behind them.
  *
  * ONE QUESTION a day at most. The cube sees a stop, never why: looking for a
  * piece and changing one's grip are the same to it. So after a drill about
@@ -129,10 +130,10 @@ export const EASIER_FROM = 8;
 export const HARDER_FROM = 10;
 const LEFT = 4;
 /** What these tries of a block say about its mark. */
-export function stepNow(x: { done: number; passed: number; left: number }): "easier" | "harder" | null {
+export function stepNow(x: { done: number; passed: number; left: number; grows?: boolean }): "easier" | "harder" | null {
   if (x.left < LEFT) return null;
   if (x.done >= EASIER_FROM && x.passed <= x.done / 4) return "easier";
-  if (x.done >= HARDER_FROM && x.passed === x.done) return "harder";
+  if (x.done >= HARDER_FROM && x.passed >= x.done * (x.grows ? 0.8 : 1)) return "harder";
   return null;
 }
 
@@ -189,8 +190,10 @@ export function reachedText(b: StoredBlock): string {
 export function verdictText(b: StoredBlock): string {
   if (b.test) return isPassed(b) ? "It stays without practice." : "It comes back into your plan.";
   if (b.spec.type === "solves" && b.spec.mark === "any") return "";
-  if (isPassed(b)) return "That is what was asked.";
-  return b.passed >= b.need - 2 ? "Almost what was asked." : "That is still hard. It is meant to be.";
+  if (isPassed(b)) return "Passed.";
+  const short = b.need - b.passed;
+  if (short <= 2) return `${short === 1 ? "One" : "Two"} short of the mark.`;
+  return `Not passed: ${b.need - (b.changed?.passed ?? 0)} were asked. It is meant to be hard.`;
 }
 
 /** The one thing to think of in this block. */
@@ -327,11 +330,18 @@ function learnedText(plan: StoredPlan): string {
   return isPassed(drill) ? `In the drill it works, in a solve not yet: ${lower(reachedText(solves))}` : `Neither the drill nor the solves are there yet: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-function tomorrowText(next: StoredPlan | null): string {
+function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
   const main = next && (drillOf(next) ?? next.blocks[0]);
   if (!main) return "";
+  const now = drillOf(today);
+  if (now?.done && now.skill === main.skill && !!now.how?.easier === !!main.how?.easier) {
+    const [a, b] = [now.spec, main.spec];
+    if ("level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-move crosses.`;
+    const asked = (x: StoredBlock) => x.goal.replace(/, in \d+ of \d+.*$/, "");
+    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
+  }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
   return `Next time: ${shortTitle(main)}${solves ? `, then ${shortTitle(solves)}` : ""}.`;
 }
-/** At most three sentences: what was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow. */
-export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null): string[] => [doneText(plan, ms), learnedText(plan), tomorrowText(next)].filter(Boolean);
+/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText. */
+export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan)].filter(Boolean);

@@ -98,9 +98,9 @@ describe("findings", () => {
   test(
     "finds what was planted",
     () => {
-      const f = findingsOf(rows({ seed: 3, plants: { firstPairMs: 550, slots: { BL: 450, BR: 450 }, cases: { "oll:OLL 33": { ms: 1300 }, "pll:Ga": { ms: 1400, see: true } }, warmupMs: 1500 } }), 12);
+      const f = findingsOf(rows({ seed: 3, plants: { firstPairMs: 550, slots: { BL: 450, BR: 450 }, cases: { "oll:OLL 33": { ms: 2000 }, "oll:OLL 44": { ms: 2000 }, "pll:Ga": { ms: 1400, see: true } }, warmupMs: 1500 } }), 12);
       expect(f.map((x) => x.id).sort()).toEqual(["cases:oll", "cases:pll", "first-pair", "slots:back", "warm-up"]);
-      expect(f.find((x) => x.id === "cases:oll")!.cases!.map((c) => c.name)).toEqual(["OLL 33"]);
+      expect(f.find((x) => x.id === "cases:oll")!.cases!.map((c) => c.name)).toEqual(["OLL 33", "OLL 44"]);
       expect(f.find((x) => x.id === "cases:pll")!.cases!.map((c) => [c.name, c.side])).toEqual([["Ga", "see"]]);
       // the size it was planted with, more or less
       expect(f.find((x) => x.id === "first-pair")!.effectMs).toBeGreaterThan(400);
@@ -241,7 +241,7 @@ describe("the plan", () => {
       const num = (s: string, re: RegExp) => Number(s.match(re)?.[1]);
       const all: [HistoryOptions["plants"], RegExp, RegExp, RegExp | null][] = [
         [{ firstPairMs: 1200 }, /You wait ([\d.]+) s/, /first pair within ([\d.]+) s/i, /within ([\d.]+) s/],
-        [{ cases: seenLate }, /takes you ([\d.]+) s/, /within ([\d.]+) s/, null],
+        [{ cases: seenLate }, /You need ([\d.]+) s/, /within ([\d.]+) s/, null],
         [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
         [{ detours: true }, /takes (\d+) moves/, /At most (\d+) moves/, null],
       ];
@@ -329,6 +329,35 @@ describe("the plan", () => {
       // begun yesterday: in its first week it stays down to 40 %
       const stays = all[1].reachMs >= all[0].reachMs * 0.4;
       expect(makePlan(input(rs, { history: [played(other, "2026-12-25", 8)] })).blocks[0].skill).toBe(stays ? all[1].skill : all[0].skill);
+    },
+    SLOW
+  );
+  test(
+    "two weeks of one weakness, then a week of another, however large it still is",
+    () => {
+      const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });
+      const history: StoredPlan[] = [];
+      const focus = Array.from({ length: 30 }, (_, i) => {
+        const day = new Date(Date.UTC(2026, 10, 28 + i)).toISOString().slice(0, 10);
+        const p = makePlan(input(rs, { day, history }));
+        history.push(played(p, day, 5));
+        return p.blocks[0].skill;
+      });
+      const first = focus[0];
+      expect(focus.slice(0, 14)).toEqual(Array(14).fill(first));
+      expect(focus.slice(14, 21)).not.toContain(first);
+      expect(focus.slice(21, 30)).toEqual(Array(9).fill(first));
+    },
+    SLOW
+  );
+  test(
+    "solves without a mistake: one more than usual, not 6 in 10 when hardly any of yours is",
+    () => {
+      const rs = rows({ seed: 7, plants });
+      const usual = (each: number) => rs.map((r, i) => ({ ...r, parts: { ...r.parts, mistakes: i % each ? 600 : 0 } }));
+      const need = (each: number) => draftBlock("clean", { rows: usual(each), level: 12, history: [] }, true).need;
+      expect([need(10), need(4), need(1)]).toEqual([2, 4, 8]);
+      expect(draftBlock("clean", { rows: [], level: 12, history: [] }, true).need).toBe(8);
     },
     SLOW
   );

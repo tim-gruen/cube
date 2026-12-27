@@ -9,7 +9,7 @@
  *   3. the newest solves still show at least half of it (a habit trained away
  *      is history, not advice);
  *   4. it costs enough to be worth a sentence (MIN_EFFECT_MS a solve; a case
- *      set at least MIN_CASES_MS).
+ *      set at least MIN_CASES_MS, seen MIN_CASE_TIMES times).
  *
  * What it is compared with: the solver himself wherever he can be his own
  * measure (his other pairs, his other cases of that length, his other
@@ -51,7 +51,9 @@ export const MIN_SOLVES = 40;
  */
 export const ALPHA = { habits: 0.03, cases: 0.02 };
 export const MIN_EFFECT_MS = 100;
-export const MIN_CASES_MS = 15;
+/** Under this a drill for one case is not worth the time it takes. */
+export const MIN_CASES_MS = 50;
+export const MIN_CASE_TIMES = 10;
 /** Newest solves a habit must still show in. */
 const RECENT = 50;
 
@@ -281,8 +283,9 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
   if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
-  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
-  slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
+  const enough = (id: PartId) => s1(targetParts(LEVEL_PARTS[level])[id] + TURN_ALLOWANCE_MS);
+  slow("oll_recog", `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-see" }, ["cases:oll"]);
+  slow("pll_recog", `You need {t} to see the PLL. ${enough("pll_recog")} is enough for sub-${level}.`, { id: "pll-see" }, ["cases:pll"]);
   // where the top goes before an algorithm, or the last turn of the solve
   const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));
   slow("auf", atEnd ? "Turning the top into place takes you {t} a solve, most of it before the last turn." : "Turning the top into place before OLL and PLL takes you {t} a solve.", { id: atEnd ? "auf-last" : "auf-before" });
@@ -583,7 +586,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
     const items = cs.flatMap((c) => c.cases!).slice(0, 5);
     const kind = items[0].kind;
     const effect = items.reduce((a, i) => a + i.costMs, 0);
-    if (effect < MIN_CASES_MS) continue;
+    if (effect < MIN_CASES_MS || items.reduce((a, i) => a + i.n, 0) < MIN_CASE_TIMES) continue;
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));

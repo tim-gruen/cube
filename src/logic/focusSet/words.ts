@@ -40,13 +40,14 @@ export function summaryWords(s: FocusSet): string {
   const x = summarise(s);
   const d = x.againstUsualMs;
   const usual = d === null ? "" : Math.abs(d) < 50 ? ", the same as usual" : `, ${markText(Math.abs(d))} ${d < 0 ? "faster" : "slower"} than usual`;
-  return `${x.passed} of ${x.of} passed. Average ${((x.averageMs ?? 0) / 1000).toFixed(2)}${usual}.`;
+  const head = s.block && x.passed >= s.block.need ? `Passed: ${x.passed} of ${x.of}.` : `${x.passed} of ${x.of} passed.`;
+  return `${head} Average ${((x.averageMs ?? 0) / 1000).toFixed(2)}${usual}.`;
 }
 
-/** What the next set would be, and why. A block of the plan: whether it got what was asked; the plan sets its next mark. */
+/** What the next set would be, and why. A block of the plan: what was asked, if that was missed ("" else); the plan sets its next mark. */
 export function nextWords(s: FocusSet): string {
   const x = summarise(s);
-  if (s.block) return x.passed >= s.block.need ? `The plan asked for ${s.block.need}.` : `The plan asked for ${s.block.need}. The coach sets the next mark from this.`;
+  if (s.block) return x.passed >= s.block.need ? "" : `The plan asked for ${s.block.need}. The coach sets the next mark from this.`;
   // a caller's own goal has its own title only
   const mark = goalById(s.goal)?.next.replace("{mark}", markText(x.nextMark)) ?? markText(x.nextMark);
   if (x.reached) return "You are at the target. Pick another goal, or do it once more to keep it.";

@@ -19,7 +19,7 @@
  *
  * Saying the result after every try is no harm by what is known, but not
  * proven to help either; the cue comes only after a miss
- * (docs/coach/07-session.md).
+ * (docs/coach/13-session.md).
  */
 
 import { attemptRunning } from "./attemptState";

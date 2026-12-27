@@ -2,11 +2,12 @@
  * FocusSetPanel — the session's one next step: start a focus set, see how
  * the running one goes, or read how it ended (logic/focusSet).
  *
- * With a plan of the coach open for today the next step is the plan's: its
- * next block is offered instead of a goal of our own, a timer block runs as
- * a set (services/focusSet), ten normal solves are just counted, and the end
- * of either leads back to the plan. Own sets are offered again when the plan
- * is done, or on a day without one.
+ * There is one coach: today's plan, worked out in the background when the site
+ * opens (services/planAhead). What it has next is what is offered here, a
+ * timer block runs as a set (services/focusSet), ten normal solves are just
+ * counted, and the end of either leads back to the plan. Until it is there
+ * nothing is offered, and once it is done only "Another goal". Sets of our own
+ * choice are left to whoever has too few solves for a plan.
  *
  * After a dozen solves, or when the page is opened on another day, the
  * session's summary stands above the step (services/solveFeedback), and the
@@ -22,7 +23,7 @@
  * still to do, so the shapes say it without the colour.
  */
 
-import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type ReactNode, memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFocusSet } from "../../hooks/useFocusSet";
 import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsights";
 import { useGoalLevel } from "../../hooks/useGoalLevel";
@@ -34,7 +35,7 @@ import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, todaysPlan } from "../../services/coachPlan";
+import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
 import { startSession } from "../../services/session";
@@ -110,7 +111,7 @@ function Ended({ set }: { set: FocusSet }) {
         <p className="text-[22px] font-semibold text-white">{summaryWords(set)}</p>
         <Dots set={set} />
       </div>
-      <p className="text-[18px] text-gray-300">{nextWords(set)}</p>
+      {nextWords(set) && <p className="text-[18px] text-gray-300">{nextWords(set)}</p>}
       {set.block ? (
         <BackToPlan />
       ) : (
@@ -136,11 +137,11 @@ function because(goal: FocusGoal, usual: number | null): string {
   return `Your ${name[0].toLowerCase()}${name.slice(1)} is usually ${markText(usual)}.`;
 }
 
-/** `trains`: what trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. */
-function Offer({ trains, quiet }: { trains: Trains; quiet: boolean }) {
+/** `trains`: what trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. `lead`: stands where the first goal would; the goals are all "another" then. */
+function Offer({ trains, quiet, lead }: { trains: Trains; quiet: boolean; lead?: ReactNode }) {
   const about = trains.goal;
   // no set trains it: its own exercise is the step, the sets are the other goals
-  const drill = !about && trains.how && skillOf(trains.how) ? trains.how : null;
+  const drill = !lead && !about && trains.how && skillOf(trains.how) ? trains.how : null;
   const v = useInsightsVersion();
   const level = useGoalLevel();
   const { trends } = useTrends({ population: null });
@@ -155,22 +156,23 @@ function Offer({ trains, quiet }: { trains: Trains; quiet: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, level, trends, about]);
   const [first, ...others] = goals;
-  const rest = drill ? goals : others;
+  const rest = drill || lead ? goals : others;
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {drill ? (
-          <PracticeButton how={drill} why={trains.why} className={PRIMARY} />
-        ) : (
-          <button onClick={() => start({ goal: first, level })} className={PRIMARY}>
-            {startLabel(first, SET_SIZE)}
-          </button>
-        )}
+        {lead ??
+          (drill ? (
+            <PracticeButton how={drill} why={trains.why} className={PRIMARY} />
+          ) : (
+            <button onClick={() => start({ goal: first, level })} className={PRIMARY}>
+              {startLabel(first, SET_SIZE)}
+            </button>
+          ))}
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={QUIET}>
           Another goal
         </button>
       </div>
-      {usual !== null && !open && !quiet && !drill && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
+      {usual !== null && !open && !quiet && !drill && !lead && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
       {open && (
         <ul className="flex flex-col items-start">
           {rest.map((g) => (
@@ -193,25 +195,31 @@ const isPlain = (b: StoredBlock | undefined) => b?.spec.type === "solves" && goa
 const timed = (b: StoredBlock) => b.spec.type === "solves" && b.spec.mark === "time";
 
 /** The plan's next block, with the words of its button on the Coach page. */
-function NextBlock({ block, begun }: { block: StoredBlock; begun: boolean }) {
+function NextBlock({ block, begun, trains }: { block: StoredBlock; begun: boolean; trains: Trains }) {
   const [failed, setFailed] = useState(false);
   return (
-    <section aria-label="Today's plan" className="flex flex-col items-start gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <button onClick={() => startSession().catch(() => setFailed(true))} className={PRIMARY}>
-          {begun ? "Go on with" : "Start"} today's session
-        </button>
-        <button onClick={() => openTab("coach")} className={QUIET}>
-          Today's plan
-        </button>
-      </div>
-      <p className="text-[15px] text-gray-400">{failed ? "That could not be opened. Try once more, or open the plan." : `Next: ${block.title}.`}</p>
+    <section aria-label="Today's plan" className="flex flex-col items-start gap-1">
+      <p className="mb-2 text-[18px] text-gray-300">{failed ? "That could not be opened. Try once more, or open the plan." : `Next: ${block.title}.`}</p>
+      <Offer
+        trains={trains}
+        quiet
+        lead={
+          <>
+            <button onClick={() => startSession().catch(() => setFailed(true))} className={PRIMARY}>
+              {begun ? "Go on with" : "Start"} today's session
+            </button>
+            <button onClick={() => openTab("coach")} className={QUIET}>
+              Today's plan
+            </button>
+          </>
+        }
+      />
     </section>
   );
 }
 
 /** What the plan has for this page now; null: nothing. */
-function planStep(plan: StoredPlan | null, cube: boolean) {
+function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains) {
   if (!plan) return null;
   const last = latest(plan.blocks.filter((b) => b.startedAt !== null));
   if (last && isPlain(last) && justFinished(last))
@@ -243,7 +251,10 @@ function planStep(plan: StoredPlan | null, cube: boolean) {
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
   const next = running ?? plan.blocks.find((b) => !isDone(b));
-  return next && cube && !starter ? <NextBlock key={next.id} block={next} begun={plan.blocks.some((b) => b.startedAt !== null)} /> : null;
+  return next && cube && !starter
+    ? <NextBlock key={next.id} block={next} begun={plan.blocks.some((b) => b.startedAt !== null)} trains={trains} />
+    : cube && !next && !starter ? <Offer trains={trains} quiet lead={<p className="pr-2 text-[18px] text-gray-300">Today's plan is done.</p>} />
+    : null;
 }
 
 /** `cube`: one is connected. Sets and most blocks are judged by the turns, so nothing is offered without; what is under way stays visible. */
@@ -264,7 +275,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube }: { cube: boole
     if (f2lRead && backfillPending() === 0) noteOpened();
   }, [v, f2lRead]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
-  const step = planStep(todaysPlan(), cube) ?? (cube ? <Offer trains={trains} quiet={summary !== null} /> : null);
+  const step = planStep(todaysPlan(), cube, trains) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
   if (!summary) return step;
   return (
     <div className="flex flex-col items-start gap-5">

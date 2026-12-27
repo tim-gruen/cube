@@ -116,6 +116,18 @@ export default function App() {
   );
   // The pages of every day, so that they open at once and don't need the server any more.
   useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, { load: () => import("./components/SolveAnalysis") }, { load: () => import("./components/StatsChart") }, { load: () => import("./services/dbBackup") }]), []);
+  // today's plan, before anybody asks for it: one coach, the same on every page
+  useEffect(() => {
+    let stop = () => {};
+    let gone = false;
+    void import("./services/planAhead").then((m) => {
+      if (!gone) stop = m.planAhead();
+    }, () => undefined);
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, []);
   useWakeLock();
   const { state: sharedSolve, close: closeSharedSolve } = useSharedSolve();
 

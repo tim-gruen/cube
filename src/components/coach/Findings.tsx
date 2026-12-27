@@ -37,6 +37,7 @@ function One({ f }: { f: Finding }) {
   );
 }
 
+/** Nothing left to add is worth saying too: more advice would not help. */
 export function Findings({ findings, plan, whys }: { findings: readonly Finding[]; plan: StoredPlan | null; whys: ReadonlyMap<string, string> }) {
   // what the plan already works on is not said twice on one page. Seeing the OLL and
   // seeing the PLL are one thing to it: the solves after either ask for both.
@@ -44,7 +45,7 @@ export function Findings({ findings, plan, whys }: { findings: readonly Finding[
   const one = (id: string | undefined) => (id === "oll-see" || id === "pll-see" ? "see" : id);
   const trained = new Set(plan?.blocks.map((b) => one(howOf(b)?.id)));
   const others = findings.filter((f) => !said.has(f.title) && !(f.how && !f.how.name && trained.has(one(f.how.id))));
-  if (!others.length) return null;
+  if (!others.length) return plan ? <p className="py-2 text-[15px] text-gray-400">Nothing else costs you much. Stay with today's plan.</p> : null;
   return (
     <More label="What else costs you time">
       <ul className="flex flex-col gap-7 pt-1">
