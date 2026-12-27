@@ -9,9 +9,10 @@
  *   solves saved without a date first, as before).
  * - Trainer attempts: those not here yet (same id) are added
  *   (`newAttempts`).
+ * - Check-ups: those not here yet (same id) are added (`mergeCheckups`).
  * - Everything else (settings, cubes, algorithm progress) stays as it is
- *   here — services/dbBackup only writes solves, sessions and attempts, and
- *   adds the backup's gyro tracks.
+ *   here — services/dbBackup only writes solves, sessions, attempts and
+ *   check-ups, and adds the backup's gyro tracks.
  *
  * Works on the records as stored in the backup, so nothing about a solve's
  * shape is assumed but `id`, `sessionId`, `endedAt`.
@@ -62,6 +63,12 @@ export const isAttemptRecord = (v: unknown): boolean => {
 export function newAttempts<A extends { id: string }>(here: readonly { id: string }[], backup: unknown): A[] {
   const have = new Set(here.map((a) => a.id));
   return (Array.isArray(backup) ? (backup.filter(isAttemptRecord) as A[]) : []).filter((a) => !have.has(a.id) && !!have.add(a.id));
+}
+
+/** Those here and the backup's that are not, oldest first. */
+export function mergeCheckups<C extends { id: string; at: number }>(here: readonly C[], backup: readonly C[]): C[] {
+  const have = new Set(here.map((c) => c.id));
+  return [...here, ...backup.filter((c) => !have.has(c.id) && !!have.add(c.id))].sort((a, b) => a.at - b.at);
 }
 
 const isArray = <X>(v: unknown): v is X[] => Array.isArray(v);

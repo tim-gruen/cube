@@ -21,7 +21,7 @@ function site() {
       },
       pushState: (s: unknown) => void (entries.splice(++at, Infinity, s)),
       replaceState: (s: unknown) => void (entries[at] = s),
-      forward: () => go(at + 1),
+      go: (by = 0) => go(at + by),
     },
     first: "solve",
     isPage: (x): x is P => x === "solve" || x === "coach" || x === "cross",
@@ -63,6 +63,19 @@ describe("the browser's back button", () => {
     s.is.busy = false;
     s.back();
     expect(s.shown.at(-1)).toBe("coach");
+  });
+
+  it("nor forward out of a solve", () => {
+    const s = site();
+    s.pages.open("coach");
+    s.pages.open("cross");
+    s.back();
+    s.back();
+    s.is.busy = true;
+    s.forward();
+    s.is.busy = false;
+    s.forward();
+    expect(s.shown.slice(2)).toEqual(["coach", "solve", "coach"]);
   });
 
   it("closes a dialog first", () => {

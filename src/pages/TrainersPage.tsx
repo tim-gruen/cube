@@ -80,7 +80,7 @@ import type { TrainerRequest } from "../services/trainerNav";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
-import { coachProgressChanged } from "../services/coachPlan";
+import { blockHow, coachProgressChanged } from "../services/coachPlan";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { gripRecorder } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
@@ -93,7 +93,7 @@ import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
 import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
 import { type Habit, costlyKind, habits, telling } from "../logic/crossTraining/habits";
-import { arrive, climbTo } from "../logic/crossTraining/climb";
+import { arrive, climbTo, exerciseBeside } from "../logic/crossTraining/climb";
 import { type FollowChoice, NEAR_UP_TO, chooseFollow, followRecord, follows, readFollowing } from "../logic/crossTraining/follow";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
@@ -139,6 +139,13 @@ import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
 import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
+import { CasesDrill } from "../components/f2lDrills/CasesDrill";
+import { F2lResult } from "../components/f2lDrills/F2lResult";
+import { Lesson, type LessonRequest } from "../components/f2lDrills/Lesson";
+import { type PairRead, easiestPair, mostWasteful, rawOfDrill, readPairs as readF2lPairs } from "../logic/f2lDrills/read";
+import { factText, markText, resultText, taskText } from "../logic/f2lDrills/words";
+import { saveCaseTry } from "../services/f2lCases";
+import { goodWay, knownWays } from "../services/f2lPatterns";
 import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
@@ -191,12 +198,9 @@ function recentWaits(pair: 0 | 1): number[] {
 }
 
 const ended = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
-const slotLabel = (slots: readonly string[]) => slots.join("+");
 
-/** "Insert the FR pair", "…the FR+FL pairs". */
 function goalText(def: TrainerDef, variant: string, slots: readonly string[]): string {
-  const v = def.id === "f2l" ? `${slotLabel(slots)} ${slots.length > 1 ? "pairs" : "pair"}` : variant;
-  return def.goal.replace("{v}", v).replace(/!$/, ".");
+  return def.id === "f2l" ? taskText(slots) : def.goal.replace("{v}", variant).replace(/!$/, ".");
 }
 
 const byAlgorithm = (type: TrainerType) => type === "cmll" || type === "oll" || type === "pll";
@@ -257,6 +261,8 @@ interface Summary {
   note: string | null;
   /** After every tenth try: what stands out in the last ones. */
   habits: Habit[];
+  /** F2L: its pairs, read (logic/f2lDrills). */
+  pairs?: PairRead[];
   /** The kind of cross this was, when that kind keeps costing moves and did so here. */
   costly: SituationId | null;
   /** One of several planned too briefly. */
@@ -266,6 +272,7 @@ interface Summary {
 }
 
 export default function TrainersPage({ request }: { request?: TrainerRequest | null }) {
+  if (request?.type === "f2l-case") return <CasesDrill key={request.block?.id} block={request.block?.id ?? null} bottom={request.bottom} first={request.first ?? null} />;
   return (
     <SessionProvider config={TRAINER_CONFIG}>
       <TrainersInner request={request ?? null} />
@@ -332,6 +339,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [review, setReview] = useState<(TrainerReviewRequest & { coached?: CoachedSolution[] }) | null>(null);
   /** After cross + first pair only the cross is looked at. One object: the review starts over with a new one. */
   const reviewed = useMemo(() => review && { ...review, attempt: crossPart(review.attempt) }, [review]);
+  /** A pair of the F2L just done, to do in fewer turns before the next one comes. */
+  const [lesson, setLesson] = useState<LessonRequest | null>(null);
   const [following, setFollowing] = useState<FollowRequest | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [hint, setHint] = useState<WayIn | null>(null);
@@ -626,6 +635,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       if (phaseRef.current === "active" && a && startedPlan.current) recordGivenUp(a);
       gesture.disarm();
       lastAttempt.current = null;
+      setLesson(null);
     }
     if (pending || startedKey.current !== choiceKey) repeating.current = false;
     if (pending) {
@@ -671,6 +681,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       // The attempt can't go on: turns from here on are not seen. The case was, so next time it is a repeat.
       const seen = !coveredRef.current && (phase === "ready" || phase === "active");
       if (open && seen) comingCase.current = { ...caseAgain(open), retry: true };
+      setLesson(null);
       setLost(open && seen ? "attempt" : open && !open.virtual ? "scramble" : "between");
       return;
     }
@@ -855,18 +866,50 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const { found, costly } = lookBack(base, list, s);
     const note = adapt(a.def, s, list);
     // Once. And not when it goes on with another step: that was said just now.
-    const again = s.repeat && base.passed === false && !a.retry && !note && a.def.id === s.type;
+    // An F2L is read first: the pair to stop for takes the place of the same scramble again.
+    const read = a.def.id === "f2l" ? readF2l(base) : null;
+    const pair = read?.lesson?.pair;
+    if (pair?.way?.caseId) saveCaseTry({ caseId: pair.way.caseId, slot: pair.slot }, pair.hold, pair.way, null, true);
+    const again = !pair && s.repeat && base.passed === false && !a.retry && !note && a.def.id === s.type;
     repeating.current = again;
     setInfo(again ? SAME : null);
-    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again });
+    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again, pairs: read?.pairs });
+    setLesson(read?.lesson ?? null);
     if (base.follow?.crossTurns) {
       const at = applyMoves(a.caseState, base.moves.slice(0, base.follow.crossTurns).map((m) => m.move).join(" "));
       showPeek({ state: at, frame: a.frame, mask: buildMask(a.def.mask(followMask(a), a.slots), a.frame), caption: "When the cross was done" });
     }
-    // The next case first: nothing below may keep it from coming.
-    void startNextAttempt(again ? { caseState: a.caseState, attempt: base, retry: true, auto: true } : undefined, true);
+    // The next case first (after a lesson, when that is over): nothing below may keep it from coming.
+    if (!pair) void startNextAttempt(again ? { caseState: a.caseState, attempt: base, retry: true, auto: true } : undefined, true);
     void analyse(a, base);
   };
+
+  /** The pairs of an F2L just done, and the one to stop for: in a block that counts turns always, in one on time when it was missed. */
+  const readF2l = (a: TrainerAttempt): { pairs: PairRead[]; lesson: LessonRequest | null } | null => {
+    try {
+      const mark = blockRef.current?.block?.f2l ?? null;
+      const raw = a.isDNF ? null : rawOfDrill(a);
+      if (!raw) return null;
+      const pairs = readF2lPairs(raw, goodWay, knownWays());
+      const result = resultText(a, mark);
+      const pair = mark && (mark.mark === "moves" || !result.passed) && connectedRef.current ? mostWasteful(pairs) : null;
+      return { pairs, lesson: pair && { pair, of: pairs.length, result } };
+    } catch (err) {
+      console.error("Trainer: F2L", err);
+      return null;
+    }
+  };
+  /** The lesson is over: on with the next F2L, from where the cube is now. */
+  const endLesson = useCallback((right: boolean) => {
+    setLesson(null);
+    setSummary(null);
+    setInfo(right ? "Three times right" : null);
+    void startNextAttempt(undefined, true);
+  }, [startNextAttempt]);
+  // The page's own cube was not there meanwhile.
+  useEffect(() => {
+    if (!lesson && !currentRef.current?.virtual && sessionRef.current) view.setState(sessionRef.current.state);
+  }, [lesson, view]);
 
   /** What stands out, said after every tenth try that says something; and whether this one lost its moves in the same way. */
   const lookBack = (a: TrainerAttempt, list: TrainerAttempt[], s: TrainerSettings): { found: Habit[]; costly: SituationId | null } => {
@@ -900,7 +943,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setSettings({ type: to.id, lastByFamily: { ...s.lastByFamily, [to.family]: to.id }, autoSteps: { ...s.autoSteps, [d.id]: { ...now.at, since: Date.now() }, [to.id]: arrive(there, Date.now()) } });
         // This is no choice of the user's: the verdict stays, and the next case comes from settle.
         startedKey.current = choiceKeyOf(settingsRef.current);
-        return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${to.label.toLowerCase()}.`;
+        return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${exerciseBeside(d.id, now.steps, now.index, change as 1 | -1)}.`;
       }
       if (change && step) {
         setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
@@ -935,6 +978,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
     saveTrainerAttempt(base);
     coachProgressChanged();
+    // F2L is read by its pairs (logic/f2lDrills). The solver's shortest way of a slot or two is slow to find, and the next case would wait for it.
+    if (a.def.id === "f2l") return;
     let attempt = base;
     try {
       attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
@@ -957,6 +1002,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             note: was.note,
             habits: was.habits,
             costly: was.costly,
+            pairs: was.pairs,
             short: was.short,
             repeats: was.repeats,
           }
@@ -1110,10 +1156,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const plan = trainMode === "plan";
     // The time only where it changes.
     const text = (i: number) => (auto.steps[i] ? stepText(auto.steps[i], plan && (i === auto.index || auto.steps[i].limit !== auto.steps[auto.index].limit)) : null);
+    // Past the last length, and below the first, comes another exercise.
+    const beside = (change: 1 | -1) => text(auto.index + change) ?? (plan && settings.climbs ? exerciseBeside(def.id, auto.steps, auto.index, change) : null);
     return {
       now: text(auto.index)!,
-      next: text(auto.index + 1),
-      back: text(auto.index - 1),
+      next: beside(1),
+      back: beside(-1),
       results: stepResults(attempts, { type: def.id, variant, virtual: settings.virtual, trainMode }, auto.at, settings.passMark),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1146,7 +1194,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   );
   const roux = shownDef.family === "roux";
   const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
-  const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.stage(current.variant, current.slots) !== null);
+  const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.id === "f2l" || current.def.stage(current.variant, current.slots) !== null);
   const bottomName = BOTTOM_COLOURS.find(([f]) => f === solveFrame.face.D)![1].toLowerCase();
   const readyAt = virtual ? shownAt : Math.max(shownAt, state.phase === "ready" ? (state.moveLog.at(-1)?.timestamp ?? 0) : 0);
   // Quiet while turning; still there for a hand that wants it.
@@ -1157,6 +1205,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setSettings(n ? { difficulty: { ...settings.difficulty, [def.id]: "fixed" }, levels: { ...settings.levels, [def.id]: n } } : { difficulty: { ...settings.difficulty, [def.id]: value as Difficulty } });
   };
 
+  const f2lMark = (shownDef.id === "f2l" && block?.block?.f2l) || null;
+  const f2lResult = summary?.attempt.type === "f2l" && !summary.attempt.isDNF && resultText(summary.attempt, f2lMark);
+  const worstPair = useMemo(() => mostWasteful(summary?.pairs ?? []), [summary]);
   /** The place in a better way that its sentence is about, on the big cube, while the hands have not gone on yet. */
   const settledAt = useRef(0);
   const showIdea = useCallback(
@@ -1177,8 +1228,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
   const limit = planning ? planLimit(shownDef, settings) : 0;
-  const lesson = current?.retry && info === SAME ? said.current?.text : undefined;
+  const sameAgain = current?.retry && info === SAME ? said.current?.text : undefined;
   const waits = pairs === 2 ? ` The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s.` : pairs ? ` It has to start within ${pairWait(settings) / 1000}\u00a0s of the cross.` : "";
+
+  if (lesson)
+    return (
+      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
+        <BlockLine running={block?.block?.id ?? null} trainer={def.id} />
+        <div className="mt-6">
+          <Lesson key={summary?.attempt.id} {...lesson} onEnd={endLesson} />
+        </div>
+      </div>
+    );
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
@@ -1309,9 +1370,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <div className="min-w-0 lg:min-h-[27rem]" data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
-              {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
+              {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : f2lMark?.mark !== "moves" && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
-                {!planning && <p className="w-full text-[22px] mb-2">{goal}</p>}
+                {!planning && <p className={`w-full mb-2 ${f2lMark?.mark === "moves" ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
+                {f2lMark?.mark === "moves" && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
                 {!planning && helpButtons}
                 <button className={`${QUIET} ${planning ? "-ml-3" : ""}`} onClick={giveUp}>
                   Give up
@@ -1323,13 +1385,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {connected && planning ? (
                 <div className="flex flex-col gap-3" data-testid="cue">
                   {info && <p className="text-[22px] text-gray-300">{ended(info)}</p>}
-                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance">{lesson ?? cue}</h2>}
+                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance">{sameAgain ?? cue}</h2>}
                   {limit > 0 && <PlanClock startedAt={readyAt} limit={limit} beeps={settings.sounds} />}
                 </div>
               ) : connected ? (
                 <>
                   <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
-                  <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}Your first turn starts the time.</p>
+                  <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}{f2lMark && `${markText(f2lMark)} `}{f2lMark?.mark !== "moves" && "Your first turn starts the time."}</p>
                 </>
               ) : (
                 <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? ended(info) : goal}</p>
@@ -1353,7 +1415,18 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   </button>
                 </div>
               )}
-              {summary ? (
+              {summary && f2lResult ? (
+                <F2lResult
+                  key={summary.attempt.id}
+                  result={f2lResult}
+                  fact={factText(summary.pairs ?? [], (block?.block && blockHow(block.block.id)?.id) ?? null)}
+                  main={connected && !blockDone}
+                  onPractise={worstPair && connected ? () => setLesson({ pair: worstPair, of: summary.pairs!.length, result: f2lResult }) : undefined}
+                  onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
+                  retryHint={connected && (scrambling || covered) ? `Turn the ${bottomName} face four times to try it again` : undefined}
+                  onReplay={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt }) : undefined}
+                />
+              ) : summary ? (
                 <TrainerSummary
                   key={summary.attempt.id}
                   {...summary}
@@ -1419,10 +1492,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               cameraLongitude={roux ? -35 : undefined}
             />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+            {/* Which position this is: beside the small picture at the top, as below the cube it would be under the fold. */}
+            <p className={`absolute left-0 top-0 max-w-[60%] text-[18px] leading-snug text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
+              {peek?.caption}
+            </p>
           </div>
-          <p className={`-mt-4 min-h-7 text-center text-[18px] text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
-            {peek?.caption}
-          </p>
           <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView ? "" : "hidden"}`}>
             <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
@@ -1547,6 +1621,11 @@ async function wayIn(a: Attempt, from: State): Promise<WayIn | null> {
   if (canCoach(a.def.id) || a.def.pairs || a.follow) {
     const [easiest] = await coachCross(from, a.frame, { limit: 1 });
     if (easiest) return easiest;
+  }
+  // A pair the way a person does it, where the solver's shortest way teaches nothing.
+  if (a.def.id === "f2l") {
+    const next = easiestPair(viewOf(from, a.frame), a.frame, goodWay);
+    if (next) return { tokens: next.written.split(" ") };
   }
   const [alg] = await solutionsFrom(a, from, 1);
   return alg ? { tokens: alg.split(/\s+/) } : null;

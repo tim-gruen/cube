@@ -9,7 +9,7 @@
  */
 
 export interface PageHistoryParts<T extends string> {
-  history: Pick<History, "state" | "pushState" | "replaceState" | "forward">;
+  history: Pick<History, "state" | "pushState" | "replaceState" | "go">;
   first: T;
   isPage: (name: unknown) => name is T;
   /** Shows a page. */
@@ -22,14 +22,17 @@ export interface PageHistoryParts<T extends string> {
 
 export class PageHistory<T extends string> {
   private page: T;
+  /** Which entry this is, to return to it from either side. */
+  private at: number;
   constructor(private readonly parts: PageHistoryParts<T>) {
     this.page = parts.first;
     // also after a reload, which begins at the first page: what lies before it stays reachable
-    parts.history.replaceState({ page: this.page }, "");
+    this.at = (parts.history.state as { at?: number } | null)?.at ?? 0;
+    parts.history.replaceState({ page: this.page, at: this.at }, "");
   }
 
   open(page: T): void {
-    if (page !== this.page) this.parts.history.pushState({ page }, "");
+    if (page !== this.page) this.parts.history.pushState({ page, at: ++this.at }, "");
     this.page = page;
     this.parts.show(page);
   }
@@ -37,12 +40,13 @@ export class PageHistory<T extends string> {
   /** The browser went back or forward (`popstate`). */
   moved(state: unknown): void {
     const { history, isPage, show, busy, closeDialog } = this.parts;
-    const page = (state as { page?: unknown } | null)?.page;
-    // a link within the page, or an entry of an older version
-    if (!isPage(page) || page === this.page) return;
+    const { page, at } = (state ?? {}) as { page?: unknown; at?: unknown };
+    // a link within the page, or an entry that is not ours; or back where it was, after a refusal
+    if (!isPage(page) || typeof at !== "number" || at === this.at) return;
     // To where it was, instead of a new entry: the browser jumps over entries made without a press.
-    if (busy() || closeDialog()) return history.forward();
+    if (busy() || closeDialog()) return history.go(this.at - at);
     this.page = page;
+    this.at = at;
     show(page);
   }
 }

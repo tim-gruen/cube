@@ -10,6 +10,7 @@
  * Thin: hooks/useCoach works it out, services/coachPlan keeps the plan.
  */
 
+import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
@@ -17,6 +18,7 @@ import { Today } from "../components/coach/Today";
 import { LookTogether } from "../components/example/Look";
 import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
+import { MIN_SOLVES } from "../logic/checkup/measure";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
@@ -39,7 +41,7 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
     // what it is made of; which of them to train first, the plan says
     const why = [
       { ms: gap.f2l.pausesMs, t: "waiting" },
-      { ms: gap.f2l.movesMs, t: "extra moves" },
+      { ms: gap.f2l.movesMs, t: "extra turns" },
       { ms: gap.f2l.speedMs, t: "slower turning" },
     ]
       .filter((x) => x.ms >= 250)
@@ -124,6 +126,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
+          {c.usable >= MIN_SOLVES && <CheckupLine />}
           {c.week && <Week week={c.week} practised={c.practised} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">

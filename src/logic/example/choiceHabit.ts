@@ -176,6 +176,6 @@ export function choiceText(h: ChoiceHabit): { title: string; line: string; count
   return {
     title,
     line: `${title.slice(0, -1)}, ${h.passed} times in ${h.n}.`,
-    counts: `${h.n} times ${there} was there with both pieces on top, and ${h.passed} times you took another one. That costs about ${Math.max(1, Math.round(h.turns))} turns each time.${h.wait ? " You also stop longer before those pairs." : h.after ? " You also stop longer before the pair that follows." : ""}`,
+    counts: `${h.n} times ${there} was there with both pieces on top, and ${h.passed} times you took another one. Each time the F2L gets about ${Math.max(1, Math.round(h.turns))} turns longer.${h.wait ? " You also stop longer before those pairs." : h.after ? " You also stop longer before the pair that follows." : ""}`,
   };
 }

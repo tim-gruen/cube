@@ -29,7 +29,7 @@ import { type PassMark, advice, misses, pauseText, verdict } from "../logic/cros
 import { coachSays } from "../logic/crossTraining/coachSays";
 import { crossPart, isXCross, pairLine } from "../logic/crossTraining/firstPair";
 import type { Habit } from "../logic/crossTraining/habits";
-import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
+import { type SeenIdea, lookFor, seenIdea } from "../logic/crossTraining/seen";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
@@ -133,10 +133,12 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
   const shortest = coached === "none" ? better : null;
   const idea = useMemo(() => (says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, says?.solution, costly]);
-  const showWay = chosen ?? (a.isDNF || (!!costly && v.passed === false));
+  // Only where the moves were what went wrong: beside "go through moves 3 and 4" another way would be a second instruction.
+  const teach = !!costly && long && v.passed === false;
+  const showWay = chosen ?? (a.isDNF || teach);
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
-  const seen = idea && `${idea.see} Find a shorter way from there.`;
+  const seen = lookFor(idea);
   const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (seen ?? says?.text ?? advice(a, mark))) : tip;
   const spoken = todo !== null && !enough ? todo : null;
   useEffect(() => {
@@ -144,7 +146,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spoken]);
   // Beside the sentence that speaks of it, or the open way.
-  const looking = idea && (showWay || todo === seen) ? idea : null;
+  const looking = idea && (showWay || (seen !== null && todo === seen)) ? idea : null;
   useEffect(() => {
     if (!looking) return;
     onPeek?.(looking);
@@ -159,9 +161,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        {/* given up: the time says nothing, and after one turn it was 0.000 */}
-        {!a.follow && !a.isDNF && <StillClock ms={a.timeMs} />}
-        <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow ? "" : "mt-5"}`} data-testid="verdict">
+        {/* Where a way is shown at once, that is what is to be read, without scrolling. Given up: the time says nothing, and after one turn it was 0.000. */}
+        {!a.follow && !teach && !a.isDNF && <StillClock ms={a.timeMs} />}
+        <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow || teach ? "" : "mt-5"}`} data-testid="verdict">
           {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
           {v.head}
         </h2>
@@ -170,7 +172,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         </p>
         {(todo || (long && coached === null)) && (
           <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
-            {todo && `${repeats ? "Same scramble again. " : ""}${todo}`}
+            {todo && `${repeats ? "Same scramble again. " : ""}${idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : todo}`}
           </p>
         )}
       </div>
@@ -207,7 +209,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
               <Way tokens={says.solution.tokens} frame={says.solution.frame} front={says.solution.front} onStep={onCoached && coached && coached !== "none" ? () => onCoached(coached.all) : undefined} />
               {idea ? (
                 <p className="text-[22px] leading-snug text-gray-200 mt-2 max-w-[40ch]" data-testid="idea">
-                  {todo === seen ? idea.text : `${idea.see} ${idea.text}`}
+                  {seen !== null && todo === seen ? idea.text : `${idea.see} ${idea.text}`}
                 </p>
               ) : (
                 says.text && says.text !== todo && <p className="text-[18px] leading-snug text-gray-200 max-w-[46ch]">{says.text}</p>

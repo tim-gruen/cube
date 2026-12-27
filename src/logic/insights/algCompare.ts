@@ -18,6 +18,7 @@ import { type Frame, type State, applyMoves, checks, invert, parseAlg, solvedSta
 import { recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { type CaseKind } from "../solveCases";
 import { drillCase } from "../caseStats";
+import { algorithmsVersion } from "../../services/algOverlayStore";
 import type { AlgIssue } from "./types";
 
 const AXIS: Record<string, number> = { U: 0, D: 0, R: 1, L: 1, F: 2, B: 2 };
@@ -96,10 +97,13 @@ function unrotate(k: number): Record<string, string> {
 }
 
 const variantCache = new Map<string, Variant[]>();
+/** The algorithms the cache is of. */
+let cachedVersion = 0;
 const FACE_TURN_SUFFIX: Record<number, string> = { 1: "", 2: "2", [-1]: "'" };
 
 /** The case's algorithms in the user's set, as face turns from each y angle (cached per case). */
 export function variants(kind: string, name: string): Variant[] {
+  if (cachedVersion !== algorithmsVersion()) clearAlgCache();
   const key = `${kind}|${name}`;
   const hit = variantCache.get(key);
   if (hit) return hit;
@@ -122,6 +126,7 @@ export function variants(kind: string, name: string): Variant[] {
 /** Forget the cached variants (the user's algorithm sets changed). */
 export function clearAlgCache(): void {
   variantCache.clear();
+  cachedVersion = algorithmsVersion();
 }
 
 export interface Comparison {

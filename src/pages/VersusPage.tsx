@@ -41,6 +41,7 @@ import { useTurnArrows } from "../hooks/useTurnArrows";
 import { listCubes, onCubesChange } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { takeScramble } from "../services/scrambleQueue";
+import { setAttemptRunning } from "../services/attemptState";
 import { BOTTOM_COLOURS, SLOTS } from "../logic/trainerCatalog";
 import { frameQuaternion } from "../logic/frameView";
 import { CROSS_LEVELS, type VersusCase, type VersusPool, generateVersusCase, poolKinds, sanitizePool } from "../logic/versusCases";
@@ -161,6 +162,14 @@ export default function VersusPage() {
   const [phase, setPhase] = useState<Phase>("idle");
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  // A race is an attempt: no notices, no way out by accident.
+  const racing = phase === "countdown" || phase === "running";
+  useEffect(() => {
+    if (!racing) return;
+    const race = {};
+    setAttemptRunning(race, true);
+    return () => setAttemptRunning(race, false);
+  }, [racing]);
   const [official, setOfficial] = useState<{ moves: Move[]; state: State } | null>(null);
   const [paths, setPaths] = useState<(Move[] | null)[]>(() => Array(MAX_PLAYERS).fill(null));
   const [ready, setReady] = useState<boolean[]>(() => Array(MAX_PLAYERS).fill(false));

@@ -34,7 +34,7 @@
  * try of the lookahead drill.
  */
 
-import { formatAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
+import { type Frame, type State, formatAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rawOfSolve, rowOf } from "../logic/f2lPatterns/rows";
 import { getDefaultVariant } from "../logic/algGroupConfig";
@@ -43,6 +43,7 @@ import { NOTICEABLE } from "../logic/crossCoach/effort";
 import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, type WeakCase, patterns, setResult } from "../logic/f2lPatterns/patterns";
 import { statementText } from "../logic/f2lPatterns/words";
+import type { GoodWay } from "../logic/f2lDrills/read";
 import { pairText } from "../logic/insights/f2lAlgs";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
@@ -356,6 +357,12 @@ function shown(ex: Example, slot: PairSlot): CaseExample | null {
     }
   }
   return found ?? best;
+}
+
+/** The way recommended from a position as held; `own`: the turns made there, if any. For the F2L drills (logic/f2lDrills). */
+export function goodWay(setup: State, slot: PairSlot, own: string[], frame: Frame): GoodWay | null {
+  const s = shown({ setup, own, better: [], slot, frame }, slot);
+  return s && { caseId: goodSolution(setup, slot)!.caseId, written: s.written, tokens: s.better };
 }
 
 /** One pair of a try or a solve; null: the record is gone, or no longer read the same way. */

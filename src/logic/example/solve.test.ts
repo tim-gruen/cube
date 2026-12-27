@@ -2,6 +2,8 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { FRAMES, applyMoves, checks, isSolved, parseAlg, statesEqual, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { randomState, seededRandom } from "@wodzik/cubecore/solve";
+import { joinWritten } from "../f2lPatterns/good";
+import { SLOT_WORDS } from "../f2lPatterns/held";
 import { frameForBottom } from "../trainerCatalog";
 import { difference, exampleSteps } from "./side";
 import { workOut } from "./solver";
@@ -49,6 +51,24 @@ describe("an example solve", () => {
         expect(s.reason).toMatch(/^[A-Z].*\.$/);
         expect(s.reason).not.toMatch(/undefined|null|NaN|\b1 turns/);
       }
+  });
+  test("the turns shown are the turns counted", () => {
+    expect(joinWritten(["R U R'", "R U2", "y U R'"])).toBe("R y R'");
+    expect(joinWritten(["F' U2 F", "", "F U F'"])).toBe("F' U2 F2 U F'");
+    expect(joinWritten(["U", "U'"])).toBe("");
+    for (const { e } of solved)
+      for (const s of e.steps.filter((x) => x.kind === "pair")) {
+        const shown = s.written.split(" ").filter((t) => !/[xyz]/.test(t));
+        // a slice is two turns of the cube, d one that may meet a U
+        if (!shown.some((t) => /[MSEd]/.test(t))) expect(shown).toHaveLength(s.tokens.length);
+      }
+  });
+  test("the cross names the pair that really comes next", () => {
+    for (const { e } of solved) {
+      const [cross, next] = e.steps;
+      if (cross.kind !== "cross" || next?.kind !== "pair") continue;
+      expect(cross.reason).toEndWith(`the ${SLOT_WORDS[next.slot!]} pair takes ${next.tokens.length} turns.`);
+    }
   });
   test("as steps with the position before each", () => {
     for (const { state, e } of solved.slice(0, 20)) {

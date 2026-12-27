@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import "../testSetup";
 import { FRAMES, applyMoves, parseAlg, view } from "@wodzik/cubecore/core";
+import { rawOfAttempt, rowOf } from "../logic/f2lPatterns/rows";
+import { syntheticF2ls } from "../testing/syntheticF2l";
 import { syntheticHistory } from "../testing/syntheticHistory";
 import { maskOf } from "../logic/example/stops";
 import { choiceMoments, lookAt, momentsFor, sideBySide, solveToLookAt } from "./exampleSolve";
@@ -60,6 +62,19 @@ describe("moments of the user's own solves", () => {
     expect(sides.example[0].state.join()).toBe(sides.own[0].state.join());
     // each step begins where the one before it ended
     for (const steps of [sides.own, sides.example]) expect(steps.every((s) => s.turns > 0 && s.line.tokens.length > 0)).toBe(true);
+  });
+  test("a pair passed over: the one that is meant, also when there were two in one F2L", async () => {
+    const tries = syntheticF2ls({ tries: 120, seed: 1, rotate: 0.4, choose: (_v, open) => open.at(-1)! }).map((m) => m.attempt);
+    localStorage.setItem("nact_trainer_attempts", JSON.stringify(tries));
+    try {
+      const examples = tries.flatMap((a) => (rowOf(rawOfAttempt(a)!)?.pairs ?? []).filter((p) => p.choice?.passed).map((p) => ({ id: a.id, src: "drill" as const, slot: p.slot, n: p.n })));
+      const twice = examples.filter((e) => examples.filter((x) => x.id === e.id).length > 1);
+      expect(twice.length).toBeGreaterThan(1);
+      const ms = await choiceMoments(twice, twice.length);
+      expect(ms.map((m) => [m.solveId, m.n])).toEqual(twice.map((e) => [e.id, e.n]));
+    } finally {
+      localStorage.removeItem("nact_trainer_attempts");
+    }
   });
   test("examples that are gone: nothing", async () => {
     expect(await choiceMoments([{ id: "gone", src: "solve", slot: "FR" }, { id: "gone", src: "drill", slot: "FR" }])).toEqual([]);

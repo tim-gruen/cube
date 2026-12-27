@@ -11,14 +11,19 @@
  *     taken that is counted from the position the solver really made, so a pair
  *     that set the next one up gets the credit for it.
  *
- * "For the F2L as a whole" looks one pair ahead: the pair, and good solutions
- * of all the others from where they then are. What those in turn do to each
- * other nobody sees while solving either.
+ * "For the F2L as a whole" looks one pair ahead first: the pair, and good
+ * solutions of all the others from where they then are. That alone blamed one
+ * choice in ten that was as good in the end, so what is left is counted again
+ * with every order of the others (`shortest`): only then it was passed over,
+ * and that count is what it `saves`.
+ *
+ * All of it as the cube was held, where that is known: a pair that is easy
+ * from the front may take eight turns from where the solver stood.
  *
  * Pure; states are seen with the cross on D (`view`).
  */
 
-import { type Frame, type State, applyMoves, checks } from "@wodzik/cubecore/core";
+import { type Frame, type State, applyMoves, checks, unreframe, view } from "@wodzik/cubecore/core";
 import { goodSolution } from "../f2lPatterns/good";
 import { heldSlot } from "../f2lPatterns/held";
 import { cornerSlot, edgeSlot, joined, onTop, pairAt } from "../f2lPatterns/where";
@@ -45,6 +50,12 @@ export interface Option {
 }
 
 const restOf = (v: State) => checks.SLOTS.reduce((a, s) => a + (goodSolution(v, s)?.turns ?? 0), 0);
+
+/** Turns of the rest in its best order, each pair in a good way. */
+function shortest(v: State): number {
+  const ways = checks.SLOTS.flatMap((s) => goodSolution(v, s) ?? []);
+  return ways.length ? Math.min(...ways.map((g) => g.turns + shortest(applyMoves(v, g.tokens.join(" "))))) : 0;
+}
 
 /** Every open pair, as it would be solved next. */
 export function optionsAt(v: State): Option[] {
@@ -75,9 +86,13 @@ export interface Choice {
 /**
  * The choice at the start of a pair; null: there was none to speak of (no
  * pair clearly easier than another one). `after`: the position the solver made
- * of it, `used`: with so many turns.
+ * of it, `used`: with so many turns. States and `taken` with the cross frame's letters.
  */
-export function choiceOf(v: State, taken: PairSlot, used: number, after: State, cross: Frame, grip: Frame | null): Choice | null {
+export function choiceOf(before: State, takenAs: PairSlot, used: number, afterAs: State, cross: Frame, grip: Frame | null): Choice | null {
+  const known = grip?.face.D === cross.face.D ? grip : null;
+  const frame = known ?? cross;
+  const seen = (s: State) => (frame === cross ? s : view(unreframe(s, cross), frame));
+  const [v, after, taken] = [seen(before), seen(afterAs), heldSlot(takenAs, cross, frame)!];
   const options = optionsAt(v);
   if (options.length < 2) return null;
   const easy = options.filter((a) => options.some((b) => clearlyEasier(a, b))).sort((a, b) => a.whole - b.whole || a.turns - b.turns)[0];
@@ -85,13 +100,21 @@ export function choiceOf(v: State, taken: PairSlot, used: number, after: State, 
   if (!easy || !own) return null;
   const turns = Math.min(own.turns, used);
   const took: Option = { ...own, turns, whole: Math.min(own.whole, turns + restOf(after)) };
-  const passed = easy.slot !== taken && clearlyEasier(easy, took);
+  let saves = 0;
+  if (easy.slot !== taken && clearlyEasier(easy, took)) {
+    const first = (slot: PairSlot) => {
+      const good = goodSolution(v, slot)!;
+      return good.turns + shortest(applyMoves(v, good.tokens.join(" ")));
+    };
+    saves = Math.min(used + shortest(after), first(taken)) - first(easy.slot);
+  }
+  const passed = saves >= SAVES;
   return {
-    easy: easy.slot,
-    held: grip && heldSlot(easy.slot, cross, grip),
+    easy: heldSlot(easy.slot, frame, cross)!,
+    held: known && easy.slot,
     turns: easy.turns,
     joined: easy.joined,
     passed,
-    saves: passed ? took.whole - easy.whole : 0,
+    saves: passed ? saves : 0,
   };
 }
