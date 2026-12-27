@@ -49,7 +49,12 @@ function middle(xs: readonly number[]) {
   const pulled = sorted.map((x) => Math.min(Math.max(x, kept[0]), kept.at(-1)!));
   return { ms: mean(kept), v: ((xs.length - 1) * sd(pulled) ** 2) / (kept.length * (kept.length - 1)), df: kept.length - 1 };
 }
-/** The chance of a difference this large when there is none. */
+/**
+ * The chance of a difference this large when there is none. Not the stricter
+ * rule for what is read every evening (coach/stats, `clearly`): this is asked
+ * once, after a round. With that rule 0.2 s were seen in 37 of 100 instead of
+ * 68 (ten tries each, spread 0.15 s), false ones 1 instead of 5.
+ */
 function chance(a: ReturnType<typeof middle>, b: ReturnType<typeof middle>): number {
   const v = a.v + b.v;
   if (!v) return a.ms === b.ms ? 1 : 0;

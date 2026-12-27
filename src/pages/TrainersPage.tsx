@@ -81,6 +81,7 @@ import { recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { TrainerRequest } from "../services/trainerNav";
+import { isWakingTurn } from "../services/wakingTurns";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
@@ -448,6 +449,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       turnTimes.current.push(timestamp);
       if (turnTimes.current.length > 400) turnTimes.current.splice(0, 200);
       const again = gesture.push(move, timestamp);
+      if (!again && isWakingTurn() && (coveredRef.current || (currentRef.current?.virtual && phaseRef.current === "ready"))) return;
       if (coveredRef.current) {
         // Only the face of the gesture leaves the case covered.
         if (again) pressRef.current();

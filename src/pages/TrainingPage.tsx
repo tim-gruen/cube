@@ -30,6 +30,7 @@
 
 import { PAGE, SETUP } from "../components/practice/layout";
 import { keep } from "../services/keep";
+import { isWakingTurn } from "../services/wakingTurns";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isFast } from "../logic/coach/progress";
 import { judgedTime, markTime } from "../logic/algDrill/judged";
@@ -342,6 +343,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     onMove: (move, timestamp) => {
       // in the list the turns belong to it (its own "try it" listens for itself)
       if (choosingRef.current) return;
+      if (!turns.current.length && isWakingTurn()) return;
       // an attempt has just ended and the next is not set up: kept for that one
       if (moveBuffer.capture(move, timestamp)) return;
       if (feed(move, timestamp)) moveBuffer.ended();

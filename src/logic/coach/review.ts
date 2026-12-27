@@ -99,8 +99,8 @@ export interface Practised {
   early?: boolean;
   /** While waiting, for a single case, once there are evenings enough: times it still has to come up. */
   comes?: number;
-  /** How the rest of the solve changed meanwhile, ms. */
-  restMs: number | null;
+  /** How the rest of the solve changed meanwhile. */
+  rest: Change | null;
   /** Tried again some days after the last practice, with nothing before it that day (coach/kept). */
   test?: { done: number; passed: number; ok: boolean; days: number };
   /** Practised on STUCK.days with STUCK.solves since, and a change worth having would have shown by now. Not: we cannot tell. */
@@ -205,7 +205,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
         ...(way === "better" && since.length >= FLAT && (compare(whole(rows.filter((r) => r.at < x.since)), whole(since)).change?.hi ?? 0) >= 0 && { flat: true }),
         ...(c && c.hi >= 0 && c.lo > -WORTH_HAVING[unit] && x.days.size >= STUCK.days && since.length >= STUCK.solves && { stuck: true }),
-        restMs: enough && inMs ? (compare(before.map((y) => y.rest), after.map((y) => y.rest)).change?.diff ?? null) : null,
+        rest: enough && inMs ? compare(before.map((y) => y.rest), after.map((y) => y.rest)).change : null,
       };
     });
 }

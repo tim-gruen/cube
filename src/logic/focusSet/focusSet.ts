@@ -209,8 +209,6 @@ export interface FocusSummary {
   of: number;
   /** The mean of the judged solves' times; null: none. */
   averageMs: number | null;
-  /** averageMs − usualMs. */
-  againstUsualMs: number | null;
   /** The mark for another set of the same goal, and why. */
   nextMark: number;
   step: "tighter" | "same" | "looser";
@@ -232,7 +230,6 @@ export function summarise(s: FocusSet): FocusSummary {
     passed,
     of: rs.length,
     averageMs,
-    againstUsualMs: averageMs !== null && s.usualMs !== null ? averageMs - s.usualMs : null,
     nextMark,
     step: nextMark < mark ? "tighter" : nextMark > mark ? "looser" : "same",
     reached: good && mark <= s.target,
