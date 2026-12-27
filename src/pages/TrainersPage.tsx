@@ -749,9 +749,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** Stop in the middle. In plan mode the plan did not work, and that counts; in free mode nothing does. */
   const giveUp = () => {
     const a = currentRef.current;
-    if (!a || !planning || !moveLogRef.current.length) return newCase();
+    if (!a || !keepsGivenUp(a) || !moveLogRef.current.length) return newCase();
     recordGivenUp(a);
   };
+  /** A try that did not pass: in training, and in a block with a mark, where leaving it out would flatter. */
+  const keepsGivenUp = (a: Attempt) => planning || (a.def.id === "f2l" && !!blockRef.current?.block?.f2l);
 
   const newCase = () => {
     repeating.current = false;
@@ -782,7 +784,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (finished.current === a || !moves.length) return;
     finished.current = a;
     signalStop("stage-solved", moves.at(-1)!.timestamp);
-    settle(a, attemptOf(a, moves, "plan", true));
+    settle(a, attemptOf(a, moves, trainModeOf(a.def, settingsRef.current), true));
   };
 
   /** On the cube a case can be looked at from the last turn of the scramble on, the one before `first`. */
@@ -1115,7 +1117,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!settingsRef.current.knowsGesture) setSettings({ knowsGesture: true });
     // Turns that came in with the last of the four are in the log as well.
     const { turned, after } = aroundGesture(state.moveLog, stuck);
-    if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
+    if (turned.length) return keepsGivenUp(a) ? recordGivenUp(a, turned) : newCase();
     backToPlanning(a, state.moveLog[0].timestamp);
     // Started already: no more to help with.
     if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
