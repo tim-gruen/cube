@@ -15,6 +15,12 @@ describe("focus set words", () => {
     expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 8004, max: 8000 } }, null).what).toContain("F2L took 8.01 s. The limit is 8.0 s.");
     expect(solveWords(s, r(null, null), null).what).toBe("This one does not count for the set.");
   });
+  it("a stop inside a pair: which one, and what answers it, never the next corner", () => {
+    const s = set([], { cue: "While a pair goes in, look for the next corner.", rules: [{ measure: "f2l_inside", max: 0 }] });
+    const stop = { ms: 800, pair: 3, slot: "FR" as const, colours: "green-red", why: "start" as const, next: "You had only just started it: decide its whole way before the first turn." };
+    expect(solveWords(s, r(false, 800), null, stop)).toEqual({ what: "Missed. You stopped 0.8\u00a0s in the third pair, green-red.", next: stop.next });
+    expect(solveWords(s, r(false, 800))).toEqual({ what: "Missed. You stopped 0.8 s inside a pair.", next: "Go through it to its end before its first turn." });
+  });
   it("on the way and at the end", () => {
     expect(progressWords(set([]))).toBe("8 solves to go");
     expect(progressWords(set([r(true), r(false), r(null)]))).toBe("1 of 2 passed, 6 to go");
