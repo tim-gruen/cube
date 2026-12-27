@@ -29,7 +29,7 @@ export function coachSays(c: CrossComparison, solutions: readonly CoachedSolutio
   if (j.long) {
     const extra = c.moves - closest.moves;
     if (c.divergedAt === null && extra > 0) {
-      return { text: `The way itself was right. Without the ${extra === 1 ? "extra move" : `${extra} extra moves`} it takes ${closest.moves}. Say each turn with its direction in your head before you start.`, caption: null, solution: null };
+      return { text: `The way itself was right, only with ${extra === 1 ? "an extra move" : `${extra} extra moves`} in it. Say each turn with its direction in your head before you start.`, caption: null, solution: null };
     }
     // His sentence is about the closest one; when he thinks yours was as easy, or that one is no shorter, the shortest is what there is to show.
     const shown = c.right || extra <= 0 ? solutions.reduce((a, b) => (b.moves < a.moves ? b : a)) : closest;

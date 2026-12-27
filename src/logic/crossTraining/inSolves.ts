@@ -46,7 +46,7 @@ export function practisedSince(attempts: readonly Pick<TrainerAttempt, "type" | 
 
 export interface AfterCross {
   /** ms after the cross; and the cross with its first pair. Before and since. */
-  wait: { before: number; since: number };
+  wait: { before: number; since: number; shorter: boolean };
   both: { before: number; since: number };
   solves: { before: number; since: number };
   verdict: "faster" | "waits" | "slower" | "longer" | "none";
@@ -68,7 +68,7 @@ export function afterCross(rows: readonly CoachRow[], began: number, now: number
   const wait = compare((r) => r.pairs[0].look, MATTERS.wait);
   const both = compare((r) => r.parts.cross + r.wrongIn.cross + r.pairs[0].look + r.pairs[0].pause + r.pairs[0].turn, MATTERS.both);
   return {
-    wait: { before: wait.before, since: wait.since },
+    wait: { before: wait.before, since: wait.since, shorter: wait.way < 0 },
     both: { before: both.before, since: both.since },
     solves: { before: before.length, since: since.length },
     verdict: both.way < 0 ? "faster" : both.way > 0 ? "slower" : wait.way < 0 ? "waits" : wait.way > 0 ? "longer" : "none",
@@ -79,7 +79,9 @@ const s1 = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 export function afterCrossText({ wait, both, solves, verdict }: AfterCross): { line: string; counts: string } {
   const now = { wait: `${s1(wait.since)}, before ${s1(wait.before)}`, both: `${s1(both.since)}, before ${s1(both.before)}` };
   const line = {
-    faster: `Since you practise this, your cross and first pair are faster in solves: ${now.both}.`,
+    faster: wait.shorter
+      ? `Since you practise this, you wait less after the cross in solves: ${now.wait}. The cross and first pair together are faster as well: ${now.both}.`
+      : `Since you practise this, your cross and first pair are faster in solves: ${now.both}. The wait between them is about the same.`,
     waits: `Since you practise this, you wait less after the cross in solves: ${now.wait}. The cross and first pair together are no faster yet.`,
     slower: `Since you practise this, your cross and first pair got slower in solves: ${now.both}. Turn slowly only here, not when the clock runs.`,
     longer: `Since you practise this, you wait longer after the cross in solves: ${now.wait}.`,
