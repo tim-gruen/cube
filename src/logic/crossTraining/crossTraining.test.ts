@@ -179,6 +179,10 @@ describe("progression", () => {
   test("up on seven passes, back on six misses, otherwise it stays", () => {
     expect(["+++++++", "+-+++-++-+", "-+--+---", "+--++--+++", ""].map((x) => stepChange(r(x)))).toEqual([1, 1, -1, 0, 0]);
   });
+  test("not back right after a pass, whatever was missed long ago on a step that had none below it", () => {
+    expect(stepChange(r("-------+"))).toBe(0);
+    expect(stepChange(r("------+-"))).toBe(-1);
+  });
   test("longer crosses first, then mixed, and only then a time limit", () => {
     const steps = stepsFor("cross", levels, "plan");
     expect(steps.map((s) => stepText(s, true))).toEqual([

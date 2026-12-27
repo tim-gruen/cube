@@ -28,7 +28,7 @@ test("a try is saved as an attempt like any other, and says when the case is nex
   expect(f2lSchedule(Date.now() + 86_400_000).due).toHaveLength(1);
 });
 
-test("due cases get their minutes behind the day's main block, not in the short plan", () => {
+test("due cases get their minutes behind the day's drill and its solves, not in the short plan", () => {
   saveCaseTry(item, frame, way, tried("lost"), false);
   const day = Date.now;
   Date.now = () => day() + 86_400_000;
@@ -36,7 +36,7 @@ test("due cases get their minutes behind the day's main block, not in the short 
     const h = syntheticHistory({ solves: 60, seed: 3, days: 6, endAt: Date.now() - 3_600_000 });
     const rows = mainRows(h.solves.map((s) => rowOf(computeFacts(s, undefined, h.spans.get(s.id) ?? null)!, s)!));
     const long = ensurePlan(rows, 15_000);
-    expect(long.blocks[1]).toMatchObject({ skill: "f2l-cases", target: 8, spec: { type: "f2l-cases" } });
+    expect(long.blocks[2]).toMatchObject({ skill: "f2l-cases", target: 8, spec: { type: "f2l-cases" } });
     expect(new Set(long.blocks.map((b) => b.id)).size).toBe(long.blocks.length);
     setMinutes(15);
     expect(ensurePlan(rows, 15_000).blocks.map((b) => b.skill)).not.toContain("f2l-cases");

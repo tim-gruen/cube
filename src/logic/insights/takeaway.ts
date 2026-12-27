@@ -31,6 +31,7 @@
 
 import { applyMoves, isSolved } from "@wodzik/cubecore/core";
 import { cueFor, NOW } from "../practice/howTo";
+import { turnsOf } from "../lookahead/turns";
 import { type CaseKind, caseTitle } from "../solveCases";
 import type { SolveRecord } from "../../types/solve";
 import type { StageBoundary } from "../stageDetection/types";
@@ -55,6 +56,8 @@ const HABIT_WINDOW = 20;
 const WAITS: readonly CostId[] = ["cross_wait", "first_pair", "pair_gap", "oll_look", "pll_look"];
 /** A plan shorter than this left inspection time unused. */
 const SHORT_PLAN_MS = 8000;
+/** Two quarters this close (with turnsOf) are one half turn, as the moments of a solve count them. */
+const HALF_TURN_BEAT_MS = 200;
 
 export type CostId =
   | "mistake"
@@ -306,7 +309,8 @@ export function takeawayOf({ rec, facts: f, baselines: b, level = levelFor(f, b)
         if (g > CROSS_GAP_MS) gaps.push(g);
         if (g > t[at] - t[at - 1]) at = i;
       }
-      const turns = at - u!.startMove!;
+      // a half turn is one
+      const turns = turnsOf(rec.moves.slice(u!.startMove!, at), HALF_TURN_BEAT_MS).length;
       what =
         gaps.length > 1
           ? `You stopped ${gaps.length === 2 ? "twice" : `${gaps.length} times`} inside the cross, for ${s1(gaps.reduce((a, g) => a + g, 0))}.`
