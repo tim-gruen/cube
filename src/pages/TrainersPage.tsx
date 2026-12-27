@@ -160,7 +160,7 @@ import type { TrainerAttempt, TrainerType } from "../types/trainer";
 /** What "Steps" lists, the F2L first; the ways into it from the cross are on the page "Cross". */
 const STEP_GROUPS = FAMILIES.filter((f) => f.id !== "cross").map(({ id, label }) => ({
   label,
-  steps: TRAINERS.filter((t) => t.family === id || (id === "f2l" && entryOf(t.id) === "steps" && t.family === "cross")).sort((a, b) => Number(b.family === id) - Number(a.family === id)),
+  steps: TRAINERS.filter((t) => t.family === id || (id === "f2l" && entryOf(t.id) === "steps" && t.family === "cross")).sort((a, b) => Number(b.family === id) - Number(a.family === id) || a.label.length - b.label.length),
 }));
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
