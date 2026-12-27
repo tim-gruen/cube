@@ -88,6 +88,8 @@ One weakness has one name and one number on every page.
 | A case without a good way | F2L patterns | `case-long` when the way is too long or there are several (the F2L cases drill, spaced over days, see 04-f2l.md); `alg-wrong` when it is good but turns are taken back; `case-late` when only the stop before it is long |
 | Wait after the cross, turning the whole cube, turning speed | coach | `first-pair`, `rotations`, `f2l-speed` |
 | The wait before pairs as a whole | coach, only when no pattern is found | `f2l-pauses` |
+| Stops inside pairs, in seconds | coach | `pair-stop`, or `pair-end` when they are before the last turns |
+| Where inside a pair, and in which cases | F2L patterns (`halts`) | the same: `pair-stop` with the name of the case when a few cases make up a third of it |
 
 `coach/f2lFindings` brings the patterns into the plan. One case, or pieces stuck in a slot, stands for "too many turns in F2L" only from 40 % of it on (rule of thumb); below that it is what the finding is based on. Two findings with the same exercise become one. On the Solve page the strongest pattern comes in through `standsOutFrom()`.
 
