@@ -29,8 +29,9 @@ function prepare(): void {
   setPlanPending(true);
   let between = false;
   let made = false;
-  // it has no pause: closed and opened again, it goes on with what it has read
+  // closed and opened again they go on with what they have read; a page that has them open itself is not held up
   let closeTurning: (() => void) | null = null;
+  let closeF2l: (() => void) | null = null;
   const look = () => {
     if (made || !between) return;
     if (!f2lPatternsRead() || !turningSnapshot().ready) return;
@@ -43,17 +44,19 @@ function prepare(): void {
   };
   const close = [
     openCoachData(() => practised(storedPlans(), []).map((p) => p.since)),
-    openF2lPatterns(),
     onCoachData(look),
     onF2lPatterns(look),
     onTurning(look),
     watchBetweenAttempts((b) => {
       between = b;
       pauseCoachData(!b);
-      if (b) closeTurning ??= openTurning();
-      else {
+      if (b) {
+        closeTurning ??= openTurning();
+        closeF2l ??= openF2lPatterns();
+      } else {
         closeTurning?.();
-        closeTurning = null;
+        closeF2l?.();
+        closeTurning = closeF2l = null;
       }
       look();
     }),
@@ -63,7 +66,8 @@ function prepare(): void {
     going = null;
     for (const c of close) c();
     closeTurning?.();
-    closeTurning = null;
+    closeF2l?.();
+    closeTurning = closeF2l = null;
     pauseCoachData(false);
     setPlanPending(false);
   };

@@ -39,8 +39,7 @@ const QUESTION: Record<Question, string> = {
 const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "stuck" || s.type === "choice" ? "f2l_turn" : "f2l_wait");
 
 export function Patterns({ onBack }: { onBack: () => void }) {
-  const { ready, done, total, report } = useF2lPatterns();
-  const reading = !ready || done < total;
+  const { reading, done, total, report } = useF2lPatterns();
   const n = report.f2ls.drill + report.f2ls.solve;
   const found = useMemo(() => (reading ? [] : answers(report)), [reading, report]);
   const nothing = !report.statements.length && !report.weak.length;
