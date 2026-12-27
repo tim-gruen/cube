@@ -197,11 +197,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "cross-swapped": () => ({
     kind: "drill",
     how: [
-      "Turning the bottom never parts two edges that have changed places. One of them has to go up, so plan these two first.",
+      "Two edges side by side have changed places? No turn of the bottom puts that right. One of them has to go up, so plan these two first.",
       "Take one up with a half turn and turn the top until it is over its own place. Another half turn swaps it with the other edge.",
       "Now the other one is on top: turn it over its place and bring it down.",
     ],
-    cue: "Have two edges at the bottom changed places? Plan those two first.",
+    cue: "Have two edges beside each other at the bottom changed places? Plan those two first.",
     exercise: { skill: "cross" },
     check: "These crosses take you no more extra moves than the others.",
     basis: "thumb",

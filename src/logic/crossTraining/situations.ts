@@ -25,10 +25,11 @@ function needsBottomTurn(s: CrossState): boolean {
 const place = (s: CrossState, e: number) => s[e] >> 1;
 const flipped = (s: CrossState, e: number) => s[e] % 2 === 1;
 
+// Swapped: two beside each other. Opposite ones that changed places also match each other, and a half turn of the bottom takes both home.
 export const IS: Record<SituationId, (s: CrossState) => boolean> = {
   "flipped-bottom": (s) => EDGES.some((e) => place(s, e) >= 4 && place(s, e) <= 7 && flipped(s, e)),
   "flipped-top": (s) => EDGES.some((e) => place(s, e) <= 3 && flipped(s, e)),
-  swapped: (s) => EDGES.some((a) => EDGES.some((b) => a < b && bottomOffset(s, a) !== null && bottomOffset(s, b) !== null && place(s, a) === 4 + b && place(s, b) === 4 + a)),
+  swapped: (s) => EDGES.some((a) => EDGES.some((b) => a < b && b !== a + 2 && bottomOffset(s, a) !== null && bottomOffset(s, b) !== null && place(s, a) === 4 + b && place(s, b) === 4 + a)),
   "bottom-turn": needsBottomTurn,
 };
 

@@ -68,7 +68,7 @@ export const telling = (attempts: readonly TrainerAttempt[]): TrainerAttempt[] =
 const SITUATIONS: { id: SituationId; how: PracticeRef["id"]; when: string }[] = [
   { id: "flipped-bottom", how: "cross-flipped-bottom", when: "with an edge in the bottom layer the wrong way round" },
   { id: "flipped-top", how: "cross-flipped-top", when: "with an edge in the top layer the wrong way round" },
-  { id: "swapped", how: "cross-swapped", when: "with two bottom edges in each other's places" },
+  { id: "swapped", how: "cross-swapped", when: "with two bottom edges beside each other that have changed places" },
   { id: "bottom-turn", how: "cross-bottom-turn", when: "that need a turn of the bottom layer" },
 ];
 

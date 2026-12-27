@@ -322,6 +322,29 @@ describe("progress", () => {
     const attempts = [pairs(600), pairs(null), pairs(1200), pairs(600, { firstPair: { ...firstPair, waitMs: 1500 } }), pairs(600, { secondPair: undefined }), pairs(600, { type: "cross-pair" }), pairs(600, { targetLength: 3 })];
     expect(countBlock(b, { attempts, solves: [] })).toEqual({ done: 5, passed: 2 });
   });
+  test("crosses are judged against the shortest way, and following a piece by its answer", () => {
+    const d = draftBlock("cross", { rows: [], level: 12, history: [] });
+    expect(d.spec.type === "cross" && d.spec.maxMoves - d.spec.level).toBe(1);
+    expect(d.goal).toContain("at most one move more than the shortest way");
+    for (const [skill, type] of [["first-corner", "cross-corner"], ["first-edge", "cross-edge"]] as const) {
+      const b = draftBlock(skill, { rows: [], level: 12, history: [] });
+      expect(b.spec).toEqual({ type, level: 3, bottom: b.spec.type === type ? b.spec.bottom : "" });
+      const spec = { type, level: 3, bottom: "U" };
+      const said = (passed: boolean, over: Partial<CoachAttempt> = {}) => attempt({ type, targetLength: 3, trainMode: "plan", passed, longestPauseMs: 5000, moveCount: 9, ...over });
+      const attempts = [said(true), said(false), said(true, { retry: true }), said(true, { hintUsed: true }), said(true, { targetLength: 5 }), said(true, { type: "cross" })];
+      expect(countBlock(block({ target: 9, spec }), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
+    }
+  });
+  test("the first pair goes one step back when it was too hard, and up again", () => {
+    const pairs = draftBlock("first-pair", { rows: [], level: 12, history: [] });
+    expect(pairs.spec.type).toBe("cross-pair");
+    const day = (n: number, over: Partial<StoredBlock>): StoredPlan => ({ day: `2026-01-0${n}`, blocks: [block({ skill: "first-pair", target: 10, need: 7, ...over })] }) as unknown as StoredPlan;
+    const next = (...history: StoredPlan[]) => draftBlock("first-pair", { rows: [], level: 12, history }).spec;
+    const pair = { type: "cross-pair" as const, level: 2, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 };
+    expect(next(day(1, { spec: pair, done: 10, passed: 2 })).type).toBe("cross-edge");
+    expect(next(day(1, { spec: { ...pair, level: 5 }, done: 10, passed: 2 })).type).toBe("cross-pair");
+    expect(next(day(1, { spec: { type: "cross-edge", level: 3, bottom: "U" }, done: 10, passed: 2 })).type).toBe("cross-corner");
+  });
   test("cross and first pair: as the trainer judges it, each attempt once", () => {
     const b = block({ target: 9, spec: { type: "cross-pair", level: 3, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 } });
     const pair = (waitMs: number | null, over: Partial<CoachAttempt> = {}) => attempt({ type: "cross-pair", targetLength: 3, longestPauseMs: 300, firstPair: { crossTurns: 4, crossMoves: 4, crossMs: 900, slots: ["FR"], startTurn: 4, waitMs }, ...over });

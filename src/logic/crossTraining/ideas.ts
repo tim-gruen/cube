@@ -15,7 +15,8 @@
  *   does a half turn of a side (up from the bottom, or down from the top).
  * - Out of the middle layer exactly one of the two sides next to an edge puts it
  *   in the right way round.
- * - Turning the bottom never parts two edges that have changed places.
+ * - Turning the bottom never parts two edges beside each other that have changed
+ *   places. (Opposite ones it takes home, with a half turn.)
  * - One turn brings one edge into the bottom layer at most, two opposite sides
  *   two, and neither gets in the way of the other.
  *
@@ -105,12 +106,12 @@ export function ideaOf(start: CrossState, moves: readonly number[], names: reado
     swapped: () => {
       for (const a of EDGES)
         for (const b of EDGES) {
-          if (a >= b || bottomOffset(start, a) === null || bottomOffset(start, b) === null || start[a] >> 1 !== 4 + b || start[b] >> 1 !== 4 + a) continue;
+          if (a >= b || b === a + 2 || bottomOffset(start, a) === null || bottomOffset(start, b) === null || start[a] >> 1 !== 4 + b || start[b] >> 1 !== 4 + a) continue;
           // The one that goes up first.
           const leaves = (e: number) => journey(states, moves, e, inAfter[e])[0]?.i ?? Infinity;
           const e = leaves(a) <= leaves(b) ? a : b;
           const way = told(e);
-          if (way) return { kind: "swapped", see: `${capital(name(a))} and ${name(b)} are in each other's places.`, text: `Turning the bottom does not part them, so ${name(e)} comes out first: ${way.text}`, edges: [a, b], at: 0 };
+          if (way) return { kind: "swapped", see: `${capital(name(a))} and ${name(b)} are in each other's places.`, text: `No turn of the bottom puts that right, so ${name(e)} comes out first: ${way.text}`, edges: [a, b], at: 0 };
         }
       return null;
     },
