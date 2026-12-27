@@ -18,6 +18,9 @@
  * In "Find first" the next pair is shown with the cube, not asked for in
  * words: its slot lifted and put back (lookahead/shown). Whoever does not, or
  * has turned it off, does the same F2L without it.
+ * After a miss that very F2L can be seen without its stops, the next pair in
+ * colour ahead (components/example/DemoDialog): by a quiet button, or the same
+ * sign with the cube.
  *
  * Lost on the way: the bottom face turned four times (lookahead/asked) shows
  * where the next pair is, once more its way (components/lookahead/WayOut).
@@ -43,6 +46,7 @@ import { BeatLight } from "../components/lookahead/BeatLight";
 import { Controls } from "../components/lookahead/Controls";
 import { Patterns } from "../components/lookahead/Patterns";
 import { Result } from "../components/lookahead/Result";
+import { WithoutStops } from "../components/example/WithoutStops";
 import { PRIMARY, QUIET } from "../components/coach/parts";
 import { StepChoice } from "../components/lookahead/StepChoice";
 import { type Help, WayOut } from "../components/lookahead/WayOut";
@@ -78,7 +82,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
-import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
+import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, stopsAsking, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
 import { say } from "../services/voice";
 import { fact } from "../logic/lookahead/words";
@@ -119,8 +123,6 @@ export default function LookaheadPage() {
 
 const setSize = (step: Step) => (step === "beat" ? SET : TRIES);
 const isFull = (set: readonly TrainerAttempt[]) => set.length > 0 && set.length >= setSize(stepOf(set[set.length - 1]));
-/** Tries with a pair shown after which the example is left out. */
-const LEARNT = 3;
 
 /** The turns that solve: without the asking for help and, where it is wanted, without the showing of the next pair. */
 function ownTurns(all: readonly MoveRecord[], t: Try, showing: boolean) {
@@ -383,8 +385,9 @@ function Lookahead() {
   useEffect(() => {
     if (shows) beat.signal("pair");
   }, [shows, beat]);
-  /** With an example until it has been done a few times. */
-  const learn = useMemo(() => getTrainerAttempts().filter((a) => a.shown?.length).length < LEARNT, [current]);
+  /** How it is done, until it has been done. */
+  const neverYet = useMemo(() => !getTrainerAttempts().some((a) => a.shown?.length), [current]);
+  const learn = neverYet && !shows;
 
   const asks = kept?.askedAt.length ?? 0;
   const turned = state.moveLog.length;
@@ -454,11 +457,15 @@ function Lookahead() {
   const back = block ? null : easier(step);
 
   const takeEasier = () => (back ? choose(back) : goOn());
-  easierRef.current = takeEasier;
+  /** The try just missed, shown without its stops: a button, or the cube's sign while the next scramble is there. */
+  const missed = tried && !tried.verdict.passed ? set.at(-1) : undefined;
+  const canSee = missed !== undefined && !trying;
+  const [seeIt, setSeeIt] = useState(0);
+  easierRef.current = halted ? takeEasier : () => setSeeIt((n) => n + 1);
   useEffect(() => {
-    if (halted) gesture.arm(bottom);
+    if (halted || canSee) gesture.arm(bottom);
     return () => gesture.disarm();
-  }, [halted, bottom, gesture]);
+  }, [halted, canSee, bottom, gesture]);
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
@@ -517,7 +524,7 @@ function Lookahead() {
       ...(step === "beat" ? { pace } : { step }),
       ...(miss ? { missedFor: miss } : {}),
       ...(askedAt.length ? { askedAt, hintUsed: true } : {}),
-      ...(shown.length ? { shown } : {}),
+      ...(showing ? { shown } : {}),
       ...(had.length ? { hadNext: hadOf(had) } : {}),
       isDNF: false,
       cube: activeCubeId(),
@@ -529,6 +536,7 @@ function Lookahead() {
     // what the patterns said before this try: they are read again below
     const statements = f2lReport()?.statements ?? [];
     saveTrainerAttempt(attempt);
+    if (showing && stopsAsking(settings)) change({ show: false });
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
@@ -663,6 +671,12 @@ function Lookahead() {
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result verdict={tried.verdict} next={halted ? null : tried.next} had={tried.had} />}
+          {missed && (
+            <div className="-mt-6 flex flex-wrap items-center gap-x-4">
+              <WithoutStops of={missed} asked={seeIt} className={`${QUIET} -ml-3`} />
+              {!halted && <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>}
+            </div>
+          )}
           {!tried && <BlockSteps block={blockId} />}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {(setDone || block) && (
@@ -670,7 +684,7 @@ function Lookahead() {
                 {!block
                   ? `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`
                   : setDone
-                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? hadSet ?? next ?? ""}`
+                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? `${hadSet ?? ""} ${next ?? ""}`}`
                     : `${block.title}: ${block.done} done${block.done ? `, ${block.passed} passed` : ""}.`}
               </p>
             )}

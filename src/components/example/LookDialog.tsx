@@ -20,6 +20,7 @@ import { QUIET } from "../coach/parts";
 import { FollowOnCube } from "../player/FollowOnCube";
 import { usePlayerKeys } from "../player/usePlayerKeys";
 import { type FollowRequest, LineOnCube, type OnCube, StopView, ofStop, requestOf } from "./StopView";
+import { type AnF2l, WithoutStopsButton, useWithoutStops } from "./WithoutStops";
 import { type Chosen, WholeSolve } from "./WholeSolve";
 
 const nothing = () => undefined;
@@ -38,27 +39,30 @@ interface FrameProps {
   next: { label: string; go: () => void; what?: string; follow?: boolean };
   /** What is followed on the cube when the one before was done there. */
   onCube?: OnCube | null;
+  /** The F2L that can be seen without its stops: where a stop before a pair is the subject. */
+  f2l?: AnF2l | null;
   children: (onLine: (of: OnCube) => void, key: string) => React.ReactNode;
 }
 /** The dialog around it: header, one main button, and the way to the own cube. */
-function Frame({ follow = false, still = false, title, count, onClose, back, next, onCube = null, children }: FrameProps) {
+function Frame({ follow = false, still = false, title, count, onClose, back, next, onCube = null, f2l = null, children }: FrameProps) {
   /** "shown": what the page is at, else the way that was picked on it. */
   const [following, setFollowing] = useState<FollowRequest | "shown" | null>(follow ? "shown" : null);
   const [line, setLine] = useState<OnCube | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => onCube && requestOf(onCube), [onCube?.line]);
+  const demo = useWithoutStops();
   const request = following === "shown" ? shown : following;
   const body = useRef<HTMLDivElement>(null);
   const where = `${count}|${next.label}`;
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
   }, [where]);
-  usePlayerKeys(NO_KEYS, body, still && !request);
+  usePlayerKeys(NO_KEYS, body, still && !request && !demo.dialog);
   // only this one closes, not the analysis underneath as well
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    if (request) return;
+    if (request || demo.dialog) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -67,7 +71,8 @@ function Frame({ follow = false, still = false, title, count, onClose, back, nex
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [request]);
+  }, [request, demo.dialog]);
+  if (demo.dialog) return demo.dialog;
   if (request)
     return (
       <FollowOnCube
@@ -101,17 +106,18 @@ function Frame({ follow = false, still = false, title, count, onClose, back, nex
           {children(setLine, where)}
         </div>
         {/* always in reach, however small the window */}
-        <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-4 pt-2 sm:px-8">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-5 pb-4 pt-2 sm:px-8">
           <button className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-100 px-7 text-[18px] font-semibold text-gray-950 hover:bg-white max-sm:flex-1 max-sm:px-3" onClick={next.go}>
             {next.label}
           </button>
           {onCube && (
-            <button className={`${QUIET} mr-auto`} onClick={() => setFollowing(line?.state === onCube.state ? requestOf(line) : "shown")}>
+            <button className={QUIET} onClick={() => setFollowing(line?.state === onCube.state ? requestOf(line) : "shown")}>
               Follow on my cube
             </button>
           )}
+          {f2l && <WithoutStopsButton is={demo.is} onClick={() => demo.open(f2l)} />}
           {back && (
-            <button className={`${QUIET} shrink-0`} onClick={back.go}>
+            <button className={`${QUIET} ml-auto shrink-0`} onClick={back.go}>
               {back.label}
             </button>
           )}
@@ -152,6 +158,7 @@ export function LookDialog({ record, look, onClose }: { record: SolveRecord; loo
         back={at > 0 ? { label: "Moment before", go: () => setAt(at - 1) } : null}
         next={at + 1 < stops.length ? { label: "Next moment", go: () => setAt(at + 1), what: "the next moment", follow: true } : { label: "The whole solve", go: () => setAt(at + 1), what: "the whole solve" }}
         onCube={ofStop(stops[at])}
+        f2l={stops[at].kind === "wait" ? record : null}
       >
         {(onLine, key) => <StopView key={key} stop={stops[at]} onLine={onLine} />}
       </Frame>
@@ -193,6 +200,7 @@ export function LookDialog({ record, look, onClose }: { record: SolveRecord; loo
       onClose={onClose}
       back={stops.length ? { label: "Moment before", go: () => setAt(stops.length - 1) } : null}
       next={whole ? { label: "Step through the example", go: () => setChosen({ side: "example", i: 0 }) } : { label: "Close", go: onClose }}
+      f2l={whole ? record : null}
     >
       {() => (whole ? <WholeSolve sides={whole} onOpen={setChosen} /> : <p role="status" className="min-h-40 max-w-prose text-[18px] text-gray-300">{sides === "failed" ? "No example could be worked out for this solve. Its turns cannot be followed as cross, F2L and last layer." : "Working out an example for this scramble"}</p>)}
     </Frame>
@@ -214,6 +222,7 @@ export function MomentsDialog({ moments, follow, onClose }: { moments: readonly 
       back={at > 0 ? { label: "Moment before", go: () => setAt(at - 1) } : null}
       next={last ? { label: "Done", go: onClose } : { label: "Next moment", go: () => setAt(at + 1), what: "the next moment", follow: true }}
       onCube={ofStop(m)}
+      f2l={m.kind === "wait" ? m : null}
     >
       {(onLine, key) => <StopView key={key} stop={m} onLine={onLine} />}
     </Frame>

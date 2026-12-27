@@ -117,7 +117,7 @@ export interface RawF2l {
 }
 
 /** Spans for rotations of which only the moment is kept. */
-function spansAround(moves: readonly TimedMove[], rotations: readonly { after: number }[]): Span[] {
+export function spansAround(moves: readonly TimedMove[], rotations: readonly { after: number }[]): Span[] {
   return rotations.flatMap((r) => {
     const from = moves[r.after - 1]?.relativeMs;
     const to = moves[r.after]?.relativeMs;

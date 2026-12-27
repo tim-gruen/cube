@@ -10,6 +10,7 @@ import { mostFace } from "../logic/coach/plan";
 import { mainRows } from "../logic/coach/rows";
 import { type Focus, f2lFor } from "../logic/f2lPatterns/focus";
 import { STEPS, type Step, nextStep, stepOf } from "../logic/lookahead/steps";
+import { neverShows } from "../logic/lookahead/shown";
 import { type Usual, clampPace, usualOf } from "../logic/lookahead/pace";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
@@ -27,6 +28,8 @@ export interface LookaheadSettings {
   stepSince: number;
   /** "Find first": the next pair is shown with the cube (logic/lookahead/shown). */
   show: boolean;
+  /** Turned on by hand then: tries before it do not turn it off again (`stopsAsking`). */
+  showSince: number;
   /** null: not begun, taken from the solves. */
   pace: number | null;
   streak: number;
@@ -36,7 +39,7 @@ export interface LookaheadSettings {
   /** The face that goes down; null: the one most crosses were on. */
   bottom: Face | null;
 }
-const DEFAULTS: LookaheadSettings = { step: "find", stepSince: 0, show: true, pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
+const DEFAULTS: LookaheadSettings = { step: "find", stepSince: 0, show: true, showSince: 0, pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
 
 export function lookaheadSettings(): LookaheadSettings {
   try {
@@ -49,6 +52,7 @@ export function lookaheadSettings(): LookaheadSettings {
       step,
       stepSince: typeof raw.stepSince === "number" && Number.isFinite(raw.stepSince) ? raw.stepSince : 0,
       show: raw.show !== false,
+      showSince: typeof raw.showSince === "number" && Number.isFinite(raw.showSince) ? raw.showSince : 0,
       pace: typeof raw.pace === "number" && Number.isFinite(raw.pace) ? clampPace(raw.pace) : null,
       streak: raw.streak === 1 ? 1 : 0,
       sound: raw.sound !== false,
@@ -85,7 +89,12 @@ export async function readUsual(): Promise<FromSolves> {
 
 /** After a set: the step from here on, by the tries of the one it is at (logic/lookahead/steps). */
 export function stepAfterSet({ step, stepSince }: Pick<LookaheadSettings, "step" | "stepSince">) {
-  return nextStep(step, getTrainerAttempts().flatMap((a) => (a.type === "lookahead" && !a.isDNF && stepOf(a) === step && a.endedAt >= stepSince ? [{ at: a.endedAt, passed: !!a.passed }] : [])));
+  return nextStep(step, getTrainerAttempts().flatMap((a) => (a.type === "lookahead" && !a.isDNF && stepOf(a) === step && a.endedAt >= stepSince ? [{ at: a.endedAt, passed: !!a.passed, had: a.hadNext }] : [])));
+}
+
+/** Asked for two sets long and never done: the next pair is not asked for any more, until it is turned on again. */
+export function stopsAsking({ showSince }: Pick<LookaheadSettings, "showSince">): boolean {
+  return neverShows(getTrainerAttempts().filter((a) => a.type === "lookahead" && a.endedAt >= showSince).sort((a, b) => b.endedAt - a.endedAt));
 }
 
 export interface LookaheadRequest {
