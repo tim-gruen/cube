@@ -20,7 +20,7 @@ Everything read on these pages says "turns", never "moves". Left as they are: Se
    Proposal: "Next" after a try, "Skip" before or during one. "Again" for the same one.
 6. **Turning the bottom face four times** means help, give up, again or another one, depending on the moment.
    Proposal: keep it, but each screen says only what it does right now, in one short line.
-7. **Three pages about F2L cases:** F2L patterns (from Lookahead), Case times and Algorithms, not linked with each other.
+7. **Three pages about F2L cases:** F2L patterns (from Lookahead), Case times and Algorithms, each with its own view of a case. Only Case times leads on to a drill.
    Proposal: a case opens the same view everywhere, with its times, its ways and one button to practise it.
 8. **Turns of the whole cube** are only seen with "Count rotations" on in Settings, and that is off at first. Without it a pair with needless cube turns gets no lesson.
    Proposal: ask once, when a cube with a gyroscope is connected.
