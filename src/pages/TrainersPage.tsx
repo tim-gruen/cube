@@ -1395,6 +1395,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               Try again
             </button>
           </div>
+        ) : scrambling && isGenerating && !tokens.length ? (
+          <p className="py-2 text-[22px] text-gray-300" role="status">Getting a case. The first one takes a moment.</p>
         ) : scrambling ? (
           <div className={SCRAMBLE}>
             <MoveSequenceDisplay
@@ -1408,7 +1410,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               shorterAnew={current?.wanted && current.def.id !== "cross" ? FULL_LENGTH : tokens.length}
               completeText=""
               loading={isGenerating}
-              loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
             />
           </div>
         ) : null}
@@ -1505,6 +1506,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                 />
               ) : (
                 !covered &&
+                (tokens.length > 0 || !scrambling || !connected) &&
                 (connected || info) && (
                   <>
                     <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200 empty:hidden">
