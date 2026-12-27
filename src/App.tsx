@@ -5,6 +5,7 @@ import { onOpenTab } from "./services/tabNav";
 import { type TrainerRequest, onOpenTrainer } from "./services/trainerNav";
 import { SmartCubeProvider } from "./hooks/useSmartCube";
 import { CubeLookProvider } from "./hooks/useCubeLook";
+import { usePageHistory } from "./hooks/usePageHistory";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { useSharedSolve } from "./hooks/useSharedSolve";
 import { type TrainerEntry, entryOf, setTrainerEntry } from "./services/trainerEntry";
@@ -62,6 +63,7 @@ const MORE: NavItem<Tab>[] = [
   { id: "versus", label: "Versus", hint: "Race someone, each with a cube" },
   { id: "academy", label: "Academy", hint: "Guides from the first layer on" },
 ];
+const isTab = (name: unknown): name is Tab => name === "settings" || name === "debug" || name === "checkup" || [...MAIN, ...MORE].some((i) => i.id === name);
 /** Pages with a "Connect cube" of their own. */
 const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead", "checkup"];
 /** Pages that are for turning a cube, and leave connecting it to the header. */
@@ -80,7 +82,14 @@ function HeaderEnd({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) 
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("solve");
+  // A trainer on one case (a solve's cross…).
+  const [trainerRequest, setTrainerRequest] = useState<TrainerRequest | null>(null);
+  const [tab, setTab] = usePageHistory<Tab>("solve", isTab, (t) => {
+    if (t !== "cross" && t !== "steps") return;
+    setTrainerEntry(t);
+    // what it was last opened for is over
+    setTrainerRequest(null);
+  });
   // Analyze a scramble from anywhere (a solve's analysis…): switch to the tab with it filled in.
   const [analyzeRequest, setAnalyzeRequest] = useState<AnalyzeRequest | null>(null);
   useEffect(
@@ -101,23 +110,13 @@ export default function App() {
       }),
     []
   );
-  const openPage = (t: Tab) => {
-    if (t === "cross" || t === "steps") {
-      setTrainerEntry(t);
-      // what it was last opened for is over
-      setTrainerRequest(null);
-    }
-    setTab(t);
-  };
-  useEffect(() => onOpenTab((t) => openPage((t === "trainer" ? "cross" : t) as Tab)), []);
-  // A trainer on one case (a solve's cross…).
-  const [trainerRequest, setTrainerRequest] = useState<TrainerRequest | null>(null);
+  useEffect(() => onOpenTab((t) => setTab((t === "trainer" ? "cross" : t) as Tab)), [setTab]);
   useEffect(
     () =>
       onOpenTrainer((r) => {
-        setTrainerEntry(entryOf(r.type));
-        setTrainerRequest(r);
+        // the page first: opening it ends the request before
         setTab(entryOf(r.type));
+        setTrainerRequest(r);
       }),
     []
   );
@@ -146,9 +145,9 @@ export default function App() {
           <AppLogo className="hidden size-10 shrink-0 md:block" />
           {/* On a phone the pages scroll sideways. */}
           <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
-            <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={openPage} />
+            <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={setTab} />
           </div>
-          <HeaderEnd tab={tab} onSelect={openPage} />
+          <HeaderEnd tab={tab} onSelect={setTab} />
         </header>
         <CubeBar ownError={OWN_CONNECT.includes(tab)} />
         <PageBoundary page={tab}>

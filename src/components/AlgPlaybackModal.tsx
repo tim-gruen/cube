@@ -62,7 +62,7 @@ export function AlgPlaybackModal({ title, subtitle, alg, stickering, stickeringM
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      data-dialog className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
