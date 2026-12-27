@@ -98,9 +98,9 @@ describe("findings", () => {
   test(
     "finds what was planted",
     () => {
-      const f = findingsOf(rows({ seed: 3, plants: { firstPairMs: 550, slots: { BL: 450, BR: 450 }, cases: { "oll:OLL 33": { ms: 1300 }, "pll:Ga": { ms: 1400, see: true } }, warmupMs: 1500 } }), 12);
+      const f = findingsOf(rows({ seed: 3, plants: { firstPairMs: 550, slots: { BL: 450, BR: 450 }, cases: { "oll:OLL 33": { ms: 2000 }, "oll:OLL 44": { ms: 2000 }, "pll:Ga": { ms: 1400, see: true } }, warmupMs: 1500 } }), 12);
       expect(f.map((x) => x.id).sort()).toEqual(["cases:oll", "cases:pll", "first-pair", "slots:back", "warm-up"]);
-      expect(f.find((x) => x.id === "cases:oll")!.cases!.map((c) => c.name)).toEqual(["OLL 33"]);
+      expect(f.find((x) => x.id === "cases:oll")!.cases!.map((c) => c.name)).toEqual(["OLL 33", "OLL 44"]);
       expect(f.find((x) => x.id === "cases:pll")!.cases!.map((c) => [c.name, c.side])).toEqual([["Ga", "see"]]);
       // the size it was planted with, more or less
       expect(f.find((x) => x.id === "first-pair")!.effectMs).toBeGreaterThan(400);
@@ -270,11 +270,11 @@ describe("the plan", () => {
       const num = (s: string, re: RegExp) => Number(s.match(re)?.[1]);
       const all: [HistoryOptions["plants"], RegExp, RegExp, RegExp | null][] = [
         [{ firstPairMs: 1200 }, /You wait ([\d.]+) s/, /first pair within ([\d.]+) s/i, /within ([\d.]+) s/],
-        [{ cases: seenLate }, /takes you ([\d.]+) s/, /(?:within|stop over) ([\d.]+) s/, null],
-        [{ cases: lateOnly("oll") }, /takes you ([\d.]+) s/, /stop over ([\d.]+) s/, null],
-        [{ cases: lateOnly("pll") }, /takes you ([\d.]+) s/, /begun within ([\d.]+) s/, null],
+        [{ cases: seenLate }, /need ([\d.]+) s/, /(?:within|stop over) ([\d.]+) s/, null],
+        [{ cases: lateOnly("oll") }, /need ([\d.]+) s/, /stop over ([\d.]+) s/, null],
+        [{ cases: lateOnly("pll") }, /need ([\d.]+) s/, /begun within ([\d.]+) s/, null],
         [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
-        [{ detours: true }, /takes (\d+) moves/, /At most (\d+) moves/, null],
+        [{ detours: true }, /takes (\d+) turns/, /At most (\d+) turns/, null],
       ];
       for (const [plants, now, drill, after] of all)
         for (const seed of [3, 7]) {
@@ -335,7 +335,7 @@ describe("the plan", () => {
     expect(countBlock(b, { attempts: [], solves: [], drill: () => [...tries, { ms: 2300, wrong: false }, { ms: 2100, wrong: false }] })).toEqual({ done: 8, passed: 6 });
     // the next day goes on from there
     const next = draftBlock("drill:pll:T", { rows: [], level: 12, history: [{ day: "2026-12-20", minutes: 30, level: 12, blocks: [{ ...b, done: 20, passed: 14 }] }] });
-    expect(next.spec).toEqual({ type: "drill", kind: "pll", name: "T", maxMs: 2200 });
+    expect(next.spec).toEqual({ type: "drill", kind: "pll", name: "T", maxMs: 2100 });
   });
   test(
     "a mark everybody passes is none: normal solves; few solves to go by: half as much again as the goal",
@@ -360,13 +360,13 @@ describe("the plan", () => {
     SLOW
   );
   test(
-    "the mark: on after two passed days, back after a poor one, else the same",
+    "the mark: on after a passed day, back after a poor one, else the same",
     () => {
       const rs = rows({ seed: 7, plants });
       const p = makePlan(input(rs));
       const markOf = (x: StoredPlan) => (x.blocks[1].spec as { maxMs: number }).maxMs;
       const next = (history: StoredPlan[]) => markOf(makePlan(input(rs, { history })));
-      expect(next([played(p, "2026-12-24", 12)])).toBe(markOf(p));
+      expect(next([played(p, "2026-12-24", 12)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-24", 12), played(p, "2026-12-25", 11)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-25", 1)])).toBeGreaterThan(markOf(p));
       expect(next([played(p, "2026-12-25", 6)])).toBe(markOf(p));
@@ -391,7 +391,8 @@ describe("the plan", () => {
       const second = long([]);
       expect(long([played(makePlan(input(rs, { minutes: 45 })), "2026-12-25", 8)])).not.toBe(second);
       const other = { ...p, blocks: p.blocks.map((b, i) => (i === 0 ? { ...b, skill: all[1].skill } : b)) };
-      const stays = all[1].reachMs >= all[0].reachMs * 0.6;
+      // begun yesterday: in its first week it stays down to 40 %
+      const stays = all[1].reachMs >= all[0].reachMs * 0.4;
       expect(makePlan(input(rs, { history: [played(other, "2026-12-25", 8)] })).blocks[0].skill).toBe(stays ? all[1].skill : all[0].skill);
     },
     SLOW
@@ -402,7 +403,7 @@ describe("the plan", () => {
       const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });
       const history: StoredPlan[] = [];
       const focus = Array.from({ length: 30 }, (_, i) => {
-        const day = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+        const day = new Date(Date.UTC(2026, 10, 28 + i)).toISOString().slice(0, 10);
         const p = makePlan(input(rs, { day, history }));
         history.push(played(p, day, 5));
         return p.blocks[0].skill;
@@ -485,7 +486,7 @@ describe("progress", () => {
   test("crosses are judged against the shortest way, and following a piece by its answer", () => {
     const d = draftBlock("cross", { rows: [], level: 12, history: [] });
     expect(d.spec.type === "cross" && d.spec.maxMoves - d.spec.level).toBe(1);
-    expect(d.goal).toContain("at most one move more than the shortest way");
+    expect(d.goal).toContain("at most one turn more than the shortest way");
     for (const [skill, type] of [["first-corner", "cross-corner"], ["first-edge", "cross-edge"]] as const) {
       const b = draftBlock(skill, { rows: [], level: 12, history: [] });
       expect(b.spec).toEqual({ type, level: 3, bottom: b.spec.type === type ? b.spec.bottom : "" });
@@ -495,15 +496,16 @@ describe("progress", () => {
       expect(countBlock(block({ target: 9, spec }), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
     }
   });
-  test("the first pair goes one step back when it was too hard, and up again", () => {
+  test("the first pair is practised at the step the cross trainer is at", () => {
     const pairs = draftBlock("first-pair", { rows: [], level: 12, history: [] });
     expect(pairs.spec.type).toBe("cross-pair");
-    const day = (n: number, over: Partial<StoredBlock>): StoredPlan => ({ day: `2026-01-0${n}`, blocks: [block({ skill: "first-pair", target: 10, need: 7, ...over })] }) as unknown as StoredPlan;
-    const next = (...history: StoredPlan[]) => draftBlock("first-pair", { rows: [], level: 12, history }).spec;
-    const pair = { type: "cross-pair" as const, level: 2, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 };
-    expect(next(day(1, { spec: pair, done: 10, passed: 2 })).type).toBe("cross-edge");
-    expect(next(day(1, { spec: { ...pair, level: 5 }, done: 10, passed: 2 })).type).toBe("cross-pair");
-    expect(next(day(1, { spec: { type: "cross-edge", level: 3, bottom: "U" }, done: 10, passed: 2 })).type).toBe("cross-corner");
+    // where the solver is, the trainer's own rule says (crossTraining/climbNow.test)
+    const at = (type: "cross-corner" | "cross-edge" | "cross-pair", length: number | null) => draftBlock("first-pair", { rows: [], level: 12, history: [], climb: { type, length } });
+    expect(at("cross-corner", 3).spec).toMatchObject({ type: "cross-corner", level: 3 });
+    expect(at("cross-edge", 5).spec).toMatchObject({ type: "cross-edge", level: 5 });
+    // mixed in the trainer; a block has one length
+    expect(at("cross-edge", null).spec).toMatchObject({ type: "cross-edge", level: 6 });
+    expect(at("cross-pair", 3).spec).toMatchObject({ type: "cross-pair", level: 4 });
   });
   test("cross and first pair: as the trainer judges it, each attempt once", () => {
     const b = block({ target: 9, spec: { type: "cross-pair", level: 3, bottom: "U", maxPauseMs: 500, maxWaitMs: 900 } });

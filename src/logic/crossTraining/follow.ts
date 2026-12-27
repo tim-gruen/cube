@@ -16,7 +16,9 @@
  * and it works with closed eyes. A guess is right about once in five.
  *
  * A cross's last turn that goes too far and is put back is no answer: a turn of
- * the same face within SLIP_MS.
+ * the same face within SLIP_MS. That fast it may also be the answer of somebody
+ * who knew the place all along ("turn any side"): it was one when another face
+ * comes next.
  *
  * WHICH PIECE. The easiest shortest cross is what the solver will most likely
  * turn. To begin with: a corner this cross moves once or not at all. Later: the
@@ -39,7 +41,7 @@ export const FOLLOW_TYPES: readonly TrainerType[] = ["cross-corner", "cross-edge
 export const follows = (type: TrainerType): boolean => FOLLOW_TYPES.includes(type);
 /** Up to this cross length the piece is one that hardly moves. */
 export const NEAR_UP_TO = 3;
-export const SLIP_MS = 400;
+export const SLIP_MS = 250;
 
 const SLOTS: readonly F2LSlot[] = ["FR", "FL", "BL", "BR"];
 /** Places in cubecore's order (Kociemba's); the top four of each in the order a U turn moves them. */
@@ -204,7 +206,8 @@ export function readFollowing(moves: readonly Turn[], caseState: State, frame: F
     const next = applyMoves(state, move);
     if (crossTurns !== null && move[0] !== top) {
       const last = moves[crossTurns - 1];
-      if (quarters === 0 && last.move[0] === move[0] && timestamp - last.timestamp <= SLIP_MS) crossTurns = null;
+      const putBack = !moves[i + 1] || moves[i + 1].move[0] === move[0];
+      if (quarters === 0 && last.move[0] === move[0] && timestamp - last.timestamp <= SLIP_MS && putBack) crossTurns = null;
       else {
         const places: readonly string[] = (follow.asked === "corner" ? CORNER_PLACES : EDGE_PLACES).slice(0, 4);
         const low = !places.includes(place);

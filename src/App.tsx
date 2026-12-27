@@ -37,6 +37,8 @@ const SettingsPage = lazyPage(() => import("./pages/SettingsPage"));
 const DebugPage = lazyPage(() => import("./pages/DebugPage"));
 // The read-only preview a share link opens (#s=…) — loaded only when there is one.
 const SharedSolveView = lazy(() => import("./components/SharedSolveView"));
+// What stands between two blocks of the coach's session, over any page.
+const SessionMoment = lazy(() => import("./components/coach/SessionMoment"));
 
 type Page = "solve" | "coach" | "checkup" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
 /** The trainer page is entered as "cross" or as "steps" (services/trainerEntry). */
@@ -100,7 +102,11 @@ export default function App() {
     []
   );
   const openPage = (t: Tab) => {
-    if (t === "cross" || t === "steps") setTrainerEntry(t);
+    if (t === "cross" || t === "steps") {
+      setTrainerEntry(t);
+      // what it was last opened for is over
+      setTrainerRequest(null);
+    }
     setTab(t);
   };
   useEffect(() => onOpenTab((t) => openPage((t === "trainer" ? "cross" : t) as Tab)), []);
@@ -117,6 +123,18 @@ export default function App() {
   );
   // The pages of every day, so that they open at once and don't need the server any more.
   useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, TrainingPage, loadSolveAnalysis, loadStatsChart, { load: () => import("./services/dbBackup") }]), []);
+  // today's plan, before anybody asks for it: one coach, the same on every page
+  useEffect(() => {
+    let stop = () => {};
+    let gone = false;
+    void import("./services/planAhead").then((m) => {
+      if (!gone) stop = m.planAhead();
+    }, () => undefined);
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, []);
   useWakeLock();
   const { state: sharedSolve, close: closeSharedSolve } = useSharedSolve();
 
@@ -152,6 +170,9 @@ export default function App() {
         </Suspense>
         </PageBoundary>
 
+        <Suspense fallback={null}>
+          <SessionMoment />
+        </Suspense>
         {sharedSolve && (
           <Suspense fallback={null}>
             <SharedSolveView state={sharedSolve} onClose={closeSharedSolve} />

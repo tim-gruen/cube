@@ -1,0 +1,163 @@
+import { expect, test } from "bun:test";
+import "../../testSetup";
+import { isRound, roundTurn } from "./roundTurn";
+import { EASIER_FROM, choicesFor, endText, guessAfter, guessText, leftInRound, lostIn, nextBlock, roundNow, roundsOf, questionAfter, reachedText, spentMs, stepNow, toldAbout, warmUp } from "./session";
+import { draftBlock, goalText, stepSpec } from "./plan";
+import { skillOf } from "../practice/howTo";
+import type { BlockSpec, SkillId, StoredBlock, StoredPlan } from "./types";
+
+const MIN = 60_000;
+const block = (x: Partial<StoredBlock>): StoredBlock => ({ id: "d", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "", goal: "", target: 12, need: 8, minutes: 13, spec: { type: "lookahead" }, startedAt: null, done: 0, passed: 0, ...x });
+const drill = block({});
+const solves = block({ id: "s", skill: "solves:f2l_flow", title: "15 timed solves", target: 15, need: 11, spec: { type: "solves", mark: "f2l_flow", maxMs: 700 } });
+const second = block({ id: "z", skill: "recog:pll", title: "25 PLLs to recognise", target: 25, minutes: 6, spec: { type: "recog", kind: "pll", bottom: "U", maxMs: 900 } });
+const plan = (blocks: StoredBlock[], x: Partial<StoredPlan> = {}): StoredPlan => ({ day: "2026-12-27", minutes: 45, level: 12, blocks, ...x });
+const did = (b: StoredBlock, passed: number, done = b.target): StoredBlock => ({ ...b, startedAt: 1, lastAt: 2, done, passed });
+
+test("the order: warm-up, drill, solves, and the second drill only while there is time", () => {
+  const warm = warmUp(plan([]));
+  const p = plan([warm, drill, solves, second]);
+  expect(nextBlock(p, 0)!.id).toBe(warm.id);
+  expect(nextBlock(plan([did(warm, 3), drill, solves, second]), 3 * MIN)!.id).toBe("d");
+  // what is under way comes first; of a drill and its solves the one whose share of the round is open
+  const [plainSolves, going] = [{ ...solves, spec: { type: "solves", mark: "any", maxMs: 0 } } as StoredBlock, { ...drill, startedAt: 5, done: 3 }];
+  expect(nextBlock(plan([warm, going, plainSolves]), 0)!.id).toBe("d");
+  const late = plan([did(warm, 3), did(drill, 8), did(solves, 9), second]);
+  expect(nextBlock(late, 40 * MIN)!.id).toBe("z");
+  expect(nextBlock(late, 43 * MIN)).toBeNull();
+  // the drill of the day is never dropped for time
+  expect(nextBlock(plan([did(warm, 3), drill]), 90 * MIN)!.id).toBe("d");
+});
+
+test("a drill and its solves alternate in short rounds, and the counts alone say whose turn it is", () => {
+  const [d, s] = [block({ target: 12 }), { ...solves, target: 15 }];
+  const turns: string[] = [];
+  for (let k = 0; k < 40; k++) {
+    const now = roundNow([d, s]);
+    if (!now) break;
+    if (turns.at(-1)?.[0] !== now.id) turns.push(`${now.id}${leftInRound([d, s], now)}`);
+    now.done++;
+  }
+  expect(turns).toEqual(["d4", "s5", "d4", "s5", "d4", "s5"]);
+  // an algorithm is a step of its own in a solve too
+  expect(roundsOf(plan([{ ...drill, skill: "drill:pll:T" }, { ...solves, spec: { type: "solves", mark: "any", maxMs: 0 } }]))).toBeNull();
+});
+
+test("time practised leaves breaks out", () => {
+  const p = plan([did(drill, 8), did(solves, 9)].map((b, k) => ({ ...b, startedAt: [0, 100][k] * MIN, lastAt: [10, 112][k] * MIN })));
+  expect(spentMs(p, 0, 113 * MIN)).toBe(23 * MIN);
+  expect(spentMs(p, 0, 200 * MIN)).toBe(22 * MIN);
+});
+
+/** Share of blocks of `n` tries in which the exercise is changed. */
+function changes(rate: number, n: number, dir: "easier" | "harder", grows = false): number {
+  let seed = 7;
+  const random = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646;
+  let hits = 0;
+  const RUNS = 4000;
+  for (let r = 0; r < RUNS; r++)
+    for (let done = 1, passed = 0; done <= n; done++) {
+      if (random() < rate) passed++;
+      const step = stepNow({ done, passed, left: n - done, grows });
+      if (step === dir) hits++;
+      if (step) break;
+    }
+  return hits / RUNS;
+}
+test("the exercise changes when the mark is clearly wrong, hardly when it fits, never on a few tries", () => {
+  for (let done = 0; done < EASIER_FROM; done++) expect([stepNow({ done, passed: 0, left: 20 }), stepNow({ done, passed: done, left: 20 })]).toEqual([null, null]);
+  expect(stepNow({ done: 10, passed: 0, left: 3 })).toBeNull();
+  // the mark fits: 6 in 10 is asked, 7 in 10 is what a passed block looks like
+  expect(changes(0.6, 20, "easier")).toBeLessThan(0.08);
+  expect(changes(0.6, 20, "harder")).toBeLessThan(0.02);
+  expect(changes(0.7, 20, "easier")).toBeLessThan(0.025);
+  expect(changes(0.7, 20, "harder")).toBeLessThan(0.04);
+  // still in reach: rarely
+  expect(changes(0.5, 20, "easier")).toBeLessThan(0.25);
+  // short crosses grow sooner: rarely when the mark just fits, nearly always when it is easy
+  const grow = (p: number) => changes(p, 20, "harder", true);
+  expect(grow(0.6)).toBeLessThan(0.3);
+  expect(grow(0.9)).toBeGreaterThan(0.9);
+  // clearly wrong
+  expect(changes(0.2, 20, "easier")).toBeGreaterThan(0.85);
+  expect(changes(0.97, 20, "harder")).toBeGreaterThan(0.7);
+});
+
+test("a step moves one thing, and what is asked is said the same way as in the plan", () => {
+  const skills: SkillId[] = ["cross", "first-pair", "two-pairs", "slots:all", "slots:moves", "slots:BR+BL", "recog:pll", "drill:pll:T", "fix:pll:T"];
+  for (const s of skills) {
+    const b = draftBlock(s, { rows: [], level: 12, history: [] }, true);
+    // (an algorithm finds its mark first)
+    if (!(b.spec.type === "drill" && b.spec.first)) expect(b.goal).toBe(goalText(b.spec, b));
+    expect(b.goal.length).toBeGreaterThan(10);
+  }
+  const cross = draftBlock("cross", { rows: [], level: 12, history: [] }).spec;
+  expect(cross).toMatchObject({ level: 5, maxPauseMs: 600 });
+  expect(stepSpec(cross, "easier", 12)).toMatchObject({ spec: { level: 4, maxPauseMs: 600 }, words: "the crosses are one turn shorter" });
+  // length first, then time
+  expect(stepSpec(cross, "harder", 12)).toMatchObject({ spec: { level: 6, maxPauseMs: 600 }, words: "the crosses are one turn longer" });
+  expect(stepSpec({ ...cross, level: 6 } as BlockSpec, "harder", 12)).toMatchObject({ spec: { level: 6, maxPauseMs: 500 }, words: "a stop may last 0.5 s" });
+  // timed solves are the test, the lookahead drill has its own beat, a slow drill has no mark
+  expect([solves.spec, drill.spec, draftBlock("fix:pll:T", { rows: [], level: 12, history: [] }).spec].map((x) => stepSpec(x, "easier", 12))).toEqual([null, null, null]);
+});
+
+test("the question: once, after the day's drill, only when enough went wrong and an answer changes something", () => {
+  const p = plan([did(drill, 6), solves], { session: { startedAt: 0 } });
+  const [d] = p.blocks;
+  expect(questionAfter(d, p, [])!.map((c) => c.id)).toEqual(["search", "way", "hands"]);
+  expect(questionAfter(did(drill, 10), plan([did(drill, 10)], { session: { startedAt: 0 } }), [])).toBeNull();
+  expect(questionAfter(d, { ...p, session: { startedAt: 0, asked: "d" } }, [])).toBeNull();
+  expect(questionAfter(did(solves, 2), p, [])).toBeNull();
+  const said = (day: string): StoredPlan => ({ ...p, day, session: { startedAt: 0, asked: "d", answer: { skill: "lookahead", id: "hands" } } });
+  expect(questionAfter(d, p, [said("2026-12-25")])).toBeNull();
+  expect(questionAfter(d, p, [said("2026-12-19")])).not.toBeNull();
+  // an answer holds for a week, and leads to an exercise the app has
+  expect(toldAbout("lookahead", [said("2026-12-21")], "2026-12-27")?.how).toEqual({ id: "f2l-speed" });
+  expect(toldAbout("lookahead", [said("2026-12-10")], "2026-12-27")).toBeNull();
+  for (const s of ["lookahead", "first-pair", "two-pairs", "cross", "recog:oll", "recog:pll"] as const) for (const c of choicesFor(s)!) if (c.how) expect(skillOf(c.how)).not.toBeNull();
+  expect(choicesFor("drill:pll:T")).toBeNull();
+});
+
+test("what was reached and the end, in at most three sentences", () => {
+  expect(reachedText(did(second, 17))).toBe("17 of 25 PLLs started within 0.9 s.");
+  // of a changed block the part since
+  expect(reachedText({ ...did(second, 16), changed: { at: 1, done: 8, passed: 2, harder: false, said: "" } })).toBe("14 of 17 PLLs started within 0.9 s.");
+  const p = plan([did(warmUp(plan([])), 3), did(drill, 8), did(solves, 5)], { session: { startedAt: 0 } });
+  const end = endText(p, 28 * MIN, plan([drill, solves]));
+  expect(end[0]).toBe("You did 12 F2Ls and 15 timed solves in 28 minutes.");
+  expect(end[1]).toBe("In the drill it works, in a solve not yet: 5 of 15 solves without a wait over 1.0 s before a pair.");
+  expect(end[2]).toBe("Next time: the same once more.");
+  expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: 25 PLLs to recognise, then 15 timed solves.");
+  expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
+  // stopped after four tries: nothing learned from four
+  expect(endText(plan([did(drill, 1, 4), solves]), 4 * MIN, null)).toEqual(["You did 4 of 12 F2Ls."]);
+});
+
+test("the guess: once, before the result of the solves, and the answer is what was measured", () => {
+  const lost = { cross: 100, f2l: 1400, oll: 1300, pll: 200 };
+  const p = plan([did(drill, 10), did(solves, 9)], { session: { startedAt: 0 } });
+  expect(guessAfter(p.blocks[1], p, [], lost)).toBe(true);
+  expect(guessAfter(p.blocks[0], p, [], lost)).toBe(false);
+  expect(guessAfter(p.blocks[1], { ...p, session: { startedAt: 0, asked: "d" } }, [], lost)).toBe(false);
+  // mostly skipped: not wanted
+  const skipped = Array.from({ length: 6 }, (_, k): StoredPlan => ({ ...p, day: `2026-12-1${k}`, session: { startedAt: 0, guess: { said: k < 2 ? "f2l" : null, was: "f2l" } } }));
+  expect(guessAfter(p.blocks[1], p, skipped, lost)).toBe(false);
+  expect(guessText("f2l", lost, 12)).toBe("You noticed it: F2L took 1.4 s a solve more than sub-12 needs.");
+  expect(guessText("oll", lost, 12)).toStartWith("Close: ");
+  expect(guessText("pll", lost, 12)).toBe("It was F2L: 1.4 s a solve more than sub-12 needs. The PLL: 0.2 s over.");
+  expect(lostIn([], 12)).toBeNull();
+});
+
+test("one side all the way round: four the same way, not too slowly, not at once", () => {
+  const play = (moves: string[], step = 200, from = 1000) => {
+    const r = roundTurn(0);
+    return moves.map((m, i) => isRound(r.push(m, from + i * step)));
+  };
+  expect(play(["R", "R", "R", "R"])).toEqual([false, false, false, true]);
+  expect(play(["R", "R'", "R", "R", "R", "R"]).at(-1)).toBe(true);
+  expect(play(["R", "R", "R", "R'"]).some(Boolean)).toBe(false);
+  expect(play(["U", "R", "U", "R", "U", "R"]).some(Boolean)).toBe(false);
+  expect(play(["R", "R", "R", "R"], 1600).some(Boolean)).toBe(false);
+  // turned on from the last solve
+  expect(play(["U", "U", "U", "U"], 150, 100).some(Boolean)).toBe(false);
+});

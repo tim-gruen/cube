@@ -17,6 +17,7 @@
  */
 
 import type { TrainerType } from "../../types/trainer";
+import { trainerById } from "../trainerCatalog";
 import type { AutoStep, Step } from "./progression";
 
 export const CLIMB: readonly TrainerType[] = ["cross-corner", "cross-edge", "cross-pair", "cross-pairs"];
@@ -28,6 +29,12 @@ export function climbTo(type: TrainerType, steps: readonly Step[], index: number
   if (change === 1 && index === steps.length - 1) return CLIMB[at + 1] ?? null;
   if (change === -1 && index === 0) return CLIMB[at - 1] ?? null;
   return null;
+}
+
+/** Its name in a sentence: "cross + corner and edge". */
+export function exerciseBeside(type: TrainerType, steps: readonly Step[], index: number, change: 1 | -1): string | null {
+  const to = climbTo(type, steps, index, change);
+  return to && trainerById(to)!.label.toLowerCase();
 }
 
 /** Arriving there: where it was left, counted afresh. */

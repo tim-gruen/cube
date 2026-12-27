@@ -126,6 +126,8 @@ export type SkillId =
   | "two-pairs"
   | "lookahead"
   | `slots:${string}`
+  /** F2L cases without a good solution, mixed, back over the days (logic/f2lDrills/schedule). */
+  | "f2l-cases"
   | `drill:${string}`
   /** An algorithm that goes wrong: at any speed, only without a mistake. */
   | `fix:${string}`
@@ -167,6 +169,8 @@ export type BlockSpec =
   | { type: "cross-edge"; level: number; bottom: string }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** Single pairs, asked without the way: right in the fewest turns, without help. */
+  | { type: "f2l-cases"; bottom: string }
   /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */
   | { type: "lookahead"; step?: Step }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
@@ -188,6 +192,8 @@ export interface StoredBlock {
   part: PartId | null;
   title: string;
   why: string;
+  /** Why this today, where that is not just the weakness: said before `why`. */
+  intro?: string;
   /** How to practise it (practice/howTo). Absent: a plan from before there was one; refOf(skill) then. */
   how?: PracticeRef;
   goal: string;
@@ -200,11 +206,39 @@ export interface StoredBlock {
   startedAt: number | null;
   /** Drill blocks: attempts each algorithm of the case had at the start. */
   base?: Record<string, number>;
+  /** Made one step easier or harder in the middle (coach/session). `done`, `passed`: the tries under the mark before; `said`: the sentence. */
+  changed?: { at: number; done: number; passed: number; harder: boolean; said: string };
+  /** Five tries to see whether it still works without practice (coach/kept). */
+  test?: true;
+  /** Its first tries (up to FIRST_TRIES): what was there before today's practice, kept apart from what today added. */
+  first?: { done: number; passed: number };
   /** When the count last moved (epoch ms): a block being practised goes on past the end of the day. */
   lastAt?: number;
   /** The last count (kept when the plan is over: the history reads it). */
   done: number;
   passed: number;
+}
+
+/** What stopped the solver, in their own words (coach/session choicesFor). Stored: keep the ids. */
+export type StopAnswer = "search" | "way" | "hands" | "forgot" | "unfinished" | "case" | "top";
+
+/** The parts one can tell apart while solving. */
+export const GUESS_STAGES = ["cross", "f2l", "oll", "pll"] as const;
+export type GuessStage = (typeof GUESS_STAGES)[number];
+
+/** Today's practice as one session. Absent: its blocks were started one by one. */
+export interface StoredSession {
+  /** Epoch ms. */
+  startedAt: number;
+  /** All done, or stopped by the user. */
+  endedAt?: number;
+  /** Id of the block that was asked about, answered or not. */
+  asked?: string;
+  answer?: { skill: SkillId; id: StopAnswer };
+  /** Asked before the result which part cost the most: what was said (null: skipped), and what the cube measured. */
+  guess?: { said: GuessStage | null; was: GuessStage };
+  /** The block whose turn it is while a drill and its solves alternate. */
+  on?: string;
 }
 
 export interface StoredPlan {
@@ -214,6 +248,7 @@ export interface StoredPlan {
   level: Level;
   /** Only blocks the user started from a piece of advice: the day's own plan is still to be made. */
   own?: true;
+  session?: StoredSession;
   blocks: StoredBlock[];
 }
 export const PLAN_MINUTES = [15, 30, 45] as const;
@@ -231,5 +266,7 @@ export interface PracticeBlock {
   target: number;
   done: number;
   passed: number;
+  /** The exercise was just made easier or harder: said until the next try. */
+  note?: string;
   open: () => void;
 }

@@ -4,8 +4,10 @@ import { FRAMES, applyMoves, parseAlg, view } from "@wodzik/cubecore/core";
 import { rawOfAttempt, rowOf } from "../logic/f2lPatterns/rows";
 import { syntheticF2ls } from "../testing/syntheticF2l";
 import { syntheticHistory } from "../testing/syntheticHistory";
+import { computeFacts, boundariesOf } from "../logic/insights/facts";
+import { takeawayOf } from "../logic/insights/takeaway";
 import { maskOf } from "../logic/example/stops";
-import { choiceMoments, lookAt, momentsFor, sideBySide, solveToLookAt } from "./exampleSolve";
+import { choiceMoments, lookAt, momentsFor, sideBySide } from "./exampleSolve";
 
 setDefaultTimeout(120_000);
 const h = syntheticHistory({ solves: 30, seed: 3, days: 3, endAt: Date.UTC(2026, 11, 26, 11), plants: { pairWaitMs: 450 } });
@@ -32,11 +34,33 @@ describe("moments of the user's own solves", () => {
   test("a weakness without a moment to look at: nothing", async () => {
     expect(await momentsFor({ how: { id: "case-slow", kind: "pll", name: "T" } as never, part: "pll_exec" })).toEqual([]);
   });
-  test("the solve that shows it best, two or three stops in their order", async () => {
-    const look = (await solveToLookAt({ how: { id: "f2l-pauses" }, part: "f2l_wait" }))!;
-    expect(look.stops.length).toBeWithin(2, 4);
-    expect(look.stops.some((s) => s.kind === "wait")).toBe(true);
-    expect(look.stops.map((s) => s.n)).toEqual(look.stops.map((s) => s.n).sort((a, b) => a - b));
+  test("every weakness that has a moment: only its own kind, a solve each", async () => {
+    for (const [id, kind] of [["cross-stops", "cross-stop"], ["cross-moves", "cross"], ["first-pair", "wait"], ["oll-before", "before-oll"], ["oll-see", "oll"], ["pll-see", "pll"], ["auf-last", "last"]] as const) {
+      const ms = await momentsFor({ how: { id }, part: null });
+      expect(ms.every((m) => m.kind === kind)).toBe(true);
+      expect(ms.length === 0 || ms.length === 2 || ms.length === 3).toBe(true);
+      // the made-up solver stops in crosses, takes long ones and looks at OLLs
+      if (id === "cross-moves" || id === "oll-see") expect(ms.length).toBeGreaterThan(1);
+    }
+  });
+  test("going through a solve begins with what its analysis says", async () => {
+    let own = 0;
+    for (const record of h.solves.slice(-12)) {
+      const bs = boundariesOf(record);
+      const facts = computeFacts(record, bs)!;
+      const t = takeawayOf({ rec: record, facts, baselines: null, level: 12, boundaries: bs })!;
+      const look = await lookAt(record, t);
+      expect(look.stops.length).toBeLessThanOrEqual(3);
+      expect(new Set(look.stops.map((s) => s.n)).size).toBeGreaterThanOrEqual(look.stops.length - 1);
+      if (t.id === "clean") continue;
+      const first = look.stops[0];
+      if (t.what.startsWith("You ")) expect(first.title).toBe(t.what);
+      if (first.kind === "own") own++;
+      expect(parseAlg(first.show.tokens.join(" "))).toHaveLength(first.show.tokens.length);
+      const steps = first.show.steps ?? [];
+      expect(steps.every((s, i) => s.to > s.from && s.to <= first.show.tokens.length && s.from >= (steps[i - 1]?.to ?? 0))).toBe(true);
+    }
+    expect(own).toBeLessThan(12);
   });
   test("called off", async () => {
     const c = new AbortController();

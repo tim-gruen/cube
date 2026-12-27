@@ -1,16 +1,20 @@
 /**
- * Today's plan: a short list and one button, which always starts (or goes on
- * with) the next block. The reason is given only for that one, and for a case
- * to learn, which has nothing to do with the weakness of the day. Another block
- * can be started from its row; nothing has to be ticked off.
+ * Today's plan: a short list and one button. It starts the session, which then
+ * leads from block to block by itself (services/session), or goes on with it.
+ * The reason is given only for the block that is next, and for a case to
+ * learn, which has nothing to do with the weakness of the day. Another one can
+ * be started from its row; nothing has to be ticked off.
  */
 
 import { useState } from "react";
+import { nextBlock, spentMs } from "../../logic/coach/session";
 import { Check } from "lucide-react";
 import { isDone, isPassed } from "../../logic/coach/progress";
 import { PLAN_MINUTES, type StoredBlock, type StoredPlan } from "../../logic/coach/types";
 import { setMinutes, startBlock } from "../../services/coachPlan";
+import { sessionState, startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
+import { useVoice } from "../../hooks/useVoice";
 import { howOf, practiceKey } from "../../logic/practice/howTo";
 import { HowTo } from "../practice/HowTo";
 import { PRIMARY, QUIET, Section } from "./parts";
@@ -33,20 +37,32 @@ function Count({ b }: { b: StoredBlock }) {
   );
 }
 
+/** The one switch for what is said out loud, anywhere on the site. */
+function Voice() {
+  const { on, set, hasVoice } = useVoice();
+  return (
+    <label className="flex min-h-10 cursor-pointer items-center gap-3 self-start text-[15px] text-gray-300 hover:text-gray-100">
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} className="size-5 accent-gray-100" />
+      {hasVoice ? "Tell me the result out loud after each try" : "Play a sound for the result of each solve"}
+    </label>
+  );
+}
+
 export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<string, string> }) {
   const [opening, setOpening] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const running = plan.blocks.filter((b) => b.startedAt !== null && !isDone(b)).sort((a, b) => b.startedAt! - a.startedAt!)[0];
-  const next = running ?? plan.blocks.find((b) => !isDone(b));
+  const now = Date.now();
+  const next = nextBlock(plan, plan.session ? spentMs(plan, plan.session.startedAt, now) : 0);
+  const state = sessionState(plan);
   const starter = plan.blocks.length === 1 && plan.blocks[0].skill === "solves";
-  const start = (b: StoredBlock) => {
-    setOpening(b.id);
+  const open = (id: string, how: () => Promise<void>) => {
+    setOpening(id);
     setFailed(false);
-    startBlock(b.id)
+    how()
       .catch(() => setFailed(true))
       .finally(() => setOpening(null));
   };
-  const short = (b: StoredBlock) => b.title.split(",")[0];
+  const start = (b: StoredBlock) => open(b.id, () => startBlock(b.id));
   return (
     <Section
       title="Today"
@@ -70,15 +86,16 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
               <div className={`flex min-w-0 flex-col gap-0.5 ${on ? "flex-1" : ""}`}>
                 <span className={`text-lg leading-snug ${on ? "font-semibold text-white" : isDone(b) ? "text-gray-400" : "text-gray-200"}`}>{b.title}</span>
                 {!isDone(b) && <span className="text-[15px] text-gray-400">{b.goal}.</span>}
-                {(on || (b.skill.startsWith("learn:") && !isDone(b))) && b.why && <span className="text-[15px] text-gray-400">{whys.get(practiceKey(b)) ?? b.why}</span>}
+                {(on || (b.skill.startsWith("learn:") && !isDone(b))) && (b.intro || b.why) && <span className="text-[15px] text-gray-400">{[b.intro, whys.get(practiceKey(b)) ?? b.why].filter(Boolean).join(" ")}</span>}
                 <span className="text-[15px]">
                   <Count b={b} />
                 </span>
                 {on && (
-                  <button className={`${PRIMARY} mt-3 self-start max-sm:self-stretch`} onClick={() => start(b)} disabled={opening !== null}>
-                    {opening === b.id ? "Opening" : b.startedAt === null ? `Start ${short(b)}` : `Go on with ${short(b)}`}
+                  <button className={`${PRIMARY} mt-3 self-start max-sm:self-stretch`} onClick={() => open(b.id, startSession)} disabled={opening !== null}>
+                    {opening === b.id ? "Opening" : state === "new" ? "Start today's session" : "Go on with today's session"}
                   </button>
                 )}
+                {on && state === "new" && !starter && <span className="mt-1 text-[15px] text-gray-400">It begins with a short warm-up and leads you from one exercise to the next. Your hands can stay on the cube.</span>}
                 {on && howOf(b) && (
                   <div className="mt-1">
                     <HowTo how={howOf(b)!} planned />
@@ -102,6 +119,7 @@ export function Today({ plan, whys }: { plan: StoredPlan; whys: ReadonlyMap<stri
           </button>
         </div>
       )}
+      <Voice />
       {failed && <p className="text-[15px] text-gray-200">That could not be opened. Try once more, or start another block.</p>}
     </Section>
   );
