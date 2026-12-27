@@ -60,7 +60,7 @@ export function HoldLabel({ frame, title, turn = false, known = false }: { frame
   const text = holdText(frame);
   if (known && !now) return <div className="flex min-h-11 items-center text-[18px] text-gray-300">{title && <p data-testid="hold">{title}</p>}</div>;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-11" data-testid="hold">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-11" data-testid="hold" data-now="hold">
       <HoldPicture frame={frame} />
       <p className={now ? "text-[22px] font-semibold text-white" : "text-[18px] text-gray-300"}>{title || now ? `${title ?? "Turn the cube"}: ${text.toLowerCase()}` : text}</p>
       {wrong && (

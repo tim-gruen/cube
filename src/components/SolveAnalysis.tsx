@@ -805,7 +805,7 @@ export function SolveAnalysis({
           <div className={`sticky top-0 z-10 flex shrink-0 flex-col gap-2 bg-gray-900 p-4 sm:self-start sm:p-6 ${comparing ? "sm:w-[46rem]" : "sm:w-[25rem]"} sm:transition-[width] sm:duration-300 sm:ease-out`}>
             {/* Compare (desktop): the replay and the step's alternative side by side, on one grid (analysis/StepCompare). */}
             <div className={`w-full ${comparing ? COMPARE_GRID : "grid grid-cols-1"}`}>
-              <div ref={replayBoxRef} className={`w-full overflow-hidden ${comparing ? `sm:aspect-square ${COMPARE_REPLAY_CELL}` : "h-40 sm:h-[clamp(14rem,40vh,22rem)]"}`}>
+              <div ref={replayBoxRef} data-now="replay" className={`w-full overflow-hidden ${comparing ? `sm:aspect-square ${COMPARE_REPLAY_CELL}` : "h-40 sm:h-[clamp(14rem,40vh,22rem)]"}`}>
                 {cubeThere && <SolveReplay
                   ref={cubeRef}
                   record={record}
@@ -858,15 +858,17 @@ export function SolveAnalysis({
               <>
                 {what && (
                   <section>
-                    <p className="text-[22px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{what}</p>
+                    <p data-now="what" className="text-[22px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{what}</p>
                     {takeaway?.next && <p className="mt-2 text-[18px] leading-snug text-pretty text-gray-300">{takeaway.next}</p>}
                     {/* the replay stands at the place already; going through the solve begins with it */}
+                    <div data-now="do">
                     {span && !together && (
                       <button onClick={() => playMoment(Math.max(0, span.fromMs - 400), span.toMs + 400, takeaway!.unit)} className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
                         <Play size={16} fill="currentColor" aria-hidden /> Show me
                       </button>
                     )}
                     {together && <LookAtSolve record={record} takeaway={takeaway} className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white" />}
+                    </div>
                   </section>
                 )}
                 <AnalysisLine

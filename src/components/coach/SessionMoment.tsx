@@ -110,7 +110,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
       <div ref={box} role="dialog" aria-modal="true" aria-label="Today's session" tabIndex={-1} data-dialog onKeyDown={onKey} className="app-bg fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none">
-        <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite">
+        <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite" data-now="moment">
           {m.kind === "end" ? (
             <div className="flex max-w-3xl flex-col gap-5">
               {m.sentences.map((s, k) => (
@@ -146,7 +146,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
             </div>
           )}
           <div className="flex flex-col gap-3">
-            <button ref={button} className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={go}>
+            <button ref={button} data-now="go" className={`${PRIMARY} self-start max-sm:self-stretch`} onClick={go}>
               {main}
             </button>
             <Hint text={hint} turned={turned} />
