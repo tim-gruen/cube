@@ -14,16 +14,18 @@ import { QUIET } from "../coach/parts";
 
 const TWO_WEEKS = 14 * 86_400_000;
 
-/** `subject`: what was practised of the day's exercise so far; `proven`: the solves show a weakness. */
-export function CheckupLine({ subject, proven }: { subject: Practised | null; proven: boolean }) {
+/** `practised`: the newest first. The plan leaves an exercise that does not work before two weeks are over, so it need not be today's; `proven`: the solves show a weakness. */
+export function CheckupLine({ practised, proven }: { practised: readonly Practised[]; proven: boolean }) {
   useSyncExternalStore(onCheckup, checkupVersion);
   const run = runningCheckup();
+  const now = Date.now();
+  const stuck = practised.find((p) => p.stuck && now - p.since >= TWO_WEEKS && now - p.last < TWO_WEEKS);
   const begun = !!run?.trials.length;
   const minutes = `${minutesLeft(null)} minutes`;
   const line = begun
     ? `Your check-up is begun, about ${leftText(run)}.`
-    : subject?.stuck && Date.now() - subject.since >= TWO_WEEKS && checkupDue()
-      ? `Two weeks of this exercise, and no clear change. A check-up shows whether it is your hands or your eyes, in ${minutes}.`
+    : stuck && checkupDue()
+      ? `Two weeks without a clear change: is it your hands or your eyes? A check-up shows it, in ${minutes}.`
       : !proven && !latestCheckup()
         ? `Is it your hands or your eyes that hold you back? A check-up shows it, in ${minutes}.`
         : "";

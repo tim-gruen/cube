@@ -8,7 +8,7 @@ function site() {
   const entries: unknown[] = [null];
   let at = 0;
   const shown: P[] = [];
-  const is = { busy: false, dialog: false, closing: () => {} };
+  const is = { busy: false, dialog: false, closing: () => {}, view: false };
   const go = (to: number) => {
     if (to < 0 || to >= entries.length) return;
     at = to;
@@ -27,6 +27,7 @@ function site() {
     isPage: (x): x is P => x === "solve" || x === "coach" || x === "cross",
     show: (p) => void shown.push(p),
     busy: () => is.busy,
+    leaveView: () => is.view && !(is.view = false),
     closeDialog: () => {
       if (!is.dialog) return false;
       is.dialog = false;
@@ -115,6 +116,23 @@ describe("the browser's back button", () => {
     s.back();
     s.back();
     expect(s.shown.slice(2)).toEqual(["coach", "solve"]);
+  });
+
+  it("leaves a view inside the page first; forward goes on at once", () => {
+    const s = site();
+    s.pages.open("coach");
+    s.pages.open("cross");
+    s.back();
+    s.is.view = true;
+    s.back();
+    expect(s.shown).toEqual(["coach", "cross", "coach"]);
+    s.is.view = true;
+    s.forward();
+    expect(s.shown.at(-1)).toBe("cross");
+    s.is.view = false;
+    s.back();
+    s.back();
+    expect(s.shown.slice(-2)).toEqual(["coach", "solve"]);
   });
 
   it("leaves entries alone that are not its own", () => {

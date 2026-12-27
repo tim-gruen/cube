@@ -248,6 +248,11 @@
 
 /* ─── MoveSequenceDisplay ─── */
 
+/* In a session one page is a little longer than the window and the next is not: the scrollbar must not push everything aside. */
+html:has(.session-line) {
+  scrollbar-gutter: stable;
+}
+
 .scramble-card {
   @apply relative px-2 py-2;
 }
