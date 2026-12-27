@@ -116,6 +116,8 @@ test("two weeks in one sentence, and whether it held", () => {
   expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. That is too close to tell yet.");
   // "no change" only where one worth having would have shown
   expect(weeksText({ ...p, verdict: "noise", stuck: true })).toBe("One day on seeing the PLL: it was 1.2 s and is 1.1 s. No clear change yet.");
+  // a name of two letters is a name too
+  expect(weeksText({ ...p, skill: "alike:pll:Ja+Jb", name: "Ja or Jb perm" })).toBe("Day 1 on Ja or Jb perm. I compare after three evenings.");
   // a single case waits for itself, not for solves
   expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", days: 5, comes: 2 })).toBe("Day 5 on T perm. It has to come up 2 more times in your solves before I can compare.");
   // what the drill was for is what is told
