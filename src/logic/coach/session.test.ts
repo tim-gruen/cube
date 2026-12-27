@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import "../../testSetup";
 import { isRound, roundTurn } from "./roundTurn";
-import { EASIER_FROM, choicesFor, endText, guessAfter, guessText, leftInRound, lostIn, nextBlock, roundNow, roundsOf, questionAfter, reachedText, spentMs, stepNow, toldAbout, warmUp } from "./session";
+import { EASIER_FROM, choicesFor, endText, guessAfter, guessText, leftInRound, lessonDue, lostIn, nextBlock, roundNow, roundsOf, questionAfter, reachedText, spentMs, stepNow, toldAbout, warmUp } from "./session";
 import { draftBlock, goalText, stepSpec } from "./plan";
 import { skillOf } from "../practice/howTo";
 import type { BlockSpec, SkillId, StoredBlock, StoredPlan } from "./types";
@@ -160,4 +160,17 @@ test("one side all the way round: four the same way, not too slowly, not at once
   expect(play(["R", "R", "R", "R"], 1600).some(Boolean)).toBe(false);
   // turned on from the last solve
   expect(play(["U", "U", "U", "U"], 150, 100).some(Boolean)).toBe(false);
+});
+
+test("the subject is shown before its first try, once, and again after a week", () => {
+  const at = (day: string, skill: SkillId) => plan([did(drill, 8)], { day, session: { startedAt: 1, lesson: skill } });
+  const today = plan([warmUp(plan([])), drill, solves]);
+  expect(lessonDue(drill, today, [])).toBe(true);
+  expect(lessonDue(solves, today, [])).toBe(false);
+  expect(lessonDue({ ...drill, done: 1 }, today, [])).toBe(false);
+  expect(lessonDue(drill, { ...today, session: { startedAt: 1, lesson: "lookahead" } }, [])).toBe(false);
+  expect(lessonDue(drill, today, [at("2026-12-21", "lookahead")])).toBe(false);
+  expect(lessonDue(drill, today, [at("2026-12-20", "lookahead")])).toBe(true);
+  // another subject in between does not matter
+  expect(lessonDue(drill, today, [at("2026-12-26", "cross")])).toBe(true);
 });

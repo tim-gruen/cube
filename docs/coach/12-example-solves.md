@@ -29,10 +29,10 @@ A `Moment` has `title` ("Here you took front right. Back left was ready."), `tex
 | Component (`components/example/Look`) | Shows |
 |---|---|
 | `<Moments moments />` | One line a solve, and one button that opens them on the cube, one at a time. The caller puts the heading and passes `className` if this is the page's main button |
-| `<LookTogether weakness />` | "Go through it in your solves": today's subject in up to three of the newest solves. No button for a subject without moments. On the Coach page |
+| `<LookTogether weakness />` | "Go through it in your solves": today's subject in up to three of the newest solves. No button for a subject without moments. On the Coach page, under "Your patterns" |
 | `<LookAtSolve record takeaway />` | "Go through this solve". The one main button of an analysis |
 | `<LookAtChoices examples />` | "Go through F2Ls of yours". On the F2L patterns page, under the pattern about pair choice |
-| `<GoodSolve />` | "This went well", or nothing. Looks when it is shown. On the Coach page; made to be moved into a lesson |
+| `<GoThrough moments follow onClose />` | The same dialog at once, without a list or a click before it; `follow`: beginning on the cube in the hand. The opening of a session ([13](13-session.md)), which also says what `goodSolve` found when nothing is proven to have got better |
 
 All of them open the same dialog with the same words: moment 1 of 3, next moment, the whole solve. In the analysis "Show me" is gone where "Go through this solve" is there: the replay beside it stands at the place already, and the first moment says and shows the same thing with a better way. A solve that cannot be gone through (another method, a shared one) keeps "Show me".
 

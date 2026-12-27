@@ -233,6 +233,8 @@ export interface StoredSession {
   guess?: { said: GuessStage | null; was: GuessStage };
   /** The block whose turn it is while a drill and its solves alternate. */
   on?: string;
+  /** The day's subject was shown in the user's own solves, or what got better was said: not again for a week. */
+  lesson?: SkillId;
 }
 
 export interface StoredPlan {
@@ -242,6 +244,8 @@ export interface StoredPlan {
   level: Level;
   /** Only blocks the user started from a piece of advice: the day's own plan is still to be made. */
   own?: true;
+  /** The Solve page has offered the session: once a day is enough. */
+  offered?: true;
   session?: StoredSession;
   blocks: StoredBlock[];
 }

@@ -26,6 +26,8 @@ const nothing = () => undefined;
 const NO_KEYS = { next: nothing, back: nothing, toggle: nothing, start: nothing };
 
 interface FrameProps {
+  /** Begins on the cube in the hand. */
+  follow?: boolean;
   /** No player in it, and one underneath must not take the keys. */
   still?: boolean;
   title: string;
@@ -39,9 +41,9 @@ interface FrameProps {
   children: (onLine: (of: OnCube) => void, key: string) => React.ReactNode;
 }
 /** The dialog around it: header, one main button, and the way to the own cube. */
-function Frame({ still = false, title, count, onClose, back, next, onCube = null, children }: FrameProps) {
+function Frame({ follow = false, still = false, title, count, onClose, back, next, onCube = null, children }: FrameProps) {
   /** "shown": what the page is at, else the way that was picked on it. */
-  const [following, setFollowing] = useState<FollowRequest | "shown" | null>(null);
+  const [following, setFollowing] = useState<FollowRequest | "shown" | null>(follow ? "shown" : null);
   const [line, setLine] = useState<OnCube | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => onCube && requestOf(onCube), [onCube?.line]);
@@ -197,14 +199,15 @@ export function LookDialog({ record, look, onClose }: { record: SolveRecord; loo
   );
 }
 
-/** Moments of several solves, one at a time. */
-export function MomentsDialog({ moments, onClose }: { moments: readonly Moment[]; onClose: () => void }) {
+/** Moments of several solves, one at a time. `follow`: at once on the cube in the hand, for whoever has no hand for the mouse. */
+export function MomentsDialog({ moments, follow, onClose }: { moments: readonly Moment[]; follow?: boolean; onClose: () => void }) {
   const [at, setAt] = useState(0);
   const m = moments[at];
   if (!m) return null;
   const last = at + 1 >= moments.length;
   return (
     <Frame
+      follow={follow}
       title={m.timeMs === null ? `Your F2L of ${day(m.at)}` : solveTitle(m.at, m.timeMs)}
       count={moments.length > 1 ? `Moment ${at + 1} of ${moments.length}` : null}
       onClose={onClose}

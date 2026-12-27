@@ -5,13 +5,17 @@ import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
 import { answerQuestion, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
+import { setAttemptRunning } from "./attemptState";
+import { forgetLesson, lessonFor } from "./lesson";
+import { syntheticHistory } from "../testing/syntheticHistory";
 
 const cross: StoredBlock = { id: "x", skill: "cross", part: "cross", title: "20 crosses", why: "", goal: "No stop", target: 20, need: 16, minutes: 11, spec: { type: "cross", level: 5, bottom: "U", maxPauseMs: 500, maxMoves: 8 }, startedAt: null, done: 0, passed: 0 };
 const solves: StoredBlock = { ...cross, id: "y", skill: "solves:cross_flow", title: "15 timed solves", why: "The cue of the plan.", target: 15, need: 11, spec: { type: "solves", mark: "cross_flow", maxMs: 300 } };
 const store = (blocks: StoredBlock[], x: Partial<StoredPlan> = {}) => {
   localStorage.setItem(COACH_KEY, JSON.stringify({ v: 1, goal: 12, minutes: 30, plans: [{ day: today(), minutes: 30, level: 12, blocks, ...x }] }));
-  reloadCoach();
+  // first this: a block that is done from the start is no news
   resetSession();
+  reloadCoach();
 };
 const settle = () => new Promise((r) => setTimeout(r, 5));
 let at = 0;
@@ -115,3 +119,59 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 30_000);
+
+const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
+const warm: StoredBlock = { ...solves, id: "w", skill: "solves:warm-up", title: "3 solves to warm up", why: "", target: 3, need: 0, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 3, passed: 3 };
+const withSolves = () => {
+  const h = syntheticHistory({ solves: 30, seed: 3, days: 3, endAt: Date.now() - 3_600_000, plants: { pairWaitMs: 450 } });
+  localStorage.setItem("nact_solves", JSON.stringify(h.solves));
+  localStorage.setItem("nact_sessions", JSON.stringify([h.session]));
+};
+
+test("the opening: two solves of one's own with today's subject, skipped with one gesture, and not again for a week", async () => {
+  withSolves();
+  forgetLesson();
+  // the first look may take longer than anybody is kept waiting
+  while (!(await lessonFor(pauses, true)).moments.length) await settle();
+  store([warm, pauses, solves], { session: { startedAt: Date.now() - 60_000 } });
+  await startSession();
+  const m = sessionMoment()!;
+  expect(m).toMatchObject({ kind: "lesson", why: "You stop too often.", title: "Two of your newest solves show it." });
+  if (m.kind !== "lesson") throw new Error();
+  expect(m.moments).toHaveLength(2);
+  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
+  goOn();
+  // the reason has been said
+  expect(sessionMoment()).toMatchObject({ kind: "next", opening: { better: "", why: "" }, next: { id: "l" } });
+  goOn();
+  await settle();
+  expect(sessionMoment()).toBeNull();
+  expect(todaysPlan()!.blocks[1].startedAt).not.toBeNull();
+  // stopped and gone on with: straight to the exercise
+  await startSession();
+  expect(sessionMoment()).toBeNull();
+}, 120_000);
+
+test("stopped at the opening of a session: nothing to sum up", async () => {
+  withSolves();
+  store([{ ...pauses }, solves], { session: { startedAt: Date.now() } });
+  await startSession();
+  end();
+  expect(sessionMoment()).toBeNull();
+  expect(todaysPlan()!.session!.endedAt).toBeUndefined();
+}, 120_000);
+
+test("no solve is looked at while a clock runs", async () => {
+  withSolves();
+  forgetLesson();
+  const clock = {};
+  setAttemptRunning(clock, true);
+  const waiting = Promise.resolve(lessonFor(pauses, false));
+  let there = false;
+  void waiting.then(() => (there = true));
+  await new Promise((r) => setTimeout(r, 1200));
+  expect(there).toBe(false);
+  setAttemptRunning(clock, false);
+  while (!(await lessonFor(pauses, false)).moments.length) await settle();
+  forgetLesson();
+}, 120_000);

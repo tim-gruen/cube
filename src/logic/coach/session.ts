@@ -318,6 +318,14 @@ export const isNew = (drill: StoredBlock, history: readonly StoredPlan[], day: s
 const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|ll-flow|turns|f2l-cases|solves|clean)/.test(s);
 export const NEW_TEXT = "Your times may go up while this is new. That is fine: watch the exercise, not the clock.";
 
+const LESSON_DAYS = 7;
+/** What got better, and the weakness in the user's own solves: before the first try, when the subject has not been shown for a week. */
+export function lessonDue(b: StoredBlock, plan: StoredPlan, history: readonly StoredPlan[]): boolean {
+  if (b.id !== drillOf(plan)?.id || b.done > 0 || isSolves(b.skill) || plan.session?.lesson === b.skill) return false;
+  const day = (d: string) => Date.parse(`${d}T12:00Z`) / 86_400_000;
+  return !history.some((p) => p.day < plan.day && p.session?.lesson === b.skill && day(plan.day) - day(p.day) < LESSON_DAYS);
+}
+
 // ─── the end ───
 
 const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
