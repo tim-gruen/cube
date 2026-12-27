@@ -65,6 +65,9 @@ const FROM_LOOK_MS = 1100;
 const NORMAL_LOOK_MS = 600;
 const FROM_CROSS = 2;
 
+/** An insert, or hardly more. */
+const READY = 4;
+
 const ROTATION = /[xyz]/;
 /** The pair, by its colours, that lies in view best; null: none does. */
 function inView(v: State, cross: Frame, grip: Frame): PairSlot | null {
@@ -139,14 +142,15 @@ export function stopsOf(s: SolveParts): Stop[] {
     const c = choiceOf(v, slot, p.used - wasted, views[ts[p.last].last + 1], raw.frame, grip);
     const easy = c?.passed ? goodSolution(view(stateAt(begin), grip), held(c.easy, grip)) : null;
     if (c && easy) {
-      const after = inView(applyMoves(view(stateAt(begin), grip), easy.tokens.join(" ")), raw.frame, grip);
+      // held as before only where the way does not turn the whole cube
+      const after = ROTATION.test(easy.written) ? null : inView(applyMoves(view(stateAt(begin), grip), easy.tokens.join(" ")), raw.frame, grip);
       const it = cap(name(c.easy, grip));
       out.push({
         kind: "choice",
         n: p.n,
         ms: c.saves * TURN_MS,
-        title: `Here you took ${name(slot, grip)}. ${it} was ready.`,
-        text: `${c.joined ? "It was joined already" : "Both its pieces were on top"}${rotated && !ROTATION.test(easy.written) ? ", with no turn of the whole cube" : ""}. ${it} first saves about ${turns(c.saves)} over the whole F2L${after ? `, and leaves the ${name(after, grip)} pair in view` : ""}.`,
+        title: `Here you took ${name(slot, grip)}. ${it} was ${c.joined || easy.turns <= READY ? "ready" : "easier"}.`,
+        text: `${c.joined ? "It was joined already" : "Both its pieces were on top"}${rotated && !ROTATION.test(easy.written) ? ", with no turn of the whole cube" : ""}.${after ? ` After it the ${name(after, grip)} pair is in view.` : ""}${c.saves > p.used - easy.turns ? " The pairs after it get shorter too." : ""}`,
         frameId: grip.id,
         state: stateAt(begin),
         show: { label: `${it}, ${turns(easy.turns)}`, tokens: words(easy.written), watch: held(c.easy, grip) },
@@ -156,7 +160,7 @@ export function stopsOf(s: SolveParts): Stop[] {
       // held as it went in: the way is for that slot
       const into = gripAt(ts[p.last].last);
       const good = goodSolution(view(stateAt(begin), into), heldSlot(slot, raw.frame, into) ?? slot) ?? p.good;
-      if (p.used - good.turns >= 2)
+      if (into === raw.frame || clearlyBetter(good, heldTokens(p.tokens, raw.frame, into)))
         out.push({
           kind: "way",
           n: p.n,

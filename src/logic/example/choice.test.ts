@@ -1,13 +1,13 @@
 /** Found in 8 histories each at 60 / 120 / 250 F2Ls: any pair at random 3 / 3 / 7, front slots first 1 / 5 / 8, never the joined one 3 / 7 / 8. No habit planted, 20 histories each, twice: none in 120. */
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { applyMoves, checks, view } from "@wodzik/cubecore/core";
+import { FRAMES, type State, applyMoves, checks, view } from "@wodzik/cubecore/core";
 import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { goodSolution } from "../f2lPatterns/good";
-import { type F2lRow, rawOfAttempt, rowOf } from "../f2lPatterns/rows";
+import { type F2lRow, rawOfAttempt, read, rowOf } from "../f2lPatterns/rows";
 import { patterns } from "../f2lPatterns/patterns";
 import { statementText } from "../f2lPatterns/words";
 import { howTo } from "../practice/howTo";
-import { type Option, clearlyEasier, choiceOf, optionsAt } from "./choice";
+import { CLEAR, EASY, type Option, SAVES, clearlyEasier, choiceOf, optionsAt } from "./choice";
 import { choiceHabit, choiceText } from "./choiceHabit";
 import { stopsOf } from "./stops";
 
@@ -44,11 +44,51 @@ describe("which pair was taken", () => {
     for (const raw of made(frontFirst, 40, 2))
       for (const s of stopsOf({ f2l: raw, scrambled: raw.start, cross: [] }).filter((x) => x.kind === "choice")) {
         seen++;
-        expect(s.title).toMatch(/^Here you took .* was ready\.$/);
+        expect(s.title).toMatch(/^Here you took .* was (ready|easier)\.$/);
         expect(s.show.tokens.length).toBeLessThan(s.own!.tokens.length);
         expect(s.show.watch).not.toBe(s.own!.watch);
       }
     expect(seen).toBeGreaterThan(1);
+  });
+  test("true as the cube was held, in words that agree with each other", () => {
+    let seen = 0;
+    for (const { attempt } of syntheticF2ls({ tries: 150, seed: 1, rotate: 0.4, choose: (_v, open, next) => open[Math.floor(next() * open.length)] })) {
+      const raw = { ...rawOfAttempt(attempt)!, pace: null };
+      for (const s of stopsOf({ f2l: raw, scrambled: raw.start, cross: [] }).filter((x) => x.kind === "choice")) {
+        seen++;
+        const v = view(s.state, FRAMES[s.frameId]);
+        const o = optionsAt(v).find((x) => x.slot === s.show.watch)!;
+        expect(o.onTop && o.turns <= EASY).toBe(true);
+        expect(s.own!.tokens.length - o.turns).toBeGreaterThanOrEqual(CLEAR);
+        expect(s.title.includes("ready")).toBe(o.joined || o.turns <= 4);
+        // the turns stand beside the two ways, no other count next to them
+        expect(s.text).not.toMatch(/\d/);
+        // what is in view after it is not known once the cube was turned
+        if (s.show.tokens.some((t) => /[xyz]/.test(t))) expect(s.text).not.toContain("in view");
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+  test("a choice that was as good in the end is not blamed", () => {
+    const best = (v: State): number => {
+      const ways = checks.SLOTS.flatMap((s) => goodSolution(v, s) ?? []);
+      return ways.length ? Math.min(...ways.map((g) => g.turns + best(applyMoves(v, g.tokens.join(" "))))) : 0;
+    };
+    let blamed = 0;
+    for (const { attempt } of syntheticF2ls({ tries: 120, seed: 2, choose: (_v, open, next) => open[Math.floor(next() * open.length)] })) {
+      const raw = rawOfAttempt(attempt)!;
+      const { turns, views, pairs } = read(raw);
+      for (const p of pairs.filter((x) => x.slots.length === 1)) {
+        const v = views[p.first ? turns[p.first - 1].last + 1 : 0];
+        const after = views[turns[p.last].last + 1];
+        const c = choiceOf(v, p.slots[0], p.used, after, raw.frame, null);
+        if (!c?.passed) continue;
+        blamed++;
+        const easy = goodSolution(v, c.easy)!;
+        expect(p.used + best(after) - (easy.turns + best(applyMoves(v, easy.tokens.join(" "))))).toBeGreaterThanOrEqual(SAVES);
+      }
+    }
+    expect(blamed).toBeGreaterThan(10);
   });
   test("the pair taken gets the credit for what it set up", () => {
     const o = (turns: number, whole: number): Option => ({ slot: "FR", turns, whole, onTop: true, joined: false, stuck: false });
