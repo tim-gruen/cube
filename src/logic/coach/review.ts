@@ -41,9 +41,9 @@ export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"
     };
   }
   if (skill === "recog:oll") return (r) => (r.oll.ok ? r.oll.look : null);
-  if (skill === "recog:pll") return (r) => (r.pll.ok ? r.pll.look : null);
+  if (skill === "recog:pll" || skill === "ll-flow:pll") return (r) => (r.pll.ok ? r.pll.look : null);
   if (skill === "ll-flow") return (r) => (r.oll.ok ? r.oll.look : null);
-  if (skill.startsWith("drill:")) {
+  if (skill.startsWith("drill:") || skill.startsWith("learn:")) {
     const [, kind, ...rest] = skill.split(":");
     const name = rest.join(":");
     if (kind === "f2l") return (r) => r.pairs.filter((p) => p.ok && p.case === `f2l:${name}`).map((p) => p.look + p.pause + p.turn)[0] ?? null;
@@ -87,6 +87,7 @@ const SKILL_NAME: Record<string, string> = {
   "recog:oll": "Seeing the OLL",
   "recog:pll": "Seeing the PLL",
   "ll-flow": "Seeing the OLL",
+  "ll-flow:pll": "Seeing the PLL",
   clean: "Mistakes",
   "last-turn": "Wait before the last turn",
   solves: "Whole solve",
@@ -216,13 +217,15 @@ const ABOUT: Record<string, [topic: string, what: string]> = {
   "slots:moves": ["fewer turns in F2L", "the turning"],
   "recog:oll": ["seeing the OLL", "it"],
   "recog:pll": ["seeing the PLL", "it"],
+  "ll-flow": ["seeing the OLL", "it"],
+  "ll-flow:pll": ["seeing the PLL", "it"],
   clean: ["fewer mistakes", "what they cost you"],
   "last-turn": ["the last turn", "the wait"],
 };
 /** For the middle of a sentence: "the first pair". */
 export const topicOf = (skill: SkillId): string => ABOUT[skill]?.[0] ?? inner(skillName(skill));
 /** One wait, stored over the turn allowance: said as the gap between two turns, as everywhere. */
-const asGap = (skill: SkillId, ms: number) => (["first-pair", "two-pairs", "recog:oll", "recog:pll", "last-turn"].includes(skill) ? ms + TURN_ALLOWANCE_MS : ms);
+const asGap = (skill: SkillId, ms: number) => (["first-pair", "two-pairs", "recog:oll", "recog:pll", "ll-flow", "ll-flow:pll", "last-turn"].includes(skill) ? ms + TURN_ALLOWANCE_MS : ms);
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 /** Tenths, and hundredths where tenths would say the same twice. */
 const pairOf = (a: number, b: number): [string, string] => (s1(a) === s1(b) ? [(a / 1000).toFixed(2), (b / 1000).toFixed(2)] : [s1(a), s1(b)]);
@@ -258,7 +261,7 @@ function goalOf(skill: SkillId, level: Level): number | null {
   if (skill === "first-pair") return GAP_TARGETS[level].first - TURN_ALLOWANCE_MS;
   if (skill === "two-pairs") return GAP_TARGETS[level].pair - TURN_ALLOWANCE_MS;
   const P = targetParts(LEVEL_PARTS[level]);
-  const part = ({ cross: "cross", lookahead: "f2l_wait", "slots:all": "f2l_turn", "slots:moves": "f2l_turn", "recog:oll": "oll_recog", "recog:pll": "pll_recog" } as Partial<Record<string, PartId>>)[skill];
+  const part = ({ cross: "cross", lookahead: "f2l_wait", "slots:all": "f2l_turn", "slots:moves": "f2l_turn", "recog:oll": "oll_recog", "recog:pll": "pll_recog", "ll-flow": "oll_recog", "ll-flow:pll": "pll_recog" } as Partial<Record<string, PartId>>)[skill];
   return part ? P[part] : null;
 }
 /** A success is told for this long after its last practice. */
@@ -280,6 +283,8 @@ const NUMBER: Partial<Record<string, string>> = {
   lookahead: "all the waiting in F2L",
   "recog:oll": "the time to see the OLL",
   "recog:pll": "the time to see the PLL",
+  "ll-flow": "the time to see the OLL",
+  "ll-flow:pll": "the time to see the PLL",
   "last-turn": "the wait before the last turn",
 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

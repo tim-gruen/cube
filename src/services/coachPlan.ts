@@ -226,7 +226,12 @@ function algsOf(b: StoredBlock) {
   return (subgroup ? getSubgroupCases(group, subgroup).find((c) => c.name === name) : drillCase(kind, name))?.algList ?? [];
 }
 /** Drill tries carry no date: those beyond what each algorithm had at the start. */
-const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
+const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors, ...(t.memory && { memory: true }) })));
+/** The tries of a started drill block so far, oldest first; none: not one of today's. */
+export const blockTries = (id: string): DrillTry[] => {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  return b ? drillTries(b) : [];
+};
 
 /** Today's solves by the timer block they belong to, oldest first: what the count and the Solve page's set go by. */
 function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number })[]> {
@@ -342,10 +347,11 @@ const CLEAN_PARTS = 10;
 /** Opens the place the block is practised in, set up for it. `again`: it is open already and its mark has changed. */
 export async function openBlock(block: StoredBlock, again = false): Promise<void> {
   const spec = block.spec;
-  setOpened(block.id);
   if (spec.type === "solves") {
     startBlockSet(block, todaysPlan()?.level ?? 12);
-    return openTab("solve");
+    openTab("solve");
+    // after the page: opening one ends what it was opened for before
+    return setOpened(block.id);
   }
   if (spec.type === "drill") {
     const { group, subgroup } = placeOf(block)!;
@@ -357,7 +363,7 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
   if (spec.type === "turns") return openTurns(spec.sequence, block.id);
   if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
   if (spec.type === "recog") return openSee(spec.kind, block.id);
-  if (spec.type === "ll-flow") return openFlow(block.id);
+  if (spec.type === "ll-flow") return openFlow(block.id, spec.into);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
     const setup = drillSetup(howOf(block));

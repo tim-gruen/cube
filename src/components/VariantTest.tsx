@@ -172,7 +172,7 @@ function VariantTestInner({ caseName, variantName, alg, displayConfig, onClose }
         : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div data-dialog className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 w-full max-w-3xl max-h-full flex flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.06]">
           <div>

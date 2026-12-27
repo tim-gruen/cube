@@ -292,6 +292,8 @@ export function computeFacts(rec: InsightRecord, boundaries: readonly StageBound
         }
         if (r) {
           u.alg = r.issue;
+          // two whole algorithms one after the other have many turns, but nothing went wrong
+          if (r.issue.kind === "twoLook" && r.finalFirst !== null) delete u.broken;
           const real = r.issue.kind === "misrecognition" || r.issue.kind === "execution";
           if (real && r.span && r.span.to > r.span.from) {
             const from = Math.max(r.span.from, u.startMove);

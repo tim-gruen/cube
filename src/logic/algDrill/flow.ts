@@ -10,11 +10,14 @@
  * hands had begun before the eyes were done, which is another habit than
  * looking late. What came after the OLL is not judged.
  *
+ * "From the OLL into the PLL" is the same one step later (`PllFlowTry`): the
+ * eyes are on the corners in front while the OLL ends. Read the same way.
+ *
  * Pure.
  */
 
-import { FRAMES, type Frame, type State, applyMove, applyMoves, checks, invert, parseAlg, solvedState, toFaceTurns, unreframe, view } from "@wodzik/cubecore/core";
-import { F2L_CASES, type F2LSlot, OLL_CASES, PLL_CASES, recognizeOll } from "@wodzik/cubecore/cfop";
+import { FRAMES, type Frame, type State, applyMove, applyMoves, checks, invert, isSolved, parseAlg, solvedState, toFaceTurns, unreframe, view } from "@wodzik/cubecore/core";
+import { F2L_CASES, type F2LSlot, OLL_CASES, PLL_CASES, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { algEffort } from "../crossCoach/algEffort";
 import { type Group, reduceGroups, variants } from "../insights/algCompare";
 import type { LastLayer } from "./alikes";
@@ -116,42 +119,107 @@ export function readFlow(start: State, moves: readonly TimedMove[], frame: Frame
   const edges = edgeShape(viewOf(applyMoves(start, moves.slice(0, pairTurns).map((m) => m.move).join(" ")), frame));
   if (pairTurns === ollTurns) return { pairTurns, ollTurns, oll: null, edges, waitMs: null };
   const oll = recognizeOll(states[pairTurns])?.id ?? null;
-  let waitMs = 0;
-  let afterTop = false;
-  for (let i = pairTurns; i < ollTurns; i++) {
-    const gap = i ? moves[i].at - moves[i - 1].at : 0;
-    if (gap > waitMs) [waitMs, afterTop] = [gap, i > pairTurns];
-    if (moves[i].move[0] !== top) break;
-  }
+  const { waitMs, afterTop } = stopFrom(moves, pairTurns, ollTurns, top);
   const two = oll !== null && inTwoSteps("oll", oll, states.slice(pairTurns, ollTurns + 1), moves.slice(pairTurns, ollTurns), frame);
   return { pairTurns, ollTurns, oll, edges, waitMs, ...(afterTop && { afterTop: true as const }), ...(two && { twoSteps: true as const }) };
 }
 
+/** From where the corners of a PLL are: all solved, two neighbours to swap, or two across. */
+export type CornerShape = "right" | "neighbours" | "diagonal";
+const CORNERS: Partial<Record<string, CornerShape>> = { Ua: "right", Ub: "right", H: "right", Z: "right", E: "diagonal", V: "diagonal", Y: "diagonal", Na: "diagonal", Nb: "diagonal" };
+export const cornersOf = (pll: string): CornerShape => CORNERS[pll] ?? "neighbours";
+
+export interface PllFlowTry {
+  /** Turns until the OLL was done, and until only the top was off. */
+  ollTurns: number;
+  pllTurns: number;
+  oll: string;
+  /** "T"; null: the OLL left nothing to do. */
+  pll: string | null;
+  waitMs: number | null;
+  afterTop?: true;
+  /** The PLL was done as two algorithms. */
+  twoSteps?: true;
+}
+
+/** Any OLL, and any PLL after it. */
+export function pllFlowCase(frame: Frame, random: () => number = Math.random): State {
+  const pick = <X>(xs: readonly X[]) => xs[Math.floor(random() * xs.length)];
+  const way = `${pick(AUFS)} ${pick(OLL_CASES).alg} ${pick(AUFS)} ${pick(PLL_CASES).alg} ${pick(AUFS)}`;
+  return unreframe(applyMoves(solvedState(), invert(toFaceTurns(way).moves)), frame);
+}
+
+/** The longest stop from turn `from` until something else than the top was turned. */
+function stopFrom(moves: readonly TimedMove[], from: number, to: number, top: string): { waitMs: number; afterTop: boolean } {
+  let waitMs = 0;
+  let afterTop = false;
+  for (let i = from; i < to; i++) {
+    const gap = i ? moves[i].at - moves[i - 1].at : 0;
+    if (gap > waitMs) [waitMs, afterTop] = [gap, i > from];
+    if (moves[i].move[0] !== top) break;
+  }
+  return { waitMs, afterTop };
+}
+
+/** The same from a last layer: until the cube is solved but for the top. Null: the turns do not end there. */
+export function readPllFlow(start: State, moves: readonly TimedMove[], frame: Frame): PllFlowTry | null {
+  const states = statesOf(start, moves.map((m) => m.move), frame);
+  const oll = recognizeOll(states[0])?.id;
+  const ollTurns = states.findIndex((s) => checks.f2lSolved(s) && checks.topOriented(s));
+  if (!oll || ollTurns < 0) return null;
+  const onlyTop = (s: State) => AUFS.some((u) => isSolved(view(u ? applyMoves(s, u) : s, FRAMES.find((f) => f.face.U === "U" && f.face.F === "F")!)));
+  const pllTurns = states.findIndex((s, i) => i >= ollTurns && checks.f2lSolved(s) && checks.topOriented(s) && onlyTop(s));
+  if (pllTurns < 0) return null;
+  if (pllTurns === ollTurns) return { ollTurns, pllTurns, oll, pll: null, waitMs: null };
+  const pll = recognizePll(states[ollTurns])?.id ?? null;
+  const { waitMs, afterTop } = stopFrom(moves, ollTurns, pllTurns, frame.face.U);
+  const two = pll !== null && inTwoSteps("pll", pll, states.slice(ollTurns, pllTurns + 1), moves.slice(ollTurns, pllTurns), frame);
+  return { ollTurns, pllTurns, oll, pll, waitMs, ...(afterTop && { afterTop: true as const }), ...(two && { twoSteps: true as const }) };
+}
+
+/** What both have in common: one part, a stop, the next. */
+export interface Seam {
+  /** Turns of the first part. */
+  first: number;
+  stages: readonly ["f2l", "oll"] | readonly ["oll", "pll"];
+  /** The case of the second; null: nothing to do. */
+  name: string | null;
+  waitMs: number | null;
+  afterTop: boolean;
+  twoSteps: boolean;
+}
+export const seamOf = (t: FlowTry | PllFlowTry): Seam => ({
+  ...("pll" in t ? { first: t.ollTurns, stages: ["oll", "pll"] as const, name: t.pll } : { first: t.pairTurns, stages: ["f2l", "oll"] as const, name: t.oll }),
+  waitMs: t.waitMs,
+  afterTop: !!t.afterTop,
+  twoSteps: !!t.twoSteps,
+});
+
 /** The one judgement of the exercise. Nothing to do after the pair says nothing about looking: it does not fail. */
-export const flowPasses = (t: FlowTry, maxMs: number): boolean => (t.waitMs ?? 0) <= maxMs;
+export const flowPasses = (t: Pick<FlowTry, "waitMs">, maxMs: number): boolean => (t.waitMs ?? 0) <= maxMs;
 
 /** A stretch of turning, or of standing still (`stage` null). */
 export interface FlowPart {
-  stage: "f2l" | "oll" | null;
+  stage: "f2l" | "oll" | "pll" | null;
   from: number;
   to: number;
-  /** The stop before the OLL. */
+  /** The stop between the two. */
   theStop?: true;
 }
 /** One turn, for drawing: nobody knows when it began. */
 const TURN_MS = 150;
 /** The try as time, from its first turn. */
-export function flowParts(t: FlowTry, moves: readonly { at: number }[]): FlowPart[] {
+export function flowParts(t: Pick<Seam, "first" | "stages" | "waitMs">, moves: readonly { at: number }[]): FlowPart[] {
   const out: FlowPart[] = [];
   const zero = moves[0].at - TURN_MS;
   let named = false;
   moves.forEach((m, i) => {
     const to = m.at - zero;
     const prev = i ? moves[i - 1].at - zero : 0;
-    const stage = i < t.pairTurns ? "f2l" : "oll";
+    const stage = t.stages[i < t.first ? 0 : 1];
     const still = i > 0 && to - prev > FLOW_MS;
     if (still) {
-      const theStop = !named && stage === "oll" && t.waitMs === to - prev;
+      const theStop = !named && stage === t.stages[1] && t.waitMs === to - prev;
       named ||= theStop;
       out.push({ stage: null, from: prev, to: to - TURN_MS, ...(theStop && { theStop: true as const }) });
     }

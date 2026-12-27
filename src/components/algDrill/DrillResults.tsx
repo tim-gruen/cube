@@ -9,12 +9,12 @@
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { AlgorithmAttempt } from "../../types/algorithm";
-import { type Part, isRealPart, partAround, tokensOf, turnNumber } from "../../logic/algDrill/turns";
-import type { SlowTurn } from "../../logic/algDrill/slowTurn";
+import { type Part, partAround, tokensOf, turnNumber } from "../../logic/algDrill/turns";
+import { type SlowTurn, saysWrong, toPractise } from "../../logic/algDrill/slowTurn";
 import type { WeakTurn } from "../../logic/algDrill/weakTurn";
 import { SolveLine } from "../SolveLine";
 import { StatsChart } from "../StatsChart";
-import { SECONDARY } from "../crossTraining/ui";
+import { NextButton } from "../practice/NextButton";
 
 /** The average is of this many tries, and compared with as many before. */
 const LAST = 12;
@@ -58,7 +58,7 @@ export function PartTurns({ tokens, part, at }: { tokens: readonly string[]; par
   );
 }
 
-function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "alg" | "withSolves" | "onPart"> & { weak: WeakTurn }) {
+function Weak({ weak, alg, withSolves }: Pick<Props, "alg" | "withSolves"> & { weak: WeakTurn }) {
   const solves = withSolves ? ", solves included" : "";
   if (weak.state === "few" || weak.state === "clear") return null; // nothing goes wrong: where it is slow is what there is to say
   if (weak.state === "spread")
@@ -79,17 +79,12 @@ function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "alg" | "withSolves
           : `${weak.times === weak.all ? `All ${weak.all}` : `${weak.times} of the ${weak.all}`} slips in the last ${tries(weak.tries)}${solves}.`}
       </p>
       <PartTurns tokens={tokens} part={part} at={weak.at} />
-      {isRealPart(tokens, part) && (
-        <button className={SECONDARY} onClick={() => onPart(part, weak.at)}>
-          Practise only these turns
-        </button>
-      )}
     </div>
   );
 }
 
 /** The algorithm as time: every turn as long as it usually takes, what is over an even turn left empty. */
-function Slow({ slow, alg, onPart }: Pick<Props, "alg" | "onPart"> & { slow: SlowTurn }) {
+function Slow({ slow, alg }: Pick<Props, "alg"> & { slow: SlowTurn }) {
   if (slow.state === "few") {
     const more = slow.need - slow.have;
     return <p className="text-[15px] text-gray-400 max-w-[52ch]">{more === 1 ? "One more try" : `${more} more tries`} without a mistake, and you see here at which turn you are slow.</p>;
@@ -129,11 +124,6 @@ function Slow({ slow, alg, onPart }: Pick<Props, "alg" | "onPart"> & { slow: Slo
         It takes {seconds(slow.gaps[slow.at])} s, your other turns take {seconds(slow.usualMs)} s. That is the usual time in the last {slow.tries} tries without a mistake.
       </p>
       <PartTurns tokens={tokens} part={part} at={slow.at} />
-      {isRealPart(tokens, part) && (
-        <button className={SECONDARY} onClick={() => onPart(part, slow.at)}>
-          Practise only these turns
-        </button>
-      )}
     </div>
   );
 }
@@ -149,38 +139,37 @@ interface Props {
   /** Tries out of solves are among those the weak turn was found in. */
   withSolves: boolean;
   onPart: (part: Part, at: number) => void;
+  /** The face four turns of which do what the button says; none: no cube. */
+  bottom?: string;
   /** In a block of the coach: only the turn it breaks or is slow at. */
   bare?: boolean;
 }
 
-export function DrillResults({ times, alg, weak, slow, withSolves, onPart, bare = false }: Props) {
+export function DrillResults({ times, alg, weak, slow, withSolves, onPart, bottom, bare = false }: Props) {
   const [chart, setChart] = useState(false);
   const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
   if (!times.length && weak?.state !== "slip" && weak?.state !== "stall" && slow.state !== "slow") return null;
-  // what goes wrong comes first; a stop is seen better in the line
-  const wrong = weak?.state === "slip" || weak?.state === "spread" || (weak?.state === "stall" && slow.state !== "slow");
+  const tokens = tokensOf(alg);
+  const offer = toPractise(tokens, weak, slow);
+  const button = offer && <NextButton label="Practise only these turns" onClick={() => onPart(offer.part, offer.at)} bottom={bottom ?? null} />;
   if (bare) {
-    const at = weak?.state === "slip" || weak?.state === "stall" ? weak.at : slow.state === "slow" ? slow.at : null;
-    if (weak === null || at === null) return null;
-    const tokens = tokensOf(alg);
-    const part = partAround(tokens, at);
-    const n = turnNumber(tokens, at);
+    if (!offer) return null;
+    const n = turnNumber(tokens, offer.at);
     return (
       <div className="flex flex-col items-start gap-4" data-testid="results">
-        <p className="text-[22px] leading-snug text-gray-100">{weak.state === "slip" ? `Turn ${n} is where it goes wrong.` : weak.state === "stall" ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[at]}.`}</p>
-        {isRealPart(tokens, part) && (
-          <button className={SECONDARY} onClick={() => onPart(part, at)}>
-            Practise only these turns
-          </button>
-        )}
+        <p className="text-[22px] leading-snug text-gray-100">{weak?.state === "slip" ? `Turn ${n} is where it goes wrong.` : weak?.state === "stall" && weak.at === offer.at ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[offer.at]}.`}</p>
+        {button}
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-6" data-testid="results">
       <Average times={times} />
-      {wrong ? <Weak weak={weak!} alg={alg} withSolves={withSolves} onPart={onPart} /> : weak && <Slow slow={slow} alg={alg} onPart={onPart} />}
+      <div className="flex flex-col items-start gap-3 empty:hidden">
+        {weak && (saysWrong(weak, slow) ? <Weak weak={weak} alg={alg} withSolves={withSolves} /> : <Slow slow={slow} alg={alg} />)}
+        {button}
+      </div>
       {times.length > 1 && <details onToggle={(e) => setChart(e.currentTarget.open)}>
         <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
           <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
