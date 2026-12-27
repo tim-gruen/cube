@@ -10,12 +10,13 @@
 import type { TrainerAttempt } from "../../types/trainer";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
+import { stepOf } from "../lookahead/steps";
 import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair" | "secondPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -76,7 +77,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "drill") return !!spec.parts && partTries([a], 0, caseLocation(spec.kind).group, spec.name).done > 0;
   if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
   if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
-  if (spec.type === "lookahead") return a.type === "lookahead";
+  if (spec.type === "lookahead") return a.type === "lookahead" && stepOf(a) === (spec.step ?? "beat");
   if (a.face !== spec.bottom) return false;
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
   if (spec.type === "cross-pair" || spec.type === "cross-pairs") return a.type === spec.type && a.targetLength === spec.level;

@@ -1,6 +1,6 @@
 /**
- * What the lookahead drill keeps between visits (`nact_lookahead`: the pace it
- * has got to, sound, light, cross colour; in backups), what it takes from the
+ * What the lookahead drill keeps between visits (`nact_lookahead`: the step and
+ * the pace it has got to, sound, light, cross colour; in backups), what it takes from the
  * solver's own solves, and how the coach opens it.
  */
 
@@ -9,16 +9,22 @@ import type { CoachRow } from "../logic/coach/types";
 import { mostFace } from "../logic/coach/plan";
 import { mainRows } from "../logic/coach/rows";
 import { type Focus, f2lFor } from "../logic/f2lPatterns/focus";
+import { STEPS, type Step, nextStep, stepOf } from "../logic/lookahead/steps";
 import { type Usual, clampPace, usualOf } from "../logic/lookahead/pace";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { cubecoreSolver } from "./cubecoreSolver";
 import { openTab } from "./tabNav";
+import { getTrainerAttempts } from "./trainerStore";
 
 const KEY = "nact_lookahead";
 /** Solves the drill looks at: enough for a pace, read within a blink. */
 const SOLVES = 25;
 
 export interface LookaheadSettings {
+  /** logic/lookahead/steps. */
+  step: Step;
+  /** Tries count for moving on from then on. */
+  stepSince: number;
   /** null: not begun, taken from the solves. */
   pace: number | null;
   streak: number;
@@ -28,13 +34,18 @@ export interface LookaheadSettings {
   /** The face that goes down; null: the one most crosses were on. */
   bottom: Face | null;
 }
-const DEFAULTS: LookaheadSettings = { pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
+const DEFAULTS: LookaheadSettings = { step: "find", stepSince: 0, pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
 
 export function lookaheadSettings(): LookaheadSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<LookaheadSettings> | null;
-    if (!raw || typeof raw !== "object") return DEFAULTS;
+    // Kept from before there were steps: whoever has turned to the beat stays there. (These settings are written on a
+    // mere visit, so that they are there proves nothing; brought in from a backup, the tries may be there without them.)
+    const step = STEPS.find((s) => s === raw?.step) ?? (typeof raw?.pace === "number" || getTrainerAttempts().some((a) => a.type === "lookahead") ? "beat" : "find");
+    if (!raw || typeof raw !== "object") return { ...DEFAULTS, step };
     return {
+      step,
+      stepSince: typeof raw.stepSince === "number" && Number.isFinite(raw.stepSince) ? raw.stepSince : 0,
       pace: typeof raw.pace === "number" && Number.isFinite(raw.pace) ? clampPace(raw.pace) : null,
       streak: raw.streak === 1 ? 1 : 0,
       sound: raw.sound !== false,
@@ -67,6 +78,11 @@ export async function readUsual(): Promise<FromSolves> {
   }
   const main = mainRows(rows);
   return { ...usualOf(main), bottom: mostFace(main) as Face };
+}
+
+/** After a set: the step from here on, by the tries of the one it is at (logic/lookahead/steps). */
+export function stepAfterSet({ step, stepSince }: Pick<LookaheadSettings, "step" | "stepSince">) {
+  return nextStep(step, getTrainerAttempts().flatMap((a) => (a.type === "lookahead" && !a.isDNF && stepOf(a) === step && a.endedAt >= stepSince ? [{ at: a.endedAt, passed: !!a.passed }] : [])));
 }
 
 export interface LookaheadRequest {
