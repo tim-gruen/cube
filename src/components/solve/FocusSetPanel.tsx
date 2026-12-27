@@ -31,7 +31,8 @@ import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsight
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
-import { drillOf, isSlowSet, isWarmUp, shortTitle } from "../../logic/coach/session";
+import { drillOf, isSlowSet, isWarmUp } from "../../logic/coach/session";
+import { exerciseName } from "../../logic/coach/names";
 import { type StoredBlock, type StoredPlan, isSolves } from "../../logic/coach/types";
 import { type FocusSet, judged, markText, rankGoals, room, SET_SIZE, summarise } from "../../logic/focusSet/focusSet";
 import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/goals";
@@ -211,11 +212,11 @@ function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: Sto
   }, [lastSolveAt, since]);
   const begun = plan.blocks.some((b) => b.startedAt !== null);
   const drill = drillOf(plan) ?? next;
-  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then timed solves" : "";
+  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then solves with one task" : "";
   return (
     <section aria-label="Today's session" className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <p className="text-[18px] text-gray-300">
-        {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${shortTitle(next)}.` : `Today's session, ${plan.minutes} minutes: ${shortTitle(drill)}${then}.`}
+        {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${exerciseName(next)}.` : `Today's session, ${plan.minutes} minutes: ${exerciseName(drill)}${then}.`}
       </p>
       <div className="flex flex-wrap items-center gap-x-3">
         <button onClick={() => startSession().catch(() => setFailed(true))} className="min-h-12 rounded-xl bg-white/[0.08] px-5 text-[18px] font-semibold text-gray-100 hover:bg-white/[0.14]">
