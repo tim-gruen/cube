@@ -25,17 +25,21 @@ import { StillClock } from "./crossTraining/Clocks";
 import { formatTimeMs } from "../logic/statistics";
 import { Ways, useCoached } from "./crossTraining/CoachedWay";
 import { Habits } from "./crossTraining/Habits";
-import { QUIET } from "./crossTraining/ui";
+import { QUIET, SECONDARY } from "./crossTraining/ui";
 import type { WayPlayer } from "./crossTraining/useWayPlayer";
 import { ANOTHER, NextButton, SAME } from "./practice/NextButton";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { waysBeside } from "../logic/crossTraining/beside";
-import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
+import { type PassMark, advice, misses, stopText, verdict } from "../logic/crossTraining/passMark";
 import { coachSays } from "../logic/crossTraining/coachSays";
 import { crossPart, isXCross, pairLine } from "../logic/crossTraining/firstPair";
 import type { Habit } from "../logic/crossTraining/habits";
+import { type StopStory, aroundStop, stopOf } from "../logic/crossTraining/stops";
+import { openTurns } from "../services/drillNav";
 import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
+import { seenDrill } from "../logic/crossTraining/ideaTry";
+import { EdgeWords } from "./crossTraining/EdgeWords";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
@@ -79,6 +83,8 @@ interface TrainerSummaryProps {
   costly?: SituationId | null;
   /** One of several planned too briefly. */
   short?: boolean;
+  /** What is known of its stop, from the same turns before. */
+  story?: StopStory | null;
   /** The same case comes next by itself: what to do about it is said for that. */
   repeats?: boolean;
   /** Plays a way on the page's cube. */
@@ -98,12 +104,14 @@ interface TrainerSummaryProps {
   onSaid?: (text: string) => void;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, player, playRef, playBottom, below, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, story = null, repeats = false, player, playRef, playBottom, below, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
   const plan = a.trainMode === "plan";
-  const v = verdict(a, mark);
+  const v = verdict(a, mark, story);
   // The coach and the solver only speak about the cross.
   const cross = useMemo(() => crossPart(a), [a]);
-  const coach = canCoach(cross.type);
+  // A cross with one idea: the way with it, and the turn that is it.
+  const drill = useMemo(() => (a.idea ? seenDrill(a) : null), [a]);
+  const coach = canCoach(cross.type) && !drill;
   const missed = plan ? misses(a, mark) : [];
   // It was about something else than the cross, or the way was looked up.
   const quiet = !!a.follow || isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "hint";
@@ -111,9 +119,10 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   const wasted = !quiet && (a.isDNF || a.overhead > 0);
   const coached = useCoached(cross, coach && !quiet);
   // Too many moves and nothing else: what to change is read from the better way.
-  const long = coach && missed[0] === "moves";
-  const tip = long ? null : advice(a, mark, short);
-  const wait = pauseText(a, plan ? mark.maxPauseMs : undefined);
+  const long = (coach || !!drill) && ["moves", "idea", "pause"].includes(missed[0]) && (missed.includes("moves") || missed.includes("idea"));
+  const tip = long ? null : advice(a, mark, short, story);
+  const wait = stopText(a, plan ? mark.maxPauseMs : undefined);
+  const stop = useMemo(() => (story?.kind === "hands" ? stopOf(a) : null), [a, story]);
   const parts = useMemo(() => {
     const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
     const from = plan ? mark.maxPauseMs + 0.001 : FREE_LABEL_MS;
@@ -124,35 +133,35 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
     return lineParts(a.follow ? cross.moves : a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
   }, [a, cross, plan, mark.maxPauseMs]);
   // Only when there was a better way.
-  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
+  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 && !drill ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
   const facts = [
     plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
     a.firstPair && `The cross took ${(a.firstPair.crossMs / 1000).toFixed(1)} s and ${a.firstPair.crossMoves} turns, and the shortest way is ${a.optimalLength}. With the ${a.secondPair ? "pairs" : "pair"} it was ${a.moveCount} turns.`,
     plan && !a.firstPair && !a.isDNF && `${a.moveCount} turns, and the shortest way is ${a.optimalLength}.`,
     a.caseName && `This was ${a.caseName}.`,
-    plan && v.passed && wait && `Your longest pause: ${wait.replace("You paused ", "")}.`,
+    plan && v.passed && wait && `Your longest stop: ${wait.replace("You stopped for ", "")}.`,
   ].filter(Boolean);
   // What the coach adds, or the solver's nearest way when he has nothing.
   const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
   const shortest = coached === "none" ? better : null;
-  const idea = useMemo(() => (says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, says?.solution, costly]);
+  const idea = useMemo(() => (drill ? drill.seen : says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, drill, says?.solution, costly]);
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
   const seen = idea?.cue ?? null;
   // The way itself was right, or there is nothing about this very cross that would not tell its first turns: then what to look for in any.
   const without = says && !says.solution ? says.text : null;
   // To plan the same scramble with, where the way itself is not in sight.
-  const cue = v.passed !== false || enough ? null : long ? (coached === null ? null : (seen ?? without ?? advice(a, mark))) : tip;
+  const cue = v.passed !== false || enough ? null : long ? (coach && coached === null ? null : (seen ?? without ?? advice(a, mark))) : tip;
   useEffect(() => {
     if (cue) onSaid?.(cue);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue]);
-  const way = says?.solution ?? (shortest && { tokens: shortest.tokens, frame: undefined, front: undefined, steps: undefined });
-  const beside = useMemo(() => way && waysBeside(cross, way, coach), [cross, way, coach]);
+  const way = says?.solution ?? (drill && { ...drill.way, frame: drill.way.frame, front: drill.way.front, steps: undefined }) ?? (shortest && { tokens: shortest.tokens, frame: undefined, front: undefined, steps: undefined });
+  const beside = useMemo(() => way && waysBeside(cross, way, coach || !!drill), [cross, way, coach, drill]);
   // One sentence: what to do about the miss, or why the other way is better.
-  const reason = idea ? `${idea.seeBeside} ${idea.textBeside}` : (says?.text ?? null);
-  const text = (v.passed === false && !long && (enough ? null : tip)) || (wasted ? reason : null) || (enough ? "Leave it at that. The next scramble is a new one." : (cue ?? null));
+  const reason = idea ? `${idea.seeBeside} ${idea.textBeside}`.trim() : (says?.text ?? null);
+  const text = (v.passed === false && !long && (enough && !stop ? null : tip)) || (wasted ? reason : null) || (enough ? "Leave it at that. The next scramble is a new one." : (cue ?? null));
   const looking = idea && text === reason ? idea : null;
   useEffect(() => {
     if (!looking) return;
@@ -181,7 +190,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
               parts={parts}
               scaleMs={Math.max(LINE_MS, (parts.at(-1)?.to ?? 0) * 1.02)}
               height={28}
-              description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.${a.firstPair ? ` ${v.why}` : ""}`}
+              description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No stop"}.${a.firstPair ? ` ${v.why}` : ""}`}
             />
           )}
           {says?.text && !says.solution && says.text !== text && (
@@ -270,7 +279,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
           </p>
           {(text || (wasted && coached === null)) && (
             <p className={`mt-2 min-h-[1.875rem] max-w-[58ch] text-[18px] sm:text-[22px] leading-snug text-pretty ${v.passed === false ? "font-semibold text-white" : "text-gray-200"}`} data-testid="todo" data-now="todo">
-              {text}
+              {text && <EdgeWords text={text} />}
             </p>
           )}
           {note && (
@@ -297,13 +306,18 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
         says?.solution &&
         !bare && (
           <div>
-            <p className="text-[15px] text-gray-400">{says.text ?? says.caption}</p>
+            <p className="text-[15px] text-gray-400 max-sm:truncate">{says.text ?? says.caption}</p>
             <Ways beside={{ ...beside, yours: undefined }} front={says.solution.front} player={player} playRef={playRef} bottom={playBottom} />
           </div>
         )
       )}
 
       {!(wasted && beside) && next}
+      {stop && !bare && aroundStop(stop).length > 2 && (
+        <button className={`${SECONDARY} h-12! self-start`} data-now="hands" onClick={() => openTurns(aroundStop(stop))}>
+          Practise {aroundStop(stop).join(" ")}
+        </button>
+      )}
       {below && details && createPortal(details, below)}
     </section>
   );

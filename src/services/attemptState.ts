@@ -46,6 +46,9 @@ export function noteTurn(at: number): void {
   lastTurn = at;
 }
 
+/** For how long the cube has not been turned (ms). */
+export const stillFor = (now: number): number => now - Math.max(lastTurn, lastBegun);
+
 /** Nothing runs, and the cube has been put down or held still for a while. */
 export const betweenAttempts = (now: number): boolean => running.size === 0 && now - lastTurn >= REST_MS;
 

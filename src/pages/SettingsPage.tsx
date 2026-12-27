@@ -14,6 +14,8 @@ import { getSolves } from "../services/solveStore";
 import { downloadBackup, lastBackup } from "../services/backupReminder";
 import { backupContents, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "../services/dbBackup";
 import { recordDb } from "../services/db";
+import { isLinked } from "../services/githubLink";
+import { useLink } from "../hooks/useLink";
 import { isQuotaError } from "../services/dbRecords";
 import { APP_LOGO, type StoredLogo, addLogo, listLogos, onLogosChange, removeLogo } from "../services/logoStore";
 import { getTrainerAttempts } from "../services/trainerStore";
@@ -25,6 +27,7 @@ import { useRotationCounting } from "../hooks/useRotationCounting";
 import { listGroups, resetBuiltInGroup } from "../services/algGroupRegistry";
 import { lookForCube, resolveSkin, useCubeLook, type CubeLook, type SkinName } from "../hooks/useCubeLook";
 import { CubeVisualisation } from "../components/CubeVisualisation";
+import { GithubSection } from "../components/GithubSection";
 
 /** Names for the skins (cubecore presets). */
 const SKIN_LABELS: Record<SkinName, string> = {
@@ -522,6 +525,7 @@ const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: "n
 /** First on the page: everything is in this browser, and this is the only way to keep it. */
 function BackupSection({ say }: { say: (text: string, reload?: boolean) => void }) {
   const [last, setLast] = useState(lastBackup);
+  const linked = useLink()?.savedAt && isLinked();
   const [busy, setBusy] = useState(false);
   const merge = useRef<HTMLInputElement>(null);
   const restore = useRef<HTMLInputElement>(null);
@@ -597,7 +601,7 @@ function BackupSection({ say }: { say: (text: string, reload?: boolean) => void 
     <Section title="Backup">
       <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-gray-200">
         {solves + attempts > 0
-          ? `Your ${[solves && count(solves, "solve"), attempts && count(attempts, "trainer attempt")].filter(Boolean).join(" and ")} are only in this browser. `
+          ? `Your ${[solves && count(solves, "solve"), attempts && count(attempts, "trainer attempt")].filter(Boolean).join(" and ")} are ${linked ? "in this browser and on GitHub" : "only in this browser"}. `
           : "Everything you do here is kept in this browser only. "}
         {last ? `Last backup: ${day(last)}.` : "Save them as a file, in case its data is ever cleared."}
       </p>
@@ -683,6 +687,9 @@ export default function SettingsPage() {
       )}
 
       <BackupSection say={say} />
+      <Section title="Keep my data on GitHub">
+        <GithubSection />
+      </Section>
       <CubeLookSection />
       <TurnArrowsSection />
       <MyCubesSection />

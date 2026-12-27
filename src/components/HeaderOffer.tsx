@@ -6,6 +6,7 @@
  *  - a new version is there. It used to cover the whole page at once, in the
  *    middle of a solve. The running version keeps working (components/LazyPage).
  *  - the built-in algorithms changed.
+ *  - saving to GitHub has stopped, and only the user can put it right.
  *  - the solves were never backed up: asked once, and never again.
  *
  * On a phone the header has no room for a word: the gear gets a mark, and
@@ -18,6 +19,8 @@ import { useAlgorithmDataVersionCheck, acknowledgeAlgorithmDataVersion } from ".
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import { useVersionCheck } from "../hooks/useVersionCheck";
 import { watchBetweenAttempts } from "../services/attemptState";
+import { linkBroken, readLink, troubleText } from "../services/githubLink";
+import { openTab } from "../services/tabNav";
 import { HeaderMenu } from "./HeaderMenu";
 
 const DO = "min-h-11 rounded-lg bg-gray-100 px-4 text-[16px] font-semibold text-gray-950 hover:bg-white";
@@ -51,12 +54,15 @@ export function useOffer(): OpenOffer | null {
   const cube = useSmartCubeConnection();
   const [between, setBetween] = useState(false);
   const [backup, setBackup] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [answered, setAnswered] = useState<string[]>([]);
   useEffect(
     () =>
       watchBetweenAttempts((b) => {
         setBetween(b);
-        if (b) setBackup(backupReminder());
+        if (!b) return;
+        setBackup(backupReminder());
+        setUnsaved(linkBroken());
       }),
     []
   );
@@ -79,6 +85,15 @@ export function useOffer(): OpenOffer | null {
       onYes: acknowledgeAlgorithmDataVersion,
       no: "Clear it and start again",
       onNo: () => void (confirm("Clear your progress on all built-in algorithm sets? This cannot be undone.") && resetBuiltIns()),
+    });
+  const trouble = unsaved ? readLink()?.trouble : null;
+  if (trouble)
+    offers.push({
+      label: "Not saved to GitHub",
+      text: `${troubleText(trouble)} Your solves are still in this browser.`,
+      yes: "Open Settings",
+      onYes: () => openTab("settings"),
+      no: "Later",
     });
   if (backup)
     offers.push({

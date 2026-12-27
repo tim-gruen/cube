@@ -72,6 +72,7 @@ import { type Calm, calmNow as calmAt, justBegun, useCalm } from "../services/se
 import { blockSpec, currentBlock, onCoachPlanChange } from "../services/coachPlan";
 import { loadSolveSession, saveSolveSession, sessionForCoach } from "../services/lastView";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
+import { RECORDS_IN_EVENT } from "../services/githubLink";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
 import { SessionPicker, SessionEditModal } from "../components/SessionManager";
@@ -287,6 +288,17 @@ function SolvePageInner({
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [session.id]);
+  // Solves of another computer have come in (services/githubSave).
+  const readAgain = useRef(() => undefined as void);
+  readAgain.current = () => {
+    setSolves(getSolvesForSession(session.id));
+    onSessionsChanged();
+  };
+  useEffect(() => {
+    const come = () => readAgain.current();
+    window.addEventListener(RECORDS_IN_EVENT, come);
+    return () => window.removeEventListener(RECORDS_IN_EVENT, come);
+  }, []);
   // The full-screen analysis modal — opened by clicking a PAST solve in the
   // history list (or the expand button on the inline summary), never
   // automatically.

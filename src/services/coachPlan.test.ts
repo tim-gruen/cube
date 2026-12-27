@@ -1,7 +1,7 @@
 import { beforeEach, expect, onTestFinished, setSystemTime, test } from "bun:test";
 import "../testSetup";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, checkDay, coachProgressChanged, currentBlock, drillBlockOf, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, startPractice, today, todaysPlan } from "./coachPlan";
+import { COACH_KEY, addPastPlans, checkDay, coachProgressChanged, currentBlock, drillBlockOf, ensurePlan, levelFor, onCoachPlanChange, reloadCoach, setGoal, setMinutes, startPractice, today, todaysPlan } from "./coachPlan";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { getDefaultVariant } from "../logic/algGroupConfig";
@@ -16,6 +16,7 @@ import { calmNow } from "./session";
 import { deleteSolve, saveSolve } from "./solveStore";
 import { saveTrainerAttempt } from "./trainerStore";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
+import { attemptRecords } from "./db";
 
 const cross: StoredBlock = { id: "x", skill: "cross", part: "cross", title: "15 crosses", why: "", goal: "", target: 2, need: 1, minutes: 8, spec: { type: "cross", level: 5, bottom: "U", maxPauseMs: 400, maxMoves: 8 }, startedAt: Date.now() - 1000, done: 0, passed: 0 };
 const solves: StoredBlock = { ...cross, id: "y", skill: "solves", part: null, title: "12 normal solves", target: 12, need: 6, spec: { type: "solves", mark: "time", maxMs: 15000 }, startedAt: null };
@@ -312,4 +313,31 @@ test("a page left open over night hears that the day is over, once", () => {
     setSystemTime();
     checkDay();
   }
+});
+
+test("another computer's plans: only of days that are over and have none here; today's plan, goal and own days stay", () => {
+  const plan = (day: string, done: number, level = 12): StoredPlan => ({ day, minutes: 30, level: level as never, blocks: [{ ...cross, startedAt: 1, done }] });
+  const mine = plan("2026-01-02", 3);
+  localStorage.setItem(COACH_KEY, JSON.stringify({ v: 1, goal: 12, minutes: 30, plans: [mine, plan(today(), 2)] }));
+  const before = todaysPlan()!.blocks[0].done;
+  const theirs = { v: 1, goal: 10, minutes: 45, plans: [plan("2026-01-01", 5), plan("2026-01-02", 9), plan("2026-01-03", 0), plan(today(), 8), plan("2999-01-01", 8), { day: "x" }, null] };
+  expect(addPastPlans(theirs)).toBe(1);
+  expect(addPastPlans(theirs)).toBe(0);
+  const now = JSON.parse(localStorage.getItem(COACH_KEY)!);
+  expect(now.plans.map((p: StoredPlan) => [p.day, p.blocks[0].done])).toEqual([["2026-01-01", 5], ["2026-01-02", 3], [today(), before]]);
+  expect([now.goal, now.minutes]).toEqual([12, 30]);
+  for (const odd of [null, 3, {}, { plans: 1 }]) expect(addPastPlans(odd)).toBe(0);
+});
+
+test("tries from another computer do not count for a block here", () => {
+  store({ day: today(), minutes: 30, level: 12, blocks: [cross] } as unknown as StoredPlan);
+  const real = attemptRecords.isFromElsewhere;
+  onTestFinished(() => void (attemptRecords.isFromElsewhere = real));
+  attemptRecords.isFromElsewhere = () => true;
+  attempt();
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0].done).toBe(0);
+  attemptRecords.isFromElsewhere = real;
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0].done).toBe(1);
 });

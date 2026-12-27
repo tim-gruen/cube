@@ -22,6 +22,7 @@ import { DEFAULT_BOTTOM, type Family, TRAINERS, type TrainerDef, trainerById } f
 import { type AutoWait, firstWait } from "./firstPair";
 import { follows } from "./follow";
 import type { GripChoice } from "./grip";
+import { isDrill } from "./ideaText";
 import { canMix, pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK, type PassMark } from "./passMark";
 import { DEFAULT_PLAN_SECONDS, PLAN_SECONDS, type TrainMode, canPlan } from "./planning";
@@ -128,11 +129,12 @@ export function variantOf(def: TrainerDef, s: TrainerSettings): string {
 
 const clamp = (n: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, n));
 
-export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (follows(def.id) ? "plan" : canPlan(def.id) ? s.trainMode : "free");
+export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (follows(def.id) || isDrill(def.id) ? "plan" : canPlan(def.id) ? s.trainMode : "free");
 
 /** The crosses adapt unless told otherwise; the others keep to one length. */
 export function difficultyOf(def: TrainerDef, s: TrainerSettings): Difficulty | null {
   if (!def.levels) return null;
+  if (isDrill(def.id)) return "auto";
   const d = s.difficulty[def.id] ?? (canPlan(def.id) ? "auto" : "fixed");
   return d === "mixed" && !canMix(def.id) ? "fixed" : d;
 }
@@ -152,7 +154,7 @@ export function autoState(def: TrainerDef, s: TrainerSettings): AutoState | null
   if (!def.levels) return null;
   const steps = stepsFor(def.id, def.levels, trainModeOf(def, s));
   const saved = s.autoSteps[def.id] ?? { length: s.levels[def.id] ?? AUTO_START[def.id] ?? def.levels.default, limit: 0, since: 0 };
-  const index = stepIndex(steps, saved);
+  const index = isDrill(def.id) && !saved.help ? 0 : stepIndex(steps, saved);
   return { steps, index, at: { ...steps[index], since: saved.since } };
 }
 

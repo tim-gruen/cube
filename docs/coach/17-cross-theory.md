@@ -133,6 +133,13 @@ With the bottom turned only at the end these take 7, 8 and 8.
 
 **Drill "Turn the bottom first".** As idea 2, with the group "needs the bottom before the end". Step 1: "White-green is ready, but the place is not under it." Passed: shortest, or one more with a bottom turn before the last turn that puts an edge in where it fits. Moves on the same way.
 
+**As built** (`crossTraining/ideaDrill`, `ideaTry`, `ideaLesson`), where it differs from the above:
+
+- Idea 1 is in all of step 1, not in ten tries: "Two edges lie wrong, one is white-red. Which turn puts another edge in and brings it along?" "Find them" and a name side by side would contradict each other.
+- Step 3 has crosses that need the idea in two of three. With crosses as they come, half need it, and who never uses it would pass 7 of 10 by luck sooner or later. On those that do not need it, one turn more passes as on the ladder.
+- "White-green is ready, but its place is not under it" is only true of the scramble when another edge is in already. That holds for 60 % of the 6s that need only the bottom turn; step 1 draws those.
+- Both exercises begin with the first example shown and the second one turned along.
+
 ### Idea 4. Two ways, one hold
 
 **Sentence:** "Find a second way, then hold the cube so that there is no B in it."
@@ -254,6 +261,8 @@ For a solver who often plans badly and repeats only the scramble, even three tim
 2. **The same turns again, stop at the same turn twice in a row (three with the first):** hands. Go to "until it flows", step 3.
 3. **Gone both times:** say it is gone, not why.
 4. **Many tries, different crosses:** if stops keep coming at the same pair of turns, it is the hands; if they come at the same number of turns whatever the pair, it is the plan. That is the strongest test, and it needs no repeats. `habits` has the second half ("stops late"); `turnSpeed` has the first half, but leaves out the cross. At least 8 stops [P].
+
+**As built** (`crossTraining/stops`): the third try with the same turns comes by itself. After two stops at one turn we say "Again at turn 4. The same turns once more: a third stop there means it is your hands.", because 67 % is not enough to say it. The advice after the first stop is "Your turns again. Does it stop there once more?": where a better way stands beside it, "same turns" would not say whose. Was the cross also too long, the better way comes first. "One pair" in `habits` also needs two different places in the cross, or a plan that always ends at the same turn looks like it.
 
 **For the ladder:** a stop stays a miss, because it costs time either way. When rule 2 says hands, the first try counts as planned, so nobody is held on 6s by their fingers.
 
