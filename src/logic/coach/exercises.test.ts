@@ -32,6 +32,7 @@ test("every exercise of the coach has one of six names", () => {
 
 test("solves without a task are just solves", () => {
   expect(exerciseName("solves")).toBeNull();
+  expect(exerciseName("solves:warm-up")).toBeNull();
   expect(blockName({ skill: "solves", title: "5 solves, loose and easy" })).toBe("5 solves");
   expect(blockName({ skill: "lookahead", title: "10 F2Ls, one turn a beat" })).toBe("Finding pairs");
 });

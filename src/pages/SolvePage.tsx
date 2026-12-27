@@ -55,13 +55,13 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
-import { warmingUp } from "../services/session";
 import { useOpened } from "../hooks/usePractising";
 import { SessionLine } from "../components/practice/SessionLine";
 import { useGoalLevel } from "../hooks/useGoalLevel";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
+import { type Calm, calmNow as calmAt, useCalm } from "../services/session";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
@@ -258,6 +258,7 @@ function SolvePageInner({
   // freshly generated next scramble stays visible — dismissed by the first
   // move of that next scramble (see the effect below the completion one).
   const [summaryRecord, setSummaryRecord] = useState<SolveRecord | null>(null);
+  const [summaryCalm, setSummaryCalm] = useState<Calm>(null);
   const [analysisFocus, setAnalysisFocus] = useState<FocusTarget | undefined>(undefined);
   // "Move to a session that doesn't exist yet": which solve to move once the
   // create-session modal (rendered at the bottom) is saved. Deliberately
@@ -457,8 +458,11 @@ function SolvePageInner({
   // The finished solve stays up until the next one is begun: the first turn
   // of its scramble, or a start by spacebar / timer. (`phase` guards the
   // render in which a solve starts without a scrambling turn.)
-  // To warm up there is no result: the cube stays.
-  const holdingLastResult = summaryRecord !== null && state.phase !== "active" && !(block && warmingUp());
+  // getting warm, or slow on purpose: no times. The last one of them is still judged as what it was
+  const calmNow = useCalm();
+  const calm = summaryRecord ? summaryCalm : calmNow;
+  // a warm-up has no result: the scramble comes with its cube, as before the first one
+  const holdingLastResult = summaryRecord !== null && state.phase !== "active" && calm !== "warm";
 
   const solveTimeMs = selectSolveTimeMs(state);
   const moveCount = selectMoveCount(state);
@@ -595,6 +599,9 @@ function SolvePageInner({
       addSolveTrack(record.id, track);
     }
 
+    const calmly = calmAt();
+    // an average with slow solves in it would say that the practice did harm; "Count it again" is in the list of solves
+    if (calmly === "slow") record.excluded = true;
     saveSolve(record);
     // Its verdict's facts now, from memory (no storage read on this path).
     const facts = addSolveInsights(record, sessions);
@@ -608,6 +615,7 @@ function SolvePageInner({
       setSolves((prev) => [...prev, record]);
     }
     setSummaryRecord(record);
+    setSummaryCalm(calmly);
     onSolved?.(record);
 
     // Auto-advance: the next attempt is started right away, so its scramble
@@ -666,7 +674,7 @@ function SolvePageInner({
 
   const scratch = session.startingStage === "scratch";
   // two cubes and the flat one take the whole width
-  const averagesBeside = !block && averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
+  const averagesBeside = !block && calm === null && averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
   const staged = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active";
   const useOwnScramble = () => {
     manualSetupRef.current = true;
@@ -689,6 +697,7 @@ function SolvePageInner({
           // once is enough for a set
           startHint={block && todaysBlock(block)?.done ? "" : buildStartHint(state.config.startMethod)}
           focus={focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
+          calm={calmNow === "warm" ? "Loose and easy" : calmNow === "slow" ? "Slowly, without a stop" : null}
           moveCount={session.moveCountOnly ? moveCount : null}
           onCancel={startNextAttempt}
         />
@@ -850,7 +859,7 @@ function SolvePageInner({
           </div>
           {holdingLastResult && summaryRecord && (
             <div className="col-start-1 row-start-1 flex min-w-0">
-              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} onOpen={openAnalysis} bare={!!block} />
+              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
             </div>
           )}
           {averagesBeside && (
@@ -862,11 +871,13 @@ function SolvePageInner({
 
         {!block && (
         <>
-        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} />}
-        <div className={averagesBeside ? "xl:hidden" : ""}>
-          <SessionAverages values={averages} level={level} />
-        </div>
-        <SolveHistory
+        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
+        {calm === null && (
+          <div className={averagesBeside ? "xl:hidden" : ""}>
+            <SessionAverages values={averages} level={level} />
+          </div>
+        )}
+        {calm === null && <SolveHistory
           solves={solves}
           sessions={sessions}
           moveCountOnly={session.moveCountOnly}
@@ -878,7 +889,7 @@ function SolvePageInner({
           onMove={handleMoveSolve}
           onMoveToNew={setCreateSessionForSolve}
           onToggleCount={handleToggleCount}
-        />
+         />}
         </>
         )}
       </div>

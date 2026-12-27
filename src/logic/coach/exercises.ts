@@ -33,7 +33,7 @@ const BY_KIND: Record<string, ExerciseName> = {
 
 /** null: solves without a task (to warm up, or all there is for a beginning), which are just solves. */
 export function exerciseName(skill: SkillId): ExerciseName | null {
-  if (skill === "solves") return null;
+  if (skill === "solves" || skill === "solves:warm-up") return null;
   // an F2L case is drilled as an algorithm, but it is practised to make the pair shorter
   if (/^(drill|fix|learn):a?f2l:/.test(skill)) return "Shorter pairs";
   return skill.startsWith("solves:") ? "Solves with one task" : (BY_KIND[skill.split(":")[0]] ?? null);

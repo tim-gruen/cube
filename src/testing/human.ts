@@ -32,6 +32,9 @@ import { AUFS, CROSS_FACES, DETOUR, SLOTS, type Rng, joined, physical, recordOf,
  *   slips (turns taken back, a solve); slip-ms; big (share of solves with a
  *   real mishap); wrong:pll:T (chance it goes wrong when it comes up);
  *   tired (share slower by the 50th solve in a row).
+ * Stops in a pair of one kind, ms a pair over the 300, none by itself:
+ *   inside:early (after its first two or three turns), inside:late (before its
+ *   last two or three), stop:F2L 5 … (somewhere, whenever that case comes up).
  */
 export type HumanSkills = Record<string, number>;
 
@@ -59,6 +62,24 @@ export const HUMAN_19: HumanSkills = {
   tired: 0,
 };
 
+/**
+ * What the skills do not say: how waits and stops are spread. There are two of
+ * them, so that the coach is not tuned to one made-up solver: PLAIN is the one
+ * its rules were looked at with, the other (otherHuman.ts) is held back.
+ */
+export interface Nature {
+  /** A whole gap whose part over 300 ms is `over` on average. */
+  gap: (r: Rng, over: number) => number;
+  turnCv: number;
+  /** How much a whole solve's turning and waiting differ from the usual. */
+  form: { turn: number; wait: number };
+  /** Share of steps with a stop, and where it is (1 … moves − 1). */
+  stopShare: number;
+  stopAt: (r: Rng, moves: number) => number;
+  /** Pairs to choose from: the one with the fewest turns is taken. */
+  choice: number;
+}
+
 /** Mean ms a mishap costs (several turns, a look, all of them back). */
 const BIG_MS = 3000;
 /** Turning by the pair's place in the order: the last has the fewest cases left and the most room. */
@@ -84,7 +105,8 @@ export function weightOf(skill: string, s: HumanSkills): number {
   if (skill === "cross-stop" || skill === "first-pair" || skill === "see:oll" || skill === "see:pll") return 1;
   if (skill === "cross-moves") return s["turn:cross"] * 1.25;
   if (a === "look") return 0.75;
-  if (skill === "inside") return 4;
+  if (skill === "inside" || a === "inside") return 4;
+  if (a === "stop") return 4 / F2L_CASES.length;
   if (skill === "choice") return 4 * s["turn:f2l"] * 1.1;
   if (skill === "turn:cross") return s["cross-moves"] * 1.25;
   if (skill === "turn:f2l") return 35;
@@ -176,11 +198,15 @@ export function gapFor(wait: number): number {
   return lo;
 }
 
-/** What the turns alone do not tell, for checking the coach's words. */
-export interface Truth {
-  slips: number;
-  big: boolean;
-}
+export const PLAIN: Nature = {
+  gap: (r, over) => r.spread(gapFor(over), WAIT_CV),
+  turnCv: TURN_CV,
+  form: { turn: 0.06, wait: 0.2 },
+  stopShare: 0.55,
+  stopAt: (r, n) => 1 + Math.floor(r.next() * (n - 1)),
+  choice: 1,
+};
+
 export interface HumanSolve {
   id: string;
   sessionId: string;
@@ -194,10 +220,10 @@ const OPPOSITE: Record<string, string> = { R: "L", L: "R", U: "D", D: "U", F: "B
 const FRAME = frameForBottom("U");
 
 /** One solve by these skills. */
-export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve): SolveRecord {
+export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve, nature: Nature = PLAIN): SolveRecord {
   const form = at.dayForm * (1 + s.tired * Math.min(1, at.inSitting / 50));
-  const turning = form * r.spread(1, 0.06);
-  const waiting = form * r.spread(1, 0.2);
+  const turning = form * r.spread(1, nature.form.turn);
+  const waiting = form * r.spread(1, nature.form.wait);
   const timed: { move: string; relativeMs: number }[] = [];
   let now = 0;
   let count = 0;
@@ -207,15 +233,15 @@ export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve): SolveRecord 
     const f = physical(FRAME, m);
     if (m.endsWith("2")) {
       timed.push({ move: f[0], relativeMs: Math.round(now) });
-      now += Math.max(25, r.spread(per * 0.8, TURN_CV));
+      now += Math.max(25, r.spread(per * 0.8, nature.turnCv));
       timed.push({ move: f[0], relativeMs: Math.round(now) });
     } else timed.push({ move: f, relativeMs: Math.round(now) });
     lastFace = m[0];
     count++;
   };
   /** Two turns of opposite faces go almost together. */
-  const fast = (m: string, per: number) => r.spread(OPPOSITE[m[0]] === lastFace ? per * 0.45 : per, TURN_CV);
-  const wait = (ms: number) => r.spread(gapFor(Math.max(0, ms) * waiting), WAIT_CV);
+  const fast = (m: string, per: number) => r.spread(OPPOSITE[m[0]] === lastFace ? per * 0.45 : per, nature.turnCv);
+  const wait = (ms: number) => nature.gap(r, Math.max(0, ms) * waiting);
 
   // what goes wrong: turns taken back anywhere, now and then a real mishap
   const slipAt = SLIP_IN.map(() => 0);
@@ -229,14 +255,15 @@ export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve): SolveRecord 
   left = 0;
   const bigIn = r.next() < s.big ? Math.floor(r.next() * 7) : -1;
 
-  const step = (n: number, moves: readonly string[], first: number, per: number, stops: { mean: number; at?: number }, wrong = false) => {
+  const step = (n: number, moves: readonly string[], first: number, per: number, stops: { mean: number; at?: number }, wrong = false, more: readonly { mean: number; at: number }[] = []) => {
     const slips = Array.from({ length: slipAt[n] }, () => Math.floor(r.next() * moves.length));
     const bad = bigIn === n || wrong ? 1 + Math.floor(r.next() * (moves.length - 1)) : -1;
     // the stops of a step are one or two, not a little of each turn
     const stopAt = new Map<number, number>();
-    const place = stops.at ?? 1 + Math.floor(r.next() * (moves.length - 1));
-    const share = stops.at === undefined ? 0.55 : 1;
+    const place = stops.at ?? nature.stopAt(r, moves.length);
+    const share = stops.at === undefined ? nature.stopShare : 1;
     if (moves.length > 1 && stops.mean > 0 && r.next() < share) stopAt.set(place, stops.mean / share);
+    for (const x of more) if (x.at > 0 && x.at < moves.length) stopAt.set(x.at, (stopAt.get(x.at) ?? 0) + x.mean);
     moves.forEach((m, i) => {
       let gap = i === 0 && first >= 0 ? wait(first) : fast(m, per);
       if (stopAt.has(i)) gap = Math.max(gap, wait(stopAt.get(i)!));
@@ -275,11 +302,24 @@ export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve): SolveRecord 
     [order[i], order[j]] = [order[j], order[i]];
   }
   order.forEach((slot: Slot, k) => {
-    const c = r.pick(F2L_CASES);
-    let moves = turns(`${r.pick(AUFS)} ${(c.algs as Record<Slot, string>)[slot]}`.trim());
+    const way = (x: (typeof F2L_CASES)[number]) => turns(`${r.pick(AUFS)} ${(x.algs as Record<Slot, string>)[slot]}`.trim());
+    let c = r.pick(F2L_CASES);
+    let moves = way(c);
+    // of the pairs still open, the shortest
+    for (let i = 1; i < Math.min(nature.choice, 4 - k); i++) {
+      const other = r.pick(F2L_CASES);
+      const its = way(other);
+      if (its.length < moves.length) [c, moves] = [other, its];
+    }
     if (r.next() < s.choice / 4) moves = joined([...DETOUR[slot], ...moves]);
     const per = s["turn:f2l"] * PLACE[k] * turning + (s[`f2l:${c.id}`] ?? 0) / moves.length;
-    step(k + 1, moves, k ? s[`look:${slot}`] : s["first-pair"], per, { mean: s.inside });
+    const more: { mean: number; at: number }[] = [];
+    // a stop in every other pair, twice as long
+    const now = (key: string, at: () => number) => s[key] && r.next() < 0.5 && more.push({ mean: s[key] * 2, at: at() });
+    now("inside:early", () => 2 + Math.floor(r.next() * 2));
+    now("inside:late", () => moves.length - 2 - Math.floor(r.next() * 2));
+    if (s[`stop:${c.id}`]) more.push({ mean: s[`stop:${c.id}`], at: nature.stopAt(r, moves.length) });
+    step(k + 1, moves, k ? s[`look:${slot}`] : s["first-pair"], per, { mean: s.inside }, false, more);
   });
 
   (["oll", "pll"] as const).forEach((kind, k) => {
@@ -301,7 +341,7 @@ export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve): SolveRecord 
 export const humanSession = (id: string): StoredSession => ({ id, name: "Main", inspectionMode: "wca", customInspectionSeconds: 15, inputMethod: "cube", startingStage: "scratch", solveMethod: "CFOP", moveCountOnly: false });
 
 /** A history without learning: `perDay` solves a day in one sitting, 50 s apart. */
-export function humanHistory({ skills, solves = 400, seed = 1, perDay = 15, endAt = Date.UTC(2026, 11, 26, 11), warmup = 400 }: { skills: HumanSkills; solves?: number; seed?: number; perDay?: number; endAt?: number; warmup?: number }): SolveRecord[] {
+export function humanHistory({ skills, nature = PLAIN, solves = 400, seed = 1, perDay = 15, endAt = Date.UTC(2026, 11, 26, 11), warmup = 400 }: { skills: HumanSkills; nature?: Nature; solves?: number; seed?: number; perDay?: number; endAt?: number; warmup?: number }): SolveRecord[] {
   const r = rng(seed);
   let dayForm = 1;
   const lastDay = Math.floor((solves - 1) / perDay);
@@ -311,6 +351,6 @@ export function humanHistory({ skills, solves = 400, seed = 1, perDay = 15, endA
     if (!inSitting) dayForm = 1 + r.normal() * 0.02;
     const today = Math.min(perDay, solves - day * perDay);
     const cold = inSitting < 5 ? 1 + warmup / 19_000 : 1;
-    return humanSolve(skills, r, { id: `human-${seed}-${n}`, sessionId: "human", endedAt: endAt - (lastDay - day) * 86_400_000 - (today - 1 - inSitting) * 50_000, inSitting, dayForm: dayForm * cold });
+    return humanSolve(skills, r, { id: `human-${seed}-${n}`, sessionId: "human", endedAt: endAt - (lastDay - day) * 86_400_000 - (today - 1 - inSitting) * 50_000, inSitting, dayForm: dayForm * cold }, nature);
   });
 }

@@ -3,8 +3,8 @@
  * the Coach page: until then the Solve page had an opinion of its own, and two
  * coaches with two opinions are worse than none (docs/coach/11-critique.md 7).
  *
- * It reads what the Coach page reads (services/coachData, services/f2lPatterns:
- * both kept, so on most days that is a handful of solves), in the same slices
+ * It reads what the Coach page reads (services/coachData, services/f2lPatterns,
+ * services/turning: all kept, so on most days that is a handful of solves), in the same slices
  * of 12 ms, and only between attempts: with the clock running or the cube
  * being turned it stops at once. When the plan is there it lets go. A tab left
  * open over night makes the next day's plan when it is looked at again.
@@ -16,6 +16,7 @@ import { watchBetweenAttempts } from "./attemptState";
 import { coachSnapshot, onCoachData, openCoachData, pauseCoachData } from "./coachData";
 import { ensurePlan, setPlanPending, storedPlans, todaysPlan } from "./coachPlan";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns } from "./f2lPatterns";
+import { onTurning, openTurning, turningSnapshot } from "./turning";
 
 /** The first page comes first. */
 const WAIT_MS = 1500;
@@ -28,9 +29,11 @@ function prepare(): void {
   setPlanPending(true);
   let between = false;
   let made = false;
+  // it has no pause: closed and opened again, it goes on with what it has read
+  let closeTurning: (() => void) | null = null;
   const look = () => {
     if (made || !between) return;
-    if (!f2lPatternsRead()) return;
+    if (!f2lPatternsRead() || !turningSnapshot().ready) return;
     const data = coachSnapshot();
     if (!data.ready || data.done < data.total) return;
     made = true;
@@ -43,9 +46,15 @@ function prepare(): void {
     openF2lPatterns(),
     onCoachData(look),
     onF2lPatterns(look),
+    onTurning(look),
     watchBetweenAttempts((b) => {
       between = b;
       pauseCoachData(!b);
+      if (b) closeTurning ??= openTurning();
+      else {
+        closeTurning?.();
+        closeTurning = null;
+      }
       look();
     }),
   ];
@@ -53,6 +62,8 @@ function prepare(): void {
     if (!going) return;
     going = null;
     for (const c of close) c();
+    closeTurning?.();
+    closeTurning = null;
     pauseCoachData(false);
     setPlanPending(false);
   };

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type Finding, findingsOf } from "../logic/coach/findings";
 import { type Gap, type GoalChoice, type Progress, gapOf, progressOf } from "../logic/coach/goal";
-import { subjectsOf } from "../logic/coach/plan";
+import { smallOf, subjectsOf } from "../logic/coach/plan";
 import { type Practised, type Week, practised, weekOf } from "../logic/coach/review";
 import type { StoredPlan } from "../logic/coach/types";
 import { practiceKey } from "../logic/practice/howTo";
@@ -86,7 +86,7 @@ export function useCoach(): CoachView {
     const plans = storedPlans();
     // which parts moved waits until all are read: from half of them the answer would change a second later
     const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
-    const whys = new Map(subjectsOf({ ...read, f2l, rows: data.rows, level }).map((s) => [practiceKey(s), s.why]));
+    const whys = new Map([...subjectsOf({ ...read, f2l, rows: data.rows, level }), ...smallOf({ ...read, f2l, rows: data.rows, level })].map((s) => [practiceKey(s), s.why]));
     return { week, practised: practised(plans, data.all), whys };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);

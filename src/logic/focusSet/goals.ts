@@ -15,12 +15,14 @@
 import { groupOf } from "../insights/baselines";
 import { gapBefore, pairUnits } from "../insights/f2lFlow";
 import { CROSS_GAP_MS, GAP_TARGETS } from "../insights/gapTargets";
-import { type Level, LEVEL_TARGETS } from "../insights/levels";
+import { type Level, LEVEL_MOVES, LEVEL_TARGETS } from "../insights/levels";
 import { howTo, type PracticeId } from "../practice/howTo";
 import type { CostId } from "../insights/takeaway";
 import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
 
 export interface Measure {
+  /** Counted, not timed: "38 turns". */
+  unit?: "turns";
   /** As in "Longest wait before a pair 0.8 s". */
   name: string;
   value: (f: SolveFacts) => number | null;
@@ -67,6 +69,9 @@ export const MEASURES = {
     value: (f) => max(["oll", "pll"].flatMap((id) => (done(f, id) ? [gapBefore(unit(f, id)!)] : []))),
   },
   solve_time: { name: "Solve", value: (f) => f.timeMs },
+  // only blocks of the plan ask for these, and those are judged by the coach's own row (coach/progress)
+  f2l_inside: { name: "Stop inside a pair", value: () => null },
+  f2l_turns: { name: "F2L", unit: "turns", value: () => null },
   mistakes: { name: "Mistakes", value: (f) => f.budget.mistakesMs },
 } satisfies Record<string, Measure>;
 
@@ -164,7 +169,33 @@ const CLEAN: FocusGoal = {
   target: () => 0,
 };
 
-export const goalById = (id: string): FocusGoal | null => [...GOALS, CLEAN].find((g) => g.id === id) ?? null;
+/** The plan's as well: slow solves while finding pairs is new, and F2L in fewer turns. */
+const INSIDE: FocusGoal = {
+  id: "f2l_inside",
+  button: "without a stop inside a pair",
+  title: "No stop inside a pair",
+  next: "no stop inside a pair",
+  cue: cue("find-first"),
+  measure: "f2l_inside",
+  guards: [],
+  costs: [],
+  levers: [],
+  target: () => 0,
+};
+const TURNS: FocusGoal = {
+  id: "f2l_turns",
+  button: "with fewer turns in F2L",
+  title: "F2L in {mark} or fewer",
+  next: "F2L in {mark} or fewer",
+  cue: cue("f2l-moves"),
+  measure: "f2l_turns",
+  guards: [],
+  costs: [],
+  levers: [],
+  target: (l) => LEVEL_MOVES[l].f2l,
+};
+
+export const goalById = (id: string): FocusGoal | null => [...GOALS, CLEAN, INSIDE, TURNS].find((g) => g.id === id) ?? null;
 
 /** What a guard may take at a level, when there is no history to take it from. */
 export function guardTarget(m: MeasureId, level: Level): number | null {

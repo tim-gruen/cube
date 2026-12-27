@@ -1,22 +1,21 @@
 /**
  * Coach: what to do today to get faster, from all your solves.
  *
- * One question first: what do I do now? So the first screen is your average
- * as a line against the goal, one sentence saying where the time goes, a
- * short plan and one button, all of it on a laptop screen without scrolling.
- * Below: whether it is working, in two sentences. The engine (logic/coach)
- * knows much more; it opens on request.
+ * Whoever opens it every evening has one question: what do I do now? So the
+ * session comes first, with its reason and one button, and nothing has to be
+ * read before it. Below, one row each for progress, patterns, fingertricks and
+ * the check-up: the answer in a line, the rest on request.
  *
  * Thin: hooks/useCoach works it out, services/coachPlan keeps the plan.
  */
 
 import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
-import { Findings } from "../components/coach/Findings";
+import { FindingList, besides } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { RotationQuestion } from "../components/coach/RotationQuestion";
 import { Today } from "../components/coach/Today";
-import { GoodSolve, LookTogether } from "../components/example/Look";
+import { LookTogether } from "../components/example/Look";
 import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
 import { MIN_SOLVES } from "../logic/checkup/measure";
@@ -26,7 +25,9 @@ import { drillOf } from "../logic/coach/session";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
-import { QUIET } from "../components/coach/parts";
+import { openLookahead } from "../services/lookahead";
+import { Fold, QUIET } from "../components/coach/parts";
+import { PRACTICE_BUTTON } from "../components/practice/HowTo";
 import { howOf } from "../logic/practice/howTo";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
@@ -50,8 +51,10 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   return `${share} ${STAGE[worst.id]}${worst.id === "f2l" ? cause(plan) : ""}.`;
 }
 
-/** What today is about: the plan's first block. */
-const weaknessOf = (plan: StoredPlan) => (plan.blocks[0] ? { how: howOf(plan.blocks[0]), part: plan.blocks[0].part } : null);
+const weaknessOf = (plan: StoredPlan | null) => {
+  const b = plan && drillOf(plan);
+  return b ? { how: howOf(b), part: b.part } : null;
+};
 
 export default function CoachPage() {
   const c = useCoach();
@@ -72,54 +75,46 @@ export default function CoachPage() {
         ? "Reading your solves"
         : `Solve ${missing} more and the coach can start`;
 
-  return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8">
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <h1 className="max-w-xl text-[28px] font-semibold leading-tight text-white">{title}</h1>
-          <label className="flex min-h-10 items-center gap-2 text-[15px] text-gray-400">
-            Goal
-            <select
-              value={c.choice ?? c.level}
-              onChange={(e) => setGoal(e.target.value === "auto" ? "auto" : (Number(e.target.value) as GoalChoice))}
-              className="min-h-10 rounded-lg bg-white/[0.06] px-3 text-[15px] font-semibold text-gray-100"
-            >
-              {LEVELS.map((l) => (
-                <option key={l} value={l} className="bg-gray-900">
-                  Sub-{l}
-                </option>
-              ))}
-              <option value="auto" className="bg-gray-900">
-                Always the next step
-              </option>
-            </select>
-          </label>
-        </div>
-        {c.gap ? (
-          <>
-            <GoalLine gap={c.gap} />
-            <p className="max-w-prose text-lg text-gray-200">
-              {better && <span className="font-semibold text-white">{changeText(better, c.level)} </span>}
-              {whereText(c.gap, c.plan)}
-            </p>
-          </>
-        ) : (
-          !c.reading && (
-            <p className="max-w-prose text-lg text-gray-300">
-              {c.usable === 0 ? "Time your solves with the cube connected. " : `${c.usable} ${c.usable === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
-              {c.unreadable > 0 && `${c.unreadable}${c.usable > 0 ? " more" : ""} ${c.unreadable === 1 ? "solve" : "solves"} ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
-              From {MIN_GAP} solves on you see here where your time goes and what to practise.
-            </p>
-          )
-        )}
-      </div>
+  const goal = (
+    <label className="flex min-h-10 items-center gap-2 self-start text-[15px] text-gray-400">
+      Goal
+      <select
+        value={c.choice ?? c.level}
+        onChange={(e) => setGoal(e.target.value === "auto" ? "auto" : (Number(e.target.value) as GoalChoice))}
+        className="min-h-10 rounded-lg bg-white/[0.06] px-3 text-[15px] font-semibold text-gray-100"
+      >
+        {LEVELS.map((l) => (
+          <option key={l} value={l} className="bg-gray-900">
+            Sub-{l}
+          </option>
+        ))}
+        <option value="auto" className="bg-gray-900">
+          Always the next step
+        </option>
+      </select>
+    </label>
+  );
+  const others = besides(c.findings.filter((f) => !isTurning(f)), c.plan, c.whys);
 
-      {c.plan ? (
-        <div className="flex flex-col gap-3">
-          <Today plan={c.plan} whys={c.whys} />
-          {c.gap && !c.reading && <LookTogether weakness={weaknessOf(c.plan)} className={`${QUIET} -ml-3`} />}
-          {c.gap && !c.reading && <GoodSolve />}
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-6 sm:gap-12 sm:px-6 sm:py-10">
+      {!c.gap && (
+        <div className="flex flex-col gap-4">
+          <h1 className="max-w-xl text-[28px] font-semibold leading-tight text-white">{title}</h1>
+          {!c.reading && (
+            <>
+              <p className="max-w-prose text-lg text-gray-300">
+                {c.usable === 0 ? "Time your solves with the cube connected. " : `${c.usable} ${c.usable === 1 ? "solve" : "solves"} so far${avg !== null ? `, ${s1(avg)} s on average` : ""}. `}
+                {c.unreadable > 0 && `${c.unreadable}${c.usable > 0 ? " more" : ""} ${c.unreadable === 1 ? "solve" : "solves"} ${c.unreadable === 1 ? "was" : "were"} saved without turns the coach can follow, so ${c.unreadable === 1 ? "it does" : "they do"} not count here. `}
+                From {MIN_GAP} solves on you see here where your time goes and what to practise.
+              </p>
+              {goal}
+            </>
+          )}
         </div>
+      )}
+      {c.plan ? (
+        <Today plan={c.plan} whys={c.whys} />
       ) : (
         c.reading && (
           <p role="status" className="text-lg tabular-nums text-gray-300">
@@ -127,19 +122,34 @@ export default function CoachPage() {
           </p>
         )
       )}
+      {c.gap && !c.reading && <RotationQuestion />}
       {c.gap && !c.reading && (
-        <>
-          <RotationQuestion />
+        <div className="flex flex-col border-b border-white/10">
+          <Fold title="Your progress" line={title}>
+            <GoalLine gap={c.gap} />
+            <p className="max-w-prose text-lg text-gray-200">
+              {better && <span className="font-semibold text-white">{changeText(better, c.level, c.gap)} </span>}
+              {whereText(c.gap, c.plan)}
+            </p>
+            {c.week && <Week week={c.week} practised={c.practised} said={better} />}
+            <div className="flex flex-col">
+              <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
+              <EveryPart gap={c.gap} />
+            </div>
+            {goal}
+          </Fold>
+          <Fold title="Your patterns" line={others[0]?.title ?? ""}>
+            {others.length > 0 && <FindingList findings={others} />}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button className={PRACTICE_BUTTON} onClick={() => openLookahead({ patterns: true })}>
+                See all F2L patterns
+              </button>
+              <LookTogether weakness={weaknessOf(c.plan)} className={QUIET} />
+            </div>
+          </Fold>
+          <Turning findings={c.findings.filter(isTurning)} />
           {c.usable >= MIN_SOLVES && <CheckupLine />}
-          {c.week && <Week week={c.week} practised={c.practised} said={better} />}
-          {/* none of it is needed to decide what to do next */}
-          <div className="flex flex-col">
-            <Findings findings={c.findings.filter((f) => !isTurning(f))} plan={c.plan} whys={c.whys} />
-            <Turning findings={c.findings.filter(isTurning)} />
-            <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
-            <EveryPart gap={c.gap} />
-          </div>
-        </>
+        </div>
       )}
     </main>
   );
