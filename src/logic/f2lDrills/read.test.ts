@@ -15,19 +15,16 @@ test("an F2L of good solutions has nothing to stop for", () => {
 });
 
 test("a detour is found, and the way shown solves exactly that position in fewer turns", () => {
-  const made = syntheticF2ls({ tries: 8, miss: 0.6, seed: 9, lostWay: { detour: 1 } });
+  const made = syntheticF2ls({ tries: 8, miss: 0.6, seed: 9, rotate: 0.4, lostWay: { detour: 1 } });
   let found = 0;
   for (const { attempt, missed } of made) {
     const p = mostWasteful(pairsOf(attempt));
-    if (!missed.length) {
-      expect(p).toBeNull();
-      continue;
-    }
-    if (!p) continue;
+    if (!p || (!missed.length && p.rotated)) continue;
+    expect(missed.length).toBeGreaterThan(0);
     found++;
     expect(solves(p.setup, p.slot, p.way!.tokens)).toBe(true);
     expect(solves(p.setup, p.slot, p.own)).toBe(true);
-    expect(p.used - p.way!.tokens.length).toBeGreaterThanOrEqual(3);
+    if (!p.rotated) expect(p.used - p.way!.tokens.length).toBeGreaterThanOrEqual(3);
     expect(p.used).toBe(p.own.length);
   }
   expect(found).toBeGreaterThan(3);

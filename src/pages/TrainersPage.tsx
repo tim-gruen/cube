@@ -882,6 +882,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const analyse = async (a: Attempt, base: TrainerAttempt) => {
     saveTrainerAttempt(base);
     coachProgressChanged();
+    // F2L is read by its pairs (logic/f2lDrills). The solver's shortest way of a slot or two is slow to find, and the next case would wait for it.
+    if (a.def.id === "f2l") return;
     let attempt = base;
     try {
       attempt = await within(withAnalysis(a, base), ANALYSIS_MS);
