@@ -11,6 +11,7 @@ import type { PracticeRef } from "../practice/howTo";
 import { GROUP_WORDS } from "../practice/mistakes";
 import type { Slot } from "../insights/types";
 import type { Focus } from "./focus";
+import { ENDS, type Halts } from "./halts";
 import { SLOT_WORDS } from "./held";
 import { type Efficiency, type Goal, type Habit, type HabitKind, LONG, type Report, type SetResult, type Statement, type WeakCase } from "./patterns";
 
@@ -87,6 +88,27 @@ export function statementText(s: Statement): StatementText {
     case "case":
       return { title: weakText(s.weak), line: weakText(s.weak), how: weakHow(s.weak), counts: weakCounts(s.weak) };
   }
+}
+/**
+ * Stops inside the pairs: where they are, so what to practise. `ms`: how long
+ * they are in a solve, as the page shows it elsewhere.
+ */
+export function haltText(h: Halts, ms: number): Omit<StatementText, "line"> {
+  const s = (ms / 1000).toFixed(1);
+  const three = ENDS === 3 ? "three" : String(ENDS);
+  if (h.where === "cases") {
+    const [a, b] = h.cases;
+    const rest = { n: h.n - h.cases.reduce((x, c) => x + c.n, 0), halts: h.halts - h.cases.reduce((x, c) => x + c.halts, 0) };
+    return {
+      title: `You stop inside ${b ? `some pairs, most of all ${a.caseId} and ${b.caseId}` : `one pair, ${a.caseId}`}.`,
+      how: { id: "pair-stop", kind: "f2l", name: a.caseId },
+      counts: `In ${a.caseId} you stopped ${times(a.halts)} in ${a.n}, in the pairs without such a stop about ${times(Math.round((10 * rest.halts) / Math.max(1, rest.n)))} in 10.`,
+    };
+  }
+  const counts = `You stopped inside ${h.halts} of ${h.n} pairs. ${h.where === "late" ? `${h.late} of these stops came before the last ${three} turns` : `${h.early} of these stops came within the first ${three} turns`}.`;
+  if (h.where === "early") return { title: `You stop inside your pairs for ${s} s a solve, mostly within their first ${three} turns.`, how: { id: "pair-stop" }, counts };
+  if (h.where === "late") return { title: `You stop inside your pairs for ${s} s a solve, mostly before their last ${three} turns.`, how: { id: "pair-end" }, counts };
+  return { title: `You stop inside your pairs for ${s} s a solve.`, how: { id: "pair-stop" }, counts };
 }
 /** No good way yet: that is what to learn. A good one is trained slowly where turns are taken back, and found sooner where only the stop before it is long. */
 export const weakHow = (w: Pick<WeakCase, "caseId" | "slot" | "why">): PracticeRef => ({ id: w.why === "wasted" ? "alg-wrong" : w.why === "late" ? "case-late" : "case-long", kind: "f2l", name: w.caseId, slots: [w.slot] });

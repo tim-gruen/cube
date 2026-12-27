@@ -154,12 +154,13 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   // F2L: the largest of the three that the solves prove, else the default
   const wait = part("f2l_wait");
   const turn = part("f2l_turn");
-  const first = found("first-pair");
   const slots = found("slots:");
-  const slow = gap.averageMs <= FAST_MS || wait.overMs <= 0 ? found("f2l-speed") : undefined;
   const own = turn.nowMs - turn.bestMs;
-  // where the pauses are, before how much they add up to
-  const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
+  // the dearest of what the solves say about pauses (where they are takes the place of how much they add up to: f2lFindings)
+  const late = found("first-pair", "late:", "inside", "part:f2l_wait", "rotations");
+  // slow turning: of a fast solver, or where nothing about pauses is proven and dearer
+  const turning = found("f2l-speed");
+  const slow = turning && (gap.averageMs <= FAST_MS || wait.overMs <= 0 || turning.effectMs > (late?.effectMs ?? 0)) ? turning : undefined;
   const waiting = reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l");
   const pauses = late ? lift(waiting, late) : 0;
   const extra = found("turns:case", "turns:stuck", "f2l-moves");

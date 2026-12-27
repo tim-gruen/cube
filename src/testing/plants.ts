@@ -18,7 +18,7 @@ export function nameOf(s: Pick<Subject, "skill" | "part" | "why" | "how" | "prov
   if (!s?.proven) return "nothing";
   const { skill } = s;
   const how = s.how?.id ?? "";
-  if (/^pair-(stop|plan|flow)|^case-stop/.test(how)) return "in pairs";
+  if (/^pair-(stop|end)$/.test(how)) return "in pairs";
   if (/turns for nothing/.test(s.why)) return "turns for nothing";
   if (s.part === "mistakes" || skill === "clean" || skill.startsWith("fix:") || skill.startsWith("alike:")) return "mistakes";
   if (skill === "cross") return "cross";
