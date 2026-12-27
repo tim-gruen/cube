@@ -1458,7 +1458,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     </p>
                     {connected && canHelp && !settings.knowsGesture && (
                       <p className="mt-3 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
-                        Without the mouse: turn the {bottomName} face four times. While you plan it shows the first turn, once you have started it gives up.
+                        Without the mouse: turn the {bottomName} face four times. {planning ? "While you plan it shows the first turn, once you have started it gives up." : `Before you start it shows the first turn, later it ${f2lMark ? "gives up" : "brings another case"}.`}
                       </p>
                     )}
                   </>

@@ -223,7 +223,7 @@ export default function CaseStatsPage() {
   return (
     <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
       <div className="flex items-center gap-4 pt-1.5">
-        <PageLabel>Stats</PageLabel>
+        <PageLabel>Case times</PageLabel>
         {/* where "What to train" was */}
         <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
           What to train is in Coach

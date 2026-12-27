@@ -249,7 +249,7 @@ describe("the plan", () => {
           const { blocks } = makePlan(input(rs));
           if (all[0].proven) continue;
           expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
-          expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
+          expect(blocks[0].why).toStartWith("No single habit costs you much time.");
           expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
         }
     },
