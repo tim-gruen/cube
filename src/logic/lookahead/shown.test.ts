@@ -7,6 +7,7 @@ import { type F2lOptions, syntheticF2ls } from "../../testing/syntheticF2l";
 import { rng } from "../../testing/syntheticHistory";
 import type { TrainerAttempt } from "../../types/trainer";
 import { patterns } from "../f2lPatterns/patterns";
+import { statementText } from "../f2lPatterns/words";
 import { readF2l } from "../f2lPatterns/read";
 import { rawOfAttempt, rowOf } from "../f2lPatterns/rows";
 import { slotContents } from "../insights/pairMistakes";
@@ -167,6 +168,7 @@ describe("what it proves", () => {
       if (h?.type === "habit") {
         named++;
         expect(h.habit.shown!.n).toBeGreaterThanOrEqual(8);
+        expect(statementText(h).counts).toMatch(/ Shown before its turn, you did not have it \w+( times)? in \d+\./);
       }
     }
     expect(named).toBeGreaterThanOrEqual(3);
