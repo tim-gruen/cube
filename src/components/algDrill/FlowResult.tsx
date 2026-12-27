@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
 import { type EdgeShape, type FlowTry, flowParts, flowPasses, sideDoneFrom } from "../../logic/algDrill/flow";
+import { judgedTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { viewOf } from "../../logic/recognition/cues";
 import { openDrill } from "../../services/drillNav";
@@ -40,10 +41,10 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
   return (
     <div className="flex flex-col gap-6" data-testid="result" data-passed={passed}>
       <div>
-        <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{t.oll === null ? "The pair did the OLL as well" : passed ? "Straight into the OLL" : `${seconds(t.waitMs!)} before the OLL`}</p>
+        <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{t.oll === null ? "The pair did the OLL as well" : `${judgedTime(t.waitMs!, mark)} before the OLL`}</p>
         {t.oll && (
           <p className="mt-2 text-[18px] text-gray-300 tabular-nums">
-            {t.oll}. Up to {seconds(mark)} counts.
+            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {t.oll}. Up to {seconds(mark)} counts.
           </p>
         )}
       </div>
@@ -58,7 +59,7 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
       </div>
       <div className="flex max-w-xl flex-col gap-2">
         <SolveLine
-          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: seconds(t.waitMs!) }) }))}
+          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: judgedTime(t.waitMs!, mark) }) }))}
           description={`${seconds(parts.at(-1)!.to)} in all${t.waitMs === null ? "" : `, ${seconds(t.waitMs)} between the pair and the OLL`}`}
         />
         <ul className="flex flex-wrap gap-x-5 text-[15px] text-gray-400">

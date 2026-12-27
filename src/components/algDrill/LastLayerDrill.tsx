@@ -30,6 +30,7 @@ import type { MoveRecord } from "../../types/session";
 import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
 import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
 import { type FlowTry, flowCase, flowPasses, inTwoSteps, readFlow, statesOf } from "../../logic/algDrill/flow";
+import { judgedTime } from "../../logic/algDrill/judged";
 import { nextToSee, seeWeights, seenAfter } from "../../logic/algDrill/see";
 import { viewOf as pictureOf } from "../../logic/recognition/cues";
 import { shownBefore } from "../../logic/recognition/lastTurn";
@@ -56,13 +57,14 @@ import { AlgCaseVisualisation } from "../AlgCaseVisualisation";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { MoveSequenceDisplay } from "../MoveSequenceDisplay";
 import { BlockLine } from "../crossTraining/BlockLine";
-import { SolveClock, StillClock } from "../crossTraining/Clocks";
+import { StillClock } from "../crossTraining/Clocks";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
 import { QUIET, SELECT } from "../crossTraining/ui";
 import { DrillOptions } from "./DrillOptions";
 import { FlowResult, FlowTrend } from "./FlowResult";
 import { LastTurnShown } from "./LastTurnShown";
+import { frontColour } from "./CueCube";
 import { SeeResult, SeeTrend, WhatTellsIt } from "./SeeResult";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "./ExerciseSelect";
 
@@ -466,6 +468,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               onTooFarOff={() => void next(current)}
               completeText=""
             />
+            {current.retry && <p className="text-[15px] text-gray-400">The same one again.</p>}
           </div>
         )}
       </div>
@@ -475,7 +478,12 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           {turning ? (
             <div>
               {/* what counts is the look, and that is over */}
-              {see ? <StillClock ms={Math.max(0, (moves[0]?.timestamp ?? shownAt.current) - shownAt.current)} /> : <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />}
+              {see ? (
+                <StillClock ms={Math.max(0, (moves[0]?.timestamp ?? shownAt.current) - shownAt.current)} />
+              ) : (
+                // how long the turning takes is not judged: no clock that says so
+                !stuck && <p className="text-[22px] text-gray-300">{flow ? "The pair and the OLL without a stop." : lastTurn ? "The last turn follows without a stop." : "Its own algorithm, at your pace."}</p>
+              )}
               {stuck ? (
                 <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">{flow ? "Go on until the top has one colour." : "That is no last layer any more."} {flow ? "Lost? Turn" : "Turn"} the {bottomName} face four times to {flow && onCube ? "get this one again" : "see the case again"}.</p>
               ) : null}
@@ -486,7 +494,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           ) : (
             <>
               {result?.flow && <FlowResult t={result.flow.t} moves={result.flow.moves} state={result.state} frame={frame} mark={mark} />}
-              {result?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, result.name)} right={result.passed} seenMs={result.seenMs} mark={mark} did={result.did} own={result.did === result.name} twoSteps={!!result.twoSteps} />}
+              {result?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, result.name)} right={result.passed} seenMs={result.seenMs} mark={mark} did={result.did} own={result.did === result.name} twoSteps={!!result.twoSteps} front={frontColour(frame)} />}
               {result && !result.flow && !see && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
               {result?.shown && (!result.passed || attempts.filter((a) => a.type === "last-turn" && a.caseName === result.name && a.passed).length < 3) && (
                 <LastTurnShown view={result.shown.view} reference={result.shown.ref} turn={result.shown.turn} hold={result.shown.hold} />
@@ -504,14 +512,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                 <p className="text-[22px] max-w-[36ch] text-pretty text-gray-200">
                   {phase === "scramble" ? "Do the scramble. Then " : ""}
                   {flow
-                    ? `${phase === "scramble" ? "l" : "L"}ook at the last pair as long as you like. Say what the edges on top will be when it is in: dot, line, L or cross. Then the pair and the OLL without a stop.`
+                    ? `${phase === "scramble" ? "s" : "S"}ay what the edges on top will be when the last pair is in: dot, line, L or cross. Then turn without a stop.`
                     : lastTurn
                     ? `${phase === "scramble" ? "b" : "B"}ring the PLL into its starting position and say its last turn. Then start.`
                     : `${phase === "scramble" ? "s" : "S"}ay which one it is, then do its algorithm.`}
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{flow ? "The next one. Say the edges first: dot, line, L or cross." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
+                <p className="text-[22px] text-gray-200">{flow ? "Dot, line, L or cross? Say it, then the pair and the OLL without a stop." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
               )}
             </>
           )}
@@ -540,8 +548,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               orientation={frame}
               // turned with the cube, or with the sides behind on show, it would ask another question
               followGyro={!see}
-              // both sides wide enough to compare their stickers
-              {...(see && { cameraLatitude: 32, cameraLongitude: 38 })}
+              // both sides wide enough to compare their stickers: the case is on the screen only
+              {...(!onCube && { cameraLatitude: 32, cameraLongitude: 38 })}
               dragInput={see ? "none" : "auto"}
               hintFacelets={!see && viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}
@@ -588,7 +596,7 @@ function ResultText({ kind, result, lastTurn }: { kind: "oll" | "pll"; result: R
     if (lastTurn && t) {
       if (t.turn === "") return "No last turn needed";
       if (t.corrected) return "The last turn went the wrong way first";
-      return inOneGo(t) ? "In one go" : `${seconds(t.waitMs ?? 0)} before the last turn`;
+      return inOneGo(t) ? "In one go" : `${judgedTime(t.waitMs ?? 0, FLOW_MS)} before the last turn`;
     }
     if (result.passed) return `Right, ${name}`;
     if (result.did === result.name) return "The right algorithm, from the wrong side";
@@ -599,7 +607,14 @@ function ResultText({ kind, result, lastTurn }: { kind: "oll" | "pll"; result: R
       <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{headline()}</p>
       {(lastTurn || !result.passed) && (
         <p className="mt-2 text-[18px] text-gray-300">
-          {lastTurn && t ? `${name}${t.turn ? `, last turn ${t.turn}` : ""}` : `This one is ${name}.`}
+          {lastTurn && t ? (
+            <>
+              <span className="font-semibold text-white">{result.passed ? "Passed." : "Not passed."}</span> It was {name}
+              {t.turn ? `, last turn ${t.turn}` : ""}.{!result.passed && !t.corrected && ` Up to ${seconds(FLOW_MS)} counts as one go.`}
+            </>
+          ) : (
+            `This one is ${name}.`
+          )}
         </p>
       )}
     </div>

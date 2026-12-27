@@ -167,6 +167,10 @@ test("held with white down it reads the same, with the colour on top as asked", 
   expect(r.cue.says[0].text).toBe("Yellow line, left to right");
   expect(recognise("oll", viewOf(s, F), "white")!.cue.says[0].text).toBe("White line, left to right");
 });
+test("an OLL with another top: the one thing on top that tells, not both", () => {
+  const seen = sidesOf("oll", "OLL 46")[0].view;
+  expect(notThe("oll", seen, "OLL 27")!.map((s) => s.text)).toEqual(["Yellow line, front to back"]);
+});
 test("whatever colour is on top and in front: the cue is true of what is seen, and names that colour", () => {
   for (const f of FRAMES)
     for (const kind of ["pll", "oll"] as const)

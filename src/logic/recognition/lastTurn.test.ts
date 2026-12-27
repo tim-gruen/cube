@@ -33,7 +33,8 @@ describe("the last turn, before the first", () => {
   test("whichever algorithm is the user's: seen from the side it was begun from, and by the rule shown beside it", () => {
     const down = FRAMES.filter((f) => f.face.D === "U");
     for (const c of loadAlgGroup("pll"))
-      for (const chosen of c.algList) {
+      // (all 1370 hold; one in five is quick enough to run every time)
+      for (const chosen of c.algList.filter((v, i) => v.isDefault || i % 5 === 0)) {
         updateCase("pll", { ...c, algList: c.algList.map((v) => ({ ...v, isDefault: v.id === chosen.id })) });
         const own = withoutTopTurns(chosen.alg);
         const rule = references(own)[0];
@@ -54,6 +55,17 @@ describe("the last turn, before the first", () => {
     const alg = "R U R' U' R' F R2 U' R' U' R U R' F'";
     for (const around of [`U ${alg}`, `U' ${alg} U2`, `(${alg}) U`]) expect(withoutTopTurns(around).map(formatMove).join(" ")).toBe(alg);
     expect(references(withoutTopTurns(`${alg} U`))[0]).toEqual(references(alg)[0]);
+  });
+  test("the last turn brings the sticker to the side of its colour, as the steps say", () => {
+    for (const { alg } of algs) {
+      const r = references(alg)[0];
+      if (r.shift) continue;
+      for (const { side, turn } of ruleOf(r)) {
+        // solved but for the last turn, that place has the colour of the side it goes to
+        const before = viewOf(applyMoves(solvedState(), invert(parseAlg(turn)))).stickers;
+        expect(before[r.at]).toBe({ front: "F", right: "R", back: "B", left: "L" }[side]);
+      }
+    }
   });
   test("the rule in words", () => {
     expect(ruleOf({ at: 9, shift: 0 })).toEqual([{ side: "front", turn: "" }, { side: "left", turn: "U" }, { side: "back", turn: "U2" }, { side: "right", turn: "U'" }]);

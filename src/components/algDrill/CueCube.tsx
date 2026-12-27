@@ -66,8 +66,10 @@ export function CueCube({ kind, view, frame, marked, centres = false, className 
   );
 }
 
+const colourOf = (face: Face) => BOTTOM_COLOURS.find(([f]) => f === face)![1].toLowerCase();
 /** The colour on top, for the words of a cue. */
-export const topColour = (frame: Frame) => BOTTOM_COLOURS.find(([f]) => f === frame.face.U)![1].toLowerCase();
+export const topColour = (frame: Frame) => colourOf(frame.face.U);
+export const frontColour = (frame: Frame) => colourOf(frame.face.F);
 
 const WORDS: readonly [word: RegExp, means: string][] = [
   [/^Checkerboard/, "Checkerboard: two colours in turn."],
@@ -79,13 +81,14 @@ export function WordsMean({ says }: { says: Cue["says"] }) {
   return means.length ? <p className="text-[15px] text-gray-400">{means.join(" ")}</p> : null;
 }
 
-/** The statements as sentences. */
-export function CueSays({ says, className = "" }: { says: Cue["says"]; className?: string }) {
-  if (says.length === 1) return <p className={className}>{says[0].text}.</p>;
+/** The statements as sentences. `never`: the one that rules out the case it was taken for. */
+export function CueSays({ says, never, className = "" }: { says: Cue["says"]; never?: { text: string; name: string }; className?: string }) {
   return (
     <ul className={`flex flex-col gap-1 ${className}`}>
       {says.map((s) => (
-        <li key={s.text}>{s.text}.</li>
+        <li key={s.text}>
+          {s.text}.{says.length > 1 && never?.text === s.text && <span className="text-gray-400"> {never.name} never has this.</span>}
+        </li>
       ))}
     </ul>
   );

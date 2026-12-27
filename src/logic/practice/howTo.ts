@@ -536,11 +536,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "auf-last": () => ({
     kind: "drill",
     how: [
-      "Bring the PLL into its starting position and look at its marked sticker. The exercise shows it for your algorithm.",
-      "Its colour belongs to this side: no last turn. To the side on its right: U'. On its left: U. Opposite: U2.",
+      "Bring the PLL into its starting position and look at one sticker. After the try you see which one tells it in your algorithm.",
+      "The last turn brings that sticker to the side of its colour. It is there already? Then there is no last turn.",
       "Say the last turn, then start.",
     ],
-    cue: "Know the last turn before the PLL starts: its marked sticker shows it.",
+    cue: "Know the last turn before the PLL starts: one sticker shows it.",
     exercise: { skill: "last-turn" },
     check: "The wait before the last turn gets shorter, and the one before the PLL no longer.",
     basis: "source",

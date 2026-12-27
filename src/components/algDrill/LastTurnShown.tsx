@@ -44,9 +44,13 @@ export function LastTurnRule({ alg, frame }: { alg: string; frame: Frame }) {
   );
 }
 
-/** "The middle sticker on the front was red, the colour of the right side. So the last turn was U'." */
+/** "The middle sticker in front was orange. U' brings it to the right side, where orange is." A sticker that only shifts has a rule of its own. */
 export const shownText = (view: View, ref: Reference, turn: LastTurnName, hold: Frame): string => {
   const side = colourSide(view, ref);
+  if (!ref.shift) {
+    const colour = colourOf(hold.face[SIDE[side]]);
+    return `${cap(stickerName(ref.at))} was ${colour}. ${turn ? `${turn} brings it to ${sideText(side)}, where ${colour} is` : `That is the colour of ${sideText(side)}: no last turn`}.`;
+  }
   return `${cap(stickerName(ref.at))} was ${colourOf(hold.face[SIDE[side]])}, the colour of ${sideText(side)}. ${turn ? `That means ${turn}` : "That means no last turn"}.`;
 };
 

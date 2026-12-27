@@ -279,7 +279,10 @@ export function notThe(kind: LastLayer, view: View, other: string, top = "yellow
   const p = t.byKey.get(keyOf(kind, view));
   const theirs = t.byName.get(other);
   if (!p || !theirs || p.name === other) return null;
-  // of an OLL with another top the top says it
   const same = theirs.filter((q) => q.top === p.top);
-  return painted(same.length ? shortest(p, same)! : ollTop(p.view.stickers), top);
+  if (same.length) return painted(shortest(p, same)!, top);
+  // of an OLL with another top the top says it: its edges alone, else its corners alone, else both
+  const mine = ollTop(p.view.stickers);
+  const alone = mine.find((s) => !theirs.some((q) => ollTop(q.view.stickers).some((x) => x.text === s.text)));
+  return painted(alone ? [alone] : mine, top);
 }
