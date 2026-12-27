@@ -197,6 +197,9 @@ test("the end says only what happened, whichever of drill and solves passed", ()
   const slow = { ...solves, title: "4 slow solves", target: 4, need: 3, spec: inside };
   const full = { ...slow, id: "full", title: "4 timed solves", need: 2 };
   const end = (d: number, a: StoredBlock, b: StoredBlock) => endText(plan([did(drill, d), a, b]), 28 * MIN, null)[1];
+  // the lookahead drill in the words of its goal
+  for (const [goal, words] of [["The next pair found, and no stop inside this one, in 6 of 8", "the next pair found, and no stop inside this one"], ["No stop inside a pair and no turns for nothing, in 6 of 8", "no stop inside a pair and no turns for nothing"]])
+    expect(reachedText(did({ ...drill, goal, target: 8, need: 6, spec: { type: "lookahead", step: "find" } }, 6))).toBe(`6 of 8 F2Ls with ${words}.`);
   expect(end(8, did(slow, 4), did(full, 1))).toBe("In the drill it works, in a solve not yet: 1 of 4 solves without a stop inside a pair.");
   expect(end(2, did(slow, 4), did(full, 2))).toBe("The drill is still hard, your solves were fine: 2 of 4 solves without a stop inside a pair.");
   expect(end(8, did(slow, 4), full)).toBe("In the drill it works, and in your solves too: 4 of 4 slow solves without a stop inside a pair.");

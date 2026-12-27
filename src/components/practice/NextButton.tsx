@@ -4,8 +4,9 @@
  * that is explained. Whoever shows it hands the same action to the gesture
  * (logic/crossTraining/retryGesture), so the two never part.
  *
- * The words are the same everywhere: "Next" after a try, "Skip" before or
- * during one, "Again" for the same one, "Help" for the way, "Stop" to leave.
+ * The words are the same everywhere: "Skip" before or during a try, "Help" for
+ * the way, "Again" to begin the running one anew. After a result the button
+ * says which one it brings: the one just done, or another one instead of it.
  */
 
 import type { ReactNode } from "react";
@@ -14,6 +15,12 @@ import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { PRIMARY, SECONDARY } from "../crossTraining/ui";
 
 export const sideName = (face: Face | string) => (BOTTOM_COLOURS.find(([f]) => f === face)?.[1] ?? "bottom").toLowerCase();
+
+/** After a result, where the next scramble is there by itself. */
+export const SAME = "Same scramble again";
+export const ANOTHER = "Another scramble";
+export const SAME_CASE = "Same case again";
+export const ANOTHER_CASE = "Another case";
 
 interface Props {
   label: string;

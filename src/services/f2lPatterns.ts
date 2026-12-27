@@ -53,10 +53,11 @@ import type { PairSlot } from "../logic/lookahead/turns";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
 import { frameForBottom } from "../logic/trainerCatalog";
 import type { SolveRecord } from "../types/solve";
+import { type InsideStop, insideStop } from "../logic/lookahead/insideStop";
 import type { TrainerAttempt } from "../types/trainer";
 import { getSubgroupCases } from "./algGroupRegistry";
 import { attemptRunning } from "./attemptState";
-import { coachSolves } from "./coachData";
+import { coachSolves, rowOfSolve } from "./coachData";
 import { algsFingerprint } from "./insightStore";
 import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
@@ -403,6 +404,20 @@ export function setResultOf(goal: Goal, attempts: readonly TrainerAttempt[]): Se
   });
   return setResult(goal, read);
 }
+
+/** The stop inside a pair a solve was missed for, and what to do about it; null: it cannot be read. */
+export function insideStopOf(record: SolveRecord): InsideStop | null {
+  try {
+    const stops = rowOfSolve(record)?.pairs.map((p) => p.stop ?? 0) ?? [];
+    const ms = Math.max(0, ...stops);
+    const raw = ms > 0 ? rawOf(toRead({ src: "solve", record })) : null;
+    return raw && insideStop(raw, { pair: stops.indexOf(ms) + 1, ms, known: knownWays(), halting: haltingCases() });
+  } catch {
+    return null;
+  }
+}
+/** The cases this solver often stops in, as far as that is known. */
+export const haltingCases = (): string[] => f2lReport()?.halts?.cases.map((c) => c.caseId) ?? [];
 
 /** A case as it is shown: the position, and the way to do it. */
 export interface CaseExample extends Example {

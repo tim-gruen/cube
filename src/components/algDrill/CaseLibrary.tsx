@@ -148,6 +148,7 @@ export function CaseLibrary({ group, meta, hold, subgroup, cases, ticked, onGoTo
             key={editing.name}
             case_={editing}
             group={group}
+            subgroup={subgroup?.id}
             groupDisplayConfig={resolveDisplayConfig(meta, subgroup?.displayConfig)}
             onSave={(c) => {
               save(c);

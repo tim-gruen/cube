@@ -4,10 +4,11 @@
  * that comes by itself instead (Lesson); here it is a button.
  */
 
+import { HERO } from "../practice/layout";
 import { Check, X } from "lucide-react";
 import type { F2lResultText } from "../../logic/f2lDrills/words";
 import { QUIET } from "../crossTraining/ui";
-import { NextButton } from "../practice/NextButton";
+import { ANOTHER, NextButton, SAME } from "../practice/NextButton";
 
 function Verdict({ result, size }: { result: F2lResultText; size: number }) {
   if (result.passed === null) return null;
@@ -30,26 +31,24 @@ export function ResultLine({ result }: { result: F2lResultText }) {
 interface F2lResultProps {
   result: F2lResultText;
   fact: string | null;
-  /** The page's main button is this one's. */
-  main: boolean;
   /** Its button is shown (not after the last one of a block, whose way back is the button then). */
   button?: boolean;
   /** In a block of the coach: the result, one sentence, one button. */
   bare?: boolean;
   onPractise?: () => void;
   onRetry?: () => void;
-  /** The same scramble comes next by itself: another one instead of it. */
+  /** The same scramble is there again by itself: another one instead of it. */
   onOther?: () => void;
   /** The side four turns of which do what the button says; null: not now. */
   bottom: string | null;
   onReplay?: () => void;
 }
-export function F2lResult({ result, fact, main, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
+export function F2lResult({ result, fact, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
   const next = onOther ?? onRetry;
   return (
     <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        <p className="time-hero text-[72px] sm:text-[104px] text-white" data-testid="judged">
+        <p className={`${HERO} text-white`} data-testid="judged">
           {result.big}
         </p>
         <h2 className="mt-5 flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict">
@@ -61,10 +60,9 @@ export function F2lResult({ result, fact, main, button = true, bare = false, onP
             {fact}
           </p>
         )}
-        {onOther && <p className="mt-3 text-[22px] font-semibold leading-snug text-white">Same scramble again.</p>}
       </div>
       <div className="flex flex-col items-start gap-4" data-testid="actions">
-        {button && next && <NextButton label={onOther ? "Next" : "Again"} onClick={next} bottom={bottom} main={main} />}
+        {button && next && <NextButton label={onOther ? ANOTHER : SAME} onClick={next} bottom={bottom} />}
         {!bare && (onPractise || onReplay) && (
           <div className="-ml-3 flex flex-wrap items-center gap-x-1">
             {onPractise && (

@@ -23,7 +23,7 @@ import { StillClock } from "./crossTraining/Clocks";
 import { Way, useCoached } from "./crossTraining/CoachedWay";
 import { Habits } from "./crossTraining/Habits";
 import { QUIET, SECONDARY } from "./crossTraining/ui";
-import { NextButton } from "./practice/NextButton";
+import { ANOTHER, NextButton, SAME } from "./practice/NextButton";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
@@ -55,8 +55,6 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
-  /** Its button is the page's main one (without a cube, connecting comes first). */
-  main: boolean;
   onRetry?: () => void;
   /** The side four turns of which do what the button says; null: not now. */
   bottom: string | null;
@@ -88,7 +86,7 @@ interface TrainerSummaryProps {
   onSaid?: (text: string) => void;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   // Given up: then a way is what is wanted.
   const [chosen, setShowWay] = useState<boolean | null>(null);
@@ -177,16 +175,16 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
           {v.why}
         </p>
-        {(todo || (repeats && !long) || (long && coached === null)) && (
+        {(todo || (long && coached === null)) && (
           <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
-            {(todo || !long) && `${repeats ? "Same scramble again. " : ""}${idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : (todo ?? "")}`}
+            {idea && seen !== null && todo === seen && showWay ? `${idea.see} Do it the way below.` : todo}
           </p>
         )}
       </div>
 
       {((button && onRetry) || way) && (
         <div className="flex flex-col items-start gap-4" data-testid="actions">
-          {button && onRetry && <NextButton label={repeats && onOther ? "Next" : "Again"} onClick={repeats && onOther ? onOther : onRetry} bottom={bottom} main={main} />}
+          {button && onRetry && <NextButton label={repeats && onOther ? ANOTHER : SAME} onClick={repeats && onOther ? onOther : onRetry} bottom={bottom} />}
           {!bare && ((a.follow?.place && !v.passed && onWatch) || (way && !a.isDNF)) && (
             <div className="-ml-3 flex flex-wrap items-center gap-x-1">
               {a.follow?.place && !v.passed && onWatch && (

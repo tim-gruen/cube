@@ -21,6 +21,7 @@
  * valid while solving.
  */
 
+import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -40,7 +41,8 @@ import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
 import { useSolveScramble } from "../hooks/useSolveScramble";
-import { solvedState } from "@wodzik/cubecore/core";
+import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
+import { scrambleTo } from "../logic/scrambleTo";
 import { useMethodProgress } from "../hooks/useMethodProgress";
 import { ConnectionPanel } from "../components/ConnectionPanel";
 import { SolveAnalysis } from "../components/LazySolveAnalysis";
@@ -56,14 +58,15 @@ import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
 import { useOpened } from "../hooks/usePractising";
-import { SessionLine } from "../components/practice/SessionLine";
+import { HoldLabel } from "../components/crossTraining/HoldLabel";
+import { SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { useGoalLevel } from "../hooks/useGoalLevel";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
 import { type Calm, calmNow as calmAt, useCalm } from "../services/session";
-import { blockSpec, currentBlock } from "../services/coachPlan";
-import { loadSolveSession, saveSolveSession } from "../services/lastView";
+import { blockSpec, currentBlock, onCoachPlanChange } from "../services/coachPlan";
+import { loadSolveSession, saveSolveSession, sessionForCoach } from "../services/lastView";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
 import { STAGES_HEALED_EVENT } from "../services/stageHeal";
 import type { FocusTarget } from "../logic/insights/types";
@@ -106,6 +109,12 @@ function buildStartHint(methods: readonly StartMethod[]): string {
   return ways.length ? `${ways.join(", ")}.` : "";
 }
 
+/** The coach's block of solves that is under way. */
+function coachSolvesBlock(): string | null {
+  const block = currentBlock();
+  return block !== null && blockSpec(block.id)?.type === "solves" ? block.id : null;
+}
+
 export interface SolvePageProps {
   /** Called once per completed (and persisted) solve. */
   onSolved?: (record: SolveRecord) => void;
@@ -117,10 +126,17 @@ export default function SolvePage({ onSolved }: SolvePageProps) {
     ensureCustomScramblesSession();
     return getSessions();
   });
-  const [activeSessionId, showSession] = useState<string>(() => {
-    const block = currentBlock();
-    return loadSolveSession(sessions, block !== null && blockSpec(block.id)?.type === "solves");
-  });
+  const [activeSessionId, showSession] = useState<string>(() => loadSolveSession(sessions, coachSolvesBlock() !== null));
+  // Solves of the coach begin with this page open already: in a session they would not count in, all of them were for nothing.
+  // Only as they begin: whoever goes to another session after that wants to.
+  useEffect(() => {
+    let last = coachSolvesBlock();
+    return onCoachPlanChange(() => {
+      const now = coachSolvesBlock();
+      if (now !== null && now !== last) showSession((id) => sessionForCoach(getSessions(), id));
+      last = now;
+    });
+  }, []);
   const setActiveSessionId = useCallback((id: string) => {
     showSession(id);
     saveSolveSession(id);
@@ -232,7 +248,7 @@ function SolvePageInner({
   const { state, submitCubeMove, startInspection, setTarget, confirmManualSetup } = useSession();
   const { cubeRef, flatCubeRef, view } = useCubeViewRefs();
   const viewPrefs = useCaseViewPrefs(false, "solve");
-  const { generate, use: armScramble, rearm, isScrambled, settle, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
+  const { generate, use: armScramble, rearm, isScrambled, settle, begun, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
 
   // Custom scramble entry — paste/type your own instead of a random one.
   const [isPasteOpen, setIsPasteOpen] = useState(false);
@@ -461,6 +477,7 @@ function SolvePageInner({
 
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
   const block = useOpened();
+  const blockDone = useBlockDone(block);
 
   // The finished solve stays up until the next one is begun: the first turn
   // of its scramble, or a start by spacebar / timer. (`phase` guards the
@@ -477,9 +494,9 @@ function SolvePageInner({
   const progress = selectCurrentProgress(state);
   const targetTokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
 
-  const scramble = official || state.targetNotation;
+  const shownScramble = official || state.targetNotation;
   // Only for the state the solve starts from; the stages are worked out when it ends.
-  const { startState } = useMethodProgress(scramble, NO_MOVES, detectorForMethod(session.solveMethod));
+  const { startState } = useMethodProgress(shownScramble, NO_MOVES, detectorForMethod(session.solveMethod));
 
   // How long the plan took: from the scramble's last turn, if it was followed
   // to its end and the page stayed in view, to the solve's first turn.
@@ -546,14 +563,18 @@ function SolvePageInner({
     // empty-array fallback is defensive only — it should never actually be
     // hit.
     // A turn that never arrived is put back, else nothing said about the solve is true.
-    const missing = startState && stopMethod === "cube-solved" ? lostTurn(startState, state.moveLog, solveTimeMs) : null;
+    // Scrambled by hand and solved before the solver had the scramble for it: the one shown is not this solve's.
+    const open = begun();
+    const from = open?.state ?? startState;
+    const missing = from && stopMethod === "cube-solved" ? lostTurn(from, state.moveLog, solveTimeMs) : null;
     const moveLog = missing
       ? [...state.moveLog.slice(0, missing.index), { move: missing.move, relativeMs: missing.relativeMs, timestamp: state.startTime + missing.relativeMs, phase: "active" as const }, ...state.moveLog.slice(missing.index)]
       : state.moveLog;
     const timedMoves = moveLog.map((m) => ({ move: m.move, relativeMs: m.relativeMs }));
-    const freshCfop = startState ? computeStageBoundaries(cfopStageDetector, timedMoves, startState) : [];
-    const freshRoux = startState ? computeStageBoundaries(rouxStageDetector, timedMoves, startState) : [];
-    const freshLbl = startState ? computeStageBoundaries(lblStageDetector, timedMoves, startState) : [];
+    const freshCfop = from ? computeStageBoundaries(cfopStageDetector, timedMoves, from) : [];
+    const freshRoux = from ? computeStageBoundaries(rouxStageDetector, timedMoves, from) : [];
+    const freshLbl = from ? computeStageBoundaries(lblStageDetector, timedMoves, from) : [];
+    const scramble = open ? scrambleTo(open.state, state.targetNotation, moveLog.map((m) => m.move)) : shownScramble;
 
     // Pasted/reused scrambles route into the Custom Scrambles session
     // regardless of whichever session is otherwise active — a one-off
@@ -610,6 +631,14 @@ function SolvePageInner({
     // an average with slow solves in it would say that the practice did harm; "Count it again" is in the list of solves
     if (calmly === "slow") record.excluded = true;
     saveSolve(record);
+    void open?.found.then((found) => {
+      if (!found) return;
+      const known = { scramble: found, scrambleMoves: found.split(" ") };
+      patchSolve(record.id, known);
+      const put = (s: SolveRecord) => (s.id === record.id ? { ...s, ...known } : s);
+      setSolves((prev) => prev.map(put));
+      setSummaryRecord((s) => s && put(s));
+    });
     // Its verdict's facts now, from memory (no storage read on this path).
     const facts = addSolveInsights(record, sessions);
     // a scramble picked by hand is no fair test of a goal
@@ -631,7 +660,7 @@ function SolvePageInner({
     // until the user actually starts performing that scramble (see the
     // dismissing effect below).
     startNextAttempt();
-  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, scramble, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions]);
+  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, state.targetNotation, shownScramble, begun, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions]);
 
   // Insights: the earlier solves' facts, backfilled in the background — never while a solve is timed or inspected.
   // Primed again when the sessions change (a deleted session, move-count-only switched on) and after the stage heal.
@@ -709,7 +738,7 @@ function SolvePageInner({
           onCancel={startNextAttempt}
         />
       )}
-      <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-5 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
+      <div className={`flex flex-col ${block ? `${PAGE} gap-6 pb-4` : "mx-auto w-full max-w-[72rem] gap-5 px-4 pt-3 pb-16 sm:px-8"} ${staged ? "invisible" : ""}`}>
         {block ? (
           <SessionLine block={block} />
         ) : (
@@ -769,7 +798,8 @@ function SolvePageInner({
         </header>
         )}
 
-        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className="min-h-14">
+        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className={block ? SETUP : "min-h-14"}>
+          {block && cube.session && <HoldLabel frame={IDENTITY_FRAME} title={holdingLastResult && !blockDone ? "Next scramble" : undefined} known={!!todaysBlock(block)?.done} />}
           {isPasteOpen ? (
             <form
               onSubmit={(e) => {
@@ -816,7 +846,7 @@ function SolvePageInner({
               {/* always there: the row must not move at the first turn, while it is being read */}
               {!block && <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>}
               {/* the row reads from the left, like everything else on the page */}
-              <div className="[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!">
+              <div className={block ? SCRAMBLE : "[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!"}>
                 <MoveSequenceDisplay
                   moves={targetTokens}
                   progress={progress}

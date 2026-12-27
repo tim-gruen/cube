@@ -29,3 +29,7 @@ What `pages/TrainingPage` does and what others can open. The why of each part is
 | `openFlow(block?, into?)` | the last pair, then the OLL, without a stop; `into: "pll"`: the OLL, then the PLL | attempts of type `ll-flow`, `ll-flow-pll` |
 
 Coach's blocks that open these: `recog:oll`, `recog:pll` (20 cases), `ll-flow` and `ll-flow:pll` (12, later 18), `learn:pll:Ga` (12, later 8 from memory), `fix:pll:T` (part, then whole), `last-turn`, `alike:pll:Ja+Jb`, `turns:R U2 R'`. `block` is the id of such a block: its line is shown on the page. The counters give `{ done, passed }`; the repeat of a case that went wrong is not counted. Every try is saved once and calls `coachProgressChanged()`.
+
+## Long algorithms in the F2L sets
+
+The sets hold 1,703 F2L algorithms, about ten for each case and slot. 340 of them, in 75 of the 164 cases and slots, are marked "11 turns, 7 are enough" where one is chosen (the case dialog, the case times): another of the same case saves 2 turns or more AND is easier to turn by the general model (`f2lPatterns/long`, the measure of `good.clearlyBetter`). None of them is what the app shows for its case. The coach never opens a drill with one, even where it was chosen; the choice itself stays. A longer one that is as easy, or that many use, is not marked.
