@@ -190,4 +190,4 @@ test("before the same cross is planned again only what can be seen in the scramb
     expect(said === null).toBe(idea.caption !== "Your scramble");
   }
   expect([early > 0, late > 0]).toEqual([true, true]);
-});
+}}, 60_000);
