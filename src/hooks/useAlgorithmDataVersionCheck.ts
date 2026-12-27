@@ -10,6 +10,7 @@
  * the current version instead of showing the notice — otherwise everyone
  * already on the app would get nagged the moment this feature ships.
  */
+import { keep } from "../services/keep";
 import { useEffect, useState } from "react";
 import { ALGORITHM_DATA_VERSION } from "../algs/dataVersion";
 
@@ -21,7 +22,7 @@ export function useAlgorithmDataVersionCheck(): boolean {
   useEffect(() => {
     const seenRaw = localStorage.getItem(SEEN_KEY);
     if (seenRaw === null) {
-      localStorage.setItem(SEEN_KEY, String(ALGORITHM_DATA_VERSION));
+      keep(SEEN_KEY, String(ALGORITHM_DATA_VERSION));
       return;
     }
     if (Number(seenRaw) < ALGORITHM_DATA_VERSION) setShowNotice(true);
@@ -32,5 +33,5 @@ export function useAlgorithmDataVersionCheck(): boolean {
 
 /** Call once the user has acted on the notice (dismissed or reset) so it doesn't reappear. */
 export function acknowledgeAlgorithmDataVersion(): void {
-  localStorage.setItem(SEEN_KEY, String(ALGORITHM_DATA_VERSION));
+  keep(SEEN_KEY, String(ALGORITHM_DATA_VERSION));
 }

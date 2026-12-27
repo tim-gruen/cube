@@ -5,7 +5,7 @@
  * its name.
  */
 
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
 import { HeaderMenu } from "./HeaderMenu";
 
@@ -37,8 +37,16 @@ export function MenuItem({ label, hint, current = false, onClick }: { label: Rea
 
 export function NavBar<T extends string>({ main, more, tab, onSelect }: { main: readonly NavItem<T>[]; more: readonly NavItem<T>[]; tab: T; onSelect: (t: T) => void }) {
   const inMore = more.find((i) => i.id === tab);
+  // On a phone the row is wider than the screen: a page opened from elsewhere (the coach) has its name in sight.
+  const row = useRef<HTMLElement>(null);
+  const at = main.findIndex((i) => i.id === tab);
+  useEffect(() => {
+    if (at < 0 && !inMore) return;
+    const all = row.current?.children;
+    all?.[at < 0 ? all.length - 1 : at]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [at, inMore]);
   return (
-    <nav aria-label="Pages" className="flex w-max items-center gap-0.5 sm:gap-1">
+    <nav ref={row} aria-label="Pages" className="flex w-max items-center gap-0.5 sm:gap-1">
       {main.map((i) => (
         <button key={i.id} onClick={() => onSelect(i.id)} aria-current={tab === i.id ? "page" : undefined} className={headerButton(tab === i.id)}>
           {i.label}

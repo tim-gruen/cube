@@ -13,6 +13,8 @@ import { CubeBar } from "./components/CubeBar";
 import { CubeStatus } from "./components/CubeStatus";
 import { HeaderOffer, useOffer } from "./components/HeaderOffer";
 import { PageBoundary, lazyPage, loadAhead } from "./components/LazyPage";
+import { loadSolveAnalysis } from "./components/LazySolveAnalysis";
+import { loadStatsChart } from "./components/LazyStatsChart";
 import { NavBar, type NavItem } from "./components/NavBar";
 import { SettingsMenu } from "./components/SettingsMenu";
 
@@ -113,7 +115,7 @@ export default function App() {
     []
   );
   // The pages of every day, so that they open at once and don't need the server any more.
-  useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, { load: () => import("./components/SolveAnalysis") }, { load: () => import("./components/StatsChart") }, { load: () => import("./services/dbBackup") }]), []);
+  useEffect(() => loadAhead([SolvePage, TrainersPage, LookaheadPage, CoachPage, TrainingPage, loadSolveAnalysis, loadStatsChart, { load: () => import("./services/dbBackup") }]), []);
   useWakeLock();
   const { state: sharedSolve, close: closeSharedSolve } = useSharedSolve();
 

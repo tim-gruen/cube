@@ -15,6 +15,7 @@
  * aesthetic preference, not a per-drill one.
  */
 
+import { keep } from "../services/keep";
 import { useCallback, useEffect, useState } from "react";
 
 type Pref = "backStickers" | "flatView";
@@ -114,14 +115,14 @@ export function useCaseViewPrefs(isF2l: boolean, scope: CaseViewScope): CaseView
 
   const saveBackView = useCallback(
     (next: BackView) => {
-      localStorage.setItem(backViewKey(scope, bucket), next);
+      keep(backViewKey(scope, bucket), next);
       setBackView(next);
     },
     [scope, bucket],
   );
   const saveBackStickers = useCallback(
     (next: boolean) => {
-      localStorage.setItem(key("backStickers", scope, bucket), String(next));
+      keep(key("backStickers", scope, bucket), String(next));
       setBackStickers(next);
     },
     [scope, bucket],
@@ -138,13 +139,13 @@ export function useCaseViewPrefs(isF2l: boolean, scope: CaseViewScope): CaseView
   const toggleFlatView = useCallback(() => {
     setFlatView((v) => {
       const next = !v;
-      localStorage.setItem(key("flatView", scope, bucket), String(next));
+      keep(key("flatView", scope, bucket), String(next));
       return next;
     });
   }, [scope, bucket]);
 
   const setHintElevation = useCallback((value: number) => {
-    localStorage.setItem(ELEVATION_KEY, String(value));
+    keep(ELEVATION_KEY, String(value));
     setHintElevationState(value);
   }, []);
 
