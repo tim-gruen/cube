@@ -58,6 +58,7 @@ import { bottomColour, setBottomColour } from "../services/holdColour";
 import { leave } from "../services/session";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
 import { saveTrainerAttempt } from "../services/trainerStore";
+import { useBackLeaves } from "../hooks/usePageHistory";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { useMaskMoves } from "../hooks/useMaskMoves";
 import { usePendingMoveBuffer } from "../hooks/usePendingMoveBuffer";
@@ -210,6 +211,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const variant = currentCase ? ((inVersus ? pair[inVersus === "mine" ? 0 : 1] : versus ? pair[0] : undefined) ?? overridden ?? getDefaultVariant(currentCase)) : undefined;
   const displayConfig = resolveDisplayConfig(groupMeta, activeSubgroup?.displayConfig, currentCase?.displayConfigOverride);
   const choosing = library || !currentCase || !variant;
+  // nothing to go on with: then the list is the page itself
+  useBackLeaves(library && !!currentCase, () => setLibrary(false));
   const choosingRef = useRef(choosing);
   choosingRef.current = choosing;
 
