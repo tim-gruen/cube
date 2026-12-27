@@ -18,6 +18,8 @@ import { useChartShown } from "../hooks/useChartShown";
 interface StatsChartProps {
   /** Values in chronological order (oldest first) — solve times in ms by default; anything where lower is better works (e.g. move counts) given a matching `formatValue`. */
   values: number[];
+  /** The same with a DNF as Infinity, for the averages under the chart: they count one as everywhere else, the line cannot draw it. */
+  withDnf?: number[];
   /** How a value is rendered on the axis, tooltip, and stat cards. Defaults to formatTimeMs. */
   formatValue?: (value: number) => string;
   showAo5?: boolean;
@@ -133,6 +135,7 @@ interface ChartBodyProps {
 /** `memo`: thousands of points, and the list below is sorted, a row pressed, a turn made without any of them changing. */
 const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12, currentAo100, pb, avg, formatValue, showGraph = true }: ChartBodyProps) {
   const fill = height === "fill" && showGraph;
+  const average = (v: number | null) => (v === Infinity ? "DNF" : v ? formatValue(v) : null);
   return (
     <div className={`flex flex-col gap-4 ${fill ? "h-full" : ""}`}>
       {showGraph && (
@@ -203,9 +206,9 @@ const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, c
       )}
 
       <div className={showGraph ? "flex flex-row flex-wrap justify-center sm:justify-start gap-x-8 gap-y-3 shrink-0" : "flex flex-col gap-3 shrink-0"}>
-        <StatCard label="Ao5" value={currentAo5 ? formatValue(currentAo5) : null} accent={METRIC_COLOR.ao5} />
-        <StatCard label="Ao12" value={currentAo12 ? formatValue(currentAo12) : null} accent={METRIC_COLOR.ao12} />
-        <StatCard label="Ao100" value={currentAo100 ? formatValue(currentAo100) : null} accent={METRIC_COLOR.ao100} />
+        <StatCard label="Ao5" value={average(currentAo5)} accent={METRIC_COLOR.ao5} />
+        <StatCard label="Ao12" value={average(currentAo12)} accent={METRIC_COLOR.ao12} />
+        <StatCard label="Ao100" value={average(currentAo100)} accent={METRIC_COLOR.ao100} />
         <StatCard label="Mean" value={avg ? formatValue(avg) : null} />
         <StatCard label="PB" value={pb ? formatValue(pb) : null} accent="#34d399" />
       </div>
@@ -213,9 +216,10 @@ const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, c
   );
 });
 
-export function StatsChart({ values: latest, formatValue = formatTimeMs, showAo5 = true, showAo12 = true, showAo100 = false, height = 200 }: StatsChartProps) {
+export function StatsChart({ values: latest, withDnf, formatValue = formatTimeMs, showAo5 = true, showAo12 = true, showAo100 = false, height = 200 }: StatsChartProps) {
   // A step behind the page: after a solve the next scramble comes first, then the chart.
   const values = useDeferredValue(latest);
+  const counted = useDeferredValue(withDnf ?? latest);
   const [visible, setVisible] = useState<Record<Metric, boolean>>({
     single: true,
     ao5: showAo5,
@@ -246,9 +250,9 @@ export function StatsChart({ values: latest, formatValue = formatTimeMs, showAo5
   // will land instead of a blank gap that looks like a missing feature.
   const empty = values.length === 0;
   const data = useMemo(() => buildChartData(values, visible.ao5, visible.ao12, visible.ao100), [values, visible.ao5, visible.ao12, visible.ao100]);
-  const currentAo5 = ao5(values);
-  const currentAo12 = ao12(values);
-  const currentAo100 = ao100(values);
+  const currentAo5 = ao5(counted);
+  const currentAo12 = ao12(counted);
+  const currentAo100 = ao100(counted);
   const pb = best(values);
   const avg = mean(values);
 
