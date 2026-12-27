@@ -46,6 +46,16 @@ describe("two algorithms by the clock", () => {
     const plain = tries("b", 1000, [0]).map(({ versus: _v, at: _a, ...t }) => t);
     expect(verdictOf(v("a", plain), v("b", tries("a", 1500, [0])))).toBeNull();
     expect(verdictOf(v("a", tries("c", 1000, [0])), v("b", tries("a", 1500, [0])))).toBeNull();
-    expect(othersOf([v("a"), v("x"), v("b", plain), v("c", tries("a", 1, [0]))], "a").map((o) => o.id)).toEqual(["c", "b", "x"]);
+    const listed = (id: string, alg: string, times: AlgorithmAttempt[] = []) => ({ ...v(id, times), alg });
+    const list = [
+      listed("a", "R U R' U' R' F R2 U' R' U' R U R' F'"),
+      // as the lists have them: one nobody would turn in front, and the own one written another way
+      listed("x", "l b d' L' U' F U2 L' U' L' U L U' f' S M r u E U' R' z"),
+      listed("own", "R U R' U' R' F R R U' R' U' R U R' F'"),
+      listed("easy", "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'"),
+      listed("b", "R2 u R2 u' R2 F2 u' F2 u F2", plain),
+      listed("c", "L' U' L U L F' L2 U L U L' U' L F", tries("a", 1, [0])),
+    ];
+    expect(othersOf(list, "a").map((o) => o.id)).toEqual(["c", "b", "easy", "x"]);
   });
 });

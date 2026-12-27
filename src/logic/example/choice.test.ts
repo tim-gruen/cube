@@ -52,7 +52,7 @@ describe("which pair was taken", () => {
   });
   test("true as the cube was held, in words that agree with each other", () => {
     let seen = 0;
-    for (const { attempt } of syntheticF2ls({ tries: 150, seed: 1, rotate: 0.4, choose: (_v, open, next) => open[Math.floor(next() * open.length)] })) {
+    for (const { attempt } of syntheticF2ls({ tries: 250, seed: 1, rotate: 0.4, choose: (_v, open, next) => open[Math.floor(next() * open.length)] })) {
       const raw = { ...rawOfAttempt(attempt)!, pace: null };
       for (const s of stopsOf({ f2l: raw, scrambled: raw.start, cross: [] }).filter((x) => x.kind === "choice")) {
         seen++;

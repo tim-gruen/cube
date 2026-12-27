@@ -168,6 +168,25 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 - The cube does not see eyes. No text says "you did not look".
 - "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.
 
+### What the app teaches is not blamed
+
+Test: `logic/lookahead/advice.test.ts`; the solvers are in `testing/adviceTaker`. They do what the app says and go through every judge: the three steps, the rows and habits over drills and solves, the "fewer turns" drill. 588 F2Ls each, even speed:
+
+| Follows | F2Ls criticised before | after |
+|---|---|---|
+| The way shown for every pair | 8 | 0 |
+| The recommended or a listed way, any pair | at least 8 and 14 | 0 |
+| The example solve | 1 | 1: "a stop inside" |
+| The choice of pairs in `pair-choice` | 26 | 0, with the text changed to "the one with the fewest turns" |
+| A back pair as soon as both pieces are on top | not counted | 0 (33 before the rule in `example/choice`) |
+| A hidden piece brought up first | at least 77 (the way up turned at random then) | 3: there was a shorter way |
+| Any algorithm of the app's F2L sets | at least 201 | 187 "a shorter way", 4 others |
+
+- The cause: `R U2 R2 U' R2 U' R'` has its pair in at the fifth turn when the slot beside it is empty, and the rest was charged to the next pair. An algorithm the app lists is now read to its end (`f2lPatterns/read` `filledWith`).
+- The sets also hold long algorithms. To call those long is true, and they are never called turns for nothing but for 2 in 588.
+- Any open pair is taken at random in some of these; "an easier pair" is then right (about 80 in 588) and not counted above.
+- Planted and still found: a piece taken out and put back 98 to 100 in 100, the top to and fro about 7 in 10 (before the same). The rest of those run into the way's own first turn of the top and cost one turn.
+
 ### Showing the next pair with the cube
 
 Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair the slot of the pair after it is lifted and put back, one quarter turn of a side: `R R'` is front right. Default in "Find first", off under Options; who does not do it loses nothing.
@@ -178,10 +197,11 @@ Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair
 | Bottom to the side and back, once for front, twice for back | Top and slots stay where they are | A code to learn, up to four turns, depends on how the cube is held, one turn away from the sign for help |
 | Tilt the cube to the slot | No turn at all | The same movement as peeking into a back slot; needs a gyroscope |
 
-What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1 s more than an own turn, a rule of thumb) where only turning was left: after the pair behind it was shown too, or before the last pair.
+What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1.5 s more than an own turn, a rule of thumb: reading the page and seeing the algorithm is no search) where only turning was left: after the pair behind it was shown too, or before the last pair.
 
 - Proven: another pair was taken, help was asked, the last pair was looked for.
-- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is sure.
+- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is meant to be sure. So nothing is said when two were shown and the first of them went in, and showing the pair that is turned now is no end of looking.
+- A slot that is done lifted by mistake is no showing and no turn. A lift slower than 1.5 s is a turn taken back; the next one counts again.
 - The step up needs it: a good day in "Find first" is 6 of 8 passed and, from 8 answers on, the shown pair had 4 times in 5. Made-up solvers who have it 9 times in 10 are up within four evenings; who has it every second time gets there in 14 evenings hardly ever, or 1 in 6 when the searching again is partly hidden. Who never shows is judged by the passing alone.
 - How it is done is said until it has been done once; Options keeps it. Asked for in two sets and never done, it turns itself off (`neverShows`); turned on by hand, it asks for two sets again.
 - Up to three answers in an F2L. They go before the waits in "Your F2L patterns", as a group of their own: a slot is named by the same test as before.
