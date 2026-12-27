@@ -76,21 +76,22 @@ import { type Evidence, evidence, hadOf, withoutShowing } from "../logic/lookahe
 import { readF2l } from "../logic/f2lPatterns/read";
 import { advance, crossTurns, standing, wayOut } from "../logic/lookahead/wayOut";
 import { WHAT, hadLine, hadText, shownPrompt, haltText, moveText, prompt } from "../logic/lookahead/words";
-import { DEFAULT_PACE, DEFAULT_TURNS, type PaceState, clampPace, nextPace } from "../logic/lookahead/pace";
+import { DEFAULT_PACE, DEFAULT_TURNS, clampPace } from "../logic/lookahead/pace";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
 import { tiltsAndRotations } from "../logic/orientationTrack";
 import { BOTTOM_COLOURS, SLOTS, f2lKeep, frameForBottom } from "../logic/trainerCatalog";
 import { Beat } from "../services/beat";
-import { blockHow, blockStep, coachProgressChanged, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
+import { blockHow, blockStep, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
-import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, stopsAsking, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
+import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
+import { keepTry } from "../services/lookaheadTry";
 import { leave } from "../services/session";
 import { say } from "../services/voice";
 import { fact } from "../logic/lookahead/words";
-import { getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
+import { getTrainerAttempts } from "../services/trainerStore";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { MoveRecord, SessionConfig } from "../types/session";
@@ -178,7 +179,13 @@ function Lookahead() {
   /** The tries of this set. */
   const [set, setSet] = useState<TrainerAttempt[]>([]);
 
-  const change = useCallback((patch: Partial<LookaheadSettings>) => setSettings((s) => ({ ...s, ...patch })), []);
+  // kept at once, not after the next render: this page may be gone before that
+  const latest = useRef(settings);
+  const change = useCallback((patch: Partial<LookaheadSettings>) => {
+    latest.current = { ...latest.current, ...patch };
+    saveLookaheadSettings(latest.current);
+    setSettings(latest.current);
+  }, []);
   useEffect(() => saveLookaheadSettings(settings), [settings]);
   useEffect(() => {
     let here = true;
@@ -549,29 +556,20 @@ function Lookahead() {
     const row = rowOfTry(attempt, verdict, ownMs, input.known);
     // what the patterns said before this try: they are read again below
     const statements = f2lReport()?.statements ?? [];
-    saveTrainerAttempt(attempt);
-    if (showing && stopsAsking(settings)) change({ show: false });
-    coachProgressChanged();
+    const mine = [...(over || (!block && isFull(set)) ? [] : set), attempt];
+    // the session may leave this page within this: what the try changes is kept in there (services/lookaheadTry)
+    const { settings: next, move } = keepTry(attempt, latest.current, { block: over ? null : block, full: isFull(mine), showing });
+    change(next);
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
     // after a pass nothing: the hands may go on
     if (!verdict.passed) say(fact(verdict));
-    if (step === "beat") {
-      const before: PaceState = { pace, streak: settings.streak };
-      change(nextPace(before, verdict.passed));
-    }
     const misses = getTrainerAttempts().filter((a) => a.type === "lookahead" && stepOf(a) === step).sort((a, b) => b.endedAt - a.endedAt).slice(0, LATELY).map((a) => a.missedFor);
     setTried({ verdict, next: nextText({ verdict, step, row, statements, misses }), had: hadText(had, current.frame) });
-    const mine = [...(over || (!block && isFull(set)) ? [] : set), attempt];
     setSet(mine);
-    // the end of a set is where the drill moves; a block of another step says nothing about this one
-    const open = over || !block ? null : todaysBlock(block.id);
-    const ended = (open ? isDone(open) : isFull(mine)) && step === settings.step;
-    const move = ended ? stepAfterSet(settings) : null;
     setMoved(move && { from: step, move });
     sitting.current = [...sitting.current, { passed: verdict.passed }];
     if (move?.why) {
-      change({ step: move.step, stepSince: Date.now() + 1 });
       sitting.current = [];
     } else if (lostBadly(sitting.current)) {
       sitting.current = [];
