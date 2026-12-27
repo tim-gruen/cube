@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import "../testSetup";
 import { FRAMES, applyMoves, parseAlg, view } from "@wodzik/cubecore/core";
 import { syntheticHistory } from "../testing/syntheticHistory";
@@ -11,6 +11,12 @@ const newest = h.solves.reduce((a, b) => (b.endedAt > a.endedAt ? b : a));
 beforeAll(() => {
   localStorage.setItem("nact_solves", JSON.stringify(h.solves));
   localStorage.setItem("nact_sessions", JSON.stringify([h.session]));
+});
+
+// the other test files share the storage
+afterAll(() => {
+  localStorage.removeItem("nact_solves");
+  localStorage.removeItem("nact_sessions");
 });
 
 describe("moments of the user's own solves", () => {
