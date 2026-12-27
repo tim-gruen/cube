@@ -621,7 +621,7 @@ function Lookahead() {
   const blockDone = useBlockDone(inBlock);
   const skip = () => void nextTry(bottom);
   /** What the page's button says between two tries, and so what four turns of the bottom do. */
-  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: afterWords(), does: afterBlock } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : canSee ? { label: seeLabel, does: see } : { label: tried ? ANOTHER : "Skip", does: skip };
+  const press = !started ? { label: "Start", does: start } : blockDone ? { label: afterWords(), does: afterBlock } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : canSee ? { label: seeLabel, does: see } : { label: tried ? ANOTHER : "Skip", does: skip };
   pressRef.current = cube.connected && !trying && !patterns && (!started || halted || current) ? press.does : null;
   if (trying) {
     // (a pair shown before the first turn: the clock runs, but nothing is turned yet)
