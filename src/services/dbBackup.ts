@@ -10,6 +10,7 @@
  * travel under a key of their own, which builds that don't know it ignore.
  */
 
+import { SESSIONS, WORD_KEYS, isBackupKey, readSettings } from "../logic/backupKeys";
 import { mergeBackup, newAttempts } from "../logic/backupMerge";
 import { migrateAlgorithmStorage, resetAlgorithmStorageMigration } from "./algGroupRegistry";
 import { attemptRecords, recordDb, solveRecords } from "./db";
@@ -23,52 +24,18 @@ import type { StoredSession } from "../types/solve";
 
 const SOLVES = solveRecords.kind.legacyKey;
 const ATTEMPTS = attemptRecords.kind.legacyKey;
-const SESSIONS = "nact_sessions";
-
-/** The localStorage keys a backup holds. */
-const KEY_PREFIXES = [
-  SESSIONS,
-  "alg_group_",
-  "alg_subgroup_",
-  "attack_sessions_",
-  "nact_alg_groups",
-  "nact_cube_look",
-  "nact_cubes",
-  "nact_bld_times",
-  "nact_turn_arrows",
-  "nact_gyro",
-  "nact_rotations",
-  "nact_move_reading",
-  "nact_logos",
-  // the coach's goal and practised plans (services/coachPlan); older builds skip it
-  "nact_coach",
-  "nact_voice",
-  "nact_lookahead",
-  // the check-ups (services/checkup)
-  "nact_checkup",
-  // the trainers' settings and levels, the focus set and its marks, what was said about the solves, the other blindfold times
-  "nact_trainers",
-  "nact_focus_set",
-  "nact_focus_marks",
-  "nact_solve_feedback",
-  "nact_bld_letter_times",
-  "nact_bld_setup_times",
-  // the blindfold letter schemes and buffers, a lesson's chosen algorithms, the order of a time attack, which sets follow the centres, the versus names
-  "nact_bld_letters",
-  "nact_bld_setups",
-  "nact_bld_mode",
-  "nact_academy_selected",
-  "nact_attack_order_",
-  "nact_centers_tracking_",
-  "nact_versus_",
-];
-/** Its name starts others too. */
-const BLD = "nact_bld";
-/** Kept as a bare word, not as JSON. */
-const WORD_KEYS = ["nact_trainers_step", "nact_turn_arrows_shape", "nact_bld_mode", "nact_versus_mode"];
-const isBackupKey = (key: string) => key === BLD || KEY_PREFIXES.some((p) => key.startsWith(p));
 
 type Backup = Record<string, unknown>;
+
+/** What a backup holds beside the records, as it lies in the browser: read quickly, taken apart elsewhere (services/githubSync). */
+export function settingsAsStored(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && isBackupKey(key)) out[key] = localStorage.getItem(key) ?? "null";
+  }
+  return out;
+}
 
 export async function buildBackup(): Promise<Backup> {
   const data: Backup = {};
@@ -77,19 +44,7 @@ export async function buildBackup(): Promise<Backup> {
   const attempts = attemptRecords.portable();
   if (solves.length) data[SOLVES] = solves;
   if (attempts.length) data[ATTEMPTS] = attempts;
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key || !isBackupKey(key)) continue;
-    if (WORD_KEYS.includes(key)) {
-      data[key] = localStorage.getItem(key);
-      continue;
-    }
-    try {
-      data[key] = JSON.parse(localStorage.getItem(key) ?? "null");
-    } catch {
-      // skip unparsable entries
-    }
-  }
+  Object.assign(data, readSettings(settingsAsStored()));
   const tracks = await allOrientationTracks();
   if (Object.keys(tracks).length > 0) data[ORIENTATION_BACKUP_KEY] = tracks;
   return data;

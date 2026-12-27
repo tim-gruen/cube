@@ -1,10 +1,11 @@
 /**
  * The history is in this browser only. Whoever has a history worth losing and
  * has never saved it as a file is told so once (components/HeaderOffer);
- * whatever they answer, that was it. Settings shows when the last backup was made.
+ * whatever they answer, that was it. Nobody who saves to GitHub is asked. Settings shows when the last backup was made.
  */
 
 import { solveRecords } from "./db";
+import { isLinked } from "./githubLink";
 
 /** An afternoon's solves can be done again; this many can't. */
 export const REMIND_AT = 100;
@@ -30,7 +31,7 @@ const write = (key: string, value: string) => {
 export const lastBackup = (): number | null => Number(read(LAST_KEY)) || null;
 export const noteBackup = (at = Date.now()): void => write(LAST_KEY, String(at));
 
-export const backupReminder = (): boolean => solveRecords.size > REMIND_AT && !read(ASKED_KEY) && !lastBackup();
+export const backupReminder = (): boolean => solveRecords.size > REMIND_AT && !isLinked() && !read(ASKED_KEY) && !lastBackup();
 export const dismissBackupReminder = (): void => write(ASKED_KEY, "1");
 
 /** The backup as a file in the browser's downloads. */

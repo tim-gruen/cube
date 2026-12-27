@@ -33,4 +33,6 @@ void storageReady().then(() => {
   );
   // Older solves' CFOP / LBL stages with the current detection — once, in the background.
   setTimeout(() => void healStageBoundaries().catch(() => undefined), 4000);
+  // The copy on GitHub, for whoever has connected it (Settings).
+  setTimeout(() => void import("./services/githubSave").then((m) => m.startSaving(), () => undefined), 10_000);
 });

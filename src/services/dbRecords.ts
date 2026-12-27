@@ -44,13 +44,18 @@
  * old key and are merged by the next start that can open it; deletions and edits
  * are kept in the journal for it, else the copy would undo them.
  *
+ * ── Other computers ──
+ * services/githubSync writes to the same database from a worker, as one more
+ * tab: rows with `from`, tombstones with `from` (what another computer has
+ * deleted) and what only this browser should know (`here`).
+ *
  * No React, no app types: services/solveStore and services/trainerStore say
  * what a record looks like, services/db.ts starts it.
  */
 
-const DB_NAME = "nact_records";
-const DB_VERSION = 1;
-const DELETED = "deleted";
+export const DB_NAME = "nact_records";
+export const DB_VERSION = 1;
+export const DELETED = "deleted";
 const META = "meta";
 const JOURNAL_PREFIX = "nact_journal_";
 /** localStorage: "1", the history was moved to IndexedDB in this browser; "0", a copy was begun, so the database may hold records. */
@@ -67,7 +72,7 @@ const STEP = 0.001;
 const FIRST_DATE = 1e12;
 
 export type RecordName = "solves" | "attempts";
-const NAMES: readonly RecordName[] = ["solves", "attempts"];
+export const NAMES: readonly RecordName[] = ["solves", "attempts"];
 export type Raw = Record<string, unknown>;
 
 export interface RecordKind<T extends { id: string }> {
@@ -85,14 +90,30 @@ export interface RecordKind<T extends { id: string }> {
 }
 
 /** A row of the database. `json` is the compact record: one string reads far quicker than thousands of small objects. */
-interface Row {
+export interface Row {
   id: string;
   /** The order: the time it ended, or just after the one before. */
   seq: number;
   /** When it was last edited. */
   at: number;
   json: string;
+  /** The computer it was brought in from (its folder on GitHub): that one keeps it there, not this one. */
+  from?: string;
+  /** …but it was edited here since (OWN_EDIT): this computer keeps it as well. */
+  mine?: true;
+  /** When the user brought it in from a file: another computer's older deletion does not take it away again. */
+  kept?: number;
 }
+/** The value of a tombstone: when it was deleted (a plain number too). */
+export interface Gone {
+  at: number;
+  /** Replaced by a restored backup: that is about this browser alone. */
+  here?: true;
+  /** Another computer has deleted it (its folder). */
+  from?: string;
+}
+/** An edit of the user's own, not something worked out again. */
+const OWN_EDIT = ["excluded", "sessionId"];
 interface Entry<T> {
   id: string;
   seq: number;
@@ -100,6 +121,8 @@ interface Entry<T> {
   json: string | null;
   /** undefined: not decoded yet; null: can't be read (left alone in the database). */
   full: T | null | undefined;
+  /** Row.from */
+  from?: string;
 }
 
 interface Patch {
@@ -148,7 +171,7 @@ const committed = (tx: IDBTransaction): Promise<void> =>
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? new DOMException("transaction aborted", "AbortError"));
   });
-const tombstone = (store: RecordName, id: string) => `${store}:${id}`;
+export const tombstone = (store: RecordName, id: string) => `${store}:${id}`;
 
 export const isQuotaError = (err: unknown): boolean => err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22);
 
@@ -251,6 +274,11 @@ export class RecordStore<T extends { id: string }> {
     return this.view().find((r) => r.id === id);
   }
 
+  /** Done on another computer, and brought in from there. */
+  isFromElsewhere(id: string): boolean {
+    return !!this.entries.get(id)?.from;
+  }
+
   add(record: T): void {
     const json = JSON.stringify(this.kind.encode(record as unknown as Raw));
     if (this.get(record.id)) this.patch([{ id: record.id, set: JSON.parse(json) as Raw }]);
@@ -338,14 +366,14 @@ export class RecordStore<T extends { id: string }> {
 
   /** @internal The rows as read from the database. */
   load(rows: readonly Row[]): void {
-    this.entries = new Map(rows.map((r) => [r.id, { id: r.id, seq: r.seq, json: r.json, full: undefined }]));
+    this.entries = new Map(rows.map((r) => [r.id, { id: r.id, seq: r.seq, json: r.json, full: undefined, from: r.from }]));
     this.list = null;
   }
 
   /** @internal Some rows read again (undefined: no longer there). */
   reload(rows: ReadonlyMap<string, Row | undefined>): void {
     for (const [id, r] of rows)
-      if (r) this.entries.set(id, { id, seq: r.seq, json: r.json, full: undefined });
+      if (r) this.entries.set(id, { id, seq: r.seq, json: r.json, full: undefined, from: r.from });
       else this.entries.delete(id);
     this.list = null;
   }
@@ -402,6 +430,8 @@ export class RecordDb {
   private queue: Op[] = [];
   /** Counts this tab's changes: one made while reading makes what was read old. */
   private changes = 0;
+  /** When something was last changed in this tab (0: nothing yet). */
+  changedAt = 0;
   private pumping: Promise<boolean> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private channel: BroadcastChannel | null = null;
@@ -739,6 +769,7 @@ export class RecordDb {
   /** @internal */
   run(change: Change, journal = true): void {
     const op: Op = { ...change, t: Date.now(), key: null };
+    this.changedAt = op.t;
     const store = this.stores.get(op.store)!;
     if (this.mode === "db") {
       if (journal) this.journal(op);
@@ -841,7 +872,9 @@ export class RecordDb {
           for (const p of op.items) {
             const row = await request(store.get(p.id) as IDBRequest<Row | undefined>);
             if (!row || (op.replay && row.at > op.t)) continue;
-            store.put({ ...row, at: op.t, json: JSON.stringify(applyPatch(JSON.parse(row.json) as Raw, p)) } satisfies Row);
+            const next: Row = { ...row, at: op.t, json: JSON.stringify(applyPatch(JSON.parse(row.json) as Raw, p)) };
+            if (next.from && [...Object.keys(p.set), ...(p.unset ?? [])].some((k) => OWN_EDIT.includes(k))) next.mine = true;
+            store.put(next);
           }
         } else if (op.op === "undel") for (const id of op.ids) deleted.delete(tombstone(op.store, id));
         else
@@ -864,6 +897,7 @@ export class RecordDb {
   async importRecords(data: Partial<Record<RecordName, readonly unknown[]>>, how: "replace" | "merge"): Promise<void> {
     const names = NAMES.filter((n) => data[n] !== undefined && this.stores.has(n));
     if (names.length === 0) return;
+    this.changedAt = Date.now();
     if (this.mode === "local") return this.importLocal(data, names, how);
     if (!(await this.settled())) throw new DOMException("the storage is full or not answering", "QuotaExceededError");
     const now = await this.transact([...NAMES, DELETED], "readwrite", async (tx) => {
@@ -876,10 +910,11 @@ export class RecordDb {
         const raws = data[name]!.filter((r) => kind.valid(r)) as Raw[];
         const rows = await request(store.getAll() as IDBRequest<Row[]>);
         const have = new Set(rows.map((r) => r.id));
+        const from = new Map(rows.flatMap((r) => (r.from ? [[r.id, r.from] as const] : [])));
         let seqs: number[];
         if (how === "replace") {
           store.clear();
-          for (const id of have) deleted.put(at, tombstone(name, id));
+          for (const id of have) deleted.put({ at, here: true } satisfies Gone, tombstone(name, id));
           have.clear();
           seqs = sequence(raws);
         } else {
@@ -891,7 +926,8 @@ export class RecordDb {
           const id = r.id as string;
           if (have.has(id)) return;
           have.add(id);
-          store.put({ id, seq: seqs[i], at, json: JSON.stringify(kind.encode(r)) } satisfies Row);
+          const origin = from.get(id);
+          store.put({ id, seq: seqs[i], at, json: JSON.stringify(kind.encode(r)), kept: at, ...(origin && { from: origin }) } satisfies Row);
           deleted.delete(tombstone(name, id));
         });
         out.set(name, await request(store.getAll() as IDBRequest<Row[]>));
@@ -950,6 +986,14 @@ export class RecordDb {
   }
 
   // ─── other tabs ───
+
+  /** Reads what a worker has just written (services/githubSync), and resolves once it is shown here. */
+  async learnt(changed: Iterable<readonly [RecordName, readonly string[]]>): Promise<void> {
+    if (this.mode !== "db") return;
+    await this.settled();
+    for (const [name, ids] of changed) this.markStale(name, ids);
+    await this.refresh();
+  }
 
   private listen(): void {
     if (typeof BroadcastChannel !== "undefined") {

@@ -74,28 +74,27 @@ export function mergeCheckups<C extends { id: string; at: number }>(here: readon
 const isArray = <X>(v: unknown): v is X[] => Array.isArray(v);
 const dated = (s: StoredLike) => (typeof s.endedAt === "number" && s.endedAt >= 1e12 ? s.endedAt : -Infinity);
 
+/** Which session here each of the others is: the same id, or the same name; a new one is added. */
+export function mergeSessions<T extends SessionLike>(here: readonly T[], others: unknown): { sessions: T[]; map: Map<string, string>; added: number } {
+  const sessions = [...here];
+  const map = new Map<string, string>();
+  for (const s of isArray<T>(others) ? others.filter((s) => s && typeof s.id === "string" && typeof s.name === "string") : []) {
+    const same = sessions.find((x) => x.id === s.id) ?? sessions.find((x) => x.name === s.name);
+    if (!same) sessions.push(s);
+    map.set(s.id, same?.id ?? s.id);
+  }
+  return { sessions, map, added: sessions.length - here.length };
+}
+
 export function mergeBackup<S extends StoredLike, T extends SessionLike>(
   current: { solves: S[]; sessions: T[] },
   backup: { solves: unknown; sessions: unknown }
 ): MergeResult<S, T> {
   const newSolves: S[] = [];
-  const sessions = [...current.sessions];
   const all = isArray<unknown>(backup.solves) ? backup.solves : [];
   const inSolves = all.filter(isSolveRecord) as S[];
   const invalid = all.length - inSolves.length;
-  const inSessions = isArray<T>(backup.sessions) ? backup.sessions.filter((s) => s && typeof s.id === "string") : [];
-
-  const sessionMap = new Map<string, string>();
-  let sessionsAdded = 0;
-  for (const s of inSessions) {
-    const same = sessions.find((x) => x.id === s.id) ?? sessions.find((x) => x.name === s.name);
-    if (same) sessionMap.set(s.id, same.id);
-    else {
-      sessions.push(s);
-      sessionMap.set(s.id, s.id);
-      sessionsAdded++;
-    }
-  }
+  const { sessions, map: sessionMap, added: sessionsAdded } = mergeSessions(current.sessions, backup.sessions);
 
   const have = new Set(current.solves.map((s) => s.id));
   let skipped = 0;
