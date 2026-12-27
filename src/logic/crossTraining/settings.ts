@@ -50,8 +50,6 @@ export interface TrainerSettings {
   /** The same for the second pair, from the end of the first (cross + two pairs). */
   secondWaitMs: number | null;
   autoSecondWait: AutoWait | null;
-  /** The four turns of the bottom face have been used for help or giving up: no need to mention them any more. */
-  knowsGesture: boolean;
   /** Seconds to plan, 0: no limit. "Adapts to you" sets its own. */
   planSeconds: number;
   /** Grey stickers on screen from the first turn. */
@@ -81,7 +79,6 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   autoWait: null,
   secondWaitMs: null,
   autoSecondWait: null,
-  knowsGesture: false,
   planSeconds: DEFAULT_PLAN_SECONDS,
   hideStickers: false,
   climbs: true,

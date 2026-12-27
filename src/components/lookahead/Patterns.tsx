@@ -42,8 +42,7 @@ const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "
 /** `fromDrill`: opened there, so the browser's back button goes back there too; else to the page it was opened from. */
 export function Patterns({ onBack, fromDrill }: { onBack: () => void; fromDrill: boolean }) {
   useBackLeaves(fromDrill, onBack);
-  const { ready, done, total, report } = useF2lPatterns();
-  const reading = !ready || done < total;
+  const { reading, done, total, report } = useF2lPatterns();
   const n = report.f2ls.drill + report.f2ls.solve;
   const found = useMemo(() => (reading ? [] : answers(report)), [reading, report]);
   const nothing = !report.statements.length && !report.weak.length;

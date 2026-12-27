@@ -26,6 +26,7 @@ import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
+import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
 import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
@@ -41,6 +42,7 @@ import { climbStep } from "./climbStep";
 import { lookaheadSettings, openLookahead } from "./lookahead";
 import { getSubgroupCases } from "./algGroupRegistry";
 import { openTab } from "./tabNav";
+import { setOpened } from "./practising";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
 import { turningReport } from "./turning";
@@ -362,7 +364,9 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
   const spec = block.spec;
   if (spec.type === "solves") {
     startBlockSet(block, todaysPlan()?.level ?? 12);
-    return openTab("solve");
+    openTab("solve");
+    // after the page: opening one ends what it was opened for before
+    return setOpened(block.id);
   }
   if (spec.type === "drill") {
     const { group, subgroup } = placeOf(block)!;
@@ -504,7 +508,7 @@ export function drillPace(id: string): "slow" | "fast" | null {
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
   spec.type === "f2l-cases" ? "f2l" : spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
-const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, name: exerciseName(b), why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {

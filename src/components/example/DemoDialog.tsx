@@ -50,7 +50,7 @@ const WHOSE: Record<Demo["from"], string> = {
 };
 const WATCH = "Watch only the pair in colour. As soon as it only has to go in, the next one lights up: that is when your eyes should move on.";
 
-/** The bottom face four times: `run` is whatever the page's main button does. Also takes the cube over. */
+/** The bottom side four times: `run` is whatever the page's main button does. Also takes the cube over. */
 function useHands(bottom: string, run: () => void, onMove?: (move: string, t: number) => void) {
   const captureMoves = useSmartCubeConnection()?.captureMoves;
   const calls = useRef({ run, onMove });
@@ -93,7 +93,7 @@ function Shell({ onClose, children, foot }: { onClose: () => void; children: Rea
 
 const Sign = ({ bottom, what }: { bottom: string; what: string }) => (
   <p className="text-[15px] leading-snug text-gray-400">
-    With the cube: turn the {bottom} face four times the same way {what}.
+    Or turn the {bottom} side four times {what}.
   </p>
 );
 
@@ -202,7 +202,7 @@ function Turn({ shown: { raw, demo }, bottomName, onClose, onDone, onWatch, onAs
       <div className="flex flex-col gap-4 pt-6" data-testid="demo-turn">
         <p className="text-[28px] font-semibold leading-tight text-white">Now you. Turn the whole F2L.</p>
         <p className="max-w-prose text-[22px] leading-snug text-gray-200">When a pair only has to go in, look for the next one. Slower is fine.</p>
-        <p className="max-w-prose text-[22px] leading-snug text-gray-400">Lost? Turn the {bottomName} face four times the same way, and you see it once more.</p>
+        <p className="max-w-prose text-[22px] leading-snug text-gray-400">Lost? Turn the {bottomName} side four times, and you see it once more.</p>
       </div>
     </Shell>
   );

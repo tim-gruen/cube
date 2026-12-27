@@ -1,10 +1,12 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from "react";
 import { type AnalyzeRequest, onOpenAnalyze } from "./services/analyzeNav";
 import { type DrillRequest, onOpenDrill } from "./services/drillNav";
+import { setOpened } from "./services/practising";
 import { onOpenTab } from "./services/tabNav";
 import { type TrainerRequest, onOpenTrainer } from "./services/trainerNav";
 import { SmartCubeProvider } from "./hooks/useSmartCube";
 import { CubeLookProvider } from "./hooks/useCubeLook";
+import { usePractising } from "./hooks/usePractising";
 import { usePageHistory } from "./hooks/usePageHistory";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { useSharedSolve } from "./hooks/useSharedSolve";
@@ -55,7 +57,7 @@ const MAIN: NavItem<Tab>[] = [
 /** Now and then: practice first. */
 const MORE: NavItem<Tab>[] = [
   { id: "training", label: "Algorithms", hint: "Learn OLL, PLL and other sets" },
-  { id: "steps", label: "Other steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
+  { id: "steps", label: "Steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
   { id: "attack", label: "Time attack", hint: "A whole set of algorithms against the clock" },
   { id: "stats", label: "Case times", hint: "How fast you are on each case" },
   { id: "analyze", label: "Analyze a scramble", hint: "Good solutions for any scramble" },
@@ -68,6 +70,21 @@ const isTab = (name: unknown): name is Tab => name === "settings" || name === "d
 const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead", "checkup"];
 /** Pages that are for turning a cube, and leave connecting it to the header. */
 const NEED_CUBE: readonly Tab[] = ["solve", "training", "attack", "bld", "debug"];
+
+/** The site's header; gone while a block of the coach is practised, whose own line has the way out (components/practice/SessionLine). */
+function Header({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
+  if (usePractising()) return null;
+  return (
+    <header className="sticky top-0 z-50 flex h-16 items-center gap-1 bg-gray-950/95 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
+      <AppLogo className="hidden size-10 shrink-0 md:block" />
+      {/* On a phone the pages scroll sideways. */}
+      <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
+        <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={onSelect} />
+      </div>
+      <HeaderEnd tab={tab} onSelect={onSelect} />
+    </header>
+  );
+}
 
 /** The header's right end. Its own component: what the app has to say depends on the cube, whose provider is in App. */
 function HeaderEnd({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
@@ -84,12 +101,16 @@ function HeaderEnd({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) 
 export default function App() {
   // A trainer on one case (a solve's cross…).
   const [trainerRequest, setTrainerRequest] = useState<TrainerRequest | null>(null);
+  const [drillRequest, setDrillRequest] = useState<DrillRequest | null>(null);
   const [tab, setTab] = usePageHistory<Tab>("solve", isTab, (t) => {
-    if (t !== "cross" && t !== "steps") return;
-    setTrainerEntry(t);
     // what it was last opened for is over
+    setOpened(null);
+    setDrillRequest(null);
     setTrainerRequest(null);
+    if (t === "cross" || t === "steps") setTrainerEntry(t);
   });
+  // the top of the new page, however far down the last one was read
+  useLayoutEffect(() => void window.scrollTo(0, 0), [tab]);
   // Analyze a scramble from anywhere (a solve's analysis…): switch to the tab with it filled in.
   const [analyzeRequest, setAnalyzeRequest] = useState<AnalyzeRequest | null>(null);
   useEffect(
@@ -101,12 +122,12 @@ export default function App() {
     []
   );
   // Drill one case's algorithm from anywhere (a solve's case, the case stats): switch to Algorithms on it.
-  const [drillRequest, setDrillRequest] = useState<DrillRequest | null>(null);
   useEffect(
     () =>
       onOpenDrill((r) => {
-        setDrillRequest(r);
+        // the page first: opening it ends the request before
         setTab("training");
+        setDrillRequest(r);
       }),
     []
   );
@@ -141,14 +162,7 @@ export default function App() {
     <SmartCubeProvider>
       <CubeLookProvider>
       <div className="app-bg min-h-screen flex flex-col">
-        <header className="sticky top-0 z-50 flex h-16 items-center gap-1 bg-gray-950/95 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
-          <AppLogo className="hidden size-10 shrink-0 md:block" />
-          {/* On a phone the pages scroll sideways. */}
-          <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
-            <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={setTab} />
-          </div>
-          <HeaderEnd tab={tab} onSelect={setTab} />
-        </header>
+        <Header tab={tab} onSelect={setTab} />
         <CubeBar ownError={OWN_CONNECT.includes(tab)} />
         <PageBoundary page={tab}>
         <Suspense fallback={null}>
