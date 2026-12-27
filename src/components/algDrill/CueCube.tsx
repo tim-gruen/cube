@@ -69,6 +69,10 @@ export function CueCube({ kind, view, frame, marked, centres = false, className 
 /** The colour on top, for the words of a cue. */
 export const topColour = (frame: Frame) => BOTTOM_COLOURS.find(([f]) => f === frame.face.U)![1].toLowerCase();
 
+const SIDES = /\b(in|out)side\b/;
+/** What the two words mean, where a cue uses them. */
+export const InsideMeans = ({ says }: { says: Cue["says"] }) => (says.some((s) => SIDES.test(s.text)) ? <p className="text-[15px] text-gray-400">Inside is the corner between the two sides.</p> : null);
+
 /** The statements as sentences. */
 export function CueSays({ says, className = "" }: { says: Cue["says"]; className?: string }) {
   if (says.length === 1) return <p className={className}>{says[0].text}.</p>;
@@ -87,13 +91,16 @@ export function CaseCues({ kind, name, frame }: { kind: LastLayer; name: string;
   const sides = useMemo(() => sidesOf(kind, name, topColour(frame)), [kind, name, frame]);
   if (!sides.length) return null;
   return (
-    <ul className="grid gap-x-10 gap-y-6 pt-2 sm:grid-cols-2" data-testid="case-cues" aria-label={`${name} from each side`}>
-      {sides.map((s, i) => (
-        <li key={`${id}${i}`} className="grid grid-cols-[6rem_1fr] items-start gap-4">
-          <CueCube kind={kind} view={s.view} frame={frame} marked={s.cue.says.flatMap((x) => x.at)} className="w-24" />
-          <CueSays says={s.cue.says} className="text-[15px] leading-snug text-gray-200" />
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-4 pt-2">
+      <InsideMeans says={sides.flatMap((s) => s.cue.says)} />
+      <ul className="grid gap-x-10 gap-y-6 sm:grid-cols-2" data-testid="case-cues" aria-label={`${name} from each side`}>
+        {sides.map((s, i) => (
+          <li key={`${id}${i}`} className="grid grid-cols-[6rem_1fr] items-start gap-4">
+            <CueCube kind={kind} view={s.view} frame={frame} marked={s.cue.says.flatMap((x) => x.at)} className="w-24" />
+            <CueSays says={s.cue.says} className="text-[15px] leading-snug text-gray-200" />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

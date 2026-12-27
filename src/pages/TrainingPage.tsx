@@ -468,8 +468,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   }, [solvedKey, choosing]);
   const solveTraces = solved?.key === solvedKey ? solved.traces : null;
   const weak = useMemo(() => weakTurn([...times.flatMap((t) => t.turns ?? []), ...(solveTraces ?? [])], fullTokens.length), [times, solveTraces, fullTokens]);
-  // (the tries here are the newest: a few of them, and they alone say it)
-  const slow = useMemo(() => slowTurn([...(solveTraces ?? []), ...times.flatMap((t) => t.turns ?? [])], fullTokens), [times, solveTraces, fullTokens]);
+  // the tries here alone, once there are enough: what was slow in solves may have been the case, not the turn
+  const slow = useMemo(() => {
+    const here = times.flatMap((t) => t.turns ?? []);
+    const s = slowTurn(here, fullTokens);
+    return s.state === "few" ? slowTurn([...(solveTraces ?? []), ...here], fullTokens) : s;
+  }, [times, solveTraces, fullTokens]);
   const startPart = (p: Part, at: number) => {
     moveBuffer.clear();
     proved.current = false;
@@ -635,8 +639,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
               <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
             </div>
           )}
         </div>

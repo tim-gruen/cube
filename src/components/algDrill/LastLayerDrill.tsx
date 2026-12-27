@@ -530,8 +530,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           </div>
         </div>
 
-        {/* on a phone the case comes first: it is the question */}
-        <div className="w-full max-w-[18rem] sm:max-w-[27rem] mx-auto max-lg:order-first" data-testid="cube">
+        {/* on a phone the case comes first: it is the question. Covered, it would only push the result down */}
+        <div className={`w-full max-w-[18rem] sm:max-w-[27rem] mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
           <div className={`relative w-full ${!see && viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}
@@ -540,6 +540,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               orientation={frame}
               // turned with the cube, or with the sides behind on show, it would ask another question
               followGyro={!see}
+              // both sides wide enough to compare their stickers
+              {...(see && { cameraLatitude: 32, cameraLongitude: 38 })}
               dragInput={see ? "none" : "auto"}
               hintFacelets={!see && viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}

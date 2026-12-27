@@ -6,7 +6,7 @@ import { trend } from "../../logic/crossTraining/trends";
 import { type LastLayer, type View, notThe, recognise } from "../../logic/recognition/cues";
 import type { TrainerAttempt } from "../../types/trainer";
 import { StillClock } from "../crossTraining/Clocks";
-import { CueCube, CueSays, topColour } from "./CueCube";
+import { CueCube, CueSays, InsideMeans, topColour } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -58,6 +58,7 @@ export function WhatTellsIt({ kind, view, did, frame }: { kind: LastLayer; view:
       <div className="flex max-w-[34ch] flex-col gap-3 text-pretty">
         <p className="text-[15px] text-gray-400">What tells it from here</p>
         <CueSays says={says} className="text-[18px] leading-snug text-gray-100" />
+        <InsideMeans says={says} />
         {not && not.some((s) => !says.some((x) => x.text === s.text)) && (
           <p className="text-[18px] leading-snug text-gray-300">
             {did} never has this: {not.map((s) => s.text[0].toLowerCase() + s.text.slice(1)).join(", and ")}.
