@@ -835,6 +835,8 @@ function resting(history: readonly StoredPlan[], day: string, rows: readonly Coa
   return out;
 }
 
+/** Fewer days than nothing can have been stuck for (review STUCK). */
+const SMALLER_DAYS = 3;
 export function makePlan(input: PlanInput): StoredPlan {
   const { day, minutes, level, gap, history, rows } = input;
   const block = (skill: SkillId, part: PartId | null, why: string, k: number, draft: Draft, how: PracticeRef | null = null): StoredBlock => ({ id: `${day}-${k}-${skill}`, startedAt: null, done: 0, passed: 0, ...draft, skill, part, why, ...(how && { how }) });
@@ -865,7 +867,10 @@ export function makePlan(input: PlanInput): StoredPlan {
   const focus = smaller ? { ...stepped, how: smaller } : (stepped ?? usual);
   /** Why this one today, where the weakness alone does not say it. */
   const intro = smaller
-    ? `${daysWords(before!.days)} on ${topicOf(focus.skill)}, and no clear change yet. We make it smaller: ${smallerText(smaller)}`
+    ? // said on its first evening; taken up again after a rest, the days since say nothing
+      before!.easier
+      ? undefined
+      : `${before!.days < SMALLER_DAYS ? `Still no clear change on ${topicOf(focus.skill)}.` : `${before!.days} days on ${topicOf(focus.skill)}, and no clear change yet.`} We make it smaller: ${smallerText(smaller)}`
     : before && before.skill !== weakest?.skill && stuck.has(before.skill) && rest.has(before.skill)
       ? `No clear change on ${topicOf(before.skill)}. We leave it for a week and take something else.`
       : !kept && weakest === back
@@ -897,7 +902,6 @@ export function makePlan(input: PlanInput): StoredPlan {
   return { day, minutes, level, blocks };
 }
 
-const daysWords = (days: number) => (days === 1 ? "One day" : `${days} days`);
 const smallerText = (how: PracticeRef): string =>
   how.id === "first-corner" ? "you follow one corner only. Its edge can wait." : how.id === "first-pair" ? "only the first pair. The second can wait." : (howTo(how).easier?.say ?? "the same, one step easier.");
 
