@@ -690,8 +690,8 @@ export const NOW = {
   stillFirst: "In inspection, choose a first pair you can solve without that turn.",
   backSlots: "Before a pair goes in, check what is in the back slots.",
   planAgain: "Plan it once more without looking.",
-  knowAfter: (move: number) => `Before you start, know what comes after turn ${move}.`,
-  halfSpeed: "Next time turn at half speed from the first turn on, so that you need no stop.",
+  knowAfter: (move: number) => `Before you start, know what comes after move ${move}.`,
+  halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
 
