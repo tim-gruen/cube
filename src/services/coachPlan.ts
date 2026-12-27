@@ -40,6 +40,7 @@ import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, s
 import { f2lSchedule } from "./f2lCases";
 import { toPractise } from "../logic/f2lPatterns/long";
 import { betterWayOf, f2lReport, weakCase } from "./f2lPatterns";
+import { attemptRecords, solveRecords } from "./db";
 import { climbStep } from "./climbStep";
 import { lookaheadSettings, openLookahead } from "./lookahead";
 import { getSubgroupCases } from "./algGroupRegistry";
@@ -206,6 +207,26 @@ export function planAfterToday(): StoredPlan | null {
   if (!p || rows.length < MIN_GAP) return null;
   return build(rows, p.level, p.minutes, dayOf(Date.parse(`${p.day}T12:00`) + 86_400_000));
 }
+/**
+ * The plans of another computer: only of days that are over and have none
+ * here, so that the review knows what was practised. Today's plan, the goal
+ * and every plan made here stay: two computers never pull one plan to and fro.
+ */
+export function addPastPlans(theirs: unknown): number {
+  const list = (theirs as Partial<Stored> | null)?.plans;
+  if (!Array.isArray(list)) return 0;
+  const s = state();
+  const [day, have] = [planDay(), new Set(s.plans.map((p) => p.day))];
+  // the oldest go when there are too many (commit): those would come again each time
+  const oldest = s.plans.length >= KEEP_PLANS ? s.plans.reduce((a, p) => (p.day < a ? p.day : a), day) : "";
+  const isPlan = (p: StoredPlan) => !!p && typeof p.day === "string" && /^\d{4}-\d\d-\d\d$/.test(p.day) && Array.isArray(p.blocks);
+  const isPast = (p: StoredPlan) => p.day < day && p.day < today() && p.day > oldest && !have.has(p.day) && p.blocks.some((b) => b?.done > 0);
+  const add = (list as StoredPlan[]).filter((p) => isPlan(p) && isPast(p) && !!have.add(p.day));
+  if (!add.length) return 0;
+  s.plans = [...s.plans, ...add];
+  commit();
+  return add.length;
+}
 /** Changes today's plan in place and tells everyone. */
 export function changePlan(change: (p: StoredPlan) => void): void {
   const p = todaysPlan();
@@ -261,7 +282,8 @@ function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number
   // solves that were slow on purpose count for their set and nowhere else
   const slow = mine.some(isSlowSet) ? coachSolves(true).filter((s) => isSlowSet(mine.filter((b) => b.startedAt! <= s.endedAt).sort((a, b) => b.startedAt! - a.startedAt!)[0] ?? mine[0])) : [];
   const solves = [...coachSolves(), ...slow]
-    .filter((s) => s.endedAt >= since && !ownSolve(plan, s.endedAt))
+    // what was done on another computer belongs to the plan there
+    .filter((s) => s.endedAt >= since && !ownSolve(plan, s.endedAt) && !solveRecords.isFromElsewhere(s.id))
     .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
   return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);
 }
@@ -321,7 +343,7 @@ function recount(): boolean {
   if (!plan || !open.length) return false;
   const since = Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? []));
   const shared = open.some((b) => b.spec.type === "solves") ? solvesByBlock(plan) : null;
-  const attempts = shareAttempts(plan.blocks.map(openPart), getTrainerAttempts().filter((a) => a.endedAt >= since) as CoachAttempt[]);
+  const attempts = shareAttempts(plan.blocks.map(openPart), getTrainerAttempts().filter((a) => a.endedAt >= since && !attemptRecords.isFromElsewhere(a.id)) as CoachAttempt[]);
   let changed = false;
   const tried: [StoredBlock, boolean][] = [];
   let stepped: StoredBlock | null = null;

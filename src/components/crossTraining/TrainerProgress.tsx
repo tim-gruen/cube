@@ -104,7 +104,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
   const [asked, setAsked] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   // Whatever their length: what costs something is compared with others of the same length.
-  const looked = useMemo(() => (plan ? telling(all) : []), [all, plan]);
+  const looked = useMemo(() => (plan ? telling(all.filter((a) => !a.idea)) : []), [all, plan]);
   const found = useMemo(() => (asked ? habits(looked, mark) : []), [asked, looked, mark]);
   if (!all.length && !auto) return null;
   const fresh = attempts.filter((a) => !a.retry);

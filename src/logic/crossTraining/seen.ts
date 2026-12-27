@@ -4,7 +4,7 @@
  * position to look at with it, for the picture beside the verdict.
  */
 
-import { type Frame, type State, FRAMES, applyMoves, decodeState, parseAlg, reframe, unreframe } from "@wodzik/cubecore/core";
+import { type Frame, type Mask, type State, FRAMES, applyMoves, buildMask, decodeState, parseAlg, reframe, unreframe } from "@wodzik/cubecore/core";
 import type { TrainerAttempt } from "../../types/trainer";
 import { CROSS_SIDES, type CrossState, FACE_ORDER, TOKENS, moveIndex, parseTokens, readCross } from "../crossCoach/crossModel";
 import { joined } from "../crossCoach/compare";
@@ -16,7 +16,11 @@ import { partingOf } from "./parting";
 export interface SeenIdea {
   /** What to look for, and what the better way does with it. */
   see: string;
+  /** `see` where the two ways stand side by side: how far they go together is seen there. */
+  seeBeside: string;
   text: string;
+  /** `text` there, without what the turns below it show anyway. */
+  textBeside: string;
   /** The position, and how it is held in the picture. */
   state: State;
   frame: Frame;
@@ -26,6 +30,11 @@ export interface SeenIdea {
   /** What to look for when the same cross is to be planned once more; null: saying it would give the beginning of the way away. */
   cue: string | null;
 }
+
+/** Only the edges of these sides in colour, and the centres. */
+export const edgesOnly = (sides: readonly string[], frame: Frame): Mask => buildMask((_f, c) => (c.kind === "center" || (c.kind === "edge" && sides.some((s) => c.pos[1] === -1 && AT[s][0] === c.pos[0] && AT[s][1] === c.pos[2])) ? "regular" : "ignored"), frame);
+/** Where the bottom edge of a side is (x, z). */
+const AT: Record<string, readonly [number, number]> = { R: [1, 0], F: [0, 1], L: [-1, 0], B: [0, -1] };
 
 const NUMBERS = ["no", "first turn", "first two turns", "first three turns", "first four turns", "first five turns", "first six turns", "first seven turns"];
 
@@ -37,7 +46,9 @@ function seenParting(a: Pick<TrainerAttempt, "moves" | "isDNF">, held: State, st
   if (!p) return null;
   return {
     see: p.see,
+    seeBeside: p.see.replace(/^Your first .*? the same\. Then you /, "You "),
     text: p.text,
+    textBeside: p.text,
     state: unreframe(own.slice(0, p.shared).reduce((s, m) => applyMoves(s, TOKENS[m]), held), frame),
     frame,
     sides: p.edges.map((e) => CROSS_SIDES[e]),
@@ -63,7 +74,9 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId" | "move
   const before = way.tokens.slice(0, idea.at).join(" ");
   return {
     see: idea.see,
+    seeBeside: idea.see,
     text: idea.text,
+    textBeside: idea.text.replace(/ \S+ puts \S+ in as well\.$/, ""),
     state: before ? unreframe(applyMoves(held, before), frame) : state,
     frame,
     sides: idea.edges.map((e) => CROSS_SIDES[e]),

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import "../testSetup";
 import { attemptRecords, recordDb, solveRecords } from "./db";
-import { backupContents, buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
+import { backupContents, buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile, settingsAsStored } from "./dbBackup";
 import { checkups } from "./checkup";
+import { LINK_KEY, readLink, writeLink } from "./githubLink";
 import { f2lSchedule } from "./f2lCases";
 import { goalChoice, setGoal } from "./coachPlan";
 import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
@@ -40,6 +41,19 @@ beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
 describe("backup", () => {
+  it("the token for GitHub is in no backup and in no saved copy", async () => {
+    writeLink({ repo: "me/data", token: "github_pat_secret", device: { id: "d", name: "D" }, bring: true, savedAt: null, trouble: null, since: null });
+    localStorage.setItem("nact_gyro", "true");
+    for (const all of [JSON.stringify(await buildBackup()), JSON.stringify(settingsAsStored())]) {
+      expect(all).toContain("nact_gyro");
+      expect(all).not.toContain("secret");
+      expect(all).not.toContain(LINK_KEY);
+    }
+    // nor does a file bring one in
+    await importBackup(JSON.stringify({ [LINK_KEY]: { token: "theirs" }, nact_gyro: false }));
+    expect(readLink()?.token).toBe("github_pat_secret");
+  });
+
   const fill = () => {
     saveSession(session("main", "Main"));
     saveSolve(solve("a"));

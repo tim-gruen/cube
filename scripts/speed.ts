@@ -215,7 +215,8 @@ async function solvePage() {
   // from here on the cube is where it was at the first scramble, after every solve
   for (const gap of flag("short") ? [80] : [170, 170, 80]) {
     await page.wait(() => !!(document.querySelector("cube-scramble") as any)?.scramble, "a scramble");
-    const scramble = quarters(await scrambleOf.solve());
+    // written for yellow on top, reported by the colours
+    const scramble = quarters(await scrambleOf.solve()).map((m) => ((({ U: "D", D: "U", R: "L", L: "R" }) as Record<string, string>)[m[0]] ?? m[0]) + m.slice(1));
     await turns("Solve, scrambling", scramble, gap);
     await turned();
     await Bun.sleep(400);

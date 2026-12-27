@@ -48,6 +48,48 @@ The same place in every exercise (`components/practice/layout`): the session's l
 scramble, always in one size, and the result. A page that joins a session takes `PAGE`, `SETUP` and `SCRAMBLE` from there.
 Two are different on purpose: F2L cases show one large turn at a time, and Lookahead has no large number.
 
+## How the cube is held
+
+One hold for a whole session, the one the user solves in (for a white cross: yellow on top, green in front):
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Solves (warm-up, slow, timed): scramble | white on top | as you solve |
+| Solves: solving | as you solve, so turned over after every scramble, and back after every solve | the same hold |
+| Cross and first pair: scramble, planning, turning | as you solve | the same |
+| Finding pairs, F2L cases, last layer, algorithm, turning | as you solve, any front for algorithms and turning | the same |
+| Opening, through solves of one's own | as that solve was held: another front may be asked for | the same, and the change is shown |
+
+Free Solve, outside a session, stays as scrambles are written: white on top, green in front. The hold stands small beside
+"Scramble"; going there from the session, or back, shows the change once, not at every solve.
+
+"Hold it to scramble" (Cross and Steps: Options; Solve: Options), once chosen by hand, goes for crosses and solves
+everywhere, in the session and outside: with white on top the cube does go over in the session, and every time it says so.
+A scramble typed in, and Solve without a smart cube, are always white on top. Scrambles are stored as they were.
+
+A hold that changes cannot be missed:
+
+- `HoldLabel` is on every page that asks for a hold, and it remembers what the hands were asked for last, on whichever
+  page (`services/holdAsked`). Another one now: `HoldChange` covers the page before the first turn and shows the cube being
+  turned from the old hold to the new one. With a gyroscope "Right" comes by itself; without one, or where it is wrong,
+  four turns of any side or the button. Outside a session only where the cube was turned on the page before: who only looks
+  around is not stopped.
+- The same when the gyroscope says, before an exercise's first turn, that another colour is on top.
+- The cube is taken over meanwhile: no turn made there counts.
+- Between two exercises the moment shows it already, so the page does not stop once more.
+- In the middle of a block only the label says it, large: the cube is looked at from all sides there.
+
+## From one exercise to the next
+
+`SessionMoment` covers the page: how the last one went (dots: filled passed, ring missed), which of the day's exercises
+this is, the next one's picture, name and one line, and the hold. Between drill and solves, or slow and timed solves, it
+covers the page as well, goes by itself after 4.5 s or with the first turn, and what it said stands large on the page until
+the first try of that round (`justBegun`).
+
+Six pictures (`practice/KindSymbol`, `exerciseKind`), the same on the plan, in the moment and beside the count: the cube
+from the front, with what it is about lit in that stage's colour. Solves have a clock in the corner; slow ones and the
+warm-up a crossed out one.
+
 ## In one window
 
 What matters now is in the window without scrolling, on a MacBook too: with the dock, tabs and bookmarks 1440 x 700 is
@@ -60,6 +102,9 @@ left of one. More may follow below, and its first line shows at the bottom edge.
   result and instruction keep their size.
 - A laptop's window is wide and low: what there is to do stands beside the result, not under it. An exercise with a cube
   on the screen has the words left and the cube right (`SIDES`); the pictures of a case are at most `CASE_MOST`.
+- On Cross and Steps the cube stands beside the scramble as well, so it is large and the result has the whole height.
+- A better way stands there at once, under the user's own, turn under turn, with a line where they part. One press plays
+  it on the page's cube; a press on a turn shows that turn. In a session as well.
 - Every phase shares the same parts, so nothing moves from one to the next. No scroll box inside the page.
 
 `bun scripts/fits.ts` plays the pages through and measures it in seven sizes. A page marks what matters with
@@ -78,7 +123,7 @@ both.
 | | before the first turn | Help, then Show all of it, then Skip |
 | | turning | Skip |
 | | asked for the followed piece | Skip, but the line is not shown: one turn of the bottom is an answer there |
-| | after a try | Same scramble again; where it comes by itself, Another scramble; missed twice, nothing |
+| | after a try | Same scramble again; where it comes by itself, Another scramble; missed twice, where a new one comes by itself, Play the better way, if there is one |
 | | the next case is covered | Next case, or Same case again |
 | Pair cases | setting up, turning | Skip or Help, as the button says |
 | Lookahead | first page | Start |

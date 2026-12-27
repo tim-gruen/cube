@@ -38,6 +38,7 @@ import { CFOP_MASKS, CFOP_TRAINERS, type F2LSlot, OLL_CASES, PLL_CASES } from "@
 import { CMLL_CASES, ROUX_MASKS, ROUX_TRAINERS, cmll } from "@wodzik/cubecore/roux";
 import { ZZ_TRAINERS } from "@wodzik/cubecore/zz";
 import type { TrainerType } from "../types/trainer";
+import { DRILL_OF, DRILL_TEXT } from "./crossTraining/ideaText";
 
 export type Family = "cross" | "f2l" | "ll" | "roux" | "zz";
 
@@ -136,6 +137,10 @@ function crossMask(follow: string): MaskRule {
 
 export const TRAINERS: readonly TrainerDef[] = [
   { id: "cross", family: "cross", label: "Cross", goal: "Solve the cross!", levels: { min: 1, max: 8, default: 5 }, stage: () => CFOP_TRAINERS.cross(), mask: crossMask },
+  // Crosses of 6, later of 7 too: their steps are crossTraining/ideaDrill's.
+  ...(["cross-along", "cross-bottom"] as const).map((id): TrainerDef => ({
+    id, family: "cross", label: DRILL_TEXT[DRILL_OF[id]!].label, goal: "Solve the cross!", levels: { min: 6, max: 7, default: 6 }, stage: () => CFOP_TRAINERS.cross(), mask: crossMask,
+  })),
   {
     id: "cross-corner",
     family: "cross",
