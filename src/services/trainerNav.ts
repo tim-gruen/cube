@@ -22,7 +22,7 @@ export interface TrainerRequest {
   /** The case itself (the whole cube, as in the solve). Absent: a new one by the settings asked for, from where the cube is. */
   caseState?: State;
   /** Opened for a block of the coach's plan (services/coachPlan): it runs with the block's own pass mark. */
-  block?: { id: string; cross?: { maxPauseMs: number; maxMoves?: number; maxWaitMs?: number; maxSecondWaitMs?: number }; /** What an F2L block judges, and up to where (ms, or turns). */ f2l?: { mark: "time" | "moves"; max: number } };
+  block?: { id: string; /** The block on the page, with a new mark: its last result stays on show, and on any other page nothing happens. */ again?: true; cross?: { maxPauseMs: number; maxMoves?: number; maxWaitMs?: number; maxSecondWaitMs?: number }; /** What an F2L block judges, and up to where (ms, or turns). */ f2l?: { mark: "time" | "moves"; max: number } };
   /** type "f2l-case": the case the drill begins with. */
   first?: { caseId: string; slot: "FR" | "FL" | "BR" | "BL" };
 }

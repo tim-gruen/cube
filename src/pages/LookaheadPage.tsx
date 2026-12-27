@@ -74,6 +74,8 @@ import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrienta
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
+import { say } from "../services/voice";
+import { fact } from "../logic/lookahead/words";
 import { getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -413,8 +415,10 @@ function Lookahead() {
     setTried(null);
     void nextTry(bottom);
   };
+  // in a block of the plan the step is the plan's: changing it here would leave the block
+  const back = block ? null : easier(step);
 
-  const takeEasier = () => (easier(step) ? choose(easier(step)!) : goOn());
+  const takeEasier = () => (back ? choose(back) : goOn());
   easierRef.current = takeEasier;
   useEffect(() => {
     if (halted) gesture.arm(bottom);
@@ -488,6 +492,7 @@ function Lookahead() {
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
+    say(verdict.passed ? "Passed." : fact(verdict));
     if (step === "beat") {
       const before: PaceState = { pace, streak: settings.streak };
       change(nextPace(before, verdict.passed));
@@ -592,12 +597,12 @@ function Lookahead() {
           {halted ? (
             <div className="flex flex-col gap-4">
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
-              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(step, bottomName)}</p>
+              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block ? "find" : step, bottomName)}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <button className={PRIMARY} onClick={takeEasier}>
-                  {easier(step) ? `Go to "${STEP_NAME[easier(step)!]}"` : "Go on"}
+                  {back ? `Go to "${STEP_NAME[back]}"` : "Go on"}
                 </button>
-                {easier(step) && (
+                {back && (
                   <button className={QUIET} onClick={goOn}>
                     Stay with this step
                   </button>

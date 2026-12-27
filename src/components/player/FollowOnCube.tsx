@@ -16,6 +16,11 @@
  * the cube isn't where that attempt left it. `onTurned` is called on closing
  * exactly when that's the case.
  *
+ * `next` makes it one of several: when the way is done the next one comes by
+ * itself, and the bottom face turned four times the same way
+ * (crossTraining/retryGesture) goes on without it. The host then hands in the
+ * next case, and this stays open.
+ *
  * It is a dialog of its own; mount it to open it. Mounted over another dialog,
  * hide that one meanwhile (TrainerReview does) or give it a lower layer.
  * Escape closes only this.
@@ -26,6 +31,7 @@ import { type Frame, type Mask, type State, statesEqual } from "@wodzik/cubecore
 import type { CubePlayer } from "@wodzik/cubecore/element";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { useTurnArrows } from "../../hooks/useTurnArrows";
+import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
 import { type FollowCase, type FollowState, followAgain, followPlanned, followStart, followTurn, followView, knownWay } from "../../logic/followCube";
 import { type SolutionStep, chunkAt, chunksOf } from "../../logic/stepPlayer";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
@@ -51,9 +57,16 @@ export interface FollowOnCubeProps {
   turnsSinceCase?: readonly string[];
   /** Called on closing when the cube has been turned: an attempt running underneath no longer matches the cube. */
   onTurned?: () => void;
+  /** What it is about, above the turns. `now`: said when the case is there, instead of "Now the solution:". */
+  about?: { title: string; text?: string | null; see?: readonly string[]; count?: string | null; now?: string };
+  /** On to the next one. `what` comes: "the next moment"; null: this was the last one. */
+  next?: { what: string | null; go: () => void };
 }
 
 const COLOUR: Record<string, { name: string; css: string }> = Object.fromEntries(BOTTOM_COLOURS.map(([face, name, css]) => [face, { name: name.toLowerCase(), css }]));
+
+/** Between the last turn and the next one of several: time to see that it is done. */
+const NEXT_MS = 1200;
 
 const ARROW = { next: undefined, finish: "#ff9a1f", undo: "#ff4545" } as const;
 
@@ -72,7 +85,7 @@ function Swatch({ face }: { face: string }) {
   );
 }
 
-export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose, mask = null, camera = HELD_CAMERA, turnsSinceCase, onTurned }: FollowOnCubeProps) {
+export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose, mask = null, camera = HELD_CAMERA, turnsSinceCase, onTurned, about, next }: FollowOnCubeProps) {
   const cube = useSmartCubeConnection();
   const session = cube?.session ?? null;
   const caseKey = `${caseState.join()}|${frame.id}|${tokens.join(" ")}`;
@@ -89,21 +102,26 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const picture = useRef<CubeVisualisationRef>(null);
-  const callbacks = useRef({ onDone, onClose, onTurned });
-  callbacks.current = { onDone, onClose, onTurned };
+  const callbacks = useRef({ onDone, onClose, onTurned, next });
+  callbacks.current = { onDone, onClose, onTurned, next };
   const kaseRef = useRef(kase);
   kaseRef.current = kase;
 
   // White stickers against the pieces that don't matter: the darker greys, as in the StepPlayer (useCubePlayer).
   useEffect(() => (picture.current?.arrowTarget() as CubePlayer | null)?.setAttribute("theme", "dark"), []);
 
+  const gesture = useRef(createRetryGesture());
+  const bottom = frame.face.D;
+  useEffect(() => gesture.current.arm(bottom), [bottom, caseKey]);
+
   // The cube is ours while this is open.
   const captureMoves = cube?.captureMoves;
   useEffect(() => {
     if (!captureMoves) return;
-    const release = captureMoves((move) => {
+    const release = captureMoves((move, timestampMs) => {
       picture.current?.addMove(move);
       set(followTurn(stateRef.current, kaseRef.current, move));
+      if (gesture.current.push(move, timestampMs)) callbacks.current.next?.go();
     });
     return () => {
       if (release()) callbacks.current.onTurned?.();
@@ -145,7 +163,11 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
   }, [state.phase, session, kase, set, tries]);
 
   useEffect(() => {
-    if (state.phase === "done") callbacks.current.onDone?.();
+    if (state.phase !== "done") return;
+    callbacks.current.onDone?.();
+    if (!callbacks.current.next) return;
+    const t = setTimeout(() => callbacks.current.next?.go(), NEXT_MS);
+    return () => clearTimeout(t);
   }, [state.phase]);
 
   const view = useMemo(() => (state.leg ? followView(state.leg, frame) : null), [state.leg, frame]);
@@ -198,12 +220,12 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
         : undoing
           ? `${view.wrong} was wrong. Take it back:`
           : state.phase === "done"
-            ? "You are through the solution."
+            ? next?.what ? `Now ${next.what}.` : next ? "That was the last one." : "You are through the solution."
             : view?.kind === "finish"
               ? "Half done. Once more:"
               : state.phase === "setup"
                 ? `Set up the case first. ${left} ${left === 1 ? "turn" : "turns"} to go:`
-                : chunks[chunkAt(chunks, view?.token ?? 0)]?.label ?? "Now the solution:";
+                : chunks[chunkAt(chunks, view?.token ?? 0)]?.label ?? about?.now ?? "Now the solution:";
 
   return (
     <OverlayModal
@@ -213,21 +235,33 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
       bodyClassName="overflow-y-auto px-5 pb-5"
       header={
         <p className="text-[18px] leading-snug text-gray-300">
+          {about?.count && <span className="mr-5 tabular-nums text-gray-400">{about.count}</span>}
           Hold <Swatch face={frame.face.U} /> on top, <Swatch face={frame.face.F} /> in front
         </p>
       }
     >
       <div role="dialog" aria-modal="true" aria-label="Follow on my cube" data-follow-phase={state.phase} className="grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="h-[34vh] sm:h-[min(62vh,34rem)]">
+        <div className={`${about ? "h-[28vh]" : "h-[34vh]"} sm:h-[min(62vh,34rem)]`}>
           <CubeVisualisation ref={picture} orientation={held} mask={state.phase === "solution" || state.phase === "done" ? mask : null} backView="top-right" cameraLatitude={camera.latitude} cameraLongitude={camera.longitude} />
         </div>
         <div className="flex min-w-0 flex-col justify-between gap-5">
+          {about && (
+            <div className="flex flex-col gap-1.5" data-testid="follow-about">
+              <h3 className="text-[18px] font-semibold leading-snug text-balance text-white sm:text-[22px]">{about.title}</h3>
+              {about.text && <p className="text-[15px] leading-snug text-pretty text-gray-300 sm:text-[18px]">{about.text}</p>}
+              {about.see?.map((x) => (
+                <p key={x} className="text-[15px] leading-snug text-gray-100 sm:text-[18px]">
+                  {x}
+                </p>
+              ))}
+            </div>
+          )}
           <div aria-live="assertive">
             <p className="min-h-8 text-[22px] leading-snug" style={undoing ? { color: "var(--insight-slow)" } : undefined}>
               {line}
             </p>
-            <p data-turn className="min-h-[1em] text-[128px] font-bold leading-none tracking-tight sm:text-[200px]" style={{ color: undoing ? "var(--insight-slow)" : "var(--move-current)" }}>
-              {live && session ? view?.turn : state.phase === "done" && <span className="text-[72px] text-gray-100">Done</span>}
+            <p data-turn className={`min-h-[1em] font-bold leading-none tracking-tight ${about ? "text-[72px] sm:text-[128px]" : "text-[128px] sm:text-[200px]"}`} style={{ color: undoing ? "var(--insight-slow)" : "var(--move-current)" }}>
+              {live && session ? view?.turn : state.phase === "done" && <span className={`text-gray-100 ${about ? "text-[48px]" : "text-[72px]"}`}>Done</span>}
             </p>
           </div>
           {view && session && (
@@ -240,6 +274,11 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
                 look={(i) => (view.status[i] === "done" ? "done" : i === view.token && !undoing && live ? "due" : "todo")}
               />
             </div>
+          )}
+          {next && session && (
+            <p className="text-[15px] leading-snug text-gray-400">
+              Turn the {COLOUR[bottom].name} face four times the same way {next.what ? `to go on to ${next.what}` : "to close this"}.
+            </p>
           )}
           {session ? (
             <button

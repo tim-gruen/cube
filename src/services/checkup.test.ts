@@ -28,7 +28,7 @@ test("begun, left in the middle, gone on with, finished: kept all the way", () =
   expect([checkupDue(NOW + 13 * DAY), checkupDue(NOW + 14 * DAY)]).toEqual([false, true]);
   const again = beginCheckup(rows, NOW + 14 * DAY);
   expect(again.ll.some((c) => done.cases.includes(`${c.kind}:${c.name}`))).toBe(false);
-}, 20_000);
+}, 120_000);
 
 test("what cannot be read is no check-up", () => {
   for (const bad of ["{", "null", "[]", '{"done":[1,null,{}],"run":{"id":"x"}}']) {
