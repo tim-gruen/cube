@@ -2,9 +2,8 @@
  * Between two blocks of today's session (services/session), over whatever page
  * is open: what was just reached, what comes next and the one thing to think
  * of. Read from half a metre with the cube in both hands, so there is nothing
- * else on it, and one side turned all the way round goes on. The same screen
- * may ask: what stopped you, or, before the result of the solves, which part
- * cost the most. Each answer is the colour of a side.
+ * else on it, and one side turned all the way round goes on. It asks nothing:
+ * see logic/coach/session.
  *
  * Now and then, before the drill, it offers a look at two solves of the user's
  * own (services/lesson): on the cube in the hand, or straight on.
@@ -21,11 +20,9 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
-import { GUESS_TEXT } from "../../logic/coach/session";
-import { GUESS_STAGES } from "../../logic/coach/types";
 import { isRound, roundTurn } from "../../logic/coach/roundTurn";
 import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
-import { type Moment, answerGuess, answerQuestion, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
+import { type Moment, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
 import { bottomColour } from "../../services/holdColour";
 import { solveTitle } from "../../logic/example/words";
 import { GoThrough } from "../example/Look";
@@ -55,8 +52,6 @@ function asked(m: Moment, connected: boolean, look: () => void): { title: string
       ],
       skip: goOn,
     };
-  if (m.kind === "question") return { title: "What stopped you most?", answers: m.choices.map((c) => ({ id: c.id, text: c.text, give: () => answerQuestion(c) })), skip: () => answerQuestion(null) };
-  if (m.kind === "guess") return { title: `Which part cost you most in these ${m.solves} solves?`, answers: GUESS_STAGES.map((s) => ({ id: s, text: GUESS_TEXT[s], give: () => answerGuess(s) })), skip: () => answerGuess(null) };
   return null;
 }
 
@@ -122,7 +117,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     };
   }, []);
 
-  const hint = !connected ? "" : ask ? `Turn the side of that colour all the way round. ${m.kind === "lesson" ? "Any other side goes straight to the exercise." : "Any other side skips the question."}` : "Or turn one side of the cube all the way round.";
+  const hint = !connected ? "" : ask ? `Turn the side of that colour all the way round. Any other side goes straight to the exercise.` : "Or turn one side of the cube all the way round.";
   return (
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
@@ -130,7 +125,6 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
         <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite">
           {m.kind === "end" ? (
             <div className="flex max-w-3xl flex-col gap-5">
-              {m.said && <p className="text-[22px] leading-snug text-pretty text-gray-300">{m.said}</p>}
               {m.sentences.map((s, k) => (
                 <p key={s} className={k === 0 ? "text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]" : "text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]"}>
                   {s}
@@ -142,8 +136,8 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
               {(m.reached || m.better) && <p>{[m.reached, m.better].filter(Boolean).join(" ")}</p>}
               {m.why && <p className="text-white">{m.why}</p>}
             </div>
-          ) : m.kind === "guess" ? null : (
-            <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-300">{[...(m.kind === "next" && m.said ? [m.said] : [m.reached, m.verdict]), m.kind === "next" && m.opening?.better].filter(Boolean).join(" ")}</p>
+          ) : (
+            <p className="max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-300">{[m.reached, m.verdict, m.opening?.better].filter(Boolean).join(" ")}</p>
           )}
           {ask && (
             <>
@@ -180,11 +174,6 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
             {failed && <p className="text-[18px] text-gray-200">That could not be opened. Try once more.</p>}
             {m.kind !== "end" && (
               <div className="flex flex-wrap gap-2">
-                {ask && m.kind !== "lesson" && (
-                  <button className={`${QUIET} -ml-3`} onClick={ask.skip}>
-                    Skip the question
-                  </button>
-                )}
                 <button className={`${QUIET} ${m.kind === "next" || m.kind === "lesson" ? "-ml-3" : ""}`} onClick={() => end()}>
                   Stop for today
                 </button>

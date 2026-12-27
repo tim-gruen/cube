@@ -19,7 +19,7 @@ import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
-import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
+import { type CoachAttempt, type DrillTry, countBlock, isDone, isFast, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
@@ -472,6 +472,13 @@ export const blockSpec = (id: string): StoredBlock["spec"] | null => todaysPlan(
 export function blockStep(id: string): Step | null {
   const spec = todaysPlan()?.blocks.find((x) => x.id === id)?.spec;
   return spec?.type === "lookahead" ? (spec.step ?? "beat") : null;
+}
+
+/** How the next try of this algorithm drill is to be turned: a slow one, then a fast one, and only the fast ones count. Null: as fast as one likes. */
+export function drillPace(id: string): "slow" | "fast" | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  if (b?.spec.type !== "drill" || !b.spec.alternate || isDone(b)) return null;
+  return isFast(b.spec, drillTries(b).length) ? "fast" : "slow";
 }
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */

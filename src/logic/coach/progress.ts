@@ -48,13 +48,19 @@ const set = (xs: readonly string[] | undefined) => [...(xs ?? [])].sort().join()
 export const isF2lTry = (a: CoachAttempt, slots: readonly string[]) => a.type === "f2l" && set(a.slots) === set(slots) && (a.slot !== "free" || slots.length === 4);
 
 const longest = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
-/** What a mark looks at, ms; null: this solve cannot say (every pair or both last-layer steps were skips). */
+/** Whether the try of this number (from 0) of an algorithm is one of the fast ones: a slow one first, then in turn. */
+export const isFast = (spec: StoredBlock["spec"], i: number): boolean => spec.type !== "drill" || !spec.alternate || i % 2 === 1;
+
+/** What a mark looks at, ms (turns for f2l_turns); null: this solve cannot say (every pair or both last-layer steps were skips). */
 const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> = {
   time: (r) => r.ms,
   clean: (r) => r.parts.mistakes,
   // the first pair with turns of its own: after an xcross the next one
   first_pair: (r) => r.pairs.find((p) => p.moves > 0)?.look ?? null,
   f2l_flow: (r) => longest(r.pairs.filter((p) => p.moves > 0).map((p) => p.look)),
+  // pairs are where one knows the way: a stop there is none for looking. A row from before it was read cannot say.
+  f2l_inside: (r) => longest(r.pairs.flatMap((p) => (p.moves > 0 && p.stop !== undefined ? [p.stop] : []))),
+  f2l_turns: (r) => r.pairs.reduce((a, p) => a + p.moves, 0) || null,
   cross_flow: (r) => (r.cross.moves > 0 ? r.cross.pause : null),
   last_layer: (r) => longest([r.oll, r.pll].filter((x) => x.exec > 0).map((x) => x.look)),
 };
@@ -68,7 +74,7 @@ export function solveTry(spec: SolveSpec, row: CoachRow | null): { value: number
   if (spec.mark === "any") return { value: null, pass: true };
   if (!row) return { value: null, pass: false };
   const value = MARKED[spec.mark](row);
-  return { value, pass: value === null ? null : value <= (spec.mark === "clean" ? 0 : spec.maxMs) };
+  return { value, pass: value === null ? null : value <= (spec.mark === "clean" || spec.mark === "f2l_inside" ? 0 : spec.maxMs) };
 }
 
 /** An attempt that is a try of what this block practises. */
@@ -122,7 +128,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
   // the parts come first, as in the drill (its own tries carry no date)
-  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t, i) => !t.wrong && (i < (spec.first ?? 0) || t.ms <= spec.maxMs))] : tries;
+  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).flatMap((t, i) => (isFast(spec, i) ? !t.wrong && (i < (spec.first ?? 0) || t.ms <= spec.maxMs) : []))] : tries;
 }
 
 /**

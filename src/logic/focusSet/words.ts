@@ -19,6 +19,8 @@ export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, m
   if (r.pass === null) return { what: "This one does not count for the set.", next: "A step it is about was skipped. Do one more." };
   if (rule.measure === "mistakes")
     return r.pass ? { what: "Passed. No mistake.", next: null } : { what: `Missed. ${mistake ?? (r.value === null ? "This solve could not be read." : `Mistakes cost you ${markText(Math.max(100, r.value))}.`)}`, next: s.cue };
+  if (rule.measure === "f2l_inside") return r.pass ? { what: "Passed. No stop inside a pair.", next: null } : { what: `Missed. You stopped ${r.value === null ? "" : `${markText(r.value)} `}inside a pair.`, next: s.cue };
+  if (rule.measure === "f2l_turns" && r.value !== null) return r.pass ? { what: `Passed. F2L in ${r.value} turns.`, next: null } : { what: `Missed. F2L took ${r.value} turns, ${rule.max} are asked.`, next: s.cue };
   if (r.pass) return { what: `Passed. ${name} ${markText(r.value!)}.`, next: null };
   if (r.missedGuard) {
     const g = r.missedGuard;

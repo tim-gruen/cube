@@ -18,11 +18,19 @@ import { slotNames } from "./rows";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { GAP_TARGETS } from "../insights/gapTargets";
-import { targetParts } from "./goal";
+import { type Gap, targetParts } from "./goal";
 import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
 
-/** Solves needed on each side. */
+/** Solves needed on each side that say something about it: a case comes up in few of them. */
 export const MIN_SIDE = 15;
+/**
+ * And before anything is compared: evenings with it, and solves since. One
+ * evening is one mood; whoever reads "enough" after it believes neither that
+ * nor the next number (docs/coach/14-critique-2.md, 4).
+ */
+export const COMPARE = { days: 3, solves: 60 };
+/** Finding pairs without a clock is slow on purpose: a rise in its first days is the exercise, not a result. */
+const NEW_DAYS = 7;
 const SIDE = 100;
 const DAY = 86_400_000;
 
@@ -121,6 +129,8 @@ export interface Practised {
   nAfter: number;
   change: Change | null;
   verdict: "faster" | "slower" | "noise" | "wait";
+  /** While waiting for more: solves still to do, once there are evenings enough; "week": slower at first, as it has to be. */
+  waits?: number | "week";
   /** How the rest of the solve changed meanwhile, ms. */
   restMs: number | null;
   /** Tried again some days after the last practice, with nothing before it that day (coach/kept). */
@@ -153,15 +163,17 @@ export const STUCK = { days: 4, solves: 60 };
 /** What was practised, the newest first. `rows`: newest first. */
 export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[], now = Date.now()): Practised[] {
   const slotOf = slotNames(rows).of;
-  const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number }>();
+  const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number; untimed: boolean }>();
   for (const p of plans)
     for (const b of p.blocks) {
       if (b.startedAt === null || b.done === 0 || b.test || isSolves(b.skill)) continue;
-      const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0 };
+      const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0, untimed: false };
       x.since = Math.min(x.since, b.startedAt);
       x.last = Math.max(x.last, b.startedAt);
       x.days.add(p.day);
       if (b.passed >= b.need) x.passed++;
+      // the newest block: the first two steps of the lookahead drill have no clock
+      if (b.startedAt === x.last) x.untimed = b.spec.type === "lookahead" && !!b.spec.step && b.spec.step !== "beat";
       by.set(b.skill, x);
     }
   const past = pastOf(plans, "9");
@@ -177,12 +189,14 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const before = take(rows.filter((r) => r.at < x.since));
       const a = winsor(before.map((y) => y.v));
       const b = winsor(after.map((y) => y.v));
-      const enough = a.length >= MIN_SIDE && b.length >= MIN_SIDE;
+      const missing = Math.max(COMPARE.solves - since.length, MIN_SIDE - b.length, 0);
+      const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
+      const enough = a.length >= MIN_SIDE && x.days.size >= COMPARE.days && !missing && !early;
       const c = enough ? change(a, b) : null;
       const from = x.last + CHECK_DAYS * DAY;
       const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
       const during = part(rows.filter((r) => r.at >= x.since && r.at < from));
-      const gained = a.length >= MIN_SIDE && during.length >= MIN_SIDE && (change(a, during)?.hi ?? 0) < 0;
+      const gained = enough && a.length >= MIN_SIDE && during.length >= MIN_SIDE && (change(a, during)?.hi ?? 0) < 0;
       const after3 = now >= from && gained ? part(rows.filter((r) => r.at >= from)) : null;
       return {
         skill,
@@ -197,6 +211,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         nBefore: a.length,
         nAfter: b.length,
         change: c,
+        ...(!enough && (early ? { waits: "week" as const } : missing && x.days.size >= COMPARE.days ? { waits: missing } : {})),
         verdict: !c ? "wait" : c.hi < 0 ? "faster" : c.lo > 0 ? "slower" : "noise",
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
         ...(c && c.hi < 0 && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
@@ -240,8 +255,10 @@ function weeks(p: Practised): string {
   const head = `${spanWords(Math.max(1, Math.round((p.last - p.since) / DAY) + 1))} on ${topic}: `;
   if (p.verdict === "wait") {
     if (p.nBefore < MIN_SIDE) return `${head}there are not enough solves from before to compare with.`;
-    const more = MIN_SIDE - p.nAfter;
-    return `${head}${more} more timed ${more === 1 ? "solve" : "solves"} with it, then you see here whether it helped.`;
+    const day = `Day ${p.days} on ${topic}. `;
+    if (p.waits === "week") return `${day}It is slow at first, and meant to be. I compare after a week.`;
+    if (p.waits) return `${day}I compare after ${p.waits} more timed ${p.waits === 1 ? "solve" : "solves"}.`;
+    return `${day}I compare after three evenings.`;
   }
   const [a, b] = pairOf(asGap(p.skill, p.before!), asGap(p.skill, p.after!));
   const main = p.verdict === "noise" ? `${what} was ${a} s and is ${b} s. No clear change yet.` : `${what} went from ${a} to ${b} s.`;
@@ -266,11 +283,13 @@ const TOLD_DAYS = 21;
 /** The largest change that practice was followed by and that is no luck; null: none (yet), or it is gone again. */
 export const bestChange = (all: readonly Practised[], now = Date.now()): Practised | null =>
   all.filter((p) => p.verdict === "faster" && p.later?.verdict !== "slipped" && now - p.last <= TOLD_DAYS * DAY).sort((a, b) => a.change!.diff - b.change!.diff)[0] ?? null;
-/** "The wait before the first pair is down from 1.8 to 0.8 s. That is enough for sub-12." */
-export function changeText(p: Practised, level: Level): string {
+const STAGE: Partial<Record<string, string>> = { cross: "cross", "first-pair": "f2l", "two-pairs": "f2l", lookahead: "f2l", "slots:all": "f2l", "slots:moves": "f2l", "recog:oll": "oll", "recog:pll": "pll" };
+/** "The wait before the first pair is down from 1.8 to 0.8 s. That is enough for sub-12." The second only where the chart above it says so too: its stage is not over the goal. */
+export function changeText(p: Practised, level: Level, gap: Pick<Gap, "stages"> | null): string {
+  const inGoal = (gap?.stages.find((s) => s.id === STAGE[p.skill])?.overMs ?? Infinity) < 50;
   const [a, b] = pairOf(asGap(p.skill, p.before!), asGap(p.skill, p.after!));
   const goal = goalOf(p.skill, level);
-  return `${NUMBER[p.skill] ? cap(NUMBER[p.skill]!) : cap(inner(p.name))} is down from ${a} to ${b} s.${goal !== null && p.after! <= goal * 1.1 ? ` That is enough for sub-${level}.` : ""}`;
+  return `${NUMBER[p.skill] ? cap(NUMBER[p.skill]!) : cap(inner(p.name))} is down from ${a} to ${b} s.${goal !== null && p.after! <= goal * 1.1 && inGoal ? ` That is enough for sub-${level}.` : ""}`;
 }
 /** What a skill is measured by in a solve, as the subject of a sentence. */
 const NUMBER: Partial<Record<string, string>> = {

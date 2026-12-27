@@ -126,7 +126,7 @@ export default function CoachPage() {
           <Fold title="Your progress" line={title}>
             <GoalLine gap={c.gap} />
             <p className="max-w-prose text-lg text-gray-200">
-              {better && <span className="font-semibold text-white">{changeText(better, c.level)} </span>}
+              {better && <span className="font-semibold text-white">{changeText(better, c.level, c.gap)} </span>}
               {whereText(c.gap, c.plan)}
             </p>
             {c.week && <Week week={c.week} practised={c.practised} said={better} />}
@@ -136,7 +136,7 @@ export default function CoachPage() {
             </div>
             {goal}
           </Fold>
-          <Fold title="Your patterns" line={others[0]?.title ?? "Nothing besides today's subject costs you much"}>
+          <Fold title="Your patterns" line={others[0]?.title ?? ""}>
             {others.length > 0 && <FindingList findings={others} />}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <button className={PRACTICE_BUTTON} onClick={() => openLookahead({ patterns: true })}>

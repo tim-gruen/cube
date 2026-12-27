@@ -18,6 +18,8 @@ import { type SkillId, type StoredBlock, type StoredPlan, isSolves } from "./typ
 
 export const TEST_AFTER = 7;
 export const TEST = { tries: 5, need: 3 };
+/** "in 9 of 15", "in 6 of the 10 fast ones": how a goal ends. */
+export const IN_OF = /in \d+ of (the )?\d+( fast ones)?/;
 /** Practised longer ago than this: nobody expects it to be there. */
 const TOO_OLD = 60;
 /** A failed test brings it back within these days. */
@@ -51,15 +53,17 @@ export function testFor(history: readonly StoredPlan[], day: string, not: readon
     .sort((a, b) => b.days - a.days)[0];
   if (!due) return null;
   const { part, title, goal, spec, how, skill } = due.x.practice.b;
-  const { parts: _, ...plain } = spec as typeof spec & { parts?: true };
+  // five in a row, none of them slowly
+  const { parts: _, alternate: _a, first: _f, ...plain } = spec as typeof spec & { parts?: true; alternate?: true; first?: number };
+  const once = "alternate" in spec && spec.alternate;
   return {
     id: `${day}-test-${skill}`,
     skill,
     part,
-    title: title.replace(/^\d+/, String(TEST.tries)),
+    title: once ? `${TEST.tries} times ${title.split(",")[0]}` : title.replace(/^\d+/, String(TEST.tries)),
     why: `A test: ${due.days} days without it. Do it as you do it now.`,
     ...(how && { how }),
-    goal: goal.replace(/in \d+ of \d+/, `in ${TEST.need} of ${TEST.tries}`),
+    goal: goal.replace(IN_OF, `in ${TEST.need} of ${TEST.tries}`),
     target: TEST.tries,
     need: TEST.need,
     minutes: 2,

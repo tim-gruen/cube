@@ -247,7 +247,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
     part: "f2l_turn",
     title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} turns a second.`,
-    how: { id: "f2l-speed" },
+    how: { id: "f2l-grip" },
     effectMs: (mPer - usualPer) * mMoves,
     evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each turn, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],

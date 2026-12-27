@@ -57,6 +57,8 @@ export interface PairRow {
   pause: number;
   turn: number;
   moves: number;
+  /** The longest stop between two turns of this pair, ms; 0: none. Absent: a row from before it was read. */
+  stop?: number;
   /** A fair sample: it has moves of its own, no mistake in it, no xcross. */
   ok: boolean;
 }
@@ -144,11 +146,13 @@ export type SkillId =
   | "solves"
   | `solves:${string}`;
 
+/** One algorithm, the last turn, a few turns in a row: worth five minutes, never the day (coach/plan). */
+export const isSmall = (skill: SkillId) => /^(drill|fix|turns):/.test(skill) || skill === "last-turn";
 /** The timed or normal solves after a drill: not a skill of their own. */
 export const isSolves = (skill: SkillId) => skill === "solves" || skill.startsWith("solves:");
 
 /** What each solve of a timer block must show to pass (progress.ts `solveTry`). */
-export type SolveMark = "any" | "first_pair" | "f2l_flow" | "cross_flow" | "last_layer" | "clean" | "time";
+export type SolveMark = "any" | "first_pair" | "f2l_flow" | "f2l_inside" | "f2l_turns" | "cross_flow" | "last_layer" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =
@@ -170,8 +174,8 @@ export type BlockSpec =
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
   /** From the last pair into the OLL no stop over `maxMs` (a gap between two turns, not a look). */
   | { type: "ll-flow"; maxMs: number }
-  /** `parts`: begins with the turns it goes wrong at, and those tries count as well. `first`: so many tries only had to be right, they set the mark. */
-  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true; first?: number }
+  /** `parts`: begins with the turns it goes wrong at, and those tries count as well. `alternate`: one slowly, one fast, and only the fast ones are counted. `first`: so many tries (slow ones too) only had to be right, they set the mark. */
+  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true; alternate?: true; first?: number }
   /** `cases` empty: the ones the drill finds in the user's solves. */
   | { type: "alike"; kind: "oll" | "pll"; cases: string[] }
   | { type: "last-turn" }
@@ -213,24 +217,12 @@ export interface StoredBlock {
   passed: number;
 }
 
-/** What stopped the solver, in their own words (coach/session choicesFor). Stored: keep the ids. */
-export type StopAnswer = "search" | "way" | "hands" | "forgot" | "unfinished" | "case" | "top";
-
-/** The parts one can tell apart while solving. */
-export const GUESS_STAGES = ["cross", "f2l", "oll", "pll"] as const;
-export type GuessStage = (typeof GUESS_STAGES)[number];
-
-/** Today's practice as one session. Absent: its blocks were started one by one. */
+/** Today's practice as one session. Absent: its blocks were started one by one. (Older ones may hold `asked`, `answer` and `guess`: questions that are no longer asked.) */
 export interface StoredSession {
   /** Epoch ms. */
   startedAt: number;
   /** All done, or stopped by the user. */
   endedAt?: number;
-  /** Id of the block that was asked about, answered or not. */
-  asked?: string;
-  answer?: { skill: SkillId; id: StopAnswer };
-  /** Asked before the result which part cost the most: what was said (null: skipped), and what the cube measured. */
-  guess?: { said: GuessStage | null; was: GuessStage };
   /** The block whose turn it is while a drill and its solves alternate. */
   on?: string;
   /** The day's subject was shown in the user's own solves, or what got better was said: not again for a week. */

@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { answerQuestion, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => leave());
 afterAll(() => void delete (globalThis as { window?: unknown }).window);
 
-test("one start: warm-up first, then the drill, the question, and the solves with what the answer says", async () => {
+test("one start: warm-up first, then the drill, and the solves, without a question in between", async () => {
   store([cross, solves]);
   expect(sessionState(todaysPlan()!)).toBe("new");
   await startSession();
@@ -58,11 +58,7 @@ test("one start: warm-up first, then the drill, the question, and the solves wit
   expect(opened.at(-1)).toMatchObject({ type: "act-open-trainer", detail: { type: "cross", level: 5, block: { id: "x" } } });
   for (let i = 0; i < 20; i++) await tryCross(i % 3 > 0);
   const m = sessionMoment()!;
-  expect(m).toMatchObject({ kind: "question", reached: "13 of 20 crosses without a stop over 0.5 s, in at most 8 turns." });
-  if (m.kind !== "question") throw new Error();
-  answerQuestion(m.choices[1]);
-  expect(sessionMoment()).toMatchObject({ kind: "next", said: "Take longer to plan. Speed comes back by itself.", next: { title: "15 timed solves", think: "Use the whole inspection: start when you know the last turn of the cross." } });
-  expect(todaysPlan()!.session).toMatchObject({ asked: "x", answer: { skill: "cross", id: "unfinished" } });
+  expect(m).toMatchObject({ kind: "round", text: "Now 15 timed solves.", think: "The cue of the plan." });
   // a reload here loses nothing but the screen
   reloadCoach();
   resetSession();
@@ -72,13 +68,10 @@ test("one start: warm-up first, then the drill, the question, and the solves wit
   expect(todaysPlan()!.blocks[2].startedAt).not.toBeNull();
 }, 120_000);
 
-test("a skipped question costs nothing; stopping keeps the plan open for today", async () => {
-  store([{ ...cross, startedAt: Date.now() - 1000, target: 10, need: 8 }, solves], { session: { startedAt: Date.now() - 1000 } });
+test("stopping keeps the plan open for today", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 10, need: 8 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000 } });
   for (let i = 0; i < 10; i++) await tryCross(i % 2 > 0);
-  expect(sessionMoment()!.kind).toBe("question");
-  answerQuestion(null);
-  expect(sessionMoment()).toMatchObject({ kind: "next", said: "", next: { think: "The cue of the plan." } });
-  expect(todaysPlan()!.session!.answer).toBeUndefined();
+  expect(sessionMoment()).toMatchObject({ kind: "next", reached: "5 of 10 crosses without a stop over 0.5 s, in at most 8 turns.", next: { title: "15 timed solves", think: "The cue of the plan." } });
   end();
   expect(todaysPlan()!.session!.endedAt).toBeGreaterThan(0);
   goOn();
@@ -113,7 +106,7 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysBlock("x")!.note).toBeUndefined();
   // once a block only
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12, spec: { level: 4 } });
-  expect(sessionMoment()).toMatchObject({ reached: "11 of 12 crosses without a stop over 0.5 s, in at most 8 turns." });
+  expect(sessionMoment()).toMatchObject({ kind: "round", text: "Now 15 timed solves." });
   // kept over a reload
   reloadCoach();
   coachProgressChanged();

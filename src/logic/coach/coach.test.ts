@@ -192,6 +192,12 @@ describe("the plan", () => {
       expect(first({ step: "beat" }).spec).toEqual({ type: "lookahead" });
       expect(first({ step: "beat" })).toEqual(first({}));
       expect(first({ step: "find" }).goal).toMatch(/in 6 of 8$/);
+      // looking is free while finding is new: the solves are slow and ask for no wait
+      const after = (step: "find" | "two" | "beat") => makePlan({ ...input(rs, { minutes: 15 }), step }).blocks[1];
+      for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "8 slow solves", goal: "No stop inside a pair, in 5 of 8", why: "While a pair goes in, look for the next corner.", spec: { mark: "f2l_inside" } });
+      expect(after("beat").spec).toMatchObject({ mark: "f2l_flow" });
+      const set = blockSet({ ...after("find"), startedAt: 1 }, { id: "s", level: 12, usualMs: null })!;
+      expect(set.title).toBe("No stop inside a pair");
     },
     SLOW
   );
@@ -246,7 +252,11 @@ describe("the plan", () => {
           const rs = rows({ seed, plants });
           const all = subjectsOf(input(rs));
           expect(all.map((s) => s.skill)).not.toContain("slots:all");
-          const { blocks } = makePlan(input(rs));
+          expect(all.some((s) => s.skill.startsWith("drill:"))).toBe(false);
+          const five = makePlan(input(rs)).blocks.filter((b) => b.skill.startsWith("drill:"));
+          expect(five.length).toBeLessThanOrEqual(1);
+          for (const b of five) expect(b.minutes).toBe(5);
+          const { blocks } = makePlan(input(rs, { minutes: 15 }));
           if (all[0].proven) continue;
           expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
           expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
@@ -274,11 +284,11 @@ describe("the plan", () => {
         [{ cases: lateOnly("oll") }, /need ([\d.]+) s/, /stop over ([\d.]+) s/, null],
         [{ cases: lateOnly("pll") }, /need ([\d.]+) s/, /begun within ([\d.]+) s/, null],
         [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
-        [{ detours: true }, /takes (\d+) turns/, /At most (\d+) turns/, null],
+        [{ detours: true }, /takes (\d+) turns/, /At most (\d+) turns/, /F2L in (\d+) turns/],
       ];
       for (const [plants, now, drill, after] of all)
         for (const seed of [3, 7]) {
-          const { blocks } = makePlan(input(rows({ seed, plants })));
+          const { blocks } = makePlan(input(rows({ seed, plants }), { minutes: 15 }));
           const avg = num(blocks[0].why, now);
           expect(avg).toBeGreaterThan(0);
           expect(num(blocks[0].goal, drill)).toBeLessThan(avg);
@@ -304,27 +314,32 @@ describe("the plan", () => {
     },
     SLOW
   );
-  test("an algorithm alone: the first five that are right set the mark, and are judged only by that", () => {
+  test("an algorithm alone: a slow one before each fast one; only those count, and the first three set the mark", () => {
     const d = draftBlock("drill:pll:T", { rows: [], level: 12, history: [] });
-    expect(d.goal).toBe("The first 5 show how fast you are, then faster than that without a mistake, in 12 of 20");
-    const tries = [2400, 2200, 3000, 2300, 2300, 2300].map((ms, i) => ({ ms, wrong: i === 2 }));
-    expect(tuned(d, tries.slice(0, 5))).toBeNull();
+    expect(d).toMatchObject({ title: "T perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, goal: "The first 3 fast ones show how fast you are. Then faster than that without a mistake, in 6 of the 10 fast ones" });
+    const inTurn = (fast: number[], wrong = -1) => fast.flatMap((ms, i) => [{ ms: 6000, wrong: i === 0 }, { ms, wrong: i === wrong }]);
+    const tries = inTurn([2400, 2200, 3000, 2300], 2);
+    expect(tuned(d, tries.slice(0, 6))).toBeNull();
     const t = tuned(d, tries)!;
-    expect(t.goal).toBe("Your first 5: 2.3 s. Now under 2.2 s without a mistake, in 12 of 20");
+    expect(t.goal).toBe("Your first 3 fast ones: 2.3 s. Now under 2.2 s without a mistake, in 6 of the 10 fast ones");
     const b = { ...d, ...t, id: "b", skill: "drill:pll:T", part: null, why: "", startedAt: 1, done: 0, passed: 0 } as StoredBlock;
     expect(tuned(b, tries)).toBeNull();
-    expect(countBlock(b, { attempts: [], solves: [], drill: () => [...tries, { ms: 2300, wrong: false }, { ms: 2100, wrong: false }] })).toEqual({ done: 8, passed: 6 });
+    expect(countBlock(b, { attempts: [], solves: [], drill: () => [...tries, ...inTurn([2300, 2100])] })).toEqual({ done: 6, passed: 4 });
     // the next day goes on from there
-    const next = draftBlock("drill:pll:T", { rows: [], level: 12, history: [{ day: "2026-12-20", minutes: 30, level: 12, blocks: [{ ...b, done: 20, passed: 14 }] }] });
-    expect(next.spec).toEqual({ type: "drill", kind: "pll", name: "T", maxMs: 2100 });
+    const next = draftBlock("drill:pll:T", { rows: [], level: 12, history: [{ day: "2026-12-20", minutes: 30, level: 12, blocks: [{ ...b, done: 10, passed: 7 }] }] });
+    expect(next.spec).toEqual({ type: "drill", kind: "pll", name: "T", maxMs: 2100, alternate: true });
   });
   test(
-    "a mark everybody passes is none: normal solves; few solves to go by: half as much again as the goal",
+    "a mark everybody passes is none: one step harder; few solves to go by: half as much again as the goal",
     () => {
       const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });
       const quick = rs.map((r) => ({ ...r, pairs: r.pairs.map((p) => ({ ...p, look: Math.min(p.look, 150) })) }));
       const solvesOf = (over: Partial<PlanInput>) => makePlan({ ...input(rs, { minutes: 15 }), ...over }).blocks[1].spec;
-      expect(solvesOf({ rows: quick })).toMatchObject({ mark: "any" });
+      const there = solvesOf({ rows: quick });
+      expect(there).toMatchObject({ mark: "f2l_flow" });
+      if (there.type !== "solves") throw new Error();
+      expect(there.maxMs).toBeLessThan(200);
+      expect(quick.slice(0, 50).filter((r) => solveTry(there, r).pass).length).toBeLessThan(45);
       // the target is a gap of 0.5 s: 0.2 s over the allowance
       expect(solvesOf({ rows: rs.slice(0, 5) })).toMatchObject({ mark: "f2l_flow", maxMs: 300 });
     },
@@ -344,13 +359,13 @@ describe("the plan", () => {
     "the mark: on after a passed day, back after a poor one, else the same",
     () => {
       const rs = rows({ seed: 7, plants });
-      const p = makePlan(input(rs));
+      const p = makePlan(input(rs, { minutes: 15 }));
       const markOf = (x: StoredPlan) => (x.blocks[1].spec as { maxMs: number }).maxMs;
-      const next = (history: StoredPlan[]) => markOf(makePlan(input(rs, { history })));
+      const next = (history: StoredPlan[]) => markOf(makePlan(input(rs, { minutes: 15, history })));
       expect(next([played(p, "2026-12-24", 12)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-24", 12), played(p, "2026-12-25", 11)])).toBeLessThan(markOf(p));
       expect(next([played(p, "2026-12-25", 1)])).toBeGreaterThan(markOf(p));
-      expect(next([played(p, "2026-12-25", 6)])).toBe(markOf(p));
+      expect(next([played(p, "2026-12-25", 4)])).toBe(markOf(p));
       // solves with this mark from before it had a drill of its own go on counting
       const old = played(p, "2026-12-25", 9);
       const before = { ...old, blocks: [{ ...old.blocks[1], skill: "first-pair" as const, passed: 1 }] };
@@ -539,6 +554,12 @@ describe("progress", () => {
     expect(countBlock(block({ spec: { type: "recog", kind: "pll", bottom: "U", maxMs: 1000 } }), { attempts: see, solves: [] })).toEqual({ done: 2, passed: 1 });
     const drill = () => [{ ms: 1000, wrong: false }, { ms: 1000, wrong: true }, { ms: 2000, wrong: false }];
     expect(countBlock(block({ spec: { type: "drill", kind: "pll", name: "Ga", maxMs: 1500 } }), { attempts: [], solves: [], drill })).toEqual({ done: 3, passed: 1 });
+    // no stop inside any pair, however long the waits before them; an old row that does not say so takes no place
+    const pairs = (...stop: (number | undefined)[]) => ({ pairs: stop.map((s) => ({ moves: 7, look: 3000, ...(s !== undefined && { stop: s }) })) }) as unknown as CoachRow;
+    const inside = block({ spec: { type: "solves", mark: "f2l_inside", maxMs: 0 } });
+    expect(countBlock(inside, { attempts: [], solves: [pairs(0, 0, 0, 0), pairs(0, 900, 0, 0), pairs(undefined)].map((row, i) => ({ at: 1500 + i, row })) })).toEqual({ done: 2, passed: 1 });
+    const turns = block({ spec: { type: "solves", mark: "f2l_turns", maxMs: 28 } });
+    expect(countBlock(turns, { attempts: [], solves: [{ at: 1500, row: pairs(0, 0, 0, 0) }, { at: 1501, row: pairs(0, 0, 0, 0, 0) }] })).toEqual({ done: 2, passed: 1 });
     // a solve that has not been read yet counts, and passes once it has
     expect(countBlock(block({ spec: { type: "solves", mark: "time", maxMs: 15000 } }), { attempts: [], solves: [{ at: 1500, row: null }, { at: 1600, row: { ms: 14000 } as CoachRow }, { at: 900, row: null }] })).toEqual({ done: 2, passed: 1 });
   });
@@ -551,12 +572,13 @@ describe("the review", () => {
       const rs = rows({ seed: 6, plants: { firstPairMs: 700 }, later: { from: 0.8, plants: {} } });
       const since = [...rs].reverse()[320].at - 1000;
       const plan = (skill: "first-pair" | "recog:oll"): StoredPlan => ({ day: dayOf(since), minutes: 15, level: 12, blocks: [{ id: skill, skill, part: null, title: "", why: "", goal: "", target: 10, need: 7, minutes: 8, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: since, done: 10, passed: 8 }] });
-      const [a, b] = practised([plan("first-pair"), plan("recog:oll")], rs);
+      const three = (skill: "first-pair" | "recog:oll") => [0, 1, 2].map((d): StoredPlan => ({ ...plan(skill), day: dayOf(since + d * 86_400_000) }));
+      const [a, b] = practised([...three("first-pair"), ...three("recog:oll")], rs);
       expect(a.verdict).toBe("faster");
       expect(a.change!.diff).toBeLessThan(-400);
       expect(a.nAfter).toBeGreaterThan(50);
       expect(b.verdict).toBe("noise");
-      expect(practised([plan("first-pair")], rs.filter((r) => r.at < since))[0].verdict).toBe("wait");
+      expect(practised(three("first-pair"), rs.filter((r) => r.at < since))[0].verdict).toBe("wait");
       const w = weekOf(rs, [], rs[0].at);
       expect(w.solves).toBeGreaterThan(20);
       expect(w.better.map((p) => p.id)).toContain("f2l_wait");
@@ -576,6 +598,8 @@ test("what a check-up is sure of decides between two exercises", () => {
   const bare = { ...i, findings: [] };
   const f2l = (f2l: "see" | "turn" | null) => subjectsOf({ ...bare, says: { f2l, look: null, why: "Because." } }).find((s) => s.stage === "f2l");
   expect([f2l(null)?.skill, f2l("see")?.skill, f2l("turn")?.skill]).toEqual(["lookahead", "lookahead", "slots:all"]);
+  // slow turning in the solves alone is no reason to turn faster
+  expect(subjectsOf({ ...i, findings: [{ id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: null, how: { id: "f2l-grip" } } as unknown as Finding] }).some((s) => s.skill === "slots:all")).toBe(false);
   expect(f2l("turn")?.why).toBe("Your last check-up says it: Because.");
   // slow turns and pauses, both in the solves: the hands were measured alone
   const slow = { id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: "slots:all", how: { id: "f2l-speed" } } as unknown as Finding;

@@ -13,13 +13,14 @@ import { type Gap, MIN_GAP, dayOf, gapOf } from "../logic/coach/goal";
 import { makePlan } from "../logic/coach/plan";
 import { type CoachAttempt, countBlock, isPassed } from "../logic/coach/progress";
 import { mainRows, rowOf } from "../logic/coach/rows";
+import { drillOf } from "../logic/coach/session";
 import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
 import { type Report, patterns } from "../logic/f2lPatterns/patterns";
 import { type F2lRow, rawOfSolve, rowOf as f2lRowOf } from "../logic/f2lPatterns/rows";
 import { knownWays } from "../services/f2lPatterns";
 import { levelFor } from "../services/coachPlan";
 import { humanSolve } from "./human";
-import { type Learner, MENU, drillFor, gainOf, leftOver, night, solveOnce, triesFor } from "./learner";
+import { type Learner, MENU, drillFor, gainOf, leftOver, night, solveOnce, trainedBy, triesFor } from "./learner";
 import type { Rng } from "./madeSolve";
 
 const DAY = 86_400_000;
@@ -135,23 +136,25 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
     if (o.policy === "coach") {
       view = look(saved);
       const plan = planOf(saved, view, dayOf(now));
-      block = plan.blocks.find((b) => !isSolves(b.skill)) ?? null;
+      block = drillOf(plan) ?? null;
       after = plan.blocks.find((b) => isSolves(b.skill)) ?? null;
       focus = block?.skill ?? null;
-      minutes = block?.minutes ?? 0;
+      minutes = 0;
       count = after?.target ?? 0;
       let at = now;
-      if (block) {
-        block.startedAt = at;
-        const { attempts, drill } = triesFor(block, l.skills, r, at);
+      // everything the plan has: the five minutes for one algorithm as well
+      for (const b of plan.blocks.filter((x) => !isSolves(x.skill))) {
+        b.startedAt = at;
+        const { attempts, drill } = triesFor(b, l.skills, r, at);
         saved.attempts = [...saved.attempts, ...attempts].slice(-2000);
-        Object.assign(block, countBlock(block, { attempts, solves: [], drill: () => drill }));
-        drillFor(l, block.skill, block.minutes);
-        at += block.minutes * 60_000;
+        Object.assign(b, countBlock(b, { attempts, solves: [], drill: () => drill }));
+        drillFor(l, b.skill, b.minutes);
+        at += b.minutes * 60_000;
+        minutes += b.minutes;
       }
       // the rest of the half hour goes into solves as well: everybody has the same time
       count = Math.max(count, Math.round((MINUTES - minutes) / PER_SOLVE));
-      const rows = sit(d, count, at, after && markOf(after) ? focus : null);
+      const rows = sit(d, count, at, after?.spec.type === "solves" ? trainedBy(after.spec.mark, focus) : null);
       if (after) {
         after.startedAt = at;
         Object.assign(after, countBlock(after, { attempts: [], solves: rows.map((row) => ({ at: row.at, row })) }));
@@ -171,7 +174,8 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
       if (!focus) minutes = 0;
       else drillFor(l, focus, minutes);
       count = Math.round((MINUTES - minutes) / PER_SOLVE);
-      sit(d, count, now + minutes * 60_000, focus);
+      // the other policies' solves ask for the drill's thing where there is a mark for it
+      sit(d, count, now + minutes * 60_000, focus && /^(cross|first-|two-pairs|lookahead|recog|ll-flow)/.test(focus) ? focus : null);
     }
     const gain = focus ? (ranked.find((x) => x.s === focus)?.gain ?? gainOf(l, focus)) : 0;
     const entry: DayLog = { day: d, focus, block, passed: block && isPassed(block), after, left, gain, best: ranked[0].gain, bestSkill: ranked[0].s, view };
@@ -182,4 +186,3 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
   return { log, saved };
 }
 const kindOf = (s: SkillId) => (s.startsWith("drill:") ? s.slice(0, 9) : s);
-const markOf = (b: StoredBlock) => b.spec.type === "solves" && b.spec.mark !== "any";

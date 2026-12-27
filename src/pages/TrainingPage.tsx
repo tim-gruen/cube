@@ -48,7 +48,8 @@ import { loadAlgGroup, recordAttempt, setCaseSelected } from "../services/algori
 import { getGroupMeta, getSubgroupCases, recordSubgroupAttempt, resolveDisplayConfig, resolveStickeringProps, setSubgroupCaseSelected } from "../services/algGroupRegistry";
 import { readSolveTraces } from "../services/algTurns";
 import { activeCubeId } from "../services/cubeRegistry";
-import { coachProgressChanged, drillBlockOf } from "../services/coachPlan";
+import { coachProgressChanged, drillBlockOf, drillPace } from "../services/coachPlan";
+import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
@@ -496,6 +497,11 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
   const blockDone = useBlockDone(coachBlock);
+  // the coach's drill: one slowly, one fast, and so on
+  const pace = coachBlock && !part ? drillPace(coachBlock) : null;
+  useEffect(() => {
+    if (pace) say(pace === "slow" ? "Now slowly." : "Now fast.", undefined, true);
+  }, [pace]);
 
   // ─── on screen ───
 
@@ -614,8 +620,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             ) : shownLast ? (
               <StillClock ms={shownLast.ms} />
             ) : (
-              <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
+              !pace && <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
+            {cube.connected && pace && !active && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
             {cube.connected && !active && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
               <p className="mt-3 text-[18px] text-gray-300" data-testid="last">
                 {selectedCases.length > 1 ? `${shownLast.name}${shownLast.wrong ? ", with a wrong turn" : ""}` : "With a wrong turn"}

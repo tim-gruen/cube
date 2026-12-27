@@ -91,6 +91,18 @@ export function slotNames(rows: readonly CoachRow[]): { held: boolean; of: (p: P
   return { held, of: held ? (p) => p.held : (p) => p.slot };
 }
 
+/** Under this no gap is a stop, however fast the rest of the pairs went (as in the lookahead drill, lookahead/free). */
+const STOP_MS = 600;
+/** …and a slow solver's own turns are no stops either. */
+const STOP_TIMES = 2;
+/** The longest stop inside each pair, against how fast the pairs of this solve were turned. */
+function stopsInside(f2l: readonly UnitFacts[], moves: RowRecord["moves"]): number[] {
+  const gaps = f2l.map((u) => (u.startMove === null || u.endMove === null ? [] : moves.slice(u.startMove + 1, u.endMove + 1).map((m, i) => m.relativeMs - moves[u.startMove! + i].relativeMs)));
+  const all = gaps.flat().sort((a, b) => a - b);
+  const least = Math.max(STOP_MS, (all[Math.floor(all.length / 2)] ?? 0) * STOP_TIMES);
+  return gaps.map((g) => Math.max(0, ...g.filter((ms) => ms > least)));
+}
+
 /** Null: not a CFOP solve. */
 export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
   if (!facts.population.startsWith("CFOP|") || facts.isDNF) return null;
@@ -120,8 +132,9 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
     const grip = down && u.case?.slot && u.endMove !== null ? heldAt(rec, u.endMove) : null;
     return grip && heldSlot(u.case!.slot as PairSlot, frameForBottom(down as Face), grip);
   };
+  const stops = stopsInside(f2l, rec.moves);
   const pairs = f2l.map(
-    (u): PairRow => ({
+    (u, i): PairRow => ({
       slot: (u.case?.slot as PairRow["slot"]) ?? null,
       held: heldIn(u),
       case: u.case && u.case.name !== "skip" && u.case.name !== "other" ? `${u.case.kind}:${u.case.name}` : null,
@@ -129,6 +142,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
       pause: u.pauseMs,
       turn: u.turnMs,
       moves: u.moves,
+      stop: Math.round(stops[i]),
       ok: usable(u) && !u.pairMistake && u.mistakeMs === 0,
     })
   );

@@ -74,7 +74,7 @@ export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">,
   const last = m.facts.last.turnMs / (p.ollExec + p.pllExec);
   if (f2l >= last) return { id: "f2l-speed" };
   const dearest = (["oll", "pll"] as const).flatMap((k) => caseCosts(rows, k, level).filter((c) => c.n >= 3)).sort((a, b) => b.costMs - a.costMs)[0];
-  return dearest ? { id: "case-slow", kind: dearest.kind, name: dearest.name } : { id: "f2l-speed" };
+  return dearest ? { id: "case-slow", kind: dearest.kind, name: dearest.name } : { id: "f2l-grip" };
 }
 
 /** `rows`: solvesFor. */

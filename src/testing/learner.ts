@@ -20,9 +20,8 @@ import { F2L_CASES } from "@wodzik/cubecore/cfop";
 import type { Slot } from "../logic/insights/types";
 import { FLOW_MS } from "../logic/algDrill/lastTurn";
 import { casesOf } from "../logic/coach/cases";
-import { markFor } from "../logic/coach/plan";
 import type { CoachAttempt, DrillTry } from "../logic/coach/progress";
-import { type SkillId, type StoredBlock } from "../logic/coach/types";
+import { type SkillId, type SolveMark, type StoredBlock } from "../logic/coach/types";
 import { type HumanSkills, gapFor, humanAt, weightOf } from "./human";
 import { SLOTS, type Rng } from "./madeSolve";
 
@@ -102,12 +101,16 @@ export function drillFor(l: Learner, skill: SkillId, minutes: number): void {
     l.practised.add(k);
   }
 }
-/** Solves that ask for the drilled thing (their mark) train it on: a quarter as well as the drill. */
+/** Which drill a mark in a timed solve stands for; solves without one train nothing in particular. */
+const MARK_TRAINS: Partial<Record<SolveMark | "f2l_inside" | "f2l_turns", SkillId>> = { cross_flow: "cross", first_pair: "first-pair", f2l_flow: "lookahead", f2l_inside: "lookahead", f2l_turns: "slots:moves", clean: "clean" };
+/** `drilled`: what was practised just before; the last layer has one mark for several drills. */
+export const trainedBy = (mark: SolveMark, drilled: SkillId | null): SkillId | null => (mark === "last_layer" ? (drilled && /^(recog|alike|ll-flow)/.test(drilled) ? drilled : "recog:oll") : (MARK_TRAINS[mark] ?? null));
+/** Solves that ask for one thing (their mark) train it on: a quarter as well as the drill. */
 const ASKED = 0.25;
 const SOLVE_MINUTES = 0.85;
 export function solveOnce(l: Learner, focus: SkillId | null): void {
   for (const k of Object.keys(l.skills)) close(l, k, l.rates.solve * (k.startsWith("turn:") ? 0.6 : 1));
-  if (focus && markFor(focus)) drillFor(l, focus, SOLVE_MINUTES * ASKED);
+  if (focus) drillFor(l, focus, SOLVE_MINUTES * ASKED);
 }
 /** A night: what was not practised goes back a little to what is settled, and that follows. */
 export function night(l: Learner): void {
@@ -164,6 +167,8 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     else if (spec.type === "drill") {
       const extra = s[`${spec.kind}:${spec.name}`] ?? 0;
       const moves = spec.kind === "f2l" ? 8 : (casesOf(spec.kind).find((c) => c.name === spec.name)?.length ?? 11);
+      // a slow one before each that counts
+      if (spec.alternate) drill.push({ ms: 9_000, wrong: false });
       drill.push({ ms: Math.round(r.spread(moves * s[spec.kind === "f2l" ? "turn:f2l" : "turn:ll"] * 1.15 + extra, 0.14)), wrong: r.next() < 0.06 + (s[`wrong:${spec.kind}:${spec.name}`] ?? 0) });
     }
   }
