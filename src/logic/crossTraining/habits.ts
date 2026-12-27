@@ -133,7 +133,8 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
   const tries = telling(attempts).slice(-LOOK_BACK);
   if (tries.length < ENOUGH_TRIES) return [];
   const found: Found[] = [];
-  const whole = tries.filter((a) => !a.isDNF && !isXCross(a) && a.optimalLength > 0);
+  // Following a piece the cross may be slow and long: only the answer is judged there.
+  const whole = tries.filter((a) => !a.isDNF && !a.follow && !isXCross(a) && a.optimalLength > 0);
   const cases = whole.flatMap((a) => {
     const s = crossOf(a);
     return s ? [{ a, s }] : [];
