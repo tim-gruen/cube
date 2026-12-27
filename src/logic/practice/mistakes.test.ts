@@ -54,11 +54,18 @@ describe("what the mistakes were", () => {
         [{ step: "pll", at: 6 }, "alg-wrong", "drill"],
       ];
       for (const [mistakeIn, id, drill] of cases) {
-        const rows = history({ mistakeShare: 0.6, mistakeMs: 2600, mistakeIn });
+        const rows = history({ mistakeShare: 0.6, mistakeMs: 3400, mistakeIn });
         expect(mistakeCause(rows).how.id).toBe(id as "undo-start");
         const findings = findingsOf(rows, 12);
         expect(findings.find((f) => f.id === "mistakes")?.how?.id).toBe(id as "undo-start");
-        const plan = makePlan({ day: "2026-12-26", minutes: 15, level: 12, rows, gap: gapOf(rows, 12), findings, history: [], solves: 200, minSolves: MIN_GAP });
+        const plan = makePlan({ day: "2026-12-26", minutes: 30, level: 12, rows, gap: gapOf(rows, 12), findings, history: [], solves: 200, minSolves: MIN_GAP });
+        // one algorithm has its five minutes; the day is about something else then
+        if (drill === "drill") {
+          expect(plan.blocks.map((b) => b.spec.type).slice(0, 1)).toEqual(["drill"]);
+          expect(plan.blocks[0].minutes).toBe(5);
+          expect(plan.blocks.slice(1).some((b) => b.spec.type === "drill")).toBe(false);
+          continue;
+        }
         expect(plan.blocks.map((b) => b.spec.type)).toEqual([drill as "drill", "solves"]);
         expect(plan.blocks[0].how?.id).toBe(id as "undo-start");
         // then solves in which nothing may go wrong

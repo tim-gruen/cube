@@ -11,6 +11,9 @@
  * completes a pattern over the last ones (services/solveFeedback), when it is
  * out of the ordinary itself (a best, a big mistake, lost turns), and during a
  * focus set: passed or missed, and what to try.
+ *
+ * After a solve that was slow on purpose there are only the words: a time would
+ * ask for the very hurry the set is there to take away.
  */
 
 import { memo, useEffect, useMemo } from "react";
@@ -20,7 +23,6 @@ import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
 import { feedbackOf } from "../../services/solveFeedback";
-import { warmingUp } from "../../services/session";
 import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
@@ -32,7 +34,7 @@ import { shadesOf, stageGroupLabel } from "../stageGroups";
 
 const MISTAKE: CostId[] = ["mistake"];
 
-export const SolveResult = memo(function SolveResult({ record, moveCountOnly, onOpen }: { record: SolveRecord; moveCountOnly: boolean; onOpen: (focus?: FocusTarget) => void }) {
+export const SolveResult = memo(function SolveResult({ record, moveCountOnly, slow, onOpen }: { record: SolveRecord; moveCountOnly: boolean; /** On purpose. */ slow: boolean; onOpen: (focus?: FocusTarget) => void }) {
   const set = useFocusSet();
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
   const costs = judged ? goalById(set!.goal)?.costs : undefined;
@@ -58,12 +60,18 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, on
 
   // read out once, when it appears
   useEffect(() => {
-    // while the hands get warm no time is worth a word
-    if (moveCountOnly || warmingUp()) return;
-    say([`${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? (judged.pass ? "passed" : "missed") : undefined);
+    if (moveCountOnly) return;
+    say([slow ? null : `${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? (judged.pass ? "passed" : "missed") : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.id]);
 
+  if (slow)
+    return (
+      <div className="flex w-full max-w-[50rem] flex-col items-start gap-3">
+        <p className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{words?.what ?? "This one could not be read."}</p>
+        {words?.next && <p className="text-[22px] leading-snug text-pretty text-gray-300">{words.next}</p>}
+      </div>
+    );
   return (
     <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start justify-between gap-4 text-left">
       <div className="flex flex-wrap items-end gap-x-6">

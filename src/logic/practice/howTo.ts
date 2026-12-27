@@ -61,7 +61,9 @@ export const PRACTICE_IDS = [
   "rotations",
   "f2l-moves",
   "f2l-speed",
+  "f2l-grip",
   "pair-stop",
+  "pair-end",
   "pair-choice",
   // one case or algorithm
   "case-new",
@@ -292,11 +294,6 @@ const ENTRIES: Record<PracticeId, Entry> = {
     exercise: { skill: "first-pair" },
     check: "The wait between the cross and the first pair gets shorter.",
     basis: "source",
-    easier: {
-      say: "shorter crosses, and you follow one corner only. Its edge can wait.",
-      how: ["Pick one corner and say its three colours.", "Turn the cross and keep your eyes on that corner, wherever it goes.", "Only when the cross is done, look for its edge."],
-      cue: "Watch one corner while the cross goes in, nothing else.",
-    },
   }),
   "find-first": () => ({
     kind: "drill",
@@ -347,11 +344,6 @@ const ENTRIES: Record<PracticeId, Entry> = {
     exercise: { skill: "two-pairs" },
     check: "The wait between the first and the second pair gets shorter.",
     basis: "source",
-    easier: {
-      say: "shorter crosses, and of the second pair only the corner.",
-      how: ["Know the first pair before you start.", "While it goes in, find one corner for the second and say its colours.", "Look for its edge only when the first pair is in."],
-      cue: "While the first pair goes in, find one corner for the second.",
-    },
   }),
   "late-pair": (r) =>
     r.pair === 4
@@ -480,6 +472,15 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The number of turns in your F2L goes down.",
     basis: "source",
   }),
+  // slow turns in a solve: as often a search as a hand. Said, not drilled; the drill is for whom a check-up found slow hands
+  "f2l-grip": () => ({
+    kind: "aware",
+    how: ["Do one F2L at normal speed and notice where a hand lets go of the cube.", "Do that pair five times without letting go, with other fingers if you have to."],
+    cue: "Keep both hands on the cube through the whole pair.",
+    exercise: null,
+    check: "Your turns a second in F2L go up.",
+    basis: "source",
+  }),
   "f2l-speed": () => ({
     kind: "drill",
     how: [
@@ -502,6 +503,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
         ],
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
+    check: "The stops inside your pairs get shorter.",
+    basis: "thumb",
+  }),
+  "pair-end": () => ({
+    kind: "drill",
+    how: [
+      "Stop on purpose where you usually do, before the last turns of the pair, and look at your hands. Do they have to let go for the next turn?",
+      "Do that pair again and hold the cube from the start so that they do not.",
+      "Then turn the whole pair without a stop, slowly at first.",
+    ],
+    cue: "Once a pair is joined, put it in without a stop.",
+    exercise: { skill: "slots:moves" },
     check: "The stops inside your pairs get shorter.",
     basis: "thumb",
   }),
@@ -535,7 +548,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "case-slow": (r) => ({
     kind: "drill",
     how: [
-      `Turn ${caseOf(r)} once slowly, once at full speed, and so on. How often is up to you: ten of each is our number.`,
+      `Turn ${caseOf(r)} once slowly, without a stop, then once at full speed, and so on. Only the fast ones count.`,
       "After five tries you see at which turn you are slow. Do only those three or four turns, with other fingers if you have to.",
       "Start it with the grip you have after the last pair, not after setting the cube up in your hands.",
     ],
@@ -839,7 +852,7 @@ export const instruction = (next: string): string => next.replace(/^[^:]*: (.)/,
 export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
   cross: { id: "cross-stops" },
   f2l_wait: { id: "f2l-pauses" },
-  f2l_turn: { id: "f2l-speed" },
+  f2l_turn: { id: "f2l-moves" },
   oll_recog: { id: "oll-before" },
   oll_exec: { id: "case-slow", kind: "oll" },
   pll_recog: { id: "pll-see" },

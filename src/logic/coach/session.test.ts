@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import "../../testSetup";
 import { MORE_MS, isRound, keepRest, roundTurn } from "./roundTurn";
-import { EASIER_FROM, choicesFor, endText, guessAfter, guessText, leftInRound, lostIn, nextBlock, roundNow, roundsOf, questionAfter, reachedText, spentMs, stepNow, toldAbout, warmUp } from "./session";
+import { EASIER_FROM, drillOf, endText, leftInRound, lessonDue, nextBlock, roundNow, roundsOf, reachedText, spentMs, stepNow, warmUp } from "./session";
 import { draftBlock, goalText, stepSpec } from "./plan";
-import { skillOf } from "../practice/howTo";
 import type { BlockSpec, SkillId, StoredBlock, StoredPlan } from "./types";
 
 const MIN = 60_000;
@@ -41,6 +40,17 @@ test("a drill and its solves alternate in short rounds, and the counts alone say
   expect(turns).toEqual(["d4", "s5", "d4", "s5", "d4", "s5"]);
   // an algorithm is a step of its own in a solve too
   expect(roundsOf(plan([{ ...drill, skill: "drill:pll:T" }, { ...solves, spec: { type: "solves", mark: "any", maxMs: 0 } }]))).toBeNull();
+});
+
+test("the five minutes for one algorithm come first and are not what the day is about", () => {
+  const five = block({ id: "f", skill: "drill:pll:Ga", title: "Ga perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, spec: { type: "drill", kind: "pll", name: "Ga", maxMs: 2000, alternate: true } });
+  const p = plan([warmUp(plan([])), five, drill, solves]);
+  expect(drillOf(p)!.id).toBe("d");
+  expect(roundsOf(p)!.map((b) => b.id)).toEqual(["d", "s"]);
+  expect(nextBlock(plan([did(p.blocks[0], 3), five, drill, solves]), 0)!.id).toBe("f");
+  expect(nextBlock(plan([did(p.blocks[0], 3), did(five, 6), drill, solves]), 0)!.id).toBe("d");
+  // an older plan, all about it
+  expect(drillOf(plan([five, solves]))!.id).toBe("f");
 });
 
 test("time practised leaves breaks out", () => {
@@ -101,23 +111,6 @@ test("a step moves one thing, and what is asked is said the same way as in the p
   expect([solves.spec, drill.spec, draftBlock("fix:pll:T", { rows: [], level: 12, history: [] }).spec].map((x) => stepSpec(x, "easier", 12))).toEqual([null, null, null]);
 });
 
-test("the question: once, after the day's drill, only when enough went wrong and an answer changes something", () => {
-  const p = plan([did(drill, 6), solves], { session: { startedAt: 0 } });
-  const [d] = p.blocks;
-  expect(questionAfter(d, p, [])!.map((c) => c.id)).toEqual(["search", "way", "hands"]);
-  expect(questionAfter(did(drill, 10), plan([did(drill, 10)], { session: { startedAt: 0 } }), [])).toBeNull();
-  expect(questionAfter(d, { ...p, session: { startedAt: 0, asked: "d" } }, [])).toBeNull();
-  expect(questionAfter(did(solves, 2), p, [])).toBeNull();
-  const said = (day: string): StoredPlan => ({ ...p, day, session: { startedAt: 0, asked: "d", answer: { skill: "lookahead", id: "hands" } } });
-  expect(questionAfter(d, p, [said("2026-12-25")])).toBeNull();
-  expect(questionAfter(d, p, [said("2026-12-19")])).not.toBeNull();
-  // an answer holds for a week, and leads to an exercise the app has
-  expect(toldAbout("lookahead", [said("2026-12-21")], "2026-12-27")?.how).toEqual({ id: "f2l-speed" });
-  expect(toldAbout("lookahead", [said("2026-12-10")], "2026-12-27")).toBeNull();
-  for (const s of ["lookahead", "first-pair", "two-pairs", "cross", "recog:oll", "recog:pll"] as const) for (const c of choicesFor(s)!) if (c.how) expect(skillOf(c.how)).not.toBeNull();
-  expect(choicesFor("drill:pll:T")).toBeNull();
-});
-
 test("what was reached and the end, in at most three sentences", () => {
   expect(reachedText(did(second, 17))).toBe("17 of 25 PLLs started within 0.9 s.");
   // of a changed block the part since
@@ -136,21 +129,6 @@ test("what was reached and the end, in at most three sentences", () => {
   // what a title asks for is not what was done
   const said = (title: string) => endText(plan([did({ ...drill, title }, 1, 4)]), 4 * MIN, null)[0];
   expect(["12 solves without a mistake, slower is fine", "12 F2Ls in fewer turns", "12 fast F2Ls"].map(said)).toEqual(["You did 4 of 12 solves.", "You did 4 of 12 F2Ls.", "You did 4 of 12 F2Ls."]);
-});
-
-test("the guess: once, before the result of the solves, and the answer is what was measured", () => {
-  const lost = { cross: 100, f2l: 1400, oll: 1300, pll: 200 };
-  const p = plan([did(drill, 10), did(solves, 9)], { session: { startedAt: 0 } });
-  expect(guessAfter(p.blocks[1], p, [], lost)).toBe(true);
-  expect(guessAfter(p.blocks[0], p, [], lost)).toBe(false);
-  expect(guessAfter(p.blocks[1], { ...p, session: { startedAt: 0, asked: "d" } }, [], lost)).toBe(false);
-  // mostly skipped: not wanted
-  const skipped = Array.from({ length: 6 }, (_, k): StoredPlan => ({ ...p, day: `2026-12-1${k}`, session: { startedAt: 0, guess: { said: k < 2 ? "f2l" : null, was: "f2l" } } }));
-  expect(guessAfter(p.blocks[1], p, skipped, lost)).toBe(false);
-  expect(guessText("f2l", lost, 12)).toBe("You noticed it: F2L took 1.4 s a solve more than sub-12 needs.");
-  expect(guessText("oll", lost, 12)).toStartWith("Close: ");
-  expect(guessText("pll", lost, 12)).toBe("It was F2L: 1.4 s a solve more than sub-12 needs. The PLL: 0.2 s over.");
-  expect(lostIn([], 12)).toBeNull();
 });
 
 test("one side all the way round: four the same way, not too slowly, not at once", () => {
@@ -185,4 +163,17 @@ test("a side turned further than round is not the first turn of what opens", asy
   expect(holds[0].given).toBe(false);
   await new Promise((r) => setTimeout(r, MORE_MS));
   expect(holds[0].given).toBe(true);
+});
+
+test("the subject is shown before its first try, once, and again after a week", () => {
+  const at = (day: string, skill: SkillId) => plan([did(drill, 8)], { day, session: { startedAt: 1, lesson: skill } });
+  const today = plan([warmUp(plan([])), drill, solves]);
+  expect(lessonDue(drill, today, [])).toBe(true);
+  expect(lessonDue(solves, today, [])).toBe(false);
+  expect(lessonDue({ ...drill, done: 1 }, today, [])).toBe(false);
+  expect(lessonDue(drill, { ...today, session: { startedAt: 1, lesson: "lookahead" } }, [])).toBe(false);
+  expect(lessonDue(drill, today, [at("2026-12-21", "lookahead")])).toBe(false);
+  expect(lessonDue(drill, today, [at("2026-12-20", "lookahead")])).toBe(true);
+  // another subject in between does not matter
+  expect(lessonDue(drill, today, [at("2026-12-26", "cross")])).toBe(true);
 });

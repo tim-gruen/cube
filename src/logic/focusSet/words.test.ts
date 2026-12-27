@@ -20,6 +20,7 @@ describe("focus set words", () => {
     expect(progressWords(set([r(true), r(false), r(null)]))).toBe("1 of 2 passed, 6 to go");
     const done = set([...Array(6).fill(0).map(() => r(true)), r(false), r(false)], { endedAt: 1 });
     expect(summaryWords(done)).toBe("6 of 8 passed. Average 14.00, 0.4 s faster than usual.");
+    expect(summaryWords(done, true)).toBe("6 of 8 passed. They were slow on purpose and stay out of your averages.");
     expect(nextWords(done)).toBe("Next set: no wait over 0.7 s before a pair.");
     expect(nextWords({ ...done, results: done.results.map((x, i) => ({ ...x, pass: i < 4 })) })).toBe("Next set the same: no wait over 0.9 s before a pair, until three in four pass.");
     // a block of the plan: the coach sets the next mark
