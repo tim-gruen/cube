@@ -118,8 +118,7 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   reloadCoach();
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
-<<<<<<< HEAD
-}, 30_000);
+}, 120_000);
 
 const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
 const warm: StoredBlock = { ...solves, id: "w", skill: "solves:warm-up", title: "3 solves to warm up", why: "", target: 3, need: 0, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 3, passed: 3 };
@@ -175,6 +174,4 @@ test("no solve is looked at while a clock runs", async () => {
   setAttemptRunning(clock, false);
   while (!(await lessonFor(pauses, false)).moments.length) await settle();
   forgetLesson();
-=======
->>>>>>> coach
 }, 120_000);
