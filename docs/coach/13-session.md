@@ -11,8 +11,9 @@ How today's practice runs, when it changes, and what is said. Code: `logic/coach
 | Test | Something passed is tried 5 times, at least 7 days after its last practice, before any drill | How well it goes at the end of practice says little about a week later: [Soderstrom and Bjork](https://journals.sagepub.com/doi/abs/10.1177/1745691615569000), [Schmidt and Bjork](https://bjorklab.psych.ucla.edu/wp-content/uploads/sites/13/2016/07/Schmidt_RBjork_1992.pdf). 7 days and 3 of 5 are ours: at 7 in 10 one passes 5 of 6 tests, at 3 in 10 one of 6 |
 | Opening | Before the first try at the day's drill, when its subject has not been shown for 7 days: what got better, if proven (95 %), else something that went well; then two of the user's own newest solves with the weakness in them ([12](12-example-solves.md)). Left out where the newest solves do not show it | 06, sections 1 and 2.9: a coach works on the learner's own solves. How often, and two rather than three, is ours: each is about 20 turns to its position, and the whole should stay under two minutes |
 | Drill and solves | One weakness, in rounds of about 4 tries and 2 to 5 solves with the same mark. An algorithm: the drill whole, then the solves | 06, recommendation 6: what happens at once in a solve carries over badly when trained apart |
-| Five minutes, one algorithm | From 30 minutes on, only a case proven slow that costs 0.05 s a solve or more; the two dearest in turn | 11, finding 9. The limit is ours |
-| One question | Either what stopped you, or before the result which part cost the most. Never both | See below |
+| Five minutes, one algorithm | From 30 minutes on, before the drill of the day: a slow or failing algorithm, the last turn or a turn sequence. Only what is proven and costs 0.05 s a solve or more; the three dearest take turns. Never the exercise of the day. Ten slowly and ten fast in turn, only the fast ones count. A case being learned has its own days and takes this place (`lessons.ts`), also in 15 minutes | 11, finding 9; [14](14-critique-2.md), 2 and 8. In the simulation a plan with whole days on single algorithms was no better than random drills ([07](07-simulated-learners.md)). The limits are ours |
+| Every set of solves has a mark | Of the drill just done; for one algorithm that of finding pairs. "Normal solves" only at the goal, or before there are enough solves for a plan | 14, 5 |
+| Slow solves | While finding the next pair is practised without the beat: 8 slow solves, no stop inside a pair in 5 of them. No time is shown or said, before, during or after, and they stay out of the averages ("Count it again" is in the list of solves) | 14, 3. A mark on the wait would call wrong what was just practised |
 | End | What was done, what it showed, what comes next | 06, recommendation 4 |
 
 ## Changing the exercise
@@ -33,9 +34,17 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 - **It came back** without practice, or the test failed: it goes first again.
 - The page leads with the largest change that is no luck (95 % interval). It never says the practice caused it.
 
+## When practice is judged
+
+- "Did it help?" is answered after 3 days and 60 solves with the exercise, not before. Until then: "Day 1 on the cross. I compare after three evenings."
+- Finding pairs and two pairs make solves slower at first. A rise in the first week is not reported as one: "It is slow at first, and meant to be."
+- "Enough" is only said when the part is within 0.05 s of the goal in the chart as well.
+
 ## What the user is asked
 
-The cube sees a stop, never why. Looking for a piece and changing one's grip are the same to it, so after a drill about stops the user is asked, at most once a week, and only where the answer changes the exercise. On other days the question is which part cost the most, before the result is shown: judging one's own try before the feedback has some support (06, recommendation 12). Six times asked and more than half skipped: it is not asked again.
+Nothing. After a drill there was a question what had stopped them, and before a result which part had cost the most (06, recommendation 12). Both are gone: hardly any answer changed the exercise, and they stood between the user and the next try (14, 1).
+
+**Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
 ## Where the session is offered
 

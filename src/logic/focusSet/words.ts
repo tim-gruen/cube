@@ -37,12 +37,13 @@ export function progressWords(s: FocusSet): string {
   return `${rs.filter((r) => r.pass).length} of ${rs.length} passed, ${left} to go`;
 }
 
-/** "6 of 8 passed. Average 14.31, 0.4 s faster than usual." */
-export function summaryWords(s: FocusSet): string {
+/** "6 of 8 passed. Average 14.31, 0.4 s faster than usual." `slow`: on purpose, so no time is said. */
+export function summaryWords(s: FocusSet, slow = false): string {
   const x = summarise(s);
   const d = x.againstUsualMs;
   const usual = d === null ? "" : Math.abs(d) < 50 ? ", the same as usual" : `, ${markText(Math.abs(d))} ${d < 0 ? "faster" : "slower"} than usual`;
   const head = s.block && x.passed >= s.block.need ? `Passed: ${x.passed} of ${x.of}.` : `${x.passed} of ${x.of} passed.`;
+  if (slow) return `${head} They were slow on purpose and stay out of your averages.`;
   return `${head} Average ${((x.averageMs ?? 0) / 1000).toFixed(2)}${usual}.`;
 }
 

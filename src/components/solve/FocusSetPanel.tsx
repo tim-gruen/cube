@@ -31,7 +31,7 @@ import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsight
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
-import { drillOf, shortTitle } from "../../logic/coach/session";
+import { drillOf, isSlowSet, isWarmUp, shortTitle } from "../../logic/coach/session";
 import { type StoredBlock, type StoredPlan, isSolves } from "../../logic/coach/types";
 import { type FocusSet, judged, markText, rankGoals, room, SET_SIZE, summarise } from "../../logic/focusSet/focusSet";
 import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/goals";
@@ -112,7 +112,7 @@ function Ended({ set }: { set: FocusSet }) {
   return (
     <section aria-label="Focus set finished" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <p className="text-[22px] font-semibold text-white">{summaryWords(set)}</p>
+        <p className="text-[22px] font-semibold text-white">{summaryWords(set, !!set.block && !!todaysPlan()?.blocks.some((b) => b.id === set.block!.id && isSlowSet(b)))}</p>
         <Dots set={set} />
       </div>
       {nextWords(set) && <p className="text-[18px] text-gray-300">{nextWords(set)}</p>}
@@ -246,6 +246,14 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSo
       </section>
     );
   const running = latest(plan.blocks.filter((b) => b.startedAt !== null && !isDone(b)));
+  // getting warm: how many are left, and nothing to think of or to beat
+  if (running && isWarmUp(running))
+    return (
+      <section aria-label="Warm up" className="flex flex-col gap-1">
+        <p className="text-[28px] font-semibold leading-tight text-white sm:text-[40px]">Loose and easy.</p>
+        <p className="text-[22px] text-gray-300 tabular-nums">{running.target - running.done} to go</p>
+      </section>
+    );
   if (running && isPlain(running))
     return (
       <section aria-label="Today's plan" className="flex flex-wrap items-baseline gap-x-6 gap-y-1">

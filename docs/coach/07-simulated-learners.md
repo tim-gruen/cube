@@ -253,7 +253,7 @@ Over many looks there are more: the back left slot was named for 7 of 60 at one 
 |---|---|---|---|
 | In a few cases (a third of all the time lost) | "You stop inside some pairs, most of all F2L 9 and F2L 25" | that case alone, `pair-stop` | rule of thumb |
 | After the first turns | "mostly within their first three turns" | find both pieces and decide the whole pair before its first turn, `pair-stop` | rule of thumb |
-| Before the last turns | "mostly before their last three turns" | hold the cube so that no hand lets go, whole pair in one go, `pair-end` | rule of thumb |
+| Before the last turns | "mostly before their last three turns" | hold the cube so that no hand lets go, whole pair in one go without a clock, `pair-end` | rule of thumb |
 | Anywhere | how long the stops are | as after the first turns | rule of thumb |
 
 A place is named only when it is beyond chance (1 in 100) and makes up half of the stops.

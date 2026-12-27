@@ -177,11 +177,11 @@ export function olderToRead<S extends { endedAt: number }>(solves: readonly S[],
   return [...want].sort((a, b) => a - b).map((i) => solves[i]);
 }
 
-/** The solves that count, newest first. */
-export function coachSolves(): SolveRecord[] {
+/** The solves that count, newest first; `leftOut`: instead those that do not, a set that was slow on purpose looks for its own there. */
+export function coachSolves(leftOut = false): SolveRecord[] {
   const out = new Set(getSessions().filter((s) => s.name === CUSTOM_SCRAMBLES_SESSION_NAME || s.moveCountOnly).map((s) => s.id));
   return getSolves()
-    .filter((s) => s.method === "CFOP" && !s.isDNF && !s.excluded && s.moves.length > 0 && !out.has(s.sessionId) && solveEndedAt(s) !== null)
+    .filter((s) => s.method === "CFOP" && !s.isDNF && !!s.excluded === leftOut && s.moves.length > 0 && !out.has(s.sessionId) && solveEndedAt(s) !== null)
     .sort((a, b) => b.endedAt - a.endedAt);
 }
 /** A solve's row: kept, or read now. For the few solves of a block. */

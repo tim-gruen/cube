@@ -27,7 +27,7 @@ import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, stepNow } from "../logic/coach/session";
+import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { heldLimit, heldSays } from "./checkup";
@@ -232,7 +232,9 @@ function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number
   const mine = plan.blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null);
   if (!mine.length) return new Map();
   const since = Math.min(...mine.map((b) => b.startedAt!));
-  const solves = coachSolves()
+  // solves that were slow on purpose count for their set and nowhere else
+  const slow = mine.some(isSlowSet) ? coachSolves(true).filter((s) => isSlowSet(mine.filter((b) => b.startedAt! <= s.endedAt).sort((a, b) => b.startedAt! - a.startedAt!)[0] ?? mine[0])) : [];
+  const solves = [...coachSolves(), ...slow]
     .filter((s) => s.endedAt >= since)
     .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
   return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);

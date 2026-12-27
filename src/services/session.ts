@@ -18,6 +18,7 @@
  * finished, and whoever reloads there goes on from the Coach page.
  */
 
+import { useSyncExternalStore } from "react";
 import { isDone } from "../logic/coach/progress";
 import {
   NEW_TEXT,
@@ -264,6 +265,10 @@ export const warmingUp = (): boolean => {
 };
 /** …or slow on purpose, in a session or not: they have a mark, but no time. */
 export const slowSolves = (): boolean => !!todaysPlan()?.blocks.some((b) => isSlowSet(b) && b.startedAt !== null && !isDone(b));
+/** What the solves are for now, where a time says the wrong thing: to get warm, or slow on purpose. */
+export type Calm = "warm" | "slow" | null;
+export const calmNow = (): Calm => (warmingUp() ? "warm" : slowSolves() ? "slow" : null);
+export const useCalm = (): Calm => useSyncExternalStore(onCoachPlanChange, calmNow);
 
 /** Blocks known to be done, of which day: only one that has just become done is news. */
 let known: { day: string; done: Set<string> } | null = null;

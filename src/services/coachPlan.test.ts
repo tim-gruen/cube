@@ -11,6 +11,8 @@ import type { SolveRecord } from "../types/solve";
 import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, startBlockSet } from "./focusSet";
 import type { SolveFacts } from "../logic/insights/types";
 import { judged } from "../logic/focusSet/focusSet";
+import { coachSolves } from "./coachData";
+import { calmNow } from "./session";
 import { deleteSolve, saveSolve } from "./solveStore";
 import { saveTrainerAttempt } from "./trainerStore";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
@@ -207,6 +209,26 @@ test("a timer block's set and the plan's count agree: solve, delete, reload, end
     setSystemTime();
     checkDay();
     ids.forEach(deleteSolve);
+  }
+});
+
+test("solves that are slow on purpose stay out of what counts, and count for their own set", () => {
+  const fixture = Object.values(JSON.parse(readFileSync(join(import.meta.dir, "../logic/insights/__fixtures__/solves.json"), "utf8")) as Record<string, SolveRecord>).find((s) => s.method === "CFOP" && !s.isDNF)!;
+  const slow: StoredBlock = { ...solves, id: "slow", title: "8 slow solves", target: 8, need: 5, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 }, startedAt: Date.now() - 1000 };
+  const before: StoredBlock = { ...solves, id: "before", startedAt: Date.now() - 60_000 };
+  store({ day: today(), minutes: 30, level: 12, blocks: [before, slow] });
+  reloadCoach();
+  const save = (id: string, endedAt: number) => saveSolve({ ...fixture, id, endedAt, excluded: true });
+  try {
+    expect(calmNow()).toBe("slow");
+    save("slow-1", Date.now());
+    // left out by hand in the set before: it stays nobody's
+    save("slow-2", Date.now() - 30_000);
+    coachProgressChanged();
+    expect(todaysPlan()!.blocks.map((b) => b.done)).toEqual([0, 1]);
+    expect(coachSolves().some((s) => s.id.startsWith("slow-"))).toBe(false);
+  } finally {
+    ["slow-1", "slow-2"].forEach(deleteSolve);
   }
 });
 
