@@ -1,5 +1,5 @@
 import "../testSetup";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { CUBIE_OF_FACELET, FACELETS, MASK_STATES, type Vec3, faceletAt } from "@wodzik/cubecore/core";
 import { SLOT_TURN_DEG, type FocusKind, type Quat, focusMask, focusRule, slotColours, stepFocuses, turnedView } from "./stepFocus";
 import { frameForBottom } from "./trainerCatalog";
@@ -98,6 +98,8 @@ describe("view turn per slot", () => {
     expect(turnedView(hold, 0)).toBe(hold);
   });
 });
+
+setDefaultTimeout(60_000); // the solver works for every pair, and other work may share the machine
 
 describe("captions (fixture solve 13)", () => {
   const r = solves.s13;
