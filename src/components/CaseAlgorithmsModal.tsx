@@ -65,6 +65,9 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
   const indexOf = (id: string) => kase?.algList.findIndex((v) => v.id === id) ?? -1;
   const listed = variants ? variants.rows.filter((r) => showAll || r.count > 0 || r.variant.isDefault || solveUse(indexOf(r.variant.id)) !== null) : [];
   const long = useMemo(() => (kase ? longIn(location.group, location.subgroup, kase) : null), [kase, location.group, location.subgroup]);
+  const rows = longLast(listed, (r) => !!long?.has(r.variant.id) && !r.variant.isDefault);
+  /** The way to the shorter one stands once, at the first that is too long. */
+  const offeredAt = rows.find((r) => long?.has(r.variant.id))?.variant.id;
   const ownWay = solveUse(null);
   const hidden = variants ? variants.rows.length - listed.length : 0;
 
@@ -150,7 +153,7 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
               <p className="text-xs text-gray-500">This case isn't in your Algorithms set.</p>
             ) : (
               <div className="flex flex-col gap-1">
-                {longLast(listed, (r) => !!long?.has(r.variant.id)).map((r) => (
+                {rows.map((r) => (
                   <div key={r.variant.id} className="flex items-center gap-3 px-2.5 py-2 rounded-lg bg-white/[0.03]">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -171,9 +174,11 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
                       {long?.has(r.variant.id) && (
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[15px] text-gray-200">
                           {longText(long.get(r.variant.id)!)}.
-                          <button onClick={() => drill(long.get(r.variant.id)!.instead.id)} className="min-h-8 font-semibold text-white underline underline-offset-4">
-                            Drill {long.get(r.variant.id)!.instead.alg.replace(/[()]/g, "")}
-                          </button>
+                          {r.variant.id === offeredAt && (
+                            <button onClick={() => drill(long.get(r.variant.id)!.instead.id)} className="min-h-8 font-semibold text-white underline underline-offset-4">
+                              Drill {long.get(r.variant.id)!.instead.alg.replace(/[()]/g, "")}
+                            </button>
+                          )}
                         </p>
                       )}
                       {(() => {

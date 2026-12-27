@@ -255,7 +255,7 @@ export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, o
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-2">
-            {longLast(variants, (v) => long.has(v.id)).map((v) => (
+            {longLast(variants, (v) => long.has(v.id) && !v.isDefault).map((v) => (
               <VariantRow
                 key={v.id}
                 variant={v}
@@ -536,7 +536,7 @@ function VariantRow({
             {long && (
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[15px] text-gray-200">
                 {longText(long)}.
-                {!long.instead.isDefault && (
+                {variant.isDefault && (
                   <button onClick={() => onUseShort(long.instead.id)} className="min-h-8 font-semibold text-white underline underline-offset-4">
                     Use {long.instead.alg.replace(/[()]/g, "")}
                   </button>
