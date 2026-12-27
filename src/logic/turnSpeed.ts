@@ -388,6 +388,35 @@ export function readAttempt(a: TrainerAttempt): TurnRuns | null {
   return source && { id: source.id, endedAt: source.endedAt, solve: false, runs: runsOf(source) };
 }
 
+/**
+ * The runs of one solve as plain numbers, to be kept with it (coach/rows): for
+ * asking later how long ONE sequence took, next to the other turns around it.
+ * A run: its stretch's middle, its first turn, then for every turn the turn,
+ * the ms since the one before, and the ms between its two quarters (0: a
+ * quarter turn). Turns are numbers as in crossCoach/crossModel.
+ */
+export type TurnTrace = number[][];
+export const traceOf = (read: TurnRuns | null): TurnTrace => (read?.runs ?? []).map(({ middle, gaps }) => [Math.round(middle), gaps[0].last.move, ...gaps.flatMap((g) => [g.turn.move, Math.round(g.ms), Math.round(g.turn.inner ?? 0)])]);
+/**
+ * What this sequence took in one solve, in middles of the stretch it is in,
+ * a turn: 1 is like the other turns there. So a fast day or another cube is no
+ * change. Null: it did not come up.
+ */
+export function paceIn(trace: TurnTrace, sequence: readonly string[], kind: SlowKind = "sequence"): number | null {
+  const want = parseTokens([...sequence]);
+  const found: number[] = [];
+  for (const [middle, first, ...rest] of trace) {
+    const turns = [{ move: first, ms: 0, inner: 0 }];
+    for (let i = 0; i < rest.length; i += 3) turns.push({ move: rest[i], ms: rest[i + 1], inner: rest[i + 2] });
+    turns.forEach((t, i) => {
+      if (kind === "double") return void (t.move === want.at(-1) && t.inner >= PACKET_MS && found.push(t.inner / middle));
+      if (kind === "turn") return void (i && t.move === want.at(-1) && found.push(t.ms / middle));
+      if (want.length > 1 && want.every((m, k) => turns[i + k]?.move === m)) found.push(turns.slice(i + 1, i + want.length).reduce((a, x) => a + x.ms, 0) / middle / (want.length - 1));
+    });
+  }
+  return found.length ? mean(found) : null;
+}
+
 interface Collected {
   counted: Counted[];
   used: number;

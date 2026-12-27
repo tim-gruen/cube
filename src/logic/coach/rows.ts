@@ -19,6 +19,7 @@ import { isSkip, usable } from "../insights/baselines";
 import type { Mistake, SolveFacts, UnitFacts } from "../insights/types";
 import type { SolveRecord } from "../../types/solve";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
+import { readSolve, traceOf } from "../turnSpeed";
 import { caseInfo } from "./cases";
 import type { CoachRow, LastLayerRow, PairRow, PartTimes, Slip } from "./types";
 
@@ -176,6 +177,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
   const wrong = { undo: 0, pair: 0, alg: 0, auf: 0 };
   for (const m of f.mistakes) wrong[m.kind === "undo" ? "undo" : m.kind === "auf" ? "auf" : m.kind === "alg" || m.kind === "broken" ? "alg" : "pair"] += m.ms;
 
+  const turns = rec.cfop && rec.startRotation !== undefined ? traceOf(readSolve({ ...rec, cfop: rec.cfop, method: "CFOP", isDNF: false })) : [];
   const c = cross[0];
   return {
     id: f.id,
@@ -193,6 +195,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
     slips: slipsOf(f),
     lastAuf: Math.min(parts.auf, pll[0]?.auf?.post?.costMs ?? 0),
     rotation: f.rotation ? { ms: f.rotation.list.reduce((a, r) => a + r.ms, 0), n: f.rotation.list.length } : null,
+    ...(turns.length && { turns }),
     planMs: typeof rec.planMs === "number" && rec.planMs > 0 ? rec.planMs : null,
   };
 }

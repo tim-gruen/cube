@@ -1,12 +1,13 @@
 /**
  * Did it help? For what was practised: the timed solves before the first
  * block against those after it, on exactly the seconds the block was meant to
- * shorten. And once a week: which parts moved. What to do next is the plan's
- * to say, not said a second time here.
+ * shorten (coach/measure). And once a week: which parts moved. What to do next
+ * is the plan's to say, not said a second time here.
  *
- * A difference the noise explains is called that (95 % interval of Welch's
- * comparison around zero). It never says a block CAUSED a change: solves get
- * faster anyway, so the rest of the solve is named beside it.
+ * Three answers, not two: it changed; it did not, as far as a change worth
+ * having goes; or it is too close to tell. Only the second is "no change". It
+ * never says a block CAUSED a change: solves get faster anyway, so the rest of
+ * the solve is named beside it.
  *
  * Pure.
  */
@@ -14,15 +15,20 @@
 import { type Change, change, holm, mean, winsor } from "./stats";
 import { pastOf } from "./kept";
 import { isPassed } from "./progress";
+import { type Measure, type What, WORTH, WORTH_HAVING, isCase, measureOf } from "./measure";
+import { type PracticeRef, howOf } from "../practice/howTo";
 import { slotNames } from "./rows";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { GAP_TARGETS } from "../insights/gapTargets";
 import { type Gap, targetParts } from "./goal";
-import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
+import { type CoachRow, PARTS, isSolves, type PartId, type SkillId, type StoredBlock, type StoredPlan } from "./types";
 
 /** Solves needed on each side that say something about it: a case comes up in few of them. */
 export const MIN_SIDE = 15;
+/** Of one case: fewer say as little, but there will not be more of them, and the interval knows how few they are. */
+const MIN_CASE = 6;
+const leastOf = (skill: SkillId) => (isCase(skill) ? MIN_CASE : MIN_SIDE);
 /**
  * And before anything is compared: evenings with it, and solves since. One
  * evening is one mood; whoever reads "enough" after it believes neither that
@@ -34,50 +40,9 @@ const NEW_DAYS = 7;
 const SIDE = 100;
 const DAY = 86_400_000;
 
-/** The seconds of a solve a skill is about; null: this solve says nothing about it. */
-export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"] = (p) => p.slot): (r: CoachRow) => number | null {
-  if (skill === "cross") return (r) => r.parts.cross;
-  if (skill === "first-pair") return (r) => (r.pairs[0]?.ok ? r.pairs[0].look : null);
-  if (skill === "two-pairs") return (r) => (r.pairs[1]?.ok ? r.pairs[1].look : null);
-  if (skill === "lookahead") return (r) => r.parts.f2l_wait;
-  if (skill === "slots:all" || skill === "slots:moves" || skill === "f2l-cases") return (r) => r.parts.f2l_turn;
-  if (skill.startsWith("slots:")) {
-    const slots = skill.slice(6).split("+");
-    return (r) => {
-      const ps = r.pairs.filter((p) => p.ok && slots.includes(slotOf(p) ?? ""));
-      return ps.length === slots.length ? ps.reduce((a, p) => a + p.look + p.pause + p.turn, 0) : null;
-    };
-  }
-  if (skill === "recog:oll") return (r) => (r.oll.ok ? r.oll.look : null);
-  if (skill === "recog:pll" || skill === "ll-flow:pll") return (r) => (r.pll.ok ? r.pll.look : null);
-  if (skill === "ll-flow") return (r) => (r.oll.ok ? r.oll.look : null);
-  if (skill.startsWith("drill:") || skill.startsWith("learn:")) {
-    const [, kind, ...rest] = skill.split(":");
-    const name = rest.join(":");
-    if (kind === "f2l") return (r) => r.pairs.filter((p) => p.ok && p.case === `f2l:${name}`).map((p) => p.look + p.pause + p.turn)[0] ?? null;
-    const k = kind as "oll" | "pll";
-    return (r) => (r[k].ok && r[k].case === name ? r[k].look + r[k].exec : null);
-  }
-  if (skill === "last-turn") return (r) => (r.pll.ok ? r.lastAuf : null);
-  // where such turns are: the turning of the whole solve, no single part of it
-  if (skill.startsWith("turns:")) return (r) => r.parts.f2l_turn + r.parts.oll_exec + r.parts.pll_exec;
-  if (skill.startsWith("alike:")) {
-    // what went wrong whenever one of them came up
-    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
-    const names = rest.join(":").split("+").filter(Boolean);
-    return (r) => (r[k].case !== null && (!names.length || names.includes(r[k].case)) ? r.wrongIn[k] : null);
-  }
-  if (skill.startsWith("fix:")) {
-    // what went wrong whenever the case came up
-    const [, k, ...rest] = skill.split(":") as [string, "oll" | "pll" | "f2l", ...string[]];
-    const name = rest.join(":");
-    // (which F2L pair a mistake was in is not kept: what the case took, all in all)
-    if (k === "f2l") return measureOf(`drill:f2l:${name}`);
-    return (r) => (r[k]?.case === name ? r.wrongIn[k] : null);
-  }
-  if (skill === "clean") return (r) => r.parts.mistakes;
-  return (r) => r.ms;
-}
+/** Better or worse is said only when luck does that once in fifty: made-up solvers whose fault stayed were told "faster" by 5 of 100 at 0.05, solves of one evening being alike (docs/coach/07-simulated-learners.md, "Third round"). */
+const CLAIM = 0.02;
+const better = (c: Change | null): boolean => !!c && c.diff < 0 && c.p < CLAIM;
 
 const SKILL_NAME: Record<string, string> = {
   cross: "Cross",
@@ -110,6 +75,8 @@ export function skillName(skill: SkillId): string {
 
 export interface Practised {
   skill: SkillId;
+  /** Which of its weaknesses the blocks were for, most of them: that is what is measured. */
+  how?: PracticeRef | null;
   name: string;
   /** Epoch ms of the first block, and of the last one's start. */
   since: number;
@@ -123,7 +90,7 @@ export interface Practised {
   /** Days with a block of it, blocks passed. */
   days: number;
   passed: number;
-  /** ms before and after; null: not enough solves on a side. */
+  /** Before and after, in the unit of its measure, mostly ms; null: not enough solves on a side. */
   before: number | null;
   after: number | null;
   nBefore: number;
@@ -132,11 +99,13 @@ export interface Practised {
   verdict: "faster" | "slower" | "noise" | "wait";
   /** While waiting for more: solves still to do, once there are evenings enough; "week": slower at first, as it has to be. */
   waits?: number | "week";
+  /** The same for a single case, once there are solves enough: times it still has to come up. */
+  comes?: number;
   /** How the rest of the solve changed meanwhile, ms. */
   restMs: number | null;
   /** Tried again some days after the last practice, with nothing before it that day (coach/kept). */
   test?: { done: number; passed: number; ok: boolean; days: number };
-  /** Practised on STUCK.days with STUCK.solves since, and still no clear change for the better. */
+  /** Practised on STUCK.days with STUCK.solves since, and a change worth having would have shown by now. Not: we cannot tell. */
   stuck?: boolean;
   /** The part got better, but over FLAT solves since the solve as a whole did not. */
   flat?: boolean;
@@ -146,8 +115,8 @@ export interface Practised {
 export const CHECK_DAYS = 3;
 
 /** `before`, `during`, `later`: ms of the solves before it was practised, while it was, and from CHECK_DAYS after on. */
-export function holds(before: readonly number[], during: readonly number[], later: readonly number[]): "held" | "slipped" | "open" {
-  if (later.length < MIN_SIDE) return "open";
+export function holds(before: readonly number[], during: readonly number[], later: readonly number[], least = MIN_SIDE): "held" | "slipped" | "open" {
+  if (later.length < least) return "open";
   const lost = change(during, later);
   const gain = mean(before) - mean(during);
   if (lost && lost.lo > 0 && lost.diff > gain / 2) return "slipped";
@@ -161,14 +130,28 @@ const FLAT = 300;
 /** From here on a change worth having would show: another exercise, not the same once more. Ours; see coach/plan. */
 export const STUCK = { days: 4, solves: 60 };
 
+/** What most of these blocks were for, as far as it is measured apart, the newest of equals; the steps made smaller are for the same. */
+function mostly(blocks: readonly StoredBlock[]): PracticeRef | null {
+  const by = new Map<string, { how: PracticeRef; n: number }>();
+  for (const b of [...blocks].sort((x, y) => y.startedAt! - x.startedAt!)) {
+    const how = howOf(b);
+    if (!how || how.easier) continue;
+    const { what } = measureOf(b.skill, how);
+    const key = what ? [what, how.slots, how.pair, how.sequence, how.turns].join("|") : "";
+    by.set(key, { how, n: (by.get(key)?.n ?? 0) + 1 });
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n)[0]?.how ?? null;
+}
+
 /** What was practised, the newest first. `rows`: newest first. */
 export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[], now = Date.now()): Practised[] {
   const slotOf = slotNames(rows).of;
-  const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number; untimed: boolean }>();
+  const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number; untimed: boolean; blocks: StoredBlock[] }>();
   for (const p of plans)
     for (const b of p.blocks) {
       if (b.startedAt === null || b.done === 0 || b.test || isSolves(b.skill)) continue;
-      const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0, untimed: false };
+      const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0, untimed: false, blocks: [] };
+      x.blocks.push(b);
       x.since = Math.min(x.since, b.startedAt);
       x.last = Math.max(x.last, b.startedAt);
       x.days.add(p.day);
@@ -184,27 +167,32 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const p = past.get(skill);
       const since = rows.filter((r) => r.at >= x.since);
       const whole = (rs: readonly CoachRow[]) => winsor(rs.slice(0, SIDE).map((r) => r.ms));
-      const m = measureOf(skill, slotOf);
-      const take = (rs: readonly CoachRow[]) => rs.flatMap((r) => (m(r) === null ? [] : [{ v: m(r)!, rest: r.ms - m(r)! }])).slice(0, SIDE);
+      const how = mostly(x.blocks);
+      const { of, unit } = measureOf(skill, how, slotOf);
+      const inMs = unit === "ms" || unit === "gap";
+      const least = leastOf(skill);
+      const take = (rs: readonly CoachRow[]) => rs.flatMap((r) => { const v = of(r); return v === null ? [] : [{ v, rest: r.ms - v }]; }).slice(0, SIDE);
       const after = take(rows.filter((r) => r.at >= x.since));
       const before = take(rows.filter((r) => r.at < x.since));
       const a = winsor(before.map((y) => y.v));
       const b = winsor(after.map((y) => y.v));
-      const missing = Math.max(COMPARE.solves - since.length, MIN_SIDE - b.length, 0);
+      const comes = isCase(skill) && since.length >= COMPARE.solves ? Math.max(least - b.length, 0) : 0;
+      const missing = comes || Math.max(COMPARE.solves - since.length, isCase(skill) ? 0 : least - b.length, 0);
       const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
-      const enough = a.length >= MIN_SIDE && x.days.size >= COMPARE.days && !missing && !early;
+      const enough = a.length >= least && x.days.size >= COMPARE.days && !missing && !early;
       const c = enough ? change(a, b) : null;
       const from = x.last + CHECK_DAYS * DAY;
       const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
       const during = part(rows.filter((r) => r.at >= x.since && r.at < from));
-      const gained = enough && a.length >= MIN_SIDE && during.length >= MIN_SIDE && (change(a, during)?.hi ?? 0) < 0;
+      const gained = enough && during.length >= least && better(change(a, during));
       const after3 = now >= from && gained ? part(rows.filter((r) => r.at >= from)) : null;
       return {
         skill,
+        how,
         name: skillName(skill),
         since: x.since,
         last: x.last,
-        later: after3 && { n: after3.length, ms: after3.length ? mean(after3) : null, days: Math.floor((now - x.last) / DAY), verdict: holds(a, during, after3) },
+        later: after3 && { n: after3.length, ms: after3.length ? mean(after3) : null, days: Math.floor((now - x.last) / DAY), verdict: holds(a, during, after3, least) },
         days: x.days.size,
         passed: x.passed,
         before: a.length ? mean(a) : null,
@@ -212,12 +200,12 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         nBefore: a.length,
         nAfter: b.length,
         change: c,
-        ...(!enough && (early ? { waits: "week" as const } : missing && x.days.size >= COMPARE.days ? { waits: missing } : {})),
-        verdict: !c ? "wait" : c.hi < 0 ? "faster" : c.lo > 0 ? "slower" : "noise",
+        ...(!enough && (early ? { waits: "week" as const } : missing && x.days.size >= COMPARE.days ? (comes ? { comes } : { waits: missing }) : {})),
+        verdict: !c ? "wait" : better(c) ? "faster" : c.diff > 0 && c.p < CLAIM ? "slower" : "noise",
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
-        ...(c && c.hi < 0 && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
-        ...(c && c.hi >= 0 && x.days.size >= STUCK.days && b.length >= STUCK.solves && { stuck: true }),
-        restMs: enough ? mean(winsor(after.map((y) => y.rest))) - mean(winsor(before.map((y) => y.rest))) : null,
+        ...(better(c) && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
+        ...(c && !better(c) && c.lo > -WORTH_HAVING[unit] && x.days.size >= STUCK.days && since.length >= STUCK.solves && { stuck: true }),
+        restMs: enough && inMs ? mean(winsor(after.map((y) => y.rest))) - mean(winsor(before.map((y) => y.rest))) : null,
       };
     });
 }
@@ -233,7 +221,7 @@ const ABOUT: Record<string, [topic: string, what: string]> = {
   cross: ["the cross", "it"],
   "first-pair": ["the first pair", "the wait"],
   "two-pairs": ["the second pair", "the wait"],
-  lookahead: ["finding the next pair", "the waiting in F2L"],
+  lookahead: ["finding the next pair", "the waiting between pairs"],
   "slots:all": ["turning in F2L", "it"],
   "slots:moves": ["fewer turns in F2L", "the turning"],
   "recog:oll": ["seeing the OLL", "it"],
@@ -243,13 +231,41 @@ const ABOUT: Record<string, [topic: string, what: string]> = {
   clean: ["fewer mistakes", "what they cost you"],
   "last-turn": ["the last turn", "the wait"],
 };
+const pairsOf = (how?: PracticeRef | null) => `${(how?.slots ?? []).map((s) => skillName(`slots:${s}`).replace(/ slot$/, "").toLowerCase()).join(" and ")} pair`;
+const NTH = ["", "first", "second", "third", "last"];
+/** The same where one of its weaknesses is measured (coach/measure): topic, what in the sentence about the topic, and the whole of it standing alone. */
+const NARROW: Record<What, (p: Pick<Practised, "how" | "name">) => [topic: string, what: string, alone: string]> = {
+  "cross-turns": () => ["the cross", "it", "your cross"],
+  "f2l-turns": () => ["fewer turns in F2L", "it", "your F2L"],
+  "cross-mistakes": () => ["fewer mistakes in the cross", "what they cost you", "what mistakes in the cross cost you"],
+  "f2l-mistakes": () => ["fewer mistakes in F2L", "what they cost you", "what mistakes in F2L cost you"],
+  "top-mistakes": () => ["the top before OLL and PLL", "turning it back and forth", "turning the top back and forth"],
+  "slot-wait": (p) => [`finding the ${pairsOf(p.how)}`, "the wait before it", `the wait before the ${pairsOf(p.how)}`],
+  "pair-wait": (p) => [`the ${NTH[p.how?.pair ?? 0]} pair`, "the wait", `the wait before the ${NTH[p.how?.pair ?? 0]} pair`],
+  inside: () => ["pairs without a stop", "the stopping inside them", "the stopping inside your pairs"],
+  pace: (p) => [inner(p.name), "", ""],
+};
+type Said = Pick<Practised, "skill" | "how" | "name">;
+const measured = (p: Said): Measure => measureOf(p.skill, p.how);
 /** For the middle of a sentence: "the first pair". */
 export const topicOf = (skill: SkillId): string => ABOUT[skill]?.[0] ?? inner(skillName(skill));
 /** One wait, stored over the turn allowance: said as the gap between two turns, as everywhere. */
-const asGap = (skill: SkillId, ms: number) => (["first-pair", "two-pairs", "recog:oll", "recog:pll", "ll-flow", "ll-flow:pll", "last-turn"].includes(skill) ? ms + TURN_ALLOWANCE_MS : ms);
+const asGap = (m: Measure, ms: number) => (m.unit === "gap" ? ms + TURN_ALLOWANCE_MS : ms);
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 /** Tenths, and hundredths where tenths would say the same twice. */
 const pairOf = (a: number, b: number): [string, string] => (s1(a) === s1(b) ? [(a / 1000).toFixed(2), (b / 1000).toFixed(2)] : [s1(a), s1(b)]);
+/** Two values of a measure, and what they are of. */
+function valuesOf(p: Said, a: number, b: number): [string, string, unit: string] {
+  const m = measured(p);
+  if (m.unit === "turns") return [a.toFixed(1), b.toFixed(1), "turns"];
+  return [...pairOf(asGap(m, a), asGap(m, b)), "s"];
+}
+const oneOf = (p: Said, x: number) => (measured(p).unit === "turns" ? `${x.toFixed(1)} turns` : `${s1(asGap(measured(p), x))} s`);
+/** A slow sequence is measured against the turns around it. */
+function paceWords(x: number): string {
+  const pct = Math.round((x - 1) * 100);
+  return pct >= 3 ? `${pct} % longer than your others` : pct <= -3 ? `${-pct} % less than your others` : "as long as your others";
+}
 function spanWords(days: number): string {
   if (days <= 1) return "One day";
   if (days < 7) return `${days} days`;
@@ -260,23 +276,29 @@ const testText = (t: NonNullable<Practised["test"]>) => ` Tested after ${t.days}
 /** "Two weeks on the first pair: the wait went from 0.9 to 0.6 s.", whether it held, and whether it is kept. */
 export const weeksText = (p: Practised): string => weeks(p) + (p.test ? testText(p.test) : "");
 function weeks(p: Practised): string {
-  const [topic, what] = ABOUT[p.skill] ?? [inner(p.name), "it"];
+  const m = measured(p);
+  const least = leastOf(p.skill);
+  const [topic, what] = m.what ? NARROW[m.what](p) : (ABOUT[p.skill] ?? [inner(p.name), "it"]);
   const head = `${spanWords(Math.max(1, Math.round((p.last - p.since) / DAY) + 1))} on ${topic}: `;
   if (p.verdict === "wait") {
-    if (p.nBefore < MIN_SIDE) return `${head}there are not enough solves from before to compare with.`;
+    if (p.nBefore < least) return `${head}${isCase(p.skill) ? "it came up too rarely before to compare with" : "there are not enough solves from before to compare with"}.`;
     const day = `Day ${p.days} on ${topic}. `;
     if (p.waits === "week") return `${day}It is slow at first, and meant to be. I compare after a week.`;
     if (p.waits) return `${day}I compare after ${p.waits} more timed ${p.waits === 1 ? "solve" : "solves"}.`;
+    if (p.comes) return `${day}It has to come up ${timesWords(p.comes)} in your solves before I can compare.`;
     return `${day}I compare after three evenings.`;
   }
-  const [a, b] = pairOf(asGap(p.skill, p.before!), asGap(p.skill, p.after!));
-  const main = p.verdict === "noise" ? `${what} was ${a} s and is ${b} s. No clear change yet.` : `${what} went from ${a} to ${b} s.`;
+  const [a, b, unit] = valuesOf(p, p.before!, p.after!);
+  const open = p.verdict !== "noise" ? "" : p.stuck ? " No clear change yet." : " That is too close to tell yet.";
+  const main = m.unit === "pace" ? `its slow turns took ${paceWords(p.before!)}. Now they take ${paceWords(p.after!)}.${open}` : open ? `${what} was ${a} ${unit} and is ${b} ${unit}.${open}` : `${what} went from ${a} to ${b} ${unit}.`;
   const l = p.later;
   if (!l) return head + main;
   if (l.verdict === "held") return `${head}${main} ${l.days} days after the last drill it still holds.`;
-  if (l.verdict === "slipped") return `${head}${main} Without the drill it went back to ${s1(asGap(p.skill, l.ms!))} s.`;
-  return l.n < MIN_SIDE ? `${head}${main} ${MIN_SIDE - l.n} more timed ${MIN_SIDE - l.n === 1 ? "solve" : "solves"} show whether it holds without the drill.` : head + main;
+  if (l.verdict === "slipped") return `${head}${main} Without the drill ${m.unit === "pace" ? `they take ${paceWords(l.ms!)} again` : `it went back to ${oneOf(p, l.ms!)}`}.`;
+  if (l.n >= least) return head + main;
+  return `${head}${main} ${isCase(p.skill) ? `It has to come up ${timesWords(least - l.n)}` : `${least - l.n} more timed ${least - l.n === 1 ? "solve" : "solves"}`} ${isCase(p.skill) ? "to show" : "show"} whether it holds without the drill.`;
 }
+const timesWords = (n: number) => (n === 1 ? "once more" : `${n} more times`);
 const inner = (s: string) => (/^[A-Z][a-z]/.test(s) ? `the ${s[0].toLowerCase()}${s.slice(1)}` : s);
 
 /** What the goal has there, as `Practised.after` counts it; null: nothing to compare with. */
@@ -284,28 +306,31 @@ function goalOf(skill: SkillId, level: Level): number | null {
   if (skill === "first-pair") return GAP_TARGETS[level].first - TURN_ALLOWANCE_MS;
   if (skill === "two-pairs") return GAP_TARGETS[level].pair - TURN_ALLOWANCE_MS;
   const P = targetParts(LEVEL_PARTS[level]);
-  const part = ({ cross: "cross", lookahead: "f2l_wait", "slots:all": "f2l_turn", "slots:moves": "f2l_turn", "recog:oll": "oll_recog", "recog:pll": "pll_recog", "ll-flow": "oll_recog", "ll-flow:pll": "pll_recog" } as Partial<Record<string, PartId>>)[skill];
+  const part = ({ cross: "cross", "slots:all": "f2l_turn", "slots:moves": "f2l_turn", "recog:oll": "oll_recog", "recog:pll": "pll_recog", "ll-flow": "oll_recog", "ll-flow:pll": "pll_recog" } as Partial<Record<string, PartId>>)[skill];
   return part ? P[part] : null;
 }
 /** A success is told for this long after its last practice. */
 const TOLD_DAYS = 21;
 /** The largest change that practice was followed by and that is no luck; null: none (yet), or it is gone again. */
 export const bestChange = (all: readonly Practised[], now = Date.now()): Practised | null =>
-  all.filter((p) => p.verdict === "faster" && p.later?.verdict !== "slipped" && now - p.last <= TOLD_DAYS * DAY).sort((a, b) => a.change!.diff - b.change!.diff)[0] ?? null;
+  all.filter((p) => p.verdict === "faster" && p.later?.verdict !== "slipped" && now - p.last <= TOLD_DAYS * DAY).sort((a, b) => a.change!.diff * WORTH[measured(a).unit] - b.change!.diff * WORTH[measured(b).unit])[0] ?? null;
 const STAGE: Partial<Record<string, string>> = { cross: "cross", "first-pair": "f2l", "two-pairs": "f2l", lookahead: "f2l", "slots:all": "f2l", "slots:moves": "f2l", "recog:oll": "oll", "recog:pll": "pll" };
 /** "The wait before the first pair is down from 1.8 to 0.8 s. That is enough for sub-12." The second only where the chart above it says so too: its stage is not over the goal. */
 export function changeText(p: Practised, level: Level, gap: Pick<Gap, "stages"> | null): string {
   const inGoal = (gap?.stages.find((s) => s.id === STAGE[p.skill])?.overMs ?? Infinity) < 50;
-  const [a, b] = pairOf(asGap(p.skill, p.before!), asGap(p.skill, p.after!));
-  const goal = goalOf(p.skill, level);
-  return `${NUMBER[p.skill] ? cap(NUMBER[p.skill]!) : cap(inner(p.name))} is down from ${a} to ${b} s.${goal !== null && p.after! <= goal * 1.1 && inGoal ? ` That is enough for sub-${level}.` : ""}`;
+  const m = measured(p);
+  if (m.unit === "pace") return `${p.name}: the slow turns took ${paceWords(p.before!)}. Now they take ${paceWords(p.after!)}.`;
+  const [a, b, unit] = valuesOf(p, p.before!, p.after!);
+  const goal = m.what ? null : goalOf(p.skill, level);
+  const alone = m.what ? NARROW[m.what](p)[2] : (NUMBER[p.skill] ?? inner(p.name));
+  return `${cap(alone)} is down from ${a} to ${b} ${unit}.${goal !== null && p.after! <= goal * 1.1 && inGoal ? ` That is enough for sub-${level}.` : ""}`;
 }
 /** What a skill is measured by in a solve, as the subject of a sentence. */
 const NUMBER: Partial<Record<string, string>> = {
   cross: "your cross",
   "first-pair": "the wait before the first pair",
   "two-pairs": "the wait before the second pair",
-  lookahead: "all the waiting in F2L",
+  lookahead: "all the waiting between pairs",
   "recog:oll": "the time to see the OLL",
   "recog:pll": "the time to see the PLL",
   "ll-flow": "the time to see the OLL",
@@ -317,8 +342,8 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function numbersText(skill: SkillId, today: readonly CoachRow[], before: readonly CoachRow[]): string {
   const m = measureOf(skill);
   const avg = (rs: readonly CoachRow[], least: number) => {
-    const xs = rs.flatMap((r) => m(r) ?? []);
-    return xs.length >= least ? s1(asGap(skill, mean(winsor(xs)))) : null;
+    const xs = rs.flatMap((r) => m.of(r) ?? []);
+    return xs.length >= least ? s1(asGap(m, mean(winsor(xs)))) : null;
   };
   const now = avg(today, 8);
   const was = avg(before, 20);

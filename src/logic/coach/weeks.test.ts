@@ -105,12 +105,24 @@ test("two weeks in one sentence, and whether it held", () => {
   const p: Practised = { skill: "recog:pll", name: "Seeing the PLL", since: now - DAY, last: now - DAY, later: null, days: 1, passed: 1, before: 900, after: 850, nBefore: 40, nAfter: 9, change: null, verdict: "wait", restMs: null };
   expect(weeksText(p)).toBe("Day 1 on seeing the PLL. I compare after three evenings.");
   expect(weeksText({ ...p, days: 3, waits: 12 })).toBe("Day 3 on seeing the PLL. I compare after 12 more timed solves.");
-  expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. No clear change yet.");
+  expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. That is too close to tell yet.");
+  // "no change" only where one worth having would have shown
+  expect(weeksText({ ...p, verdict: "noise", stuck: true })).toBe("One day on seeing the PLL: it was 1.2 s and is 1.1 s. No clear change yet.");
+  // a single case waits for itself, not for solves
+  expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", days: 5, comes: 2 })).toBe("Day 5 on T perm. It has to come up 2 more times in your solves before I can compare.");
+  // what the drill was for is what is told
+  const did = { ...p, verdict: "faster" as const, last: now + 12 * DAY };
+  expect(weeksText({ ...did, skill: "slots:moves", how: { id: "pair-stop" }, before: 1560, after: 780 })).toBe("Two weeks on pairs without a stop: the stopping inside them went from 1.6 to 0.8 s.");
+  expect(weeksText({ ...did, skill: "cross", how: { id: "cross-moves" }, before: 10.4, after: 8.9 })).toBe("Two weeks on the cross: it went from 10.4 to 8.9 turns.");
+  expect(weeksText({ ...did, skill: "lookahead", how: { id: "slot-unseen", slots: ["BL"] }, before: 1050, after: 450 })).toBe("Two weeks on finding the back left pair: the wait before it went from 1.4 to 0.8 s.");
+  const slow = { ...did, skill: "turns:R U R'", name: "Turning, after R U R'", how: { id: "slow-turns", sequence: ["U", "R'"] }, before: 1.41, after: 1.01 } as Practised;
+  expect(weeksText(slow)).toBe("Two weeks on the turning, after R U R': its slow turns took 41 % longer than your others. Now they take as long as your others.");
+  expect(changeText(slow, 12, null)).toBe("Turning, after R U R': the slow turns took 41 % longer than your others. Now they take as long as your others.");
 });
 
 test("no comparison before three evenings and sixty solves, and no rise while finding pairs is new", () => {
   const now = Date.parse(TODAY);
-  const solve = (daysAgo: number, k: number, wait: number) => ({ id: `${daysAgo}-${k}`, at: now - daysAgo * DAY + k * 60_000, ms: 15_000, parts: { f2l_wait: wait + 80 * Math.sin(k * 7 + daysAgo) }, pairs: [] }) as unknown as CoachRow;
+  const solve = (daysAgo: number, k: number, wait: number) => ({ id: `${daysAgo}-${k}`, at: now - daysAgo * DAY + k * 60_000, ms: 15_000, pairs: [0, 1, 1, 1].map((n) => ({ ok: true, look: (n * (wait + 80 * Math.sin(k * 7 + daysAgo))) / 3 })) }) as unknown as CoachRow;
   const rowsOf = (from: number, to: number, each: number, wait: number) => Array.from({ length: from - to + 1 }, (_, i) => Array.from({ length: each }, (_, k) => solve(from - i, k + 1, wait))).flat();
   const at = (days: number, each: number, wait: number, step: "find" | "beat") => {
     const plans = run("lookahead", days, 1).map((p) => ({ ...p, blocks: p.blocks.map((b) => ({ ...b, spec: { type: "lookahead" as const, step } })) }));

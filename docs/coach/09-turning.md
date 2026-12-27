@@ -107,9 +107,9 @@ It is drawn as the solve line: turning solid, waiting an empty gap. The cube doe
 
 ## The one thing to improve
 
-**Judge the drill by the turns it trained.** Not a better detector, no gyroscope, no new exercise.
+**Done: the drill is judged by the turns it trained** (`coach/measure`, `turnSpeed` `paceIn`; the numbers are in [07-simulated-learners.md](07-simulated-learners.md), "Third round"). A cured sequence is now seen in all made-up solvers after two weeks, and "stuck" is said only when a gain of 15 % can be ruled out. Open: "Try another finger", once, when nothing changed. What follows is why.
 
-After "R' F" was practised, `coach/review.ts` (`measureOf`, `turns:`) compares the turning of the *whole* solve before and after. That number is far too coarse. Made-up solvers with one sequence 60 % too slow, who then lose the fault **completely**, 20 histories each (200 solves before, a plain two-sided 5 % test):
+After "R' F" was practised, `coach/review.ts` compared the turning of the *whole* solve before and after. That number is far too coarse. Made-up solvers with one sequence 60 % too slow, who then lose the fault **completely**, 20 histories each (200 solves before, a plain two-sided 5 % test):
 
 | Sequence | Won a solve | Whole turning shows it, 30 / 60 solves after | The sequence itself, 30 / 60 |
 |---|---|---|---|
@@ -119,7 +119,7 @@ After "R' F" was practised, `coach/review.ts` (`measureOf`, `turns:`) compares t
 
 With nothing changed, the whole turning "showed" a gain in 1 and 3 of 20. The spread of the whole turning in these solvers is 0.85 s from solve to solve; real hands may differ, and a real gain is smaller than all of it.
 
-So today a drill that worked is mostly told "no clear change", and after 4 days and 60 solves counts as stuck. The finding itself also stays for long: it reads the 500 newest solves, and its newer half (250) has to be mostly good before it falls silent, well over 100 solves later (from the code, not run).
+So a drill that worked was mostly told "no clear change", and after 4 days and 60 solves counted as stuck. The finding itself also stays for long: it reads the 500 newest solves, and its newer half (250) has to be mostly good before it falls silent, well over 100 solves later (from the code, not run).
 
 - **Change:** for `turns:`, compare that sequence's time *against the other turns of the same algorithm*, before and after, as `turnSpeed` already measures it. One sentence: "R' F took 0.31 s before, 0.22 s now. That is like your other turns." Better: stop the drill. No change after four days: say "Try another finger", once, then leave it alone.
 - **Take away for it:** the whole-turning comparison for this drill, and "stuck" from it.

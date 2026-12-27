@@ -6,7 +6,7 @@ We have no solves of real people over time, so nobody could say whether followin
 - `src/testing/learner.ts`: the skills get better with fitting practice, and fade without it
 - `src/testing/coachRun.ts`: solves in, plan out, practise it, repeat, with the app's own code
 - `bun scripts/coach-real.ts`: the solvers next to published numbers
-- `bun scripts/coach-check.ts names | calm | plans [plain | other]`: is a weakness named, what is said without one, does the plan pay. `bun scripts/coach-sim.ts`: does the plan let go. The same seed gives the same result.
+- `bun scripts/coach-check.ts names | calm | plans | cured [plain | other]`: is a weakness named, what is said without one, does the plan pay, does the review see a cure. `bun scripts/coach-sim.ts`: does the plan let go. The same seed gives the same result.
 - **What holds now is in "Second round: diagnosis".** "Results" are the numbers of the first round, for comparison. They were made with an older coach and the scripts of commit `7862368`.
 
 ## How real the solver is
@@ -305,6 +305,57 @@ The plan was changed: one algorithm takes five minutes at most and never the day
 - "Before" is measured with the simulator's fix (the easier steps of the lookahead drill were not practised in it), so it differs a little from the table above.
 
 This lead comes from a simulator whose learners share the coach's idea of what a drill trains. It says nothing yet about people.
+
+## Third round: does the review see a cure?
+
+`coach/review` compares the timed solves before and after a subject was practised. The critic found that it judged the turning drill by the turning of the whole solve and called a drill that had worked "stuck". So: one fault for every kind of subject the plan can choose (`testing/cured`), practised on five evenings a week with 8 to 15 solves each, 100 solves before (400 for a single PLL). After the first evening the fault is gone, half gone, or as before.
+
+40 solvers of each kind, `plain` and `other` (held back) taken together, in percent. Three numbers are 1 / 2 / 4 weeks. `bun scripts/coach-check.ts cured [plain | other]` gives each kind alone.
+
+| Fault practised | Cured: "better" before the change | Cured: "better" now | of these at 2 weeks, plain and other | Half cured: "better" now | Not cured: "better" now | "Stuck" at 2 weeks though cured | though half cured |
+|---|---|---|---|---|---|---|---|
+| stops in the cross | 28 / 83 / 86 | 27 / 75 / 76 | 90, 60 | 4 / 17 / 23 | 0 / 2 / 0 | 18 → 2 | 69 → 7 |
+| too many turns in the cross | 26 / 93 / 92 | 37 / 100 / 100 | 100, 100 | 32 / 100 / 98 | 3 / 2 / 2 | 8 → 0 | 50 → 0 |
+| wait before the first pair | 36 / 100 / 100 | 34 / 99 / 99 | 100, 98 | 18 / 59 / 61 | 3 / 5 / 4 | 0 → 0 | 30 → 0 |
+| the same, one corner first | 19 / 64 / 62 | 34 / 99 / 99 | 100, 98 | 18 / 59 / 61 | 3 / 5 / 4 | 37 → 0 | 79 → 0 |
+| wait before the second pair | 37 / 100 / 99 | 36 / 99 / 95 | 100, 98 | 17 / 59 / 66 | 2 / 4 / 2 | 0 → 0 | 30 → 7 |
+| waits before all pairs | 29 / 86 / 83 | 32 / 97 / 95 | 100, 93 | 12 / 54 / 59 | 2 / 3 / 6 | 16 → 0 | 47 → 2 |
+| wait before one slot | 24 / 74 / 73 | 33 / 97 / 95 | 100, 93 | 16 / 47 / 52 | 2 / 3 / 2 | 27 → 0 | 60 → 2 |
+| one slot slow | 33 / 93 / 93 | 30 / 92 / 87 | 98, 85 | 9 / 40 / 39 | 0 / 3 / 3 | 8 → 0 | 52 → 14 |
+| both back slots slow | 32 / 92 / 97 | 30 / 89 / 95 | 95, 83 | 12 / 37 / 41 | 0 / 7 / 3 | 8 → 0 | 49 → 3 |
+| stops inside pairs | 2 / 6 / 9 | 31 / 88 / 90 | 100, 75 | 17 / 34 / 42 | 2 / 7 / 2 | 96 → 0 | 99 → 4 |
+| stops before the last turns | 20 / 68 / 62 | 33 / 97 / 100 | 100, 93 | 14 / 58 / 59 | 4 / 7 / 3 | 33 → 0 | 94 → 4 |
+| too many turns in F2L | 33 / 97 / 93 | 35 / 97 / 99 | 93, 100 | 9 / 43 / 44 | 0 / 3 / 0 | 4 → 2 | 58 → 2 |
+| slow turning in F2L | 37 / 97 / 99 | 37 / 97 / 98 | 93, 100 | 12 / 52 / 56 | 0 / 2 / 0 | 4 → 0 | 33 → 10 |
+| seeing the OLL late | 33 / 95 / 95 | 32 / 90 / 90 | 100, 80 | 13 / 54 / 53 | 4 / 3 / 4 | 5 → 2 | 40 → 6 |
+| seeing the PLL late | 33 / 89 / 88 | 31 / 80 / 84 | 100, 60 | 13 / 36 / 45 | 0 / 3 / 3 | 12 → 3 | 53 → 13 |
+| mistakes | 37 / 100 / 100 | 37 / 100 / 100 | 100, 100 | 20 / 68 / 77 | 0 / 2 / 2 | 0 → 0 | 20 → 2 |
+| turns taken back in F2L | 4 / 4 / 4 | 33 / 100 / 99 | 100, 100 | 15 / 54 / 57 | 2 / 3 / 2 | 97 → 0 | 99 → 14 |
+| wait before the last turn | 37 / 100 / 100 | 37 / 100 / 100 | 100, 100 | 15 / 69 / 69 | 2 / 2 / 5 | 0 → 0 | 20 → 17 |
+| one PLL slow | 0 / 0 / 8 | 4 / 39 / 74 | 45, 33 | 0 / 15 / 33 | 0 / 7 / 4 | 0 → 0 | 0 → 2 |
+| one PLL goes wrong | 0 / 0 / 31 | 8 / 68 / 94 | 80, 55 | 2 / 18 / 31 | 0 / 6 / 3 | 0 → 0 | 0 → 0 |
+| a slow sequence | 6 / 21 / 19 | 37 / 100 / 100 | 100, 100 | 25 / 82 / 81 | 7 / 2 / 2 | 81 → 0 | 92 → 2 |
+| **all** | 24 / 69 / 71 | 31 / 91 / 94 | 95, 86 | 14 / 50 / 54 | 2 / 3 / 3 | 21 → 0 | 51 → 5 |
+
+"Stuck" where nothing had changed: 85 % at two weeks before, 52 % now. The others are told "That is too close to tell yet."
+
+### What was wrong, and what changed
+
+- **Four kinds of drill were judged by something they do not change:** the turning drill (whole turning), stops inside pairs and before the last turns (turning time, which leaves stops out), and turns taken back in F2L (turning time, which leaves mistakes out). The steps with one corner or one edge fell through to the whole solve.
+- **Now the block's entry decides** (`coach/measure`): the sequence against the turns around it, the stops inside pairs, what mistakes in that stage cost, the wait before that slot or that pair, the number of turns in the cross or in F2L. "Waits before all pairs" counts the waits between pairs, no longer the first one and the stops inside.
+- **"Stuck" needs proof.** It is said only when a gain worth having can be ruled out: 0.3 s a solve, 1.5 turns, 15 % for a sequence (ours). Before, it meant "not proven better".
+- **"Better" is said at 1 in 50, not 1 in 20.** Solves of one evening are alike, so at 1 in 20 the review claimed 5 to 7 % where nothing had changed. The price: cured stops in the cross are seen in 75 % after two weeks instead of 83 %, a late PLL in 80 instead of 89 %.
+- **A single case is compared from 6 times on, not 15**, and the coach says how often it still has to come up.
+
+### What it still cannot tell
+
+- **After one week, mostly nothing.** 60 solves have to be there first, and at 8 to 15 an evening that is about the end of the first week.
+- **One slow PLL** in under half after two weeks, in three of four after four. Until then it says that it cannot tell.
+- **With the held-back solver**, whose times scatter more: stops in the cross (60 %), a late PLL (60 %) and stops inside pairs (75 %) stay under 8 of 10 after two weeks. The rest is told "too close to tell", 0 to 5 % "stuck".
+- **A fault half cured** is seen in half of the cases. It was called stuck in 51 %, now in 5 %. The worst are the wait before the last turn (17 %), one slow slot and turns taken back (14 %): there half a cure is less than what we call worth having.
+- **False claims** are 3 % over all. Single lines go up to 7 % with 80 solvers, which is within chance of 3 to 5 %.
+- **The plan picks what looks worst**, and that is partly luck. Taking for each solver the subject that stands out most in the solves before: 4 % (plain) and 5.5 % (other) are told "better" after two weeks without any change, 2 and 4 % after four.
+- Not tried: a cure that comes slowly, other sizes of a fault, wait before the third or fourth pair, mistakes in the cross alone, the top turned back and forth, OLLs. A slow sequence needs solves with recorded rotations.
 
 ## What this cannot tell
 
