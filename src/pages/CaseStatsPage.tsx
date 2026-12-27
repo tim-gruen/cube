@@ -13,14 +13,14 @@
 
 import { openTab } from "../services/tabNav";
 import { PageLabel } from "../components/PageLabel";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { getSolves } from "../services/solveStore";
 import { getTrainerAttempts } from "../services/trainerStore";
 import { getGroupMeta, getSubgroupCases, resolveDisplayConfig, resolveStickeringProps } from "../services/algGroupRegistry";
 import { loadAlgGroup } from "../services/algorithmStore";
 import { getDefaultVariant } from "../logic/algGroupConfig";
-import { type CaseKind, CASE_KIND_LABEL, caseLocation, caseTitle } from "../logic/solveCases";
+import { type CaseKind, CASE_KIND_LABEL, caseLocation, caseTitle, solveCases } from "../logic/solveCases";
 import { caseKey, collectCaseStats, drillBest, drillStats, fmtMs, fmtSec, recognizeStats } from "../logic/caseStats";
 import { formatRelativeTime } from "../logic/statistics";
 import { AlgCaseVisualisation } from "../components/AlgCaseVisualisation";
@@ -72,9 +72,9 @@ const COLUMNS: Record<Source, Column[]> = {
     { id: "count", label: "Seen", show: times, desc: true },
     { id: "mean", label: "Average", title: "Recognition + execution, average", show: s2, strong: true },
     { id: "best", label: "Best", show: s2 },
-    { id: "recog", label: "Recog.", title: "Average pause before the first move", show: s2, desc: true },
+    { id: "recog", label: "Recog.", title: "Average pause before the first turn", show: s2, desc: true },
     { id: "exec", label: "Exec.", wide: true, title: "Average time turning", show: s2 },
-    { id: "moves", label: "Moves", wide: true, show: (v) => v.toFixed(1) },
+    { id: "moves", label: "Turns", wide: true, show: (v) => v.toFixed(1) },
     { id: "drill", label: "Drill best", wide: true, title: "Your best single in Algorithms (any of the case's algorithms)", show: (v) => fmtSec(v) },
   ],
   drill: [
@@ -91,7 +91,7 @@ const COLUMNS: Record<Source, Column[]> = {
     { id: "bestRecog", label: "Best recog.", wide: true, show: s2 },
     { id: "mean", label: "Average", title: "Recognition + solving, average", show: s2 },
     { id: "best", label: "Best", show: s2 },
-    { id: "moves", label: "Moves", wide: true, show: (v) => v.toFixed(1) },
+    { id: "moves", label: "Turns", wide: true, show: (v) => v.toFixed(1) },
   ],
 };
 
@@ -140,8 +140,32 @@ function Tabs<T extends string>({ items, value, onChange }: { items: readonly (r
   );
 }
 
+/** Longer than this at a time and the page would not answer. */
+const SLICE_MS = 30;
+
+/** The cases of all solves, read a slice at a time: with thousands of solves it is seconds the first time (kept after that, logic/solveCases). */
+function useSolvedCases() {
+  const [solves] = useState(getSolves);
+  const [read, setRead] = useState<{ done: number; stats: ReturnType<typeof collectCaseStats> | null }>({ done: 0, stats: null });
+  useEffect(() => {
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const slice = () => {
+      const until = performance.now() + SLICE_MS;
+      while (i < solves.length && performance.now() < until) solveCases(solves[i], solves[i++].method);
+      setRead({ done: i, stats: i < solves.length ? null : collectCaseStats(solves) });
+      if (i < solves.length) timer = setTimeout(slice, 0);
+    };
+    timer = setTimeout(slice, 0);
+    return () => clearTimeout(timer);
+  }, [solves]);
+  return { ...read, total: solves.length };
+}
+const NOTHING: ReturnType<typeof collectCaseStats> = collectCaseStats([]);
+
 export default function CaseStatsPage() {
-  const solves = useMemo(() => collectCaseStats(getSolves()), []);
+  const read = useSolvedCases();
+  const solves = read.stats ?? NOTHING;
   const recognized = useMemo(() => recognizeStats(getTrainerAttempts()), []);
   const [source, setSource] = useState<Source>("solves");
   const [kind, setKind] = useState<CaseKind>("f2l");
@@ -223,7 +247,7 @@ export default function CaseStatsPage() {
   return (
     <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
       <div className="flex items-center gap-4 pt-1.5">
-        <PageLabel>Stats</PageLabel>
+        <PageLabel>Case times</PageLabel>
         {/* where "What to train" was */}
         <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
           What to train is in Coach
@@ -232,7 +256,7 @@ export default function CaseStatsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <Tabs items={SOURCES} value={source} onChange={(s) => { setSource(s); setSortBy("count"); }} />
         <Tabs
-          items={kinds.map((k) => [k, <>{CASE_KIND_LABEL[k]} <span className="text-gray-500 font-mono">{counts[k]}</span></>] as const)}
+          items={kinds.map((k) => [k, <>{CASE_KIND_LABEL[k]} <span className="text-gray-500 font-mono">{source !== "solves" || read.stats ? counts[k] : ""}</span></>] as const)}
           value={shownKind}
           onChange={setKind}
         />
@@ -252,7 +276,7 @@ export default function CaseStatsPage() {
           <input type="checkbox" checked={showUnseen} onChange={(e) => setShowUnseen(e.target.checked)} />
           All cases
         </label>
-        {source === "solves" && (
+        {source === "solves" && read.stats && (
           <span className="text-[11px] text-gray-500 ml-auto">
             {solves.solves} solves · {shownKind === "cmll" ? "Roux" : "CFOP"}
             {skips > 0 && total > 0 && (
@@ -268,7 +292,9 @@ export default function CaseStatsPage() {
         )}
       </div>
 
-      {sorted.length === 0 ? (
+      {source === "solves" && !read.stats ? (
+        <p className="py-16 text-center text-[18px] text-gray-300 tabular-nums">{read.total ? `${read.done} of ${read.total} solves read.` : ""}</p>
+      ) : sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-16 text-center text-gray-500">
           <BarChart3 size={28} />
           <p className="text-sm">{empty[source]}</p>

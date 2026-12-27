@@ -165,10 +165,11 @@ function tried(b: StoredBlock): string {
     case "f2l-cases":
       return "F2L cases the short way, without help";
     case "ll-flow":
-      return `times the OLL came within ${s1(x.maxMs)} of the last pair`;
+      return x.into ? `times the PLL came within ${s1(x.maxMs)} of the OLL` : `times the OLL came within ${s1(x.maxMs)} of the last pair`;
     case "turns":
       return `times ${x.sequence.join(" ")}, evenly`;
     case "drill":
+      if (x.learn) return `times ${caseName(x.kind, x.name)} from memory`;
       return x.maxMs >= MINUTE ? `times ${caseName(x.kind, x.name)} without a mistake` : `times ${caseName(x.kind, x.name)} under ${s1(x.maxMs)}, without a mistake`;
     case "alike":
       return "times the right algorithm at the first go";
@@ -243,8 +244,8 @@ export function choicesFor(skill: SkillId): Choice[] | null {
       { id: "forgot", text: "I forgot the plan on the way", how: { id: "cross-stops" }, then: "Then going through it with closed eyes is the right exercise." },
       { id: "unfinished", text: "My plan was not finished", how: { id: "plan-longer" }, then: "Take longer to plan. Speed comes back by itself." },
     ];
-  if (skill === "recog:oll" || skill === "recog:pll" || skill === "ll-flow") {
-    const kind = skill === "recog:pll" ? "pll" : "oll";
+  if (skill === "recog:oll" || skill === "recog:pll" || skill.startsWith("ll-flow")) {
+    const kind = skill.endsWith(":pll") ? "pll" : "oll";
     return [
       { id: "case", text: "I did not see which case it was", how: null, then: "Then this stays your exercise." },
       { id: "top", text: "I knew it, but not where the top has to go", how: { id: "auf-before", kind }, then: "Next time look at where the top has to go, before it turns." },

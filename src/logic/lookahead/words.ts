@@ -13,6 +13,7 @@ import { SLOT_WORDS } from "../f2lPatterns/held";
 import { slotColours } from "../stepFocus";
 import type { InSlot, LostMoment, PairGap, Verdict } from "./judge";
 import { type Move, STEPS, type Step, easier } from "./steps";
+import { type Evidence, hadOf } from "./shown";
 import type { PairSlot } from "./turns";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
@@ -122,28 +123,53 @@ function greyed(parts: readonly SolveLinePart[], l: LostMoment, label?: string):
 
 // ─── the steps ───
 
+/** What it is, for somebody who has never heard the word. */
+export const WHAT = "Lookahead is finding the next pair while you turn this one.";
 export const STEP_LINE: Record<Step, string> = {
-  find: "No beat. Find the next pair before you turn this one.",
-  two: "No beat. Look as long as you like, then two pairs without a stop.",
-  beat: "One turn on every beat. The beat follows you.",
-};
-export const STEP_PASSED: Record<Step, string> = {
-  find: "Passed means no stop inside a pair and no turns for nothing. Between pairs, look as long as you like.",
-  two: "Passed means no stop from the first pair to the second and from the third to the last, and no turns for nothing.",
-  beat: "Passed means no stop between two pairs and no turns for nothing. After two in a row the beat gets faster.",
+  find: "Look as long as you like before each pair.",
+  two: "Look, then turn two pairs without a stop.",
+  beat: "One turn on every beat.",
 };
 
-/** What stands there while there is time to read; null: the hands are at it. `pairsIn`: a pair just went in; null: nothing is turned yet. */
-export function prompt(step: Step, pairsIn: number | null): { title: string; line: string | null } | null {
+export interface Prompt {
+  title: string;
+  line: string | null;
+}
+/**
+ * What stands there while there is time to read; null: the hands are at it.
+ * `pairsIn`: a pair just went in; null: nothing is turned yet. `show`: the
+ * next pair is to be shown. `learn`: with an example of it.
+ */
+export function prompt(step: Step, pairsIn: number | null, show = false, learn = false): Prompt | null {
+  const how = `Lift the slot of the ${pairsIn === null ? "second" : "later"} one and put it back.${learn ? " Front right is R R'." : ""} Then turn.`;
   if (pairsIn === null)
     return step === "find"
-      ? { title: "Find two pairs before you turn", line: "Then turn the first one with your eyes on the second." }
+      ? { title: "Find two pairs before you turn", line: show ? how : "Then turn the first one with your eyes on the second." }
       : step === "two"
         ? { title: "Find two pairs, as long as you like", line: "Then turn both without a stop." }
         : { title: "Find your first pair, then go with the beat", line: null };
-  if (step === "find") return pairsIn === 3 ? { title: "Now the last pair", line: null } : { title: "Find the pair after the next one", line: "Then turn, with your eyes on it." };
+  if (step === "find") {
+    if (pairsIn === 3) return { title: "Now the last pair", line: null };
+    // two are left: which is the later one is plain
+    if (show && pairsIn === 2) return { title: "Find the last two", line: "Then turn both, without looking again." };
+    return { title: "Find the pair after the next one", line: show ? how : "Then turn, with your eyes on it." };
+  }
   return step === "two" && pairsIn === 2 ? { title: "Now find the last two", line: "Then turn both without a stop." } : null;
 }
+/** Shown: the cube understood which. */
+export const shownPrompt = (slot: PairSlot, frame: Frame): Prompt => ({ title: `${capital(slotColours(slot, frame).join("-"))} comes after this one`, line: "Now turn, with your eyes on it." });
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** "You had the next pair 2 of 3 times. You showed green-red, then took blue-orange." */
+export function hadText(es: readonly Evidence[], frame: Frame): string | null {
+  if (!es.length) return null;
+  const { had, n } = hadOf(es);
+  const name = (s: PairSlot) => slotColours(s, frame).join("-");
+  const first = es.find((e) => !e.had);
+  const what = !first ? "" : first.why === "other" ? ` You showed ${name(first.slot)}, then took ${name(first.took!)}.` : first.why === "again" ? ` You had to look for ${name(first.slot)} again.` : ` You asked for ${name(first.slot)}.`;
+  return `${hadLine(had, n)}${what}`;
+}
+export const hadLine = (had: number, n: number) => `You had the next pair ${had} of ${n} ${n === 1 ? "time" : "times"}.`;
 
 const GO: Record<Step, string> = { find: "finding the next pair first", two: "two pairs in one go", beat: "turning to the beat" };
 /** After a set: what comes next on the ladder; null: more of the same. */

@@ -50,7 +50,7 @@ export function ExerciseSelect({ kind, exercise, onPick }: { kind: "oll" | "pll"
       <option value="see">See it from two sides</option>
       <option value="alike">Tell similar cases apart</option>
       {kind === "pll" && <option value="last-turn">Say the last turn</option>}
-      {kind === "oll" && <option value="flow">From the last pair into the OLL</option>}
+      <option value="flow">{kind === "oll" ? "From the last pair into the OLL" : "From the OLL into the PLL"}</option>
     </select>
   );
 }

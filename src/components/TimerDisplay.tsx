@@ -38,7 +38,7 @@ export function TimerDisplay({ timeMs, state, className = "", moveCountOnly = fa
       ) : moveCountOnly ? (
         <>
           {moveCount}
-          <span className="text-[0.35em] font-sans font-semibold text-gray-500 ml-2 tracking-wide uppercase align-middle">moves</span>
+          <span className="text-[0.35em] font-sans font-semibold text-gray-500 ml-2 tracking-wide uppercase align-middle">turns</span>
         </>
       ) : (
         formatTimeMs(timeMs)

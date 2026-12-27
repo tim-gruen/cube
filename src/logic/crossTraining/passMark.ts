@@ -80,13 +80,13 @@ export function countsAsPass(a: Pick<TrainerAttempt, "passed" | "trainMode" | "o
 
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const count = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
+const count = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 
 /** "You paused 0.8 s before move 4" */
 export function pauseText(a: TrainerAttempt): string | null {
   const p = longestPause(crossPart(a).moves);
   if (!p) return null;
-  return p.inside ? `You paused ${sec(p.ms)} in the middle of move ${p.beforeMove}` : `You paused ${sec(p.ms)} before move ${p.beforeMove}`;
+  return p.inside ? `You paused ${sec(p.ms)} in the middle of turn ${p.beforeMove}` : `You paused ${sec(p.ms)} before turn ${p.beforeMove}`;
 }
 
 const overText = (over: number) => (over <= 0 ? "the shortest way" : `${count(over)} longer than needed`);
@@ -112,12 +112,18 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   // CMLL, OLL, PLL and the big F2L drills have no shortest solution to compare with.
   const measured = a.optimalLength > 0;
   if (a.trainMode !== "plan") {
+    // only an F2L block keeps one given up: it asks for something
+    if (a.isDNF) return { head: "Not passed", why: `You gave up after ${count(a.moveCount)}.`, passed: false };
     if (a.hintUsed) return { head: "Solved with help", why: "Try it once more on your own.", passed: null };
     if (a.firstPair) return { head: isXCross(a) ? "XCross" : "Done", why: `${startedText(a)}.`, passed: null };
     if (!measured) return { head: "Done", why: `${count(a.moveCount)}.`, passed: null };
     return { head: a.overhead <= 0 ? "Shortest way" : `${count(a.overhead)} over`, why: `You used ${a.moveCount}. The shortest way is ${a.optimalLength}.`, passed: null };
   }
   const [missed] = misses(a, mark);
+  if (a.follow?.place && missed === "gaveUp") {
+    const frame = FRAMES.find((f) => f.id === a.frameId);
+    return { head: "Not passed", why: frame ? `You gave up. ${followText(a, frame)}` : "You gave up.", passed: false };
+  }
   if (a.follow && missed !== "gaveUp" && missed !== "hint") {
     const frame = FRAMES.find((f) => f.id === a.frameId);
     return { head: a.follow.right ? "Right" : "Not there", why: frame ? followText(a, frame) : "", passed: a.follow.right };
@@ -152,9 +158,9 @@ export function rushed(a: TrainerAttempt, attempts: readonly TrainerAttempt[], m
 export function advice(a: TrainerAttempt, mark: PassMark, short = false): string | null {
   if (a.trainMode !== "plan") return null;
   const missed = misses(a, mark);
-  if (missed.includes("gaveUp")) return NOW.toTheEnd;
+  if (missed.includes("gaveUp") && !a.follow?.place) return NOW.toTheEnd;
   if (missed.includes("hint")) return NOW.planAgain;
-  if (missed.includes("place")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
+  if (missed.includes("place") || missed.includes("gaveUp")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
   const p = longestPause(crossPart(a).moves);
   if (missed.includes("pause") && p) {
     if (short) return NOW.lookLonger((a.planMs ?? 0) / 1000);

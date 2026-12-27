@@ -48,16 +48,28 @@ const OUT: Record<F2LSlot, readonly (readonly [string, string])[]> = {
 /** The face turns the cube reports. */
 const facesOf = (written: string): Move[] => simplify(toFaceTurns(written).moves);
 
-/** An algorithm with a U turn before it, as it is turned: "y R' U' R" after U' is "y U' R' U' R". */
+/** An algorithm with a U turn before it, as it is turned: "y R' U' R" after U' is "y U' R' U' R", "d R' U R" after U' is "y' R' U R". */
 export function withAuf(auf: string, alg: string): string {
   const tokens = turnedTokens(alg);
   let i = 0;
   while (tokens[i]?.[0] === "y") i++;
   const before = auf ? parseAlg(auf) : [];
   while (tokens[i]?.[0] === "U") before.push(...parseAlg(tokens.splice(i, 1)[0]));
+  // d is U and a y': with another U before it the two would be shown, and turned, as one too many
+  if (before.length && tokens[i]?.[0] === "d") {
+    const d = tokens.splice(i, 1)[0].slice(1);
+    before.push(...parseAlg(`U${d}`));
+    tokens.splice(i++, 0, { "": "y'", "'": "y", "2": "y2" }[d]!);
+  }
   tokens.splice(i, 0, ...simplify(before).map(formatMove));
   return tokens.join(" ");
 }
+
+/**
+ * How many turns that is for the one who reads it: turning the whole cube is
+ * none, a slice (M) is one, though the cube reports two for it.
+ */
+export const writtenTurns = (written: string): number => written.split(/\s+/).filter((t) => t && !/^[xyz]/.test(t)).length;
 
 /**
  * Pieces of an algorithm put behind each other, as it is then turned: "F F" is

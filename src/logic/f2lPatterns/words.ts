@@ -66,7 +66,7 @@ function habitText(h: Habit): StatementText {
     h.kind === "back"
       ? `${share[0].toUpperCase()}${share.slice(1)} pairs at the back come late. In front it is ${shareText(h.restBroke / Math.max(1, h.restN)).replace("half of the", "half of them")}.`
       : `${subject} in ${share} ${h.kind === "order" || h.kind === "slot" ? "solves" : "cases"}.`;
-  const counts = `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.`;
+  const counts = `Late ${seen}, ${h.kind === "back" ? "those in front" : "the others"} ${times(h.restBroke)} in ${h.restN}.${h.shown && h.shown.n >= 5 ? ` Shown before its turn, you did not have it ${times(h.shown.missed)} in ${h.shown.n}.` : ""}`;
   return { title, how, line, counts: h.atStart ? `${counts} ${NOT_HELD}` : counts };
 }
 

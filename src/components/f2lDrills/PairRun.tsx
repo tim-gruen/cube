@@ -13,7 +13,8 @@ import type { CubePlayer } from "@wodzik/cubecore/element";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { useTurnArrows } from "../../hooks/useTurnArrows";
 import { focusMask } from "../../logic/stepFocus";
-import { type Outcome, type PairTask, type Run, askHelp, helpGesture, planned, startRun, target, turn, viewOfLeg } from "../../logic/f2lDrills/run";
+import { writtenTurns } from "../../logic/f2lPatterns/good";
+import { type Outcome, type PairTask, type Run, askHelp, helpGesture, planned, startRun, target, turn, turnsMade, viewOfLeg } from "../../logic/f2lDrills/run";
 import { turnsText } from "../../logic/f2lDrills/words";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
@@ -45,8 +46,8 @@ export interface PairRunProps {
 function said(run: Run): string | null {
   const o = run.last;
   if (!o) return null;
-  if (o.how === "right") return o.shown ? "That was it." : `Right, ${turnsText(o.turns)}.`;
-  const n = run.task.way.tokens.length;
+  if (o.how === "right") return o.shown ? "That was it." : `Right, ${turnsText(turnsMade(run.task, o))}.`;
+  const n = writtenTurns(run.task.way.written);
   if (o.how === "long") return `That took ${turnsText(o.turns)}. It goes in ${n}.`;
   return "The way comes next.";
 }
@@ -168,7 +169,7 @@ export function PairRun({ task, test = false, children, skip, onTry, onEnd }: Pa
           {alone ? (
             <>
               <p className="text-[28px] font-semibold leading-tight">{test && run.tries === 0 ? "Put this pair in, the short way." : "Now you. The same pair, without help."}</p>
-              <p className="mt-2 text-[22px] leading-snug text-gray-200">{test && run.tries === 0 ? "No clock. Decide the whole way first." : `It takes ${turnsText(task.way.tokens.length)}. No clock.`}</p>
+              <p className="mt-2 text-[22px] leading-snug text-gray-200">{test && run.tries === 0 ? "No clock. Decide the whole way first." : `It takes ${turnsText(writtenTurns(task.way.written))}. No clock.`}</p>
             </>
           ) : (
             <>

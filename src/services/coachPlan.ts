@@ -30,7 +30,7 @@ import { practised } from "../logic/coach/review";
 import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
-import { heldLimit } from "./checkup";
+import { heldLimit, heldSays } from "./checkup";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
@@ -146,7 +146,7 @@ const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */
@@ -228,7 +228,12 @@ function algsOf(b: StoredBlock) {
   return (subgroup ? getSubgroupCases(group, subgroup).find((c) => c.name === name) : drillCase(kind, name))?.algList ?? [];
 }
 /** Drill tries carry no date: those beyond what each algorithm had at the start. */
-const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors })));
+const drillTries = (b: StoredBlock): DrillTry[] => algsOf(b).flatMap((v) => v.times.slice(b.base?.[v.id] ?? 0).map((t) => ({ ms: t.time * 1000, wrong: t.hadErrors, ...(t.memory && { memory: true }) })));
+/** The tries of a started drill block so far, oldest first; none: not one of today's. */
+export const blockTries = (id: string): DrillTry[] => {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  return b ? drillTries(b) : [];
+};
 
 /** Today's solves by the timer block they belong to, oldest first: what the count and the Solve page's set go by. */
 function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number })[]> {
@@ -361,7 +366,7 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
   if (spec.type === "turns") return openTurns(spec.sequence, block.id);
   if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
   if (spec.type === "recog") return openSee(spec.kind, block.id);
-  if (spec.type === "ll-flow") return openFlow(block.id);
+  if (spec.type === "ll-flow") return openFlow(block.id, spec.into);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
     const setup = drillSetup(howOf(block));

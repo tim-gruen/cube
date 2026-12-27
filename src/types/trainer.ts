@@ -8,7 +8,7 @@
  * (overhead over optimal) is a stored fact, not a later re-computation.
  */
 
-import type { FlowTry } from "../logic/algDrill/flow";
+import type { FlowTry, PllFlowTry } from "../logic/algDrill/flow";
 import type { LastTurn } from "../logic/algDrill/lastTurn";
 import type { MoveRecord } from "./session";
 import type { RotationRecord } from "./solve";
@@ -55,7 +55,8 @@ export type TrainerType =
   /** One repetition of a few turns (components/turning/TurnDrill): `caseName` the turns, `slot` the part of the drill ("slow", "faster", "inside"). */
   | "turns"
   | "ll-see"
-  | "ll-flow";
+  | "ll-flow"
+  | "ll-flow-pll";
 
 export interface TrainerAttempt {
   id: string;
@@ -121,6 +122,10 @@ export interface TrainerAttempt {
   missedFor?: string;
   /** Lookahead: help was asked for after so many of `moves` (`hintUsed` then; the turns that asked are left out). */
   askedAt?: number[];
+  /** Lookahead, "Find first": the pairs shown for later (logic/lookahead/shown; those turns are left out of `moves`). */
+  shown?: { at: number; slot: "FR" | "FL" | "BR" | "BL"; ms: number }[];
+  /** … and how many of them were had when their turn came. */
+  hadNext?: { had: number; n: number };
   /** Practised on the screen only (no scramble on the cube) — "Recognize". */
   virtual?: boolean;
   /** Time from the case being there (shown, or scrambled) to the first turn — how fast it was recognised. */
@@ -153,6 +158,8 @@ export interface TrainerAttempt {
   twoSteps?: true;
   /** ll-flow: the stop before the OLL (logic/algDrill/flow). */
   flow?: FlowTry;
+  /** ll-flow-pll: the stop before the PLL. */
+  pllFlow?: PllFlowTry;
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;
@@ -184,7 +191,7 @@ export interface Followed {
   slot: string;
   asked: "corner" | "edge";
   right: boolean;
-  /** Where it was when the cross was done ("UFR", "UF"; "FR": in that slot), and where the user said ("low": not on top). Absent: given up. */
+  /** Where it was when the cross was done ("UFR", "UF"; "FR": in that slot), and where the user said ("low": not on top). Given up: nothing said; before the cross was done no place either. */
   place?: string;
   said?: string;
   /** The cross's part of the attempt: raw turns, written moves, time. */

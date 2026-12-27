@@ -118,8 +118,8 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
                 <Stat label="Seen" value={`${stats.count}×`} />
                 <Stat label="Average" value={`${fmtMs(stats.meanMs)}s`} title="Recognition + execution, average" />
                 <Stat label="Best" value={`${fmtMs(stats.bestMs)}s`} />
-                <Stat label="Moves" value={stats.meanMoves.toFixed(1)} title="Average moves" />
-                <Stat label="Recognition" value={`${fmtMs(stats.meanRecognitionMs)}s`} title="Average pause before the first move" />
+                <Stat label="Turns" value={stats.meanMoves.toFixed(1)} title="Average turns" />
+                <Stat label="Recognition" value={`${fmtMs(stats.meanRecognitionMs)}s`} title="Average pause before the first turn" />
                 <Stat label="Execution" value={`${fmtMs(stats.meanExecutionMs)}s`} title="Average time turning" />
                 <Stat label="Last seen" value={formatRelativeTime(stats.lastAt)} />
               </div>
@@ -169,7 +169,7 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
                       {(() => {
                         const u = solveUse(indexOf(r.variant.id));
                         return u ? (
-                          <p className="text-[10px] text-emerald-300/80 mt-0.5" title="Recognised in your solves by what the moves did (setups and slips aside)">
+                          <p className="text-[10px] text-emerald-300/80 mt-0.5" title="Recognised in your solves by what the turns did (setups and slips aside)">
                             in your solves: {u.count}× · execution {fmtMs(u.mean)} s
                           </p>
                         ) : null;
@@ -193,7 +193,7 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
                   </button>
                 )}
                 {ownWay && (
-                  <p className="text-[11px] text-gray-400 px-2.5" title="The moves did none of these algorithms — intuitive, or one you haven't added">
+                  <p className="text-[11px] text-gray-400 px-2.5" title="The turns did none of these algorithms — intuitive, or one you haven't added">
                     Your own way in solves: {ownWay.count}× · execution {fmtMs(ownWay.mean)} s
                   </p>
                 )}

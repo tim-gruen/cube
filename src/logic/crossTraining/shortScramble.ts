@@ -30,14 +30,21 @@
  *
  * Numbers: scripts/short-scrambles.ts.
  *
+ * THE SAME ONCE MORE. When a case comes back, only what the exercise is about has
+ * to be where it was: the cross, with the piece that was followed or the pair
+ * that came after it (`keep`). The other pieces come as the turns bring them.
+ *
  * How: walk at random from where the edges are to three turns before the end,
  * and look whether the place wanted is three turns away. About one walk in
- * sixty is. A few milliseconds in all.
+ * sixty is. A few milliseconds in all. With a corner and an edge to bring along
+ * it is four turns and far more walks: a tenth of a second or two.
  */
 
 import { CORNER_FACELETS, EDGE_FACELETS, type Frame, type Move, type State, applyMoves, reframe, unreframe } from "@wodzik/cubecore/core";
+import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import { randomState } from "@wodzik/cubecore/solve";
 import { CROSS_HOME, type CrossState, MOVES, crossKey, readCross, turn } from "../crossCoach/crossModel";
+import { cornerTurn, edgeTurn, piecesOf } from "./pieces";
 
 /**
  * Turns of a scramble, by how many pairs the exercise is about. With two pairs
@@ -49,6 +56,9 @@ export const SHORT_LENGTH = [9, 10, 11] as const;
 const LONGER = 2;
 const TAIL = 3;
 const WALKS = 6000;
+/** With a pair's corner (and its edge) to bring along. */
+const TAIL_WITH = 4;
+const WALKS_WITH = { corner: 8000, both: 40_000 } as const;
 
 // ─── every place the cross edges can be in ───
 
@@ -128,7 +138,7 @@ const inverse = (m: number) => face(m) * 3 + (2 - (m % 3));
 const opposite = (a: number, b: number) => Math.abs(face(a) - face(b)) === 3;
 
 /** Whether `m` may follow: no face twice, no R L R, no R U R'. */
-function follows(way: readonly number[], m: number): boolean {
+export function follows(way: readonly number[], m: number): boolean {
   const last = way.at(-1);
   if (last === undefined) return true;
   if (face(last) === face(m)) return false;
@@ -140,7 +150,7 @@ function follows(way: readonly number[], m: number): boolean {
 }
 
 /** The whole scramble: enough faces, few half turns. */
-function varied(way: readonly number[]): boolean {
+export function varied(way: readonly number[]): boolean {
   const used = new Array(6).fill(0);
   let halves = 0;
   for (const m of way) {
@@ -195,22 +205,36 @@ export interface ShortScramble {
 export interface ShortOptions {
   /** This very place of the cross edges, as in this state (as held, cross down). */
   like?: State;
+  /** With `like`: this pair's corner as well, and its edge, exactly as there. */
+  keep?: { slot: F2LSlot; pieces: "corner" | "both" };
   /** How many pairs the exercise is about; from one on, joined ones come as often as in random cubes. */
   pairs?: 0 | 1 | 2;
   random?: () => number;
 }
 
-/** A cross whose shortest way has `length` turns, and how to get there from `from`. */
-export function shortScramble(from: State, frame: Frame, length: number, { like, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
+/** A cross whose shortest way has `asked` turns (or the one of `like`), and how to get there from `from`. */
+export function shortScramble(from: State, frame: Frame, asked: number, { like, keep, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
   const { distance, byLength } = crossTable();
-  const target = like ? readCross(reframe(like, frame)) : byLength[length]?.[Math.floor(random() * byLength[length].length)];
-  if (!target) throw new Error(`No cross of ${length} moves`);
+  const target = like ? readCross(reframe(like, frame)) : byLength[asked]?.[Math.floor(random() * byLength[asked].length)];
+  if (!target) throw new Error(`No cross of ${asked} turns`);
+  const length = distance[crossKey(target)];
   const long = (): ShortScramble => ({ moves: null, state: like ?? unreframe(randomState({ place: { pieces: new Map(target.map((v, i) => [{ kind: "edge", id: 4 + i }, v])) }, random }), frame) });
   const held = reframe(from, frame);
   const start = readCross(held);
-  if (!start || joined(held).all > START_UP_TO) return long();
+  // A cross of 8 with more to bring along: hardly ever found, and long looked for.
+  if (!start || joined(held).all > START_UP_TO || (keep && length > 7)) return long();
+  // What comes along with the cross: one number, 0 without it.
+  const both = keep?.pieces === "both";
+  const alongOf = (s: State) => {
+    const p = keep && piecesOf(s, keep.slot);
+    return p ? p.corner * 24 + (both ? p.edge : 0) : 0;
+  };
+  const alongTurn = (v: number, m: number) => (keep ? cornerTurn(Math.floor(v / 24), m) * 24 + (both ? edgeTurn(v % 24, m) : 0) : 0);
+  const [startAlong, targetAlong] = [alongOf(held), like ? alongOf(reframe(like, frame)) : 0];
+  const placeKey = (s: CrossState, along: number) => crossKey(s) * 576 + along;
+  const [tailTurns, walks] = keep ? [TAIL_WITH, WALKS_WITH[keep.pieces]] : [TAIL, WALKS];
   // Asked for the cross the cube has already: nothing to scramble.
-  if (like && crossKey(start) === crossKey(target)) return { moves: [], state: from };
+  if (like && placeKey(start, startAlong) === placeKey(target, targetAlong)) return { moves: [], state: from };
   const draw = (shares: readonly number[]) => {
     let i = 0;
     for (let r = random() - shares[0]; r > 0 && i < shares.length - 1; r -= shares[i]) i++;
@@ -220,33 +244,35 @@ export function shortScramble(from: State, frame: Frame, length: number, { like,
 
   const solution = stretches(target, length, distance);
 
-  // Three turns before the end, by the place of the edges.
+  // Three (four) turns before the end, by the place of the pieces.
   const tails = new Map<number, number[][]>();
-  const back = (s: CrossState, tail: number[]) => {
-    if (tail.length === TAIL) {
-      const key = crossKey(s);
+  const back = (s: CrossState, along: number, tail: number[]) => {
+    if (tail.length === tailTurns) {
+      const key = placeKey(s, along);
       const known = tails.get(key);
       if (known) known.push(tail);
       else tails.set(key, [tail]);
       return;
     }
-    for (let m = 0; m < 18; m++) if (!tail.length || face(tail[0]) !== face(m)) back(turn(s, inverse(m)), [m, ...tail]);
+    for (let m = 0; m < 18; m++) if (!tail.length || face(tail[0]) !== face(m)) back(turn(s, inverse(m)), alongTurn(along, inverse(m)), [m, ...tail]);
   };
-  back(target, []);
+  back(target, targetAlong, []);
 
   const shortest = Math.max(SHORT_LENGTH[pairs], length + 2);
   for (let turns = shortest; turns <= shortest + LONGER; turns++) {
-    for (let w = 0; w < WALKS; w++) {
+    for (let w = 0; w < walks; w++) {
       const way: number[] = [];
+      let along = startAlong;
       const at = [start];
-      while (way.length < turns - TAIL) {
+      while (way.length < turns - tailTurns) {
         // Half turns are two turns for the hand, so they come up less often.
         const m = Math.floor(random() * 6) * 3 + (random() < 0.15 ? 1 : random() < 0.5 ? 0 : 2);
         if (!follows(way, m)) continue;
         way.push(m);
         at.push(turn(at[at.length - 1], m));
+        along = alongTurn(along, m);
       }
-      for (const tail of tails.get(crossKey(at[at.length - 1])) ?? []) {
+      for (const tail of tails.get(placeKey(at[at.length - 1], along)) ?? []) {
         const whole = [...way];
         const all = [...at];
         for (const m of tail) {

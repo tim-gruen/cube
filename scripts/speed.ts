@@ -255,14 +255,17 @@ async function trainer(name: string, type: string) {
 
 async function lookahead() {
   await page.run(() => (window as any).speed.quiet(500));
-  await page.press("Start the beat");
-  for (const gap of [170, 80]) {
+  for (const step of ["Find first", "Two in one go", "To the beat"]) {
+    await page.press(new RegExp(`^${step}`));
+    await page.press(/^Start$/);
     await page.wait(() => !!(window as any).__nactLookahead?.scramble && (window as any).__nactLookahead.phase === "setup", "an F2L", 60_000);
     const scramble = quarters(await scrambleOf.lookahead());
-    await turns("Lookahead, scrambling", scramble, gap);
+    await turns(`Lookahead (${step}), scrambling`, scramble, step === "To the beat" ? 80 : 170);
     await Bun.sleep(500);
-    await turns("Lookahead, trying", back(scramble), gap);
+    await turns(`Lookahead (${step}), trying`, back(scramble), step === "To the beat" ? 80 : 170);
     await Bun.sleep(500);
+    await goPage("Solve");
+    await goPage("Lookahead");
   }
   await press("Your F2L patterns", byText("Your F2L patterns"), `/pattern/i.test(document.querySelector("h1")?.textContent ?? "")`, LIMITS.page);
   await page.run(() => (window as any).speed.quiet(1500));
@@ -281,6 +284,24 @@ async function drill() {
   const alg = await page.run(() => (document.querySelector("cube-alg-practice") as any)?.alg as string | undefined);
   if (!alg) return void console.log("  ?  algorithm drill: no algorithm");
   for (const gap of [170, 80]) await turns("Algorithm drill", quarters(alg).filter((m) => /^[URFDLB]'?$/.test(m)), gap), await Bun.sleep(700);
+  // the other exercises of the last layer, turned at whatever they show
+  for (const e of ["see", "alike", "last-turn"]) {
+    const there = await page.run((e) => {
+      const s = document.querySelector<HTMLSelectElement>('select[aria-label="Exercise"]');
+      if (!s) return false;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(s, e);
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    }, e);
+    if (!there) {
+      console.log(`  ?  exercise ${e}: no choice of exercises`);
+      break;
+    }
+    await Bun.sleep(2500);
+    await shot(`exercise-${e}`);
+    await turns(`Last layer, ${e}`, detour, 80);
+    await Bun.sleep(500);
+  }
 }
 
 try {
@@ -341,16 +362,21 @@ try {
     await goPage("Lookahead");
     await lookahead();
   }
+  if (wanted("drill")) {
+    await goPage("Algorithms", true);
+    await drill();
+  }
   if (wanted("coach")) {
     await goPage("Coach");
     await page.run(() => (window as any).speed.quiet(2500));
     await openAll();
     await shot("coach");
     await turns("Coach, turning", detour, 170);
-  }
-  if (wanted("drill")) {
-    await goPage("Algorithms", true);
-    await drill();
+    if (await page.press(/^(Practise a fingertrick|Choose the turns yourself)$/, false)) {
+      await Bun.sleep(1500);
+      await shot("fingertrick");
+      for (const gap of [170, 80]) await turns("Fingertrick drill", Array(8).fill(["R", "U", "R'", "U'"]).flat(), gap);
+    } else console.log("  ?  fingertrick drill: no button");
   }
   if (wanted("others")) {
     await goPage("Case times", true);

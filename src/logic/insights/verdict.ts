@@ -149,8 +149,8 @@ export function candidates(
     }
     const until = a.restart ? "you started again" : a.finalCase ? `a clean ${kindWord} (${a.finalCase}) came up` : "the end";
     return {
-      title: `Your ${caseName} went wrong at move ${a.step} (${a.played} instead of ${a.expected})${a.restart ? "; you started again" : ""}`,
-      evidence: `${a.alg} — move ${a.step} was ${a.played}. ${sec(m.ms)} s until ${until}.`,
+      title: `Your ${caseName} went wrong at turn ${a.step} (${a.played} instead of ${a.expected})${a.restart ? "; you started again" : ""}`,
+      evidence: `${a.alg} — turn ${a.step} was ${a.played}. ${sec(m.ms)} s until ${until}.`,
       phrase: (d: number) => `${sec(d, 1)} s lost to a slip in ${caseName}`,
       replay: { fromMs: Math.max(0, (t[a.atMove] ?? 0) - 1000), toMs: Math.min(m.toMs, (t[a.atMove] ?? 0) + 3000), fromMove: a.atMove, toMove: m.toMove },
       drill: { type: "drill" as const, kind: u.case!.kind, name: u.case!.name },
@@ -171,7 +171,7 @@ export function candidates(
       title: cls ? cls.title : `${caseOrGroup(u)} fell apart`,
       evidence: cls
         ? `${cls.evidence} Not counted in your ${groupWord(u.group)} average.`
-        : `${u.moves} moves in ${sec(u.totalMs)} s${ref !== null ? ` — the algorithm is ${ref} moves` : ""}. Not counted in your ${groupWord(u.group)} average.`,
+        : `${u.moves} turns in ${sec(u.totalMs)} s${ref !== null ? ` — the algorithm is ${ref} turns` : ""}. Not counted in your ${groupWord(u.group)} average.`,
       phrase: `${caseOrGroup(u)} fell apart`,
       replay: cls ? cls.replay : { fromMs: m.fromMs, toMs: m.toMs, fromMove: m.fromMove, toMove: m.toMove },
       drill: drillForUnit(u, false),
@@ -208,8 +208,8 @@ export function candidates(
       m.kind === "pairBroken"
         ? `${nameOf(at)} took it apart; solved again ${sec(m.ms)} s later at ${nameOf(m.toMove)}.`
         : m.parked
-          ? `At ${nameOf(at)} (move ${at + 1}). You finished ${others || 1} other pair${others > 1 ? "s" : ""} first; taking it out cost ${sec(m.ms)} s.`
-          : `At ${nameOf(at)} (move ${at + 1}) — out again ${sec(m.ms)} s later at ${nameOf(m.toMove)}.`;
+          ? `At ${nameOf(at)} (turn ${at + 1}). You finished ${others || 1} other pair${others > 1 ? "s" : ""} first; taking it out cost ${sec(m.ms)} s.`
+          : `At ${nameOf(at)} (turn ${at + 1}) — out again ${sec(m.ms)} s later at ${nameOf(m.toMove)}.`;
     const word = m.kind === "misslot" ? "a misslotted pair" : m.kind === "twisted" ? "a twisted pair" : "a broken pair";
     bad.push({
       id: "mistake:pair",
@@ -244,7 +244,7 @@ export function candidates(
       unit: m.unit,
       title: m.top ? `Top layer turned and turned back in ${where}` : `Undo in ${where} (${a} … ${z})`,
       evidence: `${a}, then ${z} back ${sec(t[m.toMove] - t[m.fromMove])} s later.${more}`,
-      phrase: `${sec(undoMs, 1)} s lost to an undone move in ${where}`,
+      phrase: `${sec(undoMs, 1)} s lost to an undone turn in ${where}`,
       replay: { fromMs: m.fromMs, toMs: m.toMs, fromMove: m.fromMove, toMove: m.toMove },
       drill: !u ? undefined : inLL ? drillForUnit(u, false) : u.group === "cross" ? { type: "trainer", trainer: "cross", stage: "cross" } : { type: "trainer", trainer: "f2l", stage: "f2l-1", redo: true },
     });
@@ -262,7 +262,7 @@ export function candidates(
       confidence: "high",
       unit: m.unit,
       title: `AUF fumble before ${unitLabel(u)}`,
-      evidence: `${played} before the first real move: ${sec(m.ms)} s.${aufs.length > 1 ? ` ${aufs.length} fumbles, ${sec(aufMs)} s in all.` : ""}`,
+      evidence: `${played} before the first real turn: ${sec(m.ms)} s.${aufs.length > 1 ? ` ${aufs.length} fumbles, ${sec(aufMs)} s in all.` : ""}`,
       phrase: `${sec(aufMs, 1)} s lost to an AUF fumble`,
       replay: { fromMs: m.fromMs, toMs: m.toMs, fromMove: m.fromMove, toMove: m.toMove },
       drill: u.group === "oll" || u.group === "pll" ? drillForUnit(u, true) : undefined,
@@ -359,7 +359,7 @@ export function candidates(
         const w = unit(worstId);
         const where = w ? unitLabel(w) : worstId;
         const n = (k: number) => `${k} rotation${k === 1 ? "" : "s"}`;
-        const how = cap(worst.map((r) => `${r.move} ${r.before ? "before its first move" : "mid-pair"}`).join(", "));
+        const how = cap(worst.map((r) => `${r.move} ${r.before ? "before its first turn" : "mid-pair"}`).join(", "));
         const last = worst[worst.length - 1];
         bad.push({
           id: "rotation",
@@ -368,7 +368,7 @@ export function candidates(
           confidence: "high",
           unit: worstId,
           title: `${cap(n(worst.length))} in ${where}, ${sec(msOf(worst))} s`,
-          evidence: `${worstId === "cross" ? how.replace("mid-pair", "during it") : how}. ${cap(n(f.rotation.list.length))} in the cross and F2L, ${sec(total)} s between moves turning the cube; your usual is ${sec(s.median)} s (n=${s.n}, solves with the gyroscope).`,
+          evidence: `${worstId === "cross" ? how.replace("mid-pair", "during it") : how}. ${cap(n(f.rotation.list.length))} in the cross and F2L, ${sec(total)} s between turns for turning the whole cube; your usual is ${sec(s.median)} s (n=${s.n}, solves with the gyroscope).`,
           phrase: `${sec(lost, 1)} s extra on cube rotations`,
           replay: rec && t[last.atMove] !== undefined ? { fromMs: worst[0].fromMs, toMs: t[last.atMove], fromMove: Math.max(0, worst[0].atMove - 1), toMove: last.atMove } : undefined,
           drill: worstId === "cross" ? { type: "trainer", trainer: "cross", stage: "cross" } : { type: "trainer", trainer: "f2l", stage: worstId },
@@ -397,8 +397,8 @@ export function candidates(
       unit: id,
       title: `${caseOrGroup(u)}: slow to recognise`,
       evidence: useOwn
-        ? `${sec(u.gapMs)} s before the first move (${sec(u.lookMs)} s of it waiting); ${caseUsual(s.n) ? `your usual for this case is ${sec(s.median)} s` : `the last ${s.n} times you had this case it was about ${sec(s.median)} s`}.`
-        : `${sec(u.gapMs)} s before the first move (${sec(u.lookMs)} s of it waiting); your usual for ${groupWord(id)} is ${sec(s.median)} s. ${key ? (seen === 0 ? "First time you had this case." : `Seen ${seen === 1 ? "once" : `${seen} times`} before.`) : ""}`.trim(),
+        ? `${sec(u.gapMs)} s before the first turn (${sec(u.lookMs)} s of it waiting); ${caseUsual(s.n) ? `your usual for this case is ${sec(s.median)} s` : `the last ${s.n} times you had this case it was about ${sec(s.median)} s`}.`
+        : `${sec(u.gapMs)} s before the first turn (${sec(u.lookMs)} s of it waiting); your usual for ${groupWord(id)} is ${sec(s.median)} s. ${key ? (seen === 0 ? "First time you had this case." : `Seen ${seen === 1 ? "once" : `${seen} times`} before.`) : ""}`.trim(),
       phrase: `${sec(lost, 1)} s extra to recognise ${caseOrGroup(u)}`,
       replay: span ? replayOfSpan(span) : undefined,
       drill: drillForUnit(u, true),
@@ -451,7 +451,7 @@ export function candidates(
       confidence: "high",
       unit: u.id,
       title: end ? `Final AUF ${sec(cost)} s` : `AUF before ${what} ${sec(cost)} s`,
-      evidence: `${names.join(" ")} — ${turns} turn${turns > 1 ? "s" : ""} for ${needed}, ${sec(span)} s ${end ? "from the last move of the algorithm to the last turn" : "from the first turn to the first move of the algorithm"}. Your usual is ${sec(s.median)} s (n=${s.n}).`,
+      evidence: `${names.join(" ")} — ${turns} turn${turns > 1 ? "s" : ""} for ${needed}, ${sec(span)} s ${end ? "from the end of the algorithm to the last turn" : "from the first turn to the start of the algorithm"}. Your usual is ${sec(s.median)} s (n=${s.n}).`,
       phrase: end ? `${sec(lost, 1)} s extra on the final AUF` : `${sec(lost, 1)} s extra on the AUF before ${what}`,
       replay: rec ? { fromMs: lead(from), toMs: t[to] ?? 0, fromMove: from, toMove: to } : undefined,
       drill: !end && isReal(u.case) ? { type: "trainer", trainer: u.group as "oll" | "pll", stage: u.id, caseName: u.case.name } : undefined,
@@ -475,9 +475,9 @@ export function candidates(
         ms: lostTurn,
         confidence: "medium",
         unit: first.id,
-        title: many ? `${cap(groupWord(g))}: ${extra} more moves than usual` : `Slow turning in ${where}`,
-        evidence: `${now.moves} moves in ${sec(now.turnMs)} s of turning; your usual is ${base.moves.median} moves in ${sec(base.turnMs.median)} s.`,
-        phrase: many ? `${extra} extra moves in ${where}` : `${sec(lostTurn, 1)} s slower turning in ${where}`,
+        title: many ? `${cap(groupWord(g))}: ${extra} more turns than usual` : `Slow turning in ${where}`,
+        evidence: `${now.moves} turns in ${sec(now.turnMs)} s of turning; your usual is ${base.moves.median} turns in ${sec(base.turnMs.median)} s.`,
+        phrase: many ? `${extra} extra turns in ${where}` : `${sec(lostTurn, 1)} s slower turning in ${where}`,
         replay:
           first.startMove !== null && last
             ? { fromMs: first.startMove > 0 ? t[first.startMove - 1] : 0, toMs: t[last.endMove!], fromMove: first.startMove, toMove: last.endMove! }
@@ -525,7 +525,7 @@ export function candidates(
           confidence: "high",
           unit: "cross",
           title: `${label} ${sec(cross.totalMs)} s`,
-          evidence: `The cross and ${pairs.length === 1 ? "the first pair" : `the first ${pairs.length} pairs`} in ${cross.moves} moves, ${sec(gained)} s faster than your usual cross + ${pairs.length === 1 ? "pair" : `${pairs.length} pairs`} (${sec(usual)} s).`,
+          evidence: `The cross and ${pairs.length === 1 ? "the first pair" : `the first ${pairs.length} pairs`} in ${cross.moves} turns, ${sec(gained)} s faster than your usual cross + ${pairs.length === 1 ? "pair" : `${pairs.length} pairs`} (${sec(usual)} s).`,
           phrase: `fast ${label}`,
         });
       }
@@ -566,8 +566,8 @@ export function candidates(
     const mistakeMs = now.units.reduce((a, u) => a + u.mistakeMs, 0);
     const recogStat = single && recog ? (b.cases[`${single.case?.kind}:${single.case?.name}`]?.look.n ?? 0) >= MIN_CASE_SAMPLES ? b.cases[`${single.case!.kind}:${single.case!.name}`].look : b.idle[`${g}_recog`] : null;
     const evidence = recog && single
-      ? `${sec(single.gapMs)} s of it before the first move (${sec(single.lookMs)} s waiting, ${thin ? "before" : "your usual"} ${sec(recogStat?.median ?? 0)} s); ${now.moves} moves in ${sec(now.turnMs)} s of turning. ${reference[0].toUpperCase()}${reference.slice(1)}.`
-      : `${now.moves} moves in ${sec(now.turnMs)} s of turning, ${sec(waits)} s of pauses${mistakeMs > 0 ? `, ${sec(mistakeMs)} s of mistakes` : ""}; ${reference}.`;
+      ? `${sec(single.gapMs)} s of it before the first turn (${sec(single.lookMs)} s waiting, ${thin ? "before" : "your usual"} ${sec(recogStat?.median ?? 0)} s); ${now.moves} turns in ${sec(now.turnMs)} s of turning. ${reference[0].toUpperCase()}${reference.slice(1)}.`
+      : `${now.moves} turns in ${sec(now.turnMs)} s of turning, ${sec(waits)} s of pauses${mistakeMs > 0 ? `, ${sec(mistakeMs)} s of mistakes` : ""}; ${reference}.`;
     const where = g === "cross" ? "the cross" : label;
     bad.push({
       id: `stage:${g}`,

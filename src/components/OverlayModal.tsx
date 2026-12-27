@@ -33,7 +33,7 @@ export function OverlayModal({ onClose, header, className = "", bodyClassName = 
   }, [onClose]);
 
   return (
-    <div className={`fixed inset-0 ${layerClassName} flex items-center justify-center bg-black/70 backdrop-blur-sm p-3`} onClick={onClose}>
+    <div data-dialog className={`fixed inset-0 ${layerClassName} flex items-center justify-center bg-black/70 backdrop-blur-sm p-3`} onClick={onClose}>
       <div
         className={`bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 flex flex-col overflow-hidden max-h-full ${className}`}
         onClick={(e) => e.stopPropagation()}

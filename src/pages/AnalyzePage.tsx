@@ -279,7 +279,7 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
                   <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">Your solve{solve.method ? ` · ${solve.method}` : ""}</p>
                   <p className="text-sm font-mono tabular-nums text-white">
                     {solve.timeMs !== undefined && `${formatTimeMs(solve.timeMs)} · `}
-                    {solve.moveCount ?? solve.moves.length} moves
+                    {solve.moveCount ?? solve.moves.length} turns
                   </p>
                 </div>
                 <p className="mt-2 text-xs font-mono text-gray-400 break-all">{solve.moves.join(" ")}</p>
@@ -315,7 +315,7 @@ export default function AnalyzePage({ request }: { request?: AnalyzeRequest | nu
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {group(method === "roux" ? "Block bottom" : "Cross colour", "colours", [["all", "All"], ["whiteYellow", "White + yellow"], ["white", "White"]])}
                 {method === "cfop" && group("Start", "start", [["cross", "Cross"], ["xcross", "XCross"], ["xxcross", "XXCross"], ["xxxcross", "XXXCross"]])}
-                {method === "cfop" && group("F2L", "f2l", [["optimal", "Fewest moves"], ["algorithms", "Algorithms"]])}
+                {method === "cfop" && group("F2L", "f2l", [["optimal", "Fewest turns"], ["algorithms", "Algorithms"]])}
                 {method === "zz" && group("Start", "zz", [["eocross", "EOCross"], ["eoline", "EOLine"]])}
               </div>
             </div>

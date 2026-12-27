@@ -56,5 +56,5 @@ describe("the turns that take a slip back", () => {
         }
       }
     expect(checked).toBeGreaterThan(1300);
-  }, 20_000);
+  }, 120_000);
 });

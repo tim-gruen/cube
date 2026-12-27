@@ -10,6 +10,10 @@ What `pages/TrainingPage` does and what others can open. The why of each part is
 - **The last turn.** Up to 0.4 s before it counts as one go (`FLOW_MS`), also a rule of thumb.
 - **Slow is not wrong.** `logic/algDrill/slowTurn` compares the usual time of each turn with the user's usual turn in the same algorithm. It speaks from 5 tries without a mistake on, and only when the turn was slow in 60 % of them. The drill's own tries come first; with fewer than 5 the solves are added. Why it is slow is not in the data and is not claimed.
 - **Seeing is judged by the look.** The large number is the time until the first turn of the algorithm, and only that and the right algorithm decide "Passed" or "Not passed". Turning the top first is part of looking.
+- **Without the mouse.** The bottom face four times the same way: only the turns named, and back to the whole algorithm. Without such turns the algorithm begins again.
+- **Straight on.** Turns that come before the next algorithm is on the screen are kept and belong to it (`hooks/usePendingMoveBuffer`).
+- **Learning a case.** Three clean readings, then the turns are hidden; after a mistake they are shown once (`logic/coach/lessons`).
+- **Two algorithms compared.** Tries carry `versus` and `at`; they count for each algorithm like any other (`logic/algDrill/compare`).
 - **The picture is gone after a try** until the top is turned, so nobody looks ahead on the clock's time.
 
 ## Opening it (`services/drillNav`)
@@ -22,6 +26,6 @@ What `pages/TrainingPage` does and what others can open. The why of each part is
 | `openAlikes(kind, cases?, block?)` | cases that look alike, mixed; without `cases` the set the user's solves speak for | `alikeTries(attempts, since, kind, names?)` |
 | `openTurns(sequence?, block?)` | a few turns for the fingers alone (`components/turning/TurnDrill`, `09-turning.md`) | attempts of type `turns` with that `caseName` |
 | `openSee(kind, block?)` | all cases from two sides, those seen late or confused more often | attempts of type `ll-see` |
-| `openFlow(block?)` | the last pair, then the OLL, without a stop | attempts of type `ll-flow` |
+| `openFlow(block?, into?)` | the last pair, then the OLL, without a stop; `into: "pll"`: the OLL, then the PLL | attempts of type `ll-flow`, `ll-flow-pll` |
 
-Coach's blocks that open these: `recog:oll`, `recog:pll` (20 cases), `ll-flow` (12, later 18), `fix:pll:T` (part, then whole), `last-turn`, `alike:pll:Ja+Jb`, `turns:R U2 R'`. `block` is the id of such a block: its line is shown on the page. The counters give `{ done, passed }`; the repeat of a case that went wrong is not counted. Every try is saved once and calls `coachProgressChanged()`.
+Coach's blocks that open these: `recog:oll`, `recog:pll` (20 cases), `ll-flow` and `ll-flow:pll` (12, later 18), `learn:pll:Ga` (12, later 8 from memory), `fix:pll:T` (part, then whole), `last-turn`, `alike:pll:Ja+Jb`, `turns:R U2 R'`. `block` is the id of such a block: its line is shown on the page. The counters give `{ done, passed }`; the repeat of a case that went wrong is not counted. Every try is saved once and calls `coachProgressChanged()`.

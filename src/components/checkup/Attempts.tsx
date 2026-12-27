@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Face, IDENTITY_FRAME, type State, applyMoves, buildMask, checks, decodeState, formatAlg, isSolved, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
+import { type Face, IDENTITY_FRAME, type State, applyMoves, buildMask, checks, decodeState, formatAlg, invert, isSolved, parseAlg, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
 import { CFOP_MASKS } from "@wodzik/cubecore/cfop";
 import { useCaseViewPrefs } from "../../hooks/useCaseViewPrefs";
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
@@ -134,6 +134,15 @@ export function Attempts({ run, onTrial, onStop }: Props) {
     await untilStill(() => lastTurnAt.current, dropped);
     const from = session.current?.state;
     if (dropped() || !from) return;
+    // an F2L solved before, whatever its last layer: the short way there
+    const known = n.task === "f2l" ? run.ways?.[n.set] : undefined;
+    const f2lIn = (s: State) => checks.f2lSolved(viewOf(s, frame));
+    if (known && f2lIn(from)) return setCurrent({ next: n, start: applyMoves(from, known), scramble: { text: known, from } });
+    // "once more" before anything was turned: it is there already
+    if (known && f2lIn(applyMoves(from, formatAlg(invert(parseAlg(known)))))) {
+      setCurrent({ next: n, start: from, scramble: { text: "", from } });
+      return getReady();
+    }
     const solver = cubecoreSolver();
     const short = n.task === "cross" ? shortScramble(from, frame, CROSS_LENGTH) : null;
     const start = short?.state ?? decodeState(run.f2l[n.task === "f2l" ? n.set : 0])!;
@@ -293,7 +302,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
     <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8" data-testid="attempts" data-phase={phase} data-step={step}>
       <div className={`flex flex-col gap-3 ${turning ? "invisible" : ""}`}>
         <p className="text-[15px] tabular-nums text-gray-400">
-          Part {part} of 3, {count}. About {minutesLeft(run)} min left.
+          Part {part} of {run.ll.length ? 3 : 2}, {count}. About {minutesLeft(run)} min left.
         </p>
         <h1 className="text-[28px] font-semibold leading-tight text-white">{title}</h1>
         <p className="max-w-[44ch] text-pretty text-[22px] leading-snug text-gray-200">{text}</p>

@@ -25,7 +25,8 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | findings: F2L moves | Look up your longest pair cases | half | wrong one (beat drill) | `f2l-moves`, F2Ls that count moves |
 | findings: F2L speed | Repeat your most common cases until they run | no | wrong one (beat drill) | `f2l-speed`, fast F2Ls |
 | findings: cross stop | Plan the cross to its last move, turn it in one go | half | yes | `cross-stops` |
-| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see` |
+| findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see`, and `pll-before` once pictures go fast enough |
+| findings: a case done with two algorithms | Learn its one algorithm, from memory, and come back to it | no | yes | `case-new` |
 | findings: cross moves | Look for one shorter way when it is over 7, or one over the shortest | half | yes | `cross-moves` |
 | findings: U turns | Decide the U turn while the algorithm before it runs | half | wrong one for the last turn | `auf-before`, or `auf-last` when most of it is at the end |
 | findings: a slow case | Drill it until it runs without a stop, or find a better algorithm | half | yes | `case-slow`; `case-long` when a pair takes a detour |
@@ -107,10 +108,23 @@ After a miss in plan mode the page says what happened and one thing to do, and t
 | a stop | "Go through moves 4 and 5 in your head first." | step 3 of `cross-stops` |
 | a stop, the third in ten tries planned for under 5 s | "You looked for 1.4 s. Take 10 s. Do not turn before you can say the last turn." | **rule of thumb**, both numbers |
 | the wait before a pair | "After your cross the white-blue-orange corner is on top between green and red. Watch it while the cross goes in." | `first-pair` |
-| too many moves | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
+| too many moves | where the user's own way left the better one: "Your first two turns were the same. Then you put white-red in alone; it goes in together with white-green. Find the shorter way." | checked against the turns of both ways and the distance of every cross |
+| too many moves, and nothing true to say about that | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
+| only turns too many in the right way | "The way itself was right, only with 2 extra moves in it. Say each turn with its direction in your head before you start." | step 1 of `cross-undo` |
+| too many moves, neither of these | "Before you turn, look for two cross edges that one or two turns bring into place together. Start with those." | `cross-moves`, rule of thumb |
 | the followed piece | "Follow that corner in your head through one cross turn after the other." | `first-corner` |
 
 `crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a try of that kind missed by its moves opens the better way at once. The cue for the same scramble only names what can be seen in the scramble itself; an idea that comes later in the way would tell its first turns, so it waits until the way is open.
+
+`crossTraining/parting` says where the two ways part, and only what cost moves: after it the cross was further from done than the turns spent allow. An edge taken out that could stay, one put in alone that goes in with its opposite, one put in before another that comes first in every shortest way, more turns for the same edge, the bottom turned twice or more too often. For a made-up solver who does one edge after the other it finds one of these in about six of seven crosses with moves lost. A kind of cross that keeps costing moves comes before it.
+
+Four turns of the bottom mean giving up at the question about a piece as well. "Not on top" is one turn of the bottom, so that answer waits a second for more of them.
+
+The lines under the exercise show only what is judged there: none while a piece is followed, no turning time where only stops count.
+
+The same case again (`shortScramble`, `keep`): the cross, with the followed piece or the pair that came after it, is where it was. The other pieces are not. That takes 9 to 11 turns instead of 20. With two pairs, and with a cross of 8, it is still the full scramble.
+
+In solves (`crossTraining/inSolves`): the wait after the cross, and the cross with its first pair, in the 8 weeks before the exercises were begun against the newest 120 solves since. From 14 days, 30 tries and 30 solves on each side on. A shorter wait after a slower cross is never called faster. Four weeks without a try, and it counts as begun anew. The numbers are rules of thumb.
 
 Steps to the first pair (`crossTraining/climb`): one corner, a corner and its edge, the pair, two pairs. 7 of the last 10 leads on, 6 misses lead back. Length first (from 4 moves to 6, then mixed), then the time to plan (30, 20, 15 s with pairs) and the wait before the pair. The order is from coaches (06, recommendation 5). The numbers are rules of thumb. A guess is right about once in five.
 
@@ -122,6 +136,8 @@ Steps to the first pair (`crossTraining/climb`): one corner, a corner and its ed
 - Lookahead: slow down the last three moves of a pair and look for the next one, keep the cube still ([Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). One move per beat, corner first, then its edge ([Cubefreak, lookahead](https://defhacks.github.io/cubefreak-mirror/speed/articles/lookahead.html)).
 - Cross with closed eyes until there are no mistakes; PLL from two sides ([Cubefreak, tips](https://defhacks.github.io/cubefreak-mirror/speed/articles/tips.html)).
 - The last pair into the OLL, edges first: dot, line, L or cross (`oll-before`; [Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). Cubefreak finds an OLL very hard to foresee, see 10-last-layer.md.
+- The corners of the PLL in the last three turns of the OLL (`pll-before`): a rule of thumb, the same framework one step later. Not named by a source we read.
+- One new case at a time, read three times, then from memory, again after 1, 3 and 7 days (`case-new`): spaced practice helps in general (S30 in 01-research.md); the days and counts are rules of thumb.
 - PLL from two sides, corners first (`pll-see`; [Sarah Strong](https://sarah.cubing.net/3x3x3/pll-recognition-guide)). The cue for each picture is computed.
 - The last turn from one sticker before the PLL starts (`auf-last`; [McNeill](https://www.jaydenmcneillcubing.com/blog/blog-post-five-7llsk)). Which sticker is computed for the algorithm in use.
 - One corner first, then its edge, then the pair, with closed eyes (`first-corner`, `first-edge`): T1, T10 and T16 in 06-coaching-evidence.md.
@@ -145,6 +161,23 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 - Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set; the bottom face four times then takes the easier step, so no mouse is needed. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
 - Whoever has turned to the beat before there were steps stays there.
 - Help (the bottom face four times) counts as missed: first where the pair is, then the way.
+- "Find first" asks for the next pair with the cube, see below. Not having had it does not fail a try: that is what the step is there to teach.
 - After a miss: one fact, one sentence (`logic/lookahead/next`). "Often", "you keep" only for a proven pattern, or the same miss three times in the newest ten.
 - The cube does not see eyes. No text says "you did not look".
 - "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.
+
+### Showing the next pair with the cube
+
+Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair the slot of the pair after it is lifted and put back, one quarter turn of a side: `R R'` is front right. Default in "Find first", off under Options; who does not do it loses nothing.
+
+| Sign | For | Against |
+|---|---|---|
+| Lift the slot and put it back | Points at the slot, nothing to translate. Eight there-and-backs name four slots by the cube's colours, however it is held, with no gyroscope. Two turns | The column of that side swings away and back, about a third of a second |
+| Bottom to the side and back, once for front, twice for back | Top and slots stay where they are | A code to learn, up to four turns, depends on how the cube is held, one turn away from the sign for help |
+| Tilt the cube to the slot | No turn at all | The same movement as peeking into a back slot; needs a gyroscope |
+
+What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1 s more than an own turn, a rule of thumb) where only turning was left: after the pair behind it was shown too, or before the last pair.
+
+- Proven: another pair was taken, help was asked, the last pair was looked for.
+- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is sure.
+- Up to three answers in an F2L. They go before the waits in "Your F2L patterns", as a group of their own: a slot is named by the same test as before.

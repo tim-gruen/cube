@@ -37,7 +37,7 @@ another), and makes up its solves. Nothing of yours is read or sent.
 The end names what was slow *every* time, and the exit code is 1 then. Something
 slow in one round only is mostly the machine: other programs on the graphics
 card stop a page for seconds. Close them, or run it again.
-The start and the first analysis of a solve depend most on the graphics card.
+The start and the cube in the analysis of a solve depend most on the graphics card.
 
 ## Rules learned here
 

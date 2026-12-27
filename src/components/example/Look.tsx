@@ -8,6 +8,7 @@
  *   <LookAtChoices examples={…} />      pairs passed over
  *   <Moments moments={…} />             for a page that asked services/exampleSolve
  *                                       `momentsFor` itself: the list, dearest thing first
+ *   <WithoutStops of={…} />             that F2L at the own speed, the next pair lit ahead (its own file)
  *   <GoodSolve />                       what went well lately and why, or nothing
  */
 
@@ -17,6 +18,7 @@ import type { ChoiceHabit } from "../../logic/example/choiceHabit";
 import { hasMoments } from "../../logic/example/wanted";
 import type { Takeaway } from "../../logic/insights/takeaway";
 import { solveTitle } from "../../logic/example/words";
+import { useAsked } from "./useAsked";
 import type { Look, Moment, Weakness } from "../../services/exampleSolve";
 import { QUIET } from "../coach/parts";
 
@@ -24,23 +26,6 @@ const load = () => import("./LookDialog");
 const LookDialog = lazy(() => load().then((m) => ({ default: m.LookDialog })));
 const MomentsDialog = lazy(() => load().then((m) => ({ default: m.MomentsDialog })));
 const service = () => import("../../services/exampleSolve");
-
-/** What a click asked for, dropped when the page goes or the dialog closes meanwhile. */
-function useAsked<T>() {
-  const [got, setGot] = useState<{ is: "" | "busy" | "none" } | { is: "open"; value: T }>({ is: "" });
-  const call = useRef<AbortController | null>(null);
-  useEffect(() => () => call.current?.abort(), []);
-  const ask = (work: (signal: AbortSignal) => Promise<T | null>) => {
-    call.current?.abort();
-    const mine = (call.current = new AbortController());
-    setGot({ is: "busy" });
-    work(mine.signal).then(
-      (value) => !mine.signal.aborted && setGot(value === null ? { is: "none" } : { is: "open", value }),
-      () => !mine.signal.aborted && setGot({ is: "none" })
-    );
-  };
-  return { got, ask, close: () => setGot({ is: "" }) };
-}
 
 export function LookTogether({ weakness, className = QUIET }: { weakness: Weakness | null; className?: string }) {
   const { got, ask, close } = useAsked<Moment[]>();

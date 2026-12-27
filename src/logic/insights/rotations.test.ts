@@ -202,7 +202,7 @@ describe("baselines and verdict with rotations", () => {
     const rot = judged(1000).budget.idle.rotation!;
     expect(item!.title).toBe(`2 rotations in pair 2, ${(rot / 1000).toFixed(2)} s`);
     expect(item!.ms).toBe(rot - 300);
-    expect(item!.evidence).toContain("Y before its first move, y' before its first move.");
+    expect(item!.evidence).toContain("Y before its first turn, y' before its first turn.");
     expect(item!.evidence).toContain("your usual is 0.30 s (n=7, solves with the gyroscope)");
     expect(item!.unit).toBe("f2l-2");
     const fine = buildVerdict({ rec, facts: judged(400), earlier });

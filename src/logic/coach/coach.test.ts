@@ -4,7 +4,7 @@ import { computeFacts } from "../insights/facts";
 import { LEVEL_TARGETS } from "../insights/levels";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
-import { MIN_SOLVES, findingsOf } from "./findings";
+import { type Finding, MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
 import { type PlanInput, draftBlock, firstMark, makePlan, replan, subjectsOf, tuned } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
@@ -249,7 +249,7 @@ describe("the plan", () => {
           const { blocks } = makePlan(input(rs));
           if (all[0].proven) continue;
           expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
-          expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
+          expect(blocks[0].why).toStartWith("No single habit costs you much time.");
           expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
         }
     },
@@ -301,6 +301,25 @@ describe("the plan", () => {
         expect(at(skill, 4000)).toBe(at(skill, 0));
         expect(at(skill, 700)).toBeLessThan(at(skill, 0));
       }
+    },
+    SLOW
+  );
+  test(
+    "PLLs seen late in solves: from pictures, until those are fast enough; then what is left is the change from the OLL",
+    () => {
+      const rs = rows({ seed: 3, plants: { cases: lateOnly("pll") } });
+      const attempt = (over: object) => ({ endedAt: 2000, type: "ll-see", face: "D", targetLength: 5, timeMs: 2000, moveCount: 6, isDNF: false, moves: [], passed: true, ...over }) as unknown as CoachAttempt;
+      const seen = (ms: number, right = 12, n = 12) => Array.from({ length: n }, (_, i) => attempt({ id: `s${i}`, type: "ll-see", slot: "pll", face: "D", recognitionMs: ms, passed: i < right }));
+      const planned = (attempts: PlanInput["attempts"]) => makePlan(input(rs, { attempts })).blocks[0];
+      for (const tries of [[], seen(1500), seen(400, 6), seen(400, 11, 11)]) expect(planned(tries).skill).toBe("recog:pll");
+      const b = planned(seen(400));
+      expect(b).toMatchObject({ skill: "ll-flow:pll", spec: { type: "ll-flow", into: "pll" } });
+      expect(b.why).toContain("From a picture you need 0.4 s");
+      const maxMs = (b.spec as { maxMs: number }).maxMs;
+      const t = { ollTurns: 7, pllTurns: 20, oll: "OLL 27", pll: "T" };
+      const go = (waitMs: number, over = {}) => attempt({ type: "ll-flow-pll", slot: "pll", face: "D", pllFlow: { ...t, waitMs }, endedAt: b.startedAt ?? 1, ...over });
+      const block = { ...b, startedAt: 1 } as StoredBlock;
+      expect(countBlock(block, { attempts: [go(maxMs), go(maxMs + 1), go(100, { type: "ll-flow" })], solves: [], drill: () => [] })).toEqual({ done: 2, passed: 1 });
     },
     SLOW
   );
@@ -570,6 +589,22 @@ describe("the review", () => {
     SLOW
   );
 });
+
+test("what a check-up is sure of decides between two exercises", () => {
+  const i = input(rows({ seed: 1 }));
+  const bare = { ...i, findings: [] };
+  const f2l = (f2l: "see" | "turn" | null) => subjectsOf({ ...bare, says: { f2l, look: null, why: "Because." } }).find((s) => s.stage === "f2l");
+  expect([f2l(null)?.skill, f2l("see")?.skill, f2l("turn")?.skill]).toEqual(["lookahead", "lookahead", "slots:all"]);
+  expect(f2l("turn")?.why).toBe("Your last check-up says it: Because.");
+  // slow turns and pauses, both in the solves: the hands were measured alone
+  const slow = { id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: "slots:all", how: { id: "f2l-speed" } } as unknown as Finding;
+  const both = { ...i, findings: [slow] };
+  const skill = (says: "see" | "turn") => subjectsOf({ ...both, says: { f2l: says, look: null, why: "" } }).find((s) => s.stage === "f2l")?.skill;
+  expect([skill("see"), skill("turn")]).toEqual(["lookahead", "slots:all"]);
+  const late = { id: "part:oll_recog", title: "Late.", effectMs: 900, part: "oll_recog", skill: "ll-flow", how: { id: "oll-before" } } as unknown as Finding;
+  const oll = (look: "unknown" | "late") => subjectsOf({ ...i, findings: [late], says: { f2l: null, look, why: "" } }).find((s) => s.stage === "oll")?.skill;
+  expect([oll("unknown"), oll("late")]).toEqual(["recog:oll", "ll-flow"]);
+}, SLOW);
 
 test("what a check-up named counts for more in the plan, and changes nothing else", () => {
   const i = input(rows({ seed: 1 }));

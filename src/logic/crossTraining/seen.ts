@@ -1,13 +1,17 @@
 /**
- * The idea of a better way (ideas.ts) on the cube of an attempt: its sentence,
- * and the position to look at with it, for the picture beside the verdict.
+ * What to say about a better way, on the cube of an attempt: where the user's
+ * own way left it (parting.ts), else the idea in it (ideas.ts), and the
+ * position to look at with it, for the picture beside the verdict.
  */
 
-import { type Frame, type State, FRAMES, applyMoves, decodeState, reframe, unreframe } from "@wodzik/cubecore/core";
+import { type Frame, type State, FRAMES, applyMoves, decodeState, parseAlg, reframe, unreframe } from "@wodzik/cubecore/core";
 import type { TrainerAttempt } from "../../types/trainer";
-import { CROSS_SIDES, FACE_ORDER, parseTokens, readCross } from "../crossCoach/crossModel";
+import { CROSS_SIDES, type CrossState, FACE_ORDER, TOKENS, moveIndex, parseTokens, readCross } from "../crossCoach/crossModel";
+import { joined } from "../crossCoach/compare";
+import { heldMoves } from "../frameView";
 import { colourName, edgeNames } from "../crossCoach/steps";
 import { type IdeaKind, ideaOf } from "./ideas";
+import { partingOf } from "./parting";
 
 export interface SeenIdea {
   /** What to look for, and what the better way does with it. */
@@ -19,22 +23,42 @@ export interface SeenIdea {
   /** The sides whose bottom edges it is about. */
   sides: string[];
   caption: string;
-  /** It can be seen before the first turn. Otherwise the position itself tells the first turns of the way. */
-  atStart: boolean;
+  /** What to look for when the same cross is to be planned once more; null: saying it would give the beginning of the way away. */
+  cue: string | null;
 }
 
-/** What to look for when the same cross is to be planned once more; null: saying it would give the beginning of the way away. */
-export const lookFor = (idea: SeenIdea | null): string | null => (idea?.atStart ? `${idea.see} Find a shorter way from there.` : null);
+const NUMBERS = ["no", "first turn", "first two turns", "first three turns", "first four turns", "first five turns", "first six turns", "first seven turns"];
+
+/** Where the user's own way left the better one; null: nothing true and useful to say about that. */
+function seenParting(a: Pick<TrainerAttempt, "moves" | "isDNF">, held: State, start: CrossState, way: readonly number[], frame: Frame): SeenIdea | null {
+  if (a.isDNF || !a.moves.length) return null;
+  const own = joined(heldMoves(parseAlg(a.moves.map((m) => m.move).join(" ")), frame).map(moveIndex)).map((t) => t.move);
+  const p = partingOf(start, own, way, edgeNames(frame));
+  if (!p) return null;
+  return {
+    see: p.see,
+    text: p.text,
+    state: unreframe(own.slice(0, p.shared).reduce((s, m) => applyMoves(s, TOKENS[m]), held), frame),
+    frame,
+    sides: p.edges.map((e) => CROSS_SIDES[e]),
+    caption: p.shared ? `Your scramble after your ${NUMBERS[p.shared]}` : "Your scramble",
+    cue: `${p.see} Find the shorter way.`,
+  };
+}
 
 /** `way`: a solution of the attempt's cross, lettered for its own hold where it has one. `first`: the kind of cross that costs this user moves. */
-export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId">, way: { tokens: readonly string[]; frame?: Frame }, first?: IdeaKind | null): SeenIdea | null {
+export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId" | "moves" | "isDNF">, way: { tokens: readonly string[]; frame?: Frame }, first?: IdeaKind | null): SeenIdea | null {
   const state = a.caseState ? decodeState(a.caseState) : null;
   const frame = way.frame ?? FRAMES.find((f) => f.id === a.frameId);
   if (!state || !frame) return null;
   const held = reframe(state, frame);
   const start = readCross(held);
   if (!start) return null;
-  const idea = ideaOf(start, parseTokens(way.tokens), edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first ?? undefined);
+  const turns = parseTokens(way.tokens);
+  const idea = ideaOf(start, turns, edgeNames(frame), FACE_ORDER.map((f) => colourName(frame.face[f])), first ?? undefined);
+  // What keeps costing moves is worth more than what did this once.
+  const parting = first && idea?.kind === first ? null : seenParting(a, held, start, turns, frame);
+  if (parting) return parting;
   if (!idea) return null;
   const before = way.tokens.slice(0, idea.at).join(" ");
   return {
@@ -44,6 +68,6 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId">, way: 
     frame,
     sides: idea.edges.map((e) => CROSS_SIDES[e]),
     caption: before ? `Your scramble after ${before}` : "Your scramble",
-    atStart: !before,
+    cue: before ? null : `${idea.see} Find a shorter way from there.`,
   };
 }

@@ -13,6 +13,9 @@
  * mind. Mistakes are trained by what they were (practice/mistakes): the drill
  * for that cause, then solves that count when nothing went wrong.
  *
+ * Beside it, a case that takes two algorithms is learned with one, three or
+ * four minutes a day, one case at a time (lessons.ts).
+ *
  * Which weakness: every part of the solve that is over the goal has a REACH,
  * the seconds you could plausibly get there soon: not more than its gap; what
  * separates your average from your own fastest quarter, or a third of the
@@ -40,6 +43,10 @@
  * tries set its mark, in a solve it takes far longer. Passed: the next day
  * it is a step harder. Not half of it: it comes back. In between: again. With too
  * few solves to go by, half as much again as the goal.
+ *
+ * A PLL seen late is trained from pictures first. Once those are fast enough
+ * for the goal and the solves still are not, what is left is the change from
+ * the OLL, and that is trained.
  *
  * Staying with it: the weakness stays for one to two weeks. In the first week,
  * and until FOCUS_SOLVES timed solves were done with it, only something worth
@@ -74,13 +81,15 @@ import { type Slot, TURN_ALLOWANCE_MS } from "../insights/types";
 import { blockTitle, markTarget } from "../focusSet/focusSet";
 import { goalById } from "../focusSet/goals";
 import type { DrillKind } from "./cases";
-import { type CaseItem, type Finding, HABIT_WINDOW, MIN_CASE_TIMES, caseCosts } from "./findings";
+import { type CaseItem, type Finding, CASE_WINDOW_SOLVES, HABIT_WINDOW, MIN_CASE_TIMES, caseCosts } from "./findings";
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
 import type { Limit } from "../checkup/types";
+import type { Says } from "../checkup/verdict";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
+import { type Lesson, lessonOf, lessonSkill, wentWell } from "./lessons";
 import { mean, winsor } from "./stats";
 import { familyOf, isPoor, isPractice, stepOf } from "./ladder";
 import { lostSkills, testFor } from "./kept";
@@ -90,7 +99,7 @@ import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
 import type { ClimbStep } from "../crossTraining/climbNow";
 import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
-import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
+import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
 import { TRIES as TURN_TRIES } from "../turning/judge";
@@ -155,6 +164,8 @@ export interface PlanInput {
   climb?: ClimbStep;
   /** What the last check-up named (services/checkup), while it holds. */
   limit?: Limit;
+  /** And what it is sure of between two exercises. */
+  says?: Says | null;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -184,7 +195,7 @@ const quantile = (xs: readonly number[], q: number) => {
 const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
 /** Seeing the OLL or the PLL. */
-const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
+const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill.startsWith("ll-flow");
 /** A check-up named it: a second, separate reason. It settles close calls and no more. A rule of thumb. */
 const TESTED = 1.25;
 /** Whether practising this works on what the check-up named. */
@@ -197,9 +208,24 @@ function isLimit({ skill, part }: Pick<Subject, "skill" | "part">, limit: Limit)
   return limit === "plan" ? plan : limit === "pairs" ? pairs : limit === "last" && last;
 }
 
+/** Tries of the picture exercise that say whether the PLLs are known by sight. */
+const KNOWN_TRIES = 12;
+/**
+ * How fast this solver sees a PLL from a picture, when that is fast enough for
+ * the goal and mostly right: then a late PLL in a solve is not the case but the
+ * change from the OLL. Null: not so, or not known.
+ */
+function seesPllIn(attempts: readonly CoachAttempt[] = [], level: Level): number | null {
+  const mine = attempts.filter((a) => a.type === "ll-see" && a.slot === "pll" && isTry(a)).sort((a, b) => b.endedAt - a.endedAt).slice(0, 2 * KNOWN_TRIES);
+  const right = mine.filter((a) => a.passed && a.recognitionMs !== undefined).map((a) => a.recognitionMs!);
+  if (mine.length < KNOWN_TRIES || right.length < mine.length * 0.8) return null;
+  const ms = mean(winsor(right));
+  return ms <= tenth(gapOfWait(targetParts(LEVEL_PARTS[level]).pll_recog)) ? ms : null;
+}
+
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit">): Subject[] {
-  const { gap, findings, rows, level } = input;
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "says" | "attempts">): Subject[] {
+  const { gap, findings, rows, level, says } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
   const near = (id: string) => gap.stages.find((s) => s.id === id)?.near ?? false;
@@ -221,7 +247,8 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const turn = part("f2l_turn");
   const first = found("first-pair");
   const slots = found("slots:");
-  const slow = gap.averageMs <= FAST_MS || wait.overMs <= 0 ? found("f2l-speed") : undefined;
+  // a check-up that measured the hands alone knows whether it is the turning; slow turns in a solve may be a search
+  const slow = says?.f2l !== "see" && (says?.f2l === "turn" || gap.averageMs <= FAST_MS || wait.overMs <= 0) ? found("f2l-speed") : undefined;
   const own = turn.nowMs - turn.bestMs;
   // where the pauses are, before how much they add up to
   const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
@@ -231,7 +258,9 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const moves = extra ? lift(reach(gap.f2l.movesMs, own, "f2l"), extra) : 0;
   const speed = slots || slow ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? slow) : 0;
   if (!late && !extra && !slots && !slow) {
-    if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
+    if (says?.f2l === "turn") add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: reach(gap.f2l.speedMs, own, "f2l"), why: `Your last check-up says it: ${says.why}` });
+    else if (says?.f2l === "see" && wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `Your last check-up says it: ${says.why}` });
+    else if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit costs you much time. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
   } else if (late && pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
     add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);
@@ -257,9 +286,12 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     const drill = Math.min(turning, top3);
     if (f || seeing >= drill || !dear.length) {
       // late whichever it is: the eyes come late, not the memory. That is trained where it happens, while the pair goes in.
-      const skill = f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll");
+      const sees = kind === "pll" && f?.how?.name === undefined && (f?.skill ?? "recog:pll") === "recog:pll" ? seesPllIn(input.attempts, level) : null;
+      // But for a check-up that found the OLLs are not known by sight: then the cases come first. Cases the solves name stay.
+      const unknown = kind === "oll" && says?.look === "unknown" && (!f || f.id.startsWith("part:"));
+      const skill = unknown ? "recog:oll" : sees !== null ? "ll-flow:pll" : (f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll"));
       const p: PartId = isSeeing(skill) ? `${kind}_recog` : `${kind}_exec`;
-      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: f?.title ?? against(p) }, f);
+      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: `${f?.title ?? against(p)}${sees === null ? "" : ` From a picture you need ${s1(sees)}, so it is the change from the OLL that holds you up.`}` }, f);
     } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
   }
 
@@ -361,8 +393,9 @@ export function goalText(spec: BlockSpec, x: { need: number; target: number }): 
     case "recog":
       return `The right algorithm, begun within ${s1(spec.maxMs)}, ${inOf}`;
     case "ll-flow":
-      return `No stop over ${s1(spec.maxMs)} between the pair and the OLL, ${inOf}`;
+      return `No stop over ${s1(spec.maxMs)} between ${spec.into ? "the OLL and the PLL" : "the pair and the OLL"}, ${inOf}`;
     case "drill":
+      if (spec.learn) return `From memory without a mistake, ${inOf}`;
       return spec.maxMs >= ANY_SPEED_MS ? `Without a mistake, at any speed, ${inOf}` : `Under ${s1(spec.maxMs)} without a mistake, ${inOf}`;
     default:
       return "";
@@ -566,6 +599,14 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const x = n([20, 6], [20, 6]);
     return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, ...withGoal(x, { type: "recog", kind, bottom, maxMs }) };
   }
+  if (skill === "ll-flow:pll") {
+    const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
+    const goal = tenth(GAP_TARGETS[level].pll);
+    const here = attempts.flatMap((a) => (a.type === "ll-flow-pll" ? (a.pllFlow?.waitMs ?? []) : [])).slice(0, 30);
+    const maxMs = mark(last, prev, Math.min(2500, underShown(here, goal, waitBeforeLL("pll", goal))), goal);
+    const x = n([12, 7], [18, 11]);
+    return { title: `${x.target} OLLs straight into the PLL`, ...withGoal(x, { type: "ll-flow", into: "pll", maxMs }) };
+  }
   if (skill === "ll-flow") {
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
     const goal = tenth(GAP_TARGETS[level].oll);
@@ -585,6 +626,14 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
       return { title: `${x.target} times ${caseName(kind, name)}`, goal: `The first ${TUNE} show how fast you are, then faster than that without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, first: TUNE } };
     const maxMs = mark(last, prev, prev, tenth(goal * 0.8));
     return { title: `${x.target} times ${caseName(kind, name)}`, ...withGoal(x, { type: "drill", kind, name, maxMs }) };
+  }
+  if (skill.startsWith("learn:")) {
+    const [, kind, ...rest] = skill.split(":") as [string, "oll" | "pll", ...string[]];
+    const name = rest.join(":");
+    // short: it comes back on other days. New: the first ones are read, and do not count as passed
+    const again = wentWell(skill, history);
+    const x = again ? { target: 8, need: 6, minutes: 3 } : { target: 12, need: 6, minutes: 4 };
+    return { title: again ? `${caseText(kind, name)[0].toUpperCase()}${caseText(kind, name).slice(1)} again, from memory` : `Learn ${caseText(kind, name)}, one algorithm instead of two`, ...withGoal(x, { type: "drill", kind, name, maxMs: ANY_SPEED_MS, learn: again ? "again" : "new" }) };
   }
   if (skill.startsWith("fix:")) {
     // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
@@ -628,6 +677,13 @@ export function markFor(step: SkillId): Exclude<SolveMark, "any" | "time" | "cle
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
   return isSeeing(skill) ? "last_layer" : null;
 }
+
+const lessonWhy = (l: Lesson, rows: readonly CoachRow[]) => {
+  if (l.again) return l.since === null ? "You learned it, but in your last solves it took two algorithms again." : `Last practised ${l.since === 1 ? "yesterday" : `${l.since} days ago`}. What comes back after some days stays.`;
+  const c = rows.filter((r) => r[l.kind].case === l.name && r[l.kind].steps);
+  const two = c.filter((r) => r[l.kind].steps === 2).length;
+  return two ? `It took you two algorithms ${two} of the last ${c.length} times.` : "Once more: it did not go well from memory yet.";
+};
 
 const SOLVE_MINUTES = 0.85;
 /** The timed solves after a drill: with its mark, or normal ones where that has nothing to ask. */
@@ -747,11 +803,20 @@ export function makePlan(input: PlanInput): StoredPlan {
       : !kept && weakest === back
         ? back && (lost.has(back.skill) ? `After ${lost.get(back.skill)} days without practice it no longer worked.` : "It got better with practice and came back without it.")
         : undefined;
-  const slow = focus && minutes > 15 && focus.stage !== "oll" && focus.stage !== "pll" && !/^(drill|fix|alike):/.test(focus.skill) ? slowCase(input) : null;
-  const count = minutes === 15 ? 8 : minutes === 30 ? (slow ? 12 : 15) : 20;
+  // a few minutes a day beside the weakness: a case is learned by coming back to it, not by a long day
+  const lesson = lessonOf(day, input.rows.slice(0, CASE_WINDOW_SOLVES), history.filter((p) => p.day < day));
+  const learn = (k: number): StoredBlock[] => {
+    if (!lesson) return [];
+    const skill = lessonSkill(lesson);
+    return [block(skill, `${lesson.kind}_exec`, lessonWhy(lesson, input.rows.slice(0, CASE_WINDOW_SOLVES)), k, draftBlock(skill, input), refOf(skill))];
+  };
+  // one last-layer case a day is enough beside the weakness
+  const slow = focus && !lesson && minutes > 15 && focus.stage !== "oll" && focus.stage !== "pll" && !/^(drill|fix|alike):/.test(focus.skill) ? slowCase(input) : null;
+  // (in a quarter of an hour the solves make room for the lesson)
+  const count = minutes === 15 ? (lesson ? 5 : 8) : minutes === 30 ? (slow ? 12 : 15) : 20;
   const test = testFor(history, day, focus ? [focus.skill, meant.skill] : []);
   const first = test ? [test] : [];
-  if (!focus) return { day, minutes, level, blocks: [...first, block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
+  if (!focus) return { day, minutes, level, blocks: [...first, block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count)), ...learn(first.length + 1)] };
 
   const after = solvesAfter(focus, input, count);
   const blocks: StoredBlock[] = [...first, { ...block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15, focus.how), focus.how), ...(intro && { intro }) }, block(after.skill, focus.part, after.why, 1, after)];
@@ -770,6 +835,7 @@ export function makePlan(input: PlanInput): StoredPlan {
     const [target, need] = [15, 9];
     blocks.push(block(skill, `${slow.kind as "oll" | "pll"}_exec`, slowWhy(slow), 3, { ...x, target, need, minutes: 5, title: x.title.replace(/^\d+/, String(target)), goal: x.goal.replace(/in \d+ of \d+/, `in ${need} of ${target}`) }, refOf(skill)));
   }
+  blocks.push(...learn(blocks.length));
   return { day, minutes, level, blocks };
 }
 

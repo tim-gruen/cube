@@ -13,6 +13,8 @@ The site knew when a case was seen late and sent the user to repeat it. A coach 
 | Last pair into the OLL | Say what the edges on top will be: dot, line, L or cross | "From the last pair into the OLL" | `oll-before` | Zemdegs, lookahead framework [C] |
 | PLL | From two sides, without turning the cube: corners first, then equal stickers | "See it from two sides" | `pll-see` | Strong, 2-side guide [C]; Cubefreak, tips [C] |
 | OLL | Edges, then corners, then the side stickers | the same, for OLL | `oll-see` | order is a rule of thumb; which stickers tell is computed [A] |
+| OLL into the PLL | Look at the corners in front in the last three turns of the OLL: solved, adjacent or diagonal swap | "From the OLL into the PLL" | `pll-before` | the step before it is Zemdegs, lookahead framework [C]; the three turns are a rule of thumb |
+| A case done with two algorithms | Its one algorithm: read three times, then from memory, and again on other days | "Turn the algorithm", turns hidden | `case-new` | spaced practice S30 [A], for other skills than this one; the days are ours |
 | Last turn | One sticker, before the first turn of the PLL | "Say the last turn" | `auf-last` | McNeill, the last turn [C]; sticker computed [A] |
 | Algorithm | The one turn that is slow, alone, then the whole | "Turn the algorithm" | `case-slow` | Zemdegs, turning speed, for repeating [C]; finding the turn is ours |
 
@@ -36,7 +38,8 @@ On the cube model, for all cases and all four positions of the top:
 |---|---|
 | OLL late as a whole | `ll-flow` |
 | Only some OLLs late | `recog:oll`, those more often |
-| PLL late | `recog:pll` |
+| PLL late | `recog:pll`; once PLLs are seen fast enough from a picture and the solves still are late, `ll-flow:pll` |
+| A case twice in two steps, and never in one of the last three times | `learn:…`, beside the weakness of the day |
 | Last turn late | `last-turn` |
 | One algorithm slow | `drill:…`, with the slow turn named after 5 tries |
 
@@ -49,13 +52,28 @@ When OLL and PLL are both late, the one with more to gain comes first. The first
 - Why a turn is slow. A regrip, a finger and a doubt look the same in the turns.
 - With a picture on the screen, seeing includes the way from the eyes to the hands. The time is not that of a solve, and the two are never put into one average.
 
-## Not built, most valuable first
+## A case learned (`logic/coach/lessons`)
 
-1. **Two steps where one would do.** A last layer solved with two OLLs or two PLLs is noticed inside the exercises only. In solves it needs its own finding, "you know 57, you used two here", and which cases these are. Needs care: a slip that leads to another case looks alike.
-2. **Is another algorithm faster for you?** The old and the new one in turn, five each, again after some days, averages compared (06, recommendation 10). It must stay the user's own choice and must not change what the site recommends. The relearning has to be said: the new one is slow at first.
-3. **From the OLL into the PLL.** Which corners stay together through the user's own OLL can be computed. The other half of the flow exercise; the frame for it is there.
-4. **One picture of the last layer.** Looking, turning, last turn, per case over many solves, so that it shows which third to work on. Today the coach picks it, but the user cannot look around.
-5. **Grip at the start.** The same algorithm right after a last pair and alone, compared. Shows a regrip without claiming one.
+- Two steps are seen, not guessed: a whole listed algorithm of another case, and after it the edges (OLL) or the corners (PLL) are right. A mix-up can look like that once. So it takes two times in the same case, and none of the last three in one step. An algorithm the app does not know says nothing.
+- These solves were marked as mistakes before. They are none: knowing 2-look is a level, not an error.
+- One case at a time, the most frequent first, so PLLs come before OLLs. It is learned with the algorithm chosen in the case list.
+- It comes back the next day, after three days and after a week. A new case begins only when the last one went well on two days. Looking at the hidden turns is allowed, but that try does not pass.
+
+## From a picture or out of the OLL?
+
+A PLL can be late because the case is not known by sight, or because looking begins only when the OLL has ended. The exercise with pictures tells the two apart: at least 12 tries, 8 in 10 right, on average inside the goal. The plan says so with the number. The time from a picture and that of a solve are not the same thing; it is used only to choose the exercise.
+
+Which corners stay together through the user's own OLL can be computed. It is not taught: it is another rule for each of 57 algorithms and says nothing the last three turns do not show.
+
+## Is another algorithm faster for you? (`logic/algDrill/compare`)
+
+The user's own question, asked in the drill of any OLL or PLL. Both in turn, five each without a mistake, neither always the warmer one. The fastest and slowest fifth are left out. One day decides nothing; from the second day on a difference is named only when chance alone would show it less than 1 in 20 times. A made-up history without a difference is called one in fewer than 9 of 100 (test). It never changes what the site recommends. Idea: McNeill, "Time your algorithms" [C]; the numbers are ours.
+
+## Not built
+
+1. **Grip at the start.** The same algorithm right after a last pair and alone, compared. Shows a regrip without claiming one.
+2. **One picture of the last layer** (looking, turning, last turn over many solves). Left out on purpose: the coach page already names the part and what to do, and a picture alone gives no instruction.
+3. **A case kept.** A learned case is not tested again after its third good day.
 
 ## Sources
 

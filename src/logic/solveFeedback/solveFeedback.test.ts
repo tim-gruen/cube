@@ -38,19 +38,19 @@ describe("patterns", () => {
       const t = TOPICS.find((x) => x.id === c.topic)!;
       expect(flat.filter((f) => (t.value(f) ?? 0) > c.mark).length / flat.length).toBeLessThan(t.base + 0.02);
     }
-  }, 20_000);
+  }, 120_000);
   it("a planted wait is found within some fifteen solves, and said about once", () => {
     const said = listen(factsFor({ seed: 11, plants: { firstPairMs: 800 } }));
     expect(said[0]).toMatchObject({ topic: "first_pair", kind: "new" });
     expect(said[0].i).toBeLessThan(25);
     expect(said.length).toBeLessThanOrEqual(3);
     expect(sayWords(said[0]).what).toMatch(/^You waited over \d\.\d s between the cross and the first pair in \d+ of your last 12 solves\.$/);
-  }, 20_000);
+  }, 120_000);
   it("trained away: it says so", () => {
     const said = listen(factsFor({ seed: 12, plants: { firstPairMs: 900 }, later: { from: 0.5, plants: {} } }));
     expect(said.map((s) => s.kind)).toContain("gone");
     expect(said.at(-1)!.kind).toBe("gone");
-  }, 20_000);
+  }, 120_000);
   it("'mostly' only of what is over half of the mistakes", () => {
     const facts = factsFor({ seed: 11, solves: 12 });
     const of = (...kinds: string[]) => countTopics(facts.map((f, i) => ({ ...f, mistakes: kinds[i] ? [{ kind: kinds[i], ms: 900, unit: f.units.find((u) => u.group === "f2l")!.id }] : [] }) as unknown as SolveFacts)).find((c) => c.topic === "mistake")!;

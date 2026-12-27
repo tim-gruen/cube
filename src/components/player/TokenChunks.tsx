@@ -33,7 +33,7 @@ export function TokenChunks({ tokens, chunks, look, current, onToken, labels = t
               const cls = `min-w-10 rounded-lg px-2 py-1.5 text-center ${as === "due" ? "font-bold" : as === "done" ? "text-gray-500" : "font-medium text-gray-200"}`;
               const style = as === "due" ? DUE_STYLE : undefined;
               return onToken ? (
-                <button key={i} type="button" className={`${cls} ${as === "due" ? "" : "hover:bg-white/[0.08]"}`} style={style} aria-label={`Go to move ${i + 1}, ${t}`} aria-current={as === "due" || undefined} onClick={() => onToken(i)}>
+                <button key={i} type="button" className={`${cls} ${as === "due" ? "" : "hover:bg-white/[0.08]"}`} style={style} aria-label={`Go to turn ${i + 1}, ${t}`} aria-current={as === "due" || undefined} onClick={() => onToken(i)}>
                   {t}
                 </button>
               ) : (

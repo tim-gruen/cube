@@ -12,7 +12,8 @@
  * weaknesses on top. Same seed, same history.
  */
 
-import { F2L_CASES, OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
+import { applyMoves, checks, invert, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { F2L_CASES, OLL_CASES, PLL_CASES, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import type { SolveRecord, StoredSession } from "../types/solve";
 import type { Slot } from "../logic/insights/types";
 import { typicalAt } from "../logic/insights/levels";
@@ -25,6 +26,8 @@ export { rng };
 export interface Plants {
   /** Extra ms by case: "oll:OLL 33", "pll:Ga", "f2l:F2L 25"; `see`: on recognition, else on turning. */
   cases?: Record<string, { ms: number; see?: boolean }>;
+  /** These are done with two algorithms, the second after a look of this long: "oll:OLL 44". */
+  twoSteps?: { cases: string[]; ms: number };
   /** Waiting more after the cross, before the first pair. */
   firstPairMs?: number;
   /** Waiting more before every pair. */
@@ -79,6 +82,33 @@ interface Step {
   /** Undone moves put in before move k. */
   slip?: { at: number; ms: number };
   case?: string;
+}
+
+const twoCache = new Map<string, [string[], string[]] | null>();
+/** A case as a two-look solver does it: the edges (OLL) or the corners (PLL) first, then the rest. Null: it cannot be done so. */
+function inTwo(kind: "oll" | "pll", name: string): [string[], string[]] | null {
+  const key = `${kind}:${name}`;
+  if (twoCache.has(key)) return twoCache.get(key)!;
+  const cases = kind === "oll" ? OLL_CASES : PLL_CASES;
+  const algOf = (id: string) => turns(cases.find((c) => c.id === id)!.alg);
+  const start = applyMoves(solvedState(), invert(parseAlg(algOf(name).join(" "))));
+  const first = kind === "oll" ? ["OLL 45", "OLL 44"] : ["T", "Y"];
+  const last = kind === "oll" ? ["OLL 21", "OLL 22", "OLL 23", "OLL 24", "OLL 25", "OLL 26", "OLL 27"] : ["Ua", "Ub", "H", "Z"];
+  let found: [string[], string[]] | null = null;
+  for (const f of first.filter((x) => x !== name))
+    for (const auf of AUFS) {
+      const a = [...(auf ? [auf] : []), ...algOf(f)];
+      const mid = applyMoves(start, a.join(" "));
+      const m = kind === "oll" ? recognizeOll(mid) : checks.topOriented(mid) ? recognizePll(mid) : null;
+      if (found || !m || !last.includes(m.id)) continue;
+      for (const pre of AUFS) {
+        const b = [...(pre ? [pre] : []), ...algOf(m.id)];
+        const end = applyMoves(mid, b.join(" "));
+        if (!found && (kind === "oll" ? checks.topOriented(end) : recognizePll(end) === null)) found = [a, b];
+      }
+    }
+  twoCache.set(key, found);
+  return found;
 }
 
 export function syntheticHistory(options: HistoryOptions = {}): History {
@@ -145,6 +175,15 @@ export function syntheticHistory(options: HistoryOptions = {}): History {
       const alg = (kind === "oll" ? OLL_CASES : PLL_CASES).find((c) => c.id === name)!.alg;
       const plant = plants.cases?.[`${kind}:${name}`];
       const auf = r.pick(AUFS);
+      const two = plants.twoSteps?.cases.includes(`${kind}:${name}`) ? inTwo(kind, name) : null;
+      if (two) {
+        const [a, b] = two;
+        const moves = [...a, ...b];
+        // each as long as a whole one of its length
+        const each = ((exec - 300) * (0.5 + (0.75 * moves.length) / meanLen) * form) / moves.length;
+        steps.push({ case: name, moves, waitMs: wait(see, 0.5), perMove: Math.max(60, each), stop: { at: a.length, ms: r.spread(plants.twoSteps!.ms, 0.3) } });
+        return;
+      }
       const body = turns(alg);
       const moves = joined([...(auf ? [auf] : []), ...body]);
       const total = (exec - 300) * (0.25 + (0.75 * body.length) / meanLen) * form + nicety(`${kind}:${name}`) + (plant && !plant.see ? r.spread(plant.ms, 0.3) : 0);

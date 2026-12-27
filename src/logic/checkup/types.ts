@@ -34,6 +34,9 @@ export interface Run {
   bottom: string;
   /** encodeState of each F2L. */
   f2l: string[];
+  /** The short scramble to each, from any cube whose F2L is solved (as the cube names its faces). Absent: begun before there were any. */
+  ways?: string[];
+  /** Empty: the solves rule the last layer out as the limit (measure.lastLayerMatters). */
   ll: LastLayerCase[];
   trials: Trial[];
 }

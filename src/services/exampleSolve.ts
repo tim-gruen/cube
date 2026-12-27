@@ -13,6 +13,8 @@
  *   sideBySide(record)        the whole solve and its example, step by step; the
  *                             example is worked out in a worker and remembered
  *                             for the visit
+ *   demoFor(of)               an F2L shown at the own speed without the stops,
+ *                             the next pair in colour ahead (logic/example/demo)
  *   choiceMoments(examples)   pairs passed over, from the F2L patterns
  *
  * Nothing starts by itself: a page asks, on a click or at rest, and passes a
@@ -23,7 +25,8 @@
 import { FRAMES, type Face, type State, applyMoves, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { getDefaultVariant } from "../logic/algGroupConfig";
-import type { ExampleAsked, ExampleFound } from "../logic/example/solver";
+import type { ExampleAsked, ExampleFound, PairsAsked } from "../logic/example/solver";
+import { type Demo, type Turned, type Waits, GOOD_TURNS, demoOf, gripOf, waitsOf } from "../logic/example/demo";
 import { type Measures, FEWEST, measure, praiseOf } from "../logic/example/praise";
 import { type SolveParts, type Stop, type Wanted, type Weakness, MAX_STOPS, rankOf, stopsOf, stopsToShow, wantedFor } from "../logic/example/stops";
 import { type Unit, takeawayStop, wantedForTakeaway } from "../logic/example/takeawayStop";
@@ -33,10 +36,12 @@ import { type Step, exampleSteps, ownSteps } from "../logic/example/side";
 import type { ExampleSolve, LastLayerAlgs } from "../logic/example/types";
 import { type RawF2l, rawOfAttempt, rawOfSolve } from "../logic/f2lPatterns/rows";
 import { heldSlot } from "../logic/f2lPatterns/held";
+import { ownTurnMs } from "../logic/lookahead/free";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { solveCases } from "../logic/solveCases";
 import { frameForBottom } from "../logic/trainerCatalog";
 import type { SolveRecord } from "../types/solve";
+import type { TrainerAttempt } from "../types/trainer";
 import { loadAlgGroup } from "./algorithmStore";
 import { coachSolves } from "./coachData";
 import type { ExampleAnswer } from "./exampleSolve.worker";
@@ -119,15 +124,20 @@ function lastLayerAlgs(): Promise<LastLayerAlgs> {
 
 let worker: Worker | null = null;
 let asked = 0;
-const waiting = new Map<number, { resolve: (f: ExampleFound) => void; reject: (e: unknown) => void }>();
-async function ask(what: ExampleAsked): Promise<ExampleFound> {
-  if (typeof Worker === "undefined") return (await import("../logic/example/solver")).workOut(what);
+const waiting = new Map<number, { resolve: (f: never) => void; reject: (e: unknown) => void }>();
+function ask(what: ExampleAsked): Promise<ExampleFound>;
+function ask(what: PairsAsked): Promise<Turned | null>;
+async function ask(what: ExampleAsked | PairsAsked): Promise<ExampleFound | Turned | null> {
+  if (typeof Worker === "undefined") {
+    const s = await import("../logic/example/solver");
+    return "pairsIn" in what ? s.workOutPairs(what) : s.workOut(what);
+  }
   if (!worker) {
     worker = new Worker(new URL("./exampleSolve.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<ExampleAnswer>) => {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
-      if ("found" in e.data) w?.resolve(e.data.found);
+      if ("found" in e.data) w?.resolve(e.data.found as never);
       else w?.reject(new Error(e.data.error));
     };
     worker.onerror = () => {
@@ -311,3 +321,27 @@ export async function choiceMoments(examples: readonly { id: string; src: "drill
   return out;
 }
 
+/** An F2L to look at, and how long the solver waited in it. */
+export interface Shown {
+  raw: RawF2l;
+  demo: Demo;
+  /** Null: two pairs went in at once. */
+  waits: Waits | null;
+}
+/** The first steps of the drill have no beat: their measure is the own turning, as their judge has it (lookahead/free). */
+function rawOfTry(a: TrainerAttempt): RawF2l | null {
+  if (a.pace) return rawOfAttempt(a);
+  const raw = rawOfAttempt({ ...a, pace: 60 });
+  return raw && { ...raw, pace: Math.round(60_000 / ownTurnMs(raw)) };
+}
+/** Null: that F2L cannot be shown (not CFOP, no longer stored). */
+export async function demoFor(of: SolveRecord | TrainerAttempt | { solveId: string }): Promise<Shown | null> {
+  await loadSolveTracks().catch(() => undefined);
+  const what = "solveId" in of ? (coachSolves().find((s) => s.id === of.solveId) ?? getTrainerAttempts().find((a) => a.id === of.solveId)) : of;
+  if (!what) return null;
+  const raw = "caseState" in what ? rawOfTry(what) : (safeParts(what as SolveRecord)?.f2l ?? null);
+  if (!raw) return null;
+  const own = demoOf(raw, null);
+  const demo = own?.from === "own" && own.tokens.length <= GOOD_TURNS ? own : demoOf(raw, await ask({ state: raw.start, pairsIn: gripOf(raw).id }));
+  return demo && { raw, demo, waits: waitsOf(raw, demo.beatMs) };
+}

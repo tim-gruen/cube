@@ -168,7 +168,7 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   const d = stageCase.done;
   if (!d) {
     return (
-      <span className="text-[13px] text-gray-400" title="The moves did none of this case's algorithms — intuitive, or one you haven't added to the set">
+      <span className="text-[13px] text-gray-400" title="The turns did none of this case's algorithms — intuitive, or one you haven't added to the set">
         own way
       </span>
     );
@@ -176,7 +176,7 @@ function DoneWith({ stageCase }: { stageCase: StageCase }) {
   // Variant names start with the case's ("OLL 39 [Main] - (R U F)"): the rest says which.
   const short = d.variantName.startsWith(stageCase.name) ? d.variantName.slice(stageCase.name.length).replace(/^\s*-?\s*/, "") : d.variantName;
   return (
-    <span className="text-[13px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "move" : "moves"}` : ""}`}>
+    <span className="text-[13px] text-gray-300" title={`Done with ${d.variantName}: ${d.alg}${d.setup ? ` — after ${d.setup} setup ${d.setup === 1 ? "turn" : "turns"}` : ""}`}>
       {short || "its algorithm"}
       {d.setup > 0 && <span className="text-gray-400"> after {d.setup} more</span>}
     </span>
@@ -234,7 +234,7 @@ function StageTimingRow({
         {skipped ? (
           <span className="text-[13px] text-gray-400">skip</span>
         ) : (
-          <span className="whitespace-nowrap text-[13px] text-gray-400 tabular-nums">{timing.moveCount === 1 ? "1 move" : `${timing.moveCount} moves`}</span>
+          <span className="whitespace-nowrap text-[13px] text-gray-400 tabular-nums">{timing.moveCount === 1 ? "1 turn" : `${timing.moveCount} turns`}</span>
         )}
         {!skipped && isRealCase(stageCase) && (
           <button
@@ -250,7 +250,7 @@ function StageTimingRow({
         )}
         {!skipped && stageCase?.after ? (
           <span className="text-[13px] text-gray-400" title="A piece of the pair was stuck in another slot: the case came up once it was out">
-            after {stageCase.after} {stageCase.after === 1 ? "move" : "moves"}
+            after {stageCase.after} {stageCase.after === 1 ? "turn" : "turns"}
           </span>
         ) : null}
         {!skipped && isRealCase(stageCase) && stageCase.done !== undefined && (
@@ -367,6 +367,16 @@ export function SolveAnalysis({
   const [method, setMethod] = useState<DisplayMethod>(ownMethod);
   const cubeRef = useRef<SolveReplayRef>(null);
   const replayBoxRef = useRef<HTMLDivElement>(null);
+  // The cube comes a moment after the words: building it takes most of half a second, and nothing would be seen till then.
+  const [cubeThere, setCubeThere] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setCubeThere(true), 0)));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
 
   // Self-heal solves recorded by older builds: no `lbl` field at all (which
   // used to white-screen this modal — undefined.map in computeStageTimings),
@@ -534,7 +544,7 @@ export function SolveAnalysis({
     []
   );
   useEffect(() => {
-    if (parked.current || !facts) return;
+    if (parked.current || !facts || !cubeThere) return;
     if (initialFocus?.unit) {
       parked.current = true;
       setOpenUnit(initialFocus.unit);
@@ -546,7 +556,7 @@ export function SolveAnalysis({
       cubeRef.current?.seekTo(span.fromMs);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facts, span]);
+  }, [facts, span, cubeThere]);
 
   // "Practise": the cross — that exact cross in Steps (no algorithm to it); a case (F2L, OLL, PLL,
   // CMLL) — its algorithms in Practice → Algorithms, where the one to use is.
@@ -657,7 +667,7 @@ export function SolveAnalysis({
 
   const moves = (
     <section>
-      <h3 className="text-[18px] font-semibold text-white">Moves</h3>
+      <h3 className="text-[18px] font-semibold text-white">Turns</h3>
       <p className="mt-1 text-[15px] leading-relaxed text-gray-300">{displayMoves.length > 0 ? <MoveText items={displayMoves} current={current} /> : "None."}</p>
       <p className="mt-3 text-[15px] leading-relaxed text-gray-400">
         Scramble: {record.scramble}
@@ -667,7 +677,7 @@ export function SolveAnalysis({
           </>
         )}
       </p>
-      <p className="mt-1 text-[13px] text-gray-400">{held ? "Moves are named as you held the cube." : "Moves are named with the cross on the bottom."}</p>
+      <p className="mt-1 text-[13px] text-gray-400">{held ? "Turns are named as you held the cube." : "Turns are named with the cross on the bottom."}</p>
       <button
         onClick={() => {
           onClose();
@@ -765,16 +775,16 @@ export function SolveAnalysis({
   // z-[80]: above OverlayModal (z-[70]) — this opens FROM the recent-solves
   // popup, so it must stack on top of it.
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-0 sm:p-4">
+    <div data-dialog className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-0 sm:p-4">
       <div role="dialog" aria-label="Solve analysis" className={`flex h-full max-h-full w-full flex-col overflow-hidden bg-gray-900 sm:h-auto sm:rounded-2xl ${comparing ? "max-w-7xl" : "max-w-6xl"} sm:transition-[max-width] sm:duration-300 sm:ease-out`}>
         <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-6 sm:pt-5">
           <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-4 text-[28px] leading-tight font-semibold text-white tabular-nums">
-            {moveCountOnly ? `${record.moveCount} moves` : formatTimeMs(record.timeMs)}
+            {moveCountOnly ? `${record.moveCount} turns` : formatTimeMs(record.timeMs)}
             {(notice || vsUsual) && <span className="text-[18px] font-normal text-gray-300">{notice ?? vsUsual}</span>}
           </h2>
           <div className="flex shrink-0 items-center">
             {!readOnly && (
-              <button onClick={handleShare} disabled={shareUnavailable} className={QUIET} title={shareUnavailable ? "This solve can't be shared (it contains moves a link can't hold)" : "Copy a link that opens this solve in a preview"}>
+              <button onClick={handleShare} disabled={shareUnavailable} className={QUIET} title={shareUnavailable ? "This solve can't be shared (it contains turns a link can't hold)" : "Copy a link that opens this solve in a preview"}>
                 {copied ? <Check size={16} aria-hidden /> : <Link2 size={16} aria-hidden />} {copied ? "Link copied" : "Share"}
               </button>
             )}
@@ -796,7 +806,7 @@ export function SolveAnalysis({
             {/* Compare (desktop): the replay and the step's alternative side by side, on one grid (analysis/StepCompare). */}
             <div className={`w-full ${comparing ? COMPARE_GRID : "grid grid-cols-1"}`}>
               <div ref={replayBoxRef} className={`w-full overflow-hidden ${comparing ? `sm:aspect-square ${COMPARE_REPLAY_CELL}` : "h-40 sm:h-[clamp(14rem,40vh,22rem)]"}`}>
-                <SolveReplay
+                {cubeThere && <SolveReplay
                   ref={cubeRef}
                   record={record}
                   timings={moveCountOnly ? NO_TIMINGS : timings}
@@ -807,7 +817,7 @@ export function SolveAnalysis({
                   gyroTrack={gyroOn ? track : null}
                   compareView={compareView}
                   className="size-full"
-                />
+                />}
               </div>
               {comparing && yoursCompare && (
                 <StepCompare
@@ -880,7 +890,7 @@ export function SolveAnalysis({
                   {allOpen && (
                     <div className="mt-3 flex flex-col gap-8">
                       <p className="text-[15px] text-gray-300 tabular-nums">
-                        {record.moveCount} moves, {record.tps.toFixed(1)} a second
+                        {record.moveCount} turns, {record.tps.toFixed(1)} a second
                         {share("turning", facts.budget.turningMs)}
                         {share("waiting", waitingMs)}
                         {share("turning the whole cube", facts.budget.idle.rotation ?? 0)}
