@@ -9,8 +9,8 @@ import type { TrainerType } from "../types/trainer";
 export type TrainerEntry = "cross" | "steps";
 
 const KEY = "nact_trainers";
-/** The way from the cross into the first two pairs, one step harder each, in the order the page lists them. The catalogue's "cross" family has two more, listed with the F2L (trainerEntry.test compares). */
-export const CROSS_TYPES: readonly TrainerType[] = ["cross", "cross-corner", "cross-edge", "cross-pair", "cross-pairs", "xcross"];
+/** The cross and its two ideas, then the way from it into the first two pairs, one step harder each, in the order the page lists them. The catalogue's "cross" family has two more, listed with the F2L (trainerEntry.test compares). */
+export const CROSS_TYPES: readonly TrainerType[] = ["cross", "cross-along", "cross-bottom", "cross-corner", "cross-edge", "cross-pair", "cross-pairs", "xcross"];
 
 export const entryOf = (type: TrainerType): TrainerEntry => (CROSS_TYPES.includes(type) ? "cross" : "steps");
 

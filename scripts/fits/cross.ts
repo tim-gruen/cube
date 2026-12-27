@@ -201,6 +201,65 @@ export const crossPhases: Record<string, () => Promise<void>> = {
     }
     await still();
   },
+  "cross-idea": async () => {
+    for (const type of ["cross-along", "cross-bottom"]) {
+      begin(type === "cross-along" ? "One in, one along" : "Turn the bottom first");
+      await practise({ nact_trainers: JSON.stringify({ type, sounds: false }) });
+      const at = () => p.run(() => document.querySelector<HTMLElement>("[data-testid=idea-lesson]")?.dataset.at ?? "");
+      await now("shown", ["cue", "todo", "cube", "next"], 900);
+      await p.wait(() => document.querySelector<HTMLElement>("[data-testid=idea-lesson]")?.dataset.at === "2", "the example played", 12_000);
+      await now("shown, at the end", ["cue", "todo", "cube", "next"], 900);
+      await p.press("Now turn one along");
+      await now("to turn along", ["cue", "hold", "todo", "time", "cube", "next"], 500);
+      const due = () => p.run(() => document.querySelector("[data-testid=lesson-turn]")?.textContent ?? "");
+      // a wrong turn first: it says to take it back, and the example goes on from there
+      const right = await due();
+      const wrong = right[0] === "D" ? "L" : "D";
+      await turn(physical([wrong]), 120);
+      await now("a wrong turn", ["cue", "hold", "todo", "time", "cube", "next"], 500);
+      if ((await due()) !== `${wrong}'`) throw new Error(`after a wrong ${wrong} it says ${await due()}`);
+      await turn(physical([`${wrong}'`]), 120);
+      for (let i = 0; i < 8 && (await due()); i++) {
+        await turn(physical([await due()]), 120);
+        await Bun.sleep(150);
+      }
+      await now("turned along", ["cue", "hold", "todo", "time", "cube", "next"], 700);
+      if (!+(await at())) throw new Error("the example does not follow the cube");
+      await p.press("Start");
+      from = rows.length;
+      await scrambled();
+      await now("scramble", SETUP);
+      await scramble();
+      await now("planning, the edge named", PLAN);
+      await turn(longCross());
+      await judged();
+      await now("missed, with the way that has it", WAY);
+      await scramble();
+      await now("the same scramble again", PLAN);
+      await turn(goodCross(), 90);
+      await judged();
+      await now("passed", RESULT);
+      await still();
+    }
+  },
+  "cross-idea-next": async () => {
+    begin("One idea to the next");
+    await practise({ nact_trainers: JSON.stringify({ type: "cross-along", sounds: false, autoSteps: { "cross-along": { length: null, limit: 0, help: "none", since: 0 } } }) });
+    await p.press("Now turn one along");
+    await p.press("Skip");
+    const lesson = () => p.run(() => document.querySelector<HTMLElement>("[data-testid=idea-lesson]")?.innerText ?? "");
+    for (let i = 0; i < 12 && !(await lesson()); i++) {
+      await scramble();
+      await turn(goodCross(), 90);
+      await Bun.sleep(900);
+    }
+    if (!/7 of \d+\. Next: Turn the bottom first/.test(await lesson())) throw new Error(`after seven passes: ${await lesson()}`);
+    await now("the next one is shown", ["cue", "todo", "cube", "next"]);
+    await p.press("Now turn one along");
+    await p.press("Skip");
+    await scrambled();
+    await now("and its first scramble", SETUP);
+  },
   "cross-help": async () => {
     begin("Cross, help");
     await practise(settings("cross", 5));

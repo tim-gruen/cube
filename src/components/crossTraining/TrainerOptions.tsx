@@ -13,6 +13,7 @@ import { PLAN_SECONDS } from "../../logic/crossTraining/planning";
 import { WAIT_CHOICES } from "../../logic/crossTraining/firstPair";
 import { follows } from "../../logic/crossTraining/follow";
 import { CLIMB } from "../../logic/crossTraining/climb";
+import { isDrill } from "../../logic/crossTraining/ideaText";
 import { canPlan } from "../../logic/crossTraining/planning";
 import { type TrainerSettings, difficultyOf, pairWait, secondWait, trainModeOf, variantOf } from "../../logic/crossTraining/settings";
 import { QUIET, choice } from "./ui";
@@ -51,7 +52,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
   const solve = frameForBottom(bottom);
   const plan = trainModeOf(def, s) === "plan";
   // The answer is all that is judged there: no length, no pause, no clock.
-  const judged = plan && !follows(def.id);
+  const judged = plan && !follows(def.id) && !isDrill(def.id);
   const toggleSlot = (slot: F2LSlot) => {
     const next = SLOTS.filter((x) => (x === slot ? !s.slots.includes(x) : s.slots.includes(x)));
     if (next.length) onChange({ slots: next });
@@ -89,7 +90,7 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
             })}
           </Row>
         )}
-        {canPlan(def.id) && !follows(def.id) && (
+        {canPlan(def.id) && !follows(def.id) && !isDrill(def.id) && (
           <Row label="Plan">
             <Choices value={s.trainMode} options={[["plan", "Plan all of it, then turn"], ["free", "Just solve"]] as const} onPick={(trainMode) => onChange({ trainMode })} />
           </Row>

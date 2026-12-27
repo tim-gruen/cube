@@ -133,6 +133,13 @@ With the bottom turned only at the end these take 7, 8 and 8.
 
 **Drill "Turn the bottom first".** As idea 2, with the group "needs the bottom before the end". Step 1: "White-green is ready, but the place is not under it." Passed: shortest, or one more with a bottom turn before the last turn that puts an edge in where it fits. Moves on the same way.
 
+**As built** (`crossTraining/ideaDrill`, `ideaTry`, `ideaLesson`), where it differs from the above:
+
+- Idea 1 is in all of step 1, not in ten tries: "Two edges lie wrong, one is white-red. Which turn puts another edge in and brings it along?" "Find them" and a name side by side would contradict each other.
+- Step 3 has crosses that need the idea in two of three. With crosses as they come, half need it, and who never uses it would pass 7 of 10 by luck sooner or later. On those that do not need it, one turn more passes as on the ladder.
+- "White-green is ready, but its place is not under it" is only true of the scramble when another edge is in already. That holds for 60 % of the 6s that need only the bottom turn; step 1 draws those.
+- Both exercises begin with the first example shown and the second one turned along.
+
 ### Idea 4. Two ways, one hold
 
 **Sentence:** "Find a second way, then hold the cube so that there is no B in it."

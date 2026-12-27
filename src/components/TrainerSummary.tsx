@@ -38,6 +38,8 @@ import type { Habit } from "../logic/crossTraining/habits";
 import { type StopStory, aroundStop, stopOf } from "../logic/crossTraining/stops";
 import { openTurns } from "../services/drillNav";
 import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
+import { seenDrill } from "../logic/crossTraining/ideaTry";
+import { EdgeWords } from "./crossTraining/EdgeWords";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
@@ -107,7 +109,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   const v = verdict(a, mark, story);
   // The coach and the solver only speak about the cross.
   const cross = useMemo(() => crossPart(a), [a]);
-  const coach = canCoach(cross.type);
+  // A cross with one idea: the way with it, and the turn that is it.
+  const drill = useMemo(() => (a.idea ? seenDrill(a) : null), [a]);
+  const coach = canCoach(cross.type) && !drill;
   const missed = plan ? misses(a, mark) : [];
   // It was about something else than the cross, or the way was looked up.
   const quiet = !!a.follow || isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "hint";
@@ -115,7 +119,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   const wasted = !quiet && (a.isDNF || a.overhead > 0);
   const coached = useCoached(cross, coach && !quiet);
   // Too many moves and nothing else: what to change is read from the better way.
-  const long = coach && missed.includes("moves") && (missed[0] === "moves" || missed[0] === "pause");
+  const long = (coach || !!drill) && ["moves", "idea", "pause"].includes(missed[0]) && (missed.includes("moves") || missed.includes("idea"));
   const tip = long ? null : advice(a, mark, short, story);
   const wait = stopText(a, plan ? mark.maxPauseMs : undefined);
   const stop = useMemo(() => (story?.kind === "hands" ? stopOf(a) : null), [a, story]);
@@ -129,7 +133,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
     return lineParts(a.follow ? cross.moves : a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
   }, [a, cross, plan, mark.maxPauseMs]);
   // Only when there was a better way.
-  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
+  const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 && !drill ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
   const facts = [
     plan && a.planMs !== undefined && `Planned for ${(a.planMs / 1000).toFixed(1)} s.`,
     !plan && !a.optimalLength && a.recognitionMs !== undefined && `Recognised in ${(a.recognitionMs / 1000).toFixed(1)} s.`,
@@ -141,22 +145,22 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   // What the coach adds, or the solver's nearest way when he has nothing.
   const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
   const shortest = coached === "none" ? better : null;
-  const idea = useMemo(() => (says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, says?.solution, costly]);
+  const idea = useMemo(() => (drill ? drill.seen : says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, drill, says?.solution, costly]);
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
   const seen = idea?.cue ?? null;
   // The way itself was right, or there is nothing about this very cross that would not tell its first turns: then what to look for in any.
   const without = says && !says.solution ? says.text : null;
   // To plan the same scramble with, where the way itself is not in sight.
-  const cue = v.passed !== false || enough ? null : long ? (coached === null ? null : (seen ?? without ?? advice(a, mark))) : tip;
+  const cue = v.passed !== false || enough ? null : long ? (coach && coached === null ? null : (seen ?? without ?? advice(a, mark))) : tip;
   useEffect(() => {
     if (cue) onSaid?.(cue);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue]);
-  const way = says?.solution ?? (shortest && { tokens: shortest.tokens, frame: undefined, front: undefined, steps: undefined });
-  const beside = useMemo(() => way && waysBeside(cross, way, coach), [cross, way, coach]);
+  const way = says?.solution ?? (drill && { ...drill.way, frame: drill.way.frame, front: drill.way.front, steps: undefined }) ?? (shortest && { tokens: shortest.tokens, frame: undefined, front: undefined, steps: undefined });
+  const beside = useMemo(() => way && waysBeside(cross, way, coach || !!drill), [cross, way, coach, drill]);
   // One sentence: what to do about the miss, or why the other way is better.
-  const reason = idea ? `${idea.seeBeside} ${idea.textBeside}` : (says?.text ?? null);
+  const reason = idea ? `${idea.seeBeside} ${idea.textBeside}`.trim() : (says?.text ?? null);
   const text = (v.passed === false && !long && (enough && !stop ? null : tip)) || (wasted ? reason : null) || (enough ? "Leave it at that. The next scramble is a new one." : (cue ?? null));
   const looking = idea && text === reason ? idea : null;
   useEffect(() => {
@@ -275,7 +279,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
           </p>
           {(text || (wasted && coached === null)) && (
             <p className={`mt-2 min-h-[1.875rem] max-w-[58ch] text-[18px] sm:text-[22px] leading-snug text-pretty ${v.passed === false ? "font-semibold text-white" : "text-gray-200"}`} data-testid="todo" data-now="todo">
-              {text}
+              {text && <EdgeWords text={text} />}
             </p>
           )}
           {note && (

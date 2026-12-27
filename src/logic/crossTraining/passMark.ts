@@ -39,9 +39,9 @@ export const PAUSE_CHOICES = [300, 400, 500, 700] as const;
 /** Starting this much after the limit still counts as in time: a turn is reported when it is finished. */
 export const LATE_GRACE_MS = 500;
 
-export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait" | "second" | "place";
+export type Miss = "gaveUp" | "hint" | "late" | "moves" | "idea" | "pause" | "wait" | "second" | "place";
 
-type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair" | "secondPair" | "follow">;
+type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair" | "secondPair" | "follow" | "idea">;
 
 /** How long after the limit the first turn came (0: in time, or no limit). */
 export function lateMs(a: Pick<TrainerAttempt, "planMs" | "planSeconds">): number {
@@ -54,6 +54,8 @@ export function misses(a: Judged, mark: PassMark): Miss[] {
   const out: Miss[] = [];
   if (a.isDNF) return ["gaveUp"];
   if (a.hintUsed) out.push("hint");
+  // Stops and time are not what it is about; one turn more only with the idea, where the cross needs it.
+  if (a.idea) return a.overhead > 1 ? [...out, "moves"] : a.overhead === 1 && a.idea.needed && !a.idea.used ? [...out, "idea"] : out;
   if (a.follow) return a.follow.right ? out : [...out, "place"];
   const late2 = a.secondPair?.waitMs != null && a.secondPair.maxWaitMs !== undefined && a.secondPair.waitMs > a.secondPair.maxWaitMs;
   if (isXCross(a)) return late2 ? [...out, "second"] : out;
@@ -132,6 +134,7 @@ export function verdict(a: TrainerAttempt, mark: PassMark, story: StopStory | nu
     return { head: a.follow.right ? "Right" : "Not there", why: frame ? followText(a, frame) : "", passed: a.follow.right };
   }
   // The verdict given at the time stands, even if the pass mark was changed since.
+  if (a.idea && (a.passed ?? !missed)) return { head: "Passed", why: `${capital(overText(a.overhead))}.${a.idea.used ? ` ${a.idea.used} ${a.type === "cross-along" ? "did two jobs" : "brought the place first"}.` : ""}`, passed: true };
   if (a.passed ?? !missed) return { head: "Passed", why: a.firstPair ? `${startedText(a)}.` : `${story?.kind === "gone" ? "No stop any more" : "No stop"}, ${overText(a.overhead)}.`, passed: true };
   const reasons: Record<Miss, string> = {
     gaveUp: `You gave up after ${count(a.moveCount)}`,
@@ -140,6 +143,7 @@ export function verdict(a: TrainerAttempt, mark: PassMark, story: StopStory | nu
     wait: `${capital(pairText(a))} started ${judgedTime(a.firstPair?.waitMs ?? 0, a.firstPair?.maxWaitMs ?? 0)} after the cross, ${markTime(a.firstPair?.maxWaitMs ?? 0)} is the limit`,
     second: `${capital(pairText(a, "second"))} started ${judgedTime(a.secondPair?.waitMs ?? 0, a.secondPair?.maxWaitMs ?? 0)} after the first, ${markTime(a.secondPair?.maxWaitMs ?? 0)} is the limit`,
     moves: `${a.firstPair ? "The cross" : "It"} was ${count(a.overhead)} longer than needed`,
+    idea: `It was one turn longer than needed, and ${a.type === "cross-along" ? "no turn did two jobs" : "the bottom came too late"}`,
     place: "It was somewhere else",
     late: `You started ${sec(lateMs(a))} after the limit`,
   };

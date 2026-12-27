@@ -101,6 +101,7 @@ export const isXCross = (a: Pick<TrainerAttempt, "firstPair">): boolean => !!a.f
 
 /** The cross alone, as an attempt of its own: what the solver, the coach and the review can judge. */
 export function crossPart(a: TrainerAttempt): TrainerAttempt {
+  if (a.idea) return { ...a, type: "cross" };
   const f = a.follow;
   // Only its cross, and the piece that was followed stays in colour.
   if (f)
