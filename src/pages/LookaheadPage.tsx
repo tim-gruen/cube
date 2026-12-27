@@ -82,7 +82,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
-import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
+import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, stopsAsking, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { openTab } from "../services/tabNav";
 import { say } from "../services/voice";
 import { fact } from "../logic/lookahead/words";
@@ -123,8 +123,6 @@ export default function LookaheadPage() {
 
 const setSize = (step: Step) => (step === "beat" ? SET : TRIES);
 const isFull = (set: readonly TrainerAttempt[]) => set.length > 0 && set.length >= setSize(stepOf(set[set.length - 1]));
-/** Tries with a pair shown after which the example is left out. */
-const LEARNT = 3;
 
 /** The turns that solve: without the asking for help and, where it is wanted, without the showing of the next pair. */
 function ownTurns(all: readonly MoveRecord[], t: Try, showing: boolean) {
@@ -157,7 +155,7 @@ function Lookahead() {
   const step = (block && !isDone(block) && blockStep(blockId!)) || settings.step;
   const how = blockId === null ? null : blockHow(blockId);
   const { focus, goal } = useMemo(() => drillSetup(blockId === null ? null : blockHow(blockId)), [blockId]);
-  const [patterns, setPatterns] = useState(false);
+  const [patterns, setPatterns] = useState(!!asked?.patterns);
   const [usual, setUsual] = useState<FromSolves | null>(null);
   const [started, setStarted] = useState(false);
   const [lost, setLost] = useState(false);
@@ -318,7 +316,7 @@ function Lookahead() {
   const begun = useRef(false);
   useEffect(() => {
     askedDone();
-    if (!asked || !cube.connected || begun.current) return;
+    if (!asked || asked.patterns || !cube.connected || begun.current) return;
     begun.current = true;
     start();
   }, [asked, start, cube.connected]);
@@ -391,8 +389,9 @@ function Lookahead() {
   useEffect(() => {
     if (shows) beat.signal("pair");
   }, [shows, beat]);
-  /** With an example until it has been done a few times. */
-  const learn = useMemo(() => getTrainerAttempts().filter((a) => a.shown?.length).length < LEARNT, [current]);
+  /** How it is done, until it has been done. */
+  const neverYet = useMemo(() => !getTrainerAttempts().some((a) => a.shown?.length), [current]);
+  const learn = neverYet && !shows;
 
   const asks = kept?.askedAt.length ?? 0;
   const turned = state.moveLog.length;
@@ -529,7 +528,7 @@ function Lookahead() {
       ...(step === "beat" ? { pace } : { step }),
       ...(miss ? { missedFor: miss } : {}),
       ...(askedAt.length ? { askedAt, hintUsed: true } : {}),
-      ...(shown.length ? { shown } : {}),
+      ...(showing ? { shown } : {}),
       ...(had.length ? { hadNext: hadOf(had) } : {}),
       isDNF: false,
       cube: activeCubeId(),
@@ -541,6 +540,7 @@ function Lookahead() {
     // what the patterns said before this try: they are read again below
     const statements = f2lReport()?.statements ?? [];
     saveTrainerAttempt(attempt);
+    if (showing && stopsAsking(settings)) change({ show: false });
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
@@ -688,7 +688,7 @@ function Lookahead() {
                 {!block
                   ? `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`
                   : setDone
-                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? hadSet ?? next ?? ""}`
+                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? `${hadSet ?? ""} ${next ?? ""}`}`
                     : `${block.title}: ${block.done} done${block.done ? `, ${block.passed} passed` : ""}.`}
               </p>
             )}

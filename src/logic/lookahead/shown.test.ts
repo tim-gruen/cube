@@ -13,7 +13,8 @@ import { rawOfAttempt, rowOf } from "../f2lPatterns/rows";
 import { slotContents } from "../insights/pairMistakes";
 import { frameForBottom } from "../trainerCatalog";
 import { judgeFree, ownTurnMs } from "./free";
-import { LIFTS, evidence, hadOf, withoutShowing } from "./shown";
+import { LIFTS, UNUSED, evidence, hadOf, neverShows, withoutShowing } from "./shown";
+import { TRIES, nextStep } from "./steps";
 import type { PairSlot } from "./turns";
 import { crossTurns, wayOut } from "./wayOut";
 import { hadText, prompt } from "./words";
@@ -169,6 +170,22 @@ describe("what it proves", () => {
     // the second pair and the last; before the third nothing separates looking again from looking on
     for (const pair of [2, 4]) expect(never.filter((e) => e.pair === pair && !e.had).length / never.filter((e) => e.pair === pair).length).toBeGreaterThan(0.9);
   });
+  test("the step up: who has it goes on, who has to search again every second time stays", () => {
+    const days = (lose: number, seed: number) =>
+      solver({ tries: 2 * TRIES, seed, lose: (_, x) => x() < lose }).map((t, i) => ({ at: Date.UTC(2026, 10, 2 + Math.floor(i / TRIES), 12, i), passed: true, had: t.es.length ? hadOf(t.es) : undefined }));
+    const up = (lose: number) => [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => nextStep("find", days(lose, seed)).why === "up").length;
+    expect(up(0.05)).toBeGreaterThanOrEqual(7);
+    expect(up(0.5)).toBeLessThanOrEqual(1);
+  });
+  test("asked for two sets long and never done: not asked for any more", () => {
+    const no = Array.from({ length: UNUSED }, () => ({ shown: [] as unknown[] }));
+    expect(neverShows(no)).toBe(true);
+    expect(neverShows(no.slice(1))).toBe(false);
+    // once is enough to go on; tries in which it was not asked for say nothing
+    expect(neverShows([...no.slice(1), { shown: [1] }])).toBe(false);
+    expect(neverShows([...no.slice(1), {}, {}])).toBe(false);
+    expect(neverShows([{}, ...no])).toBe(true);
+  });
   test("another pair taken, help asked for: not had", () => {
     const t = solver({ tries: 1, seed: 8, lose: () => false })[0];
     const f = FRAMES[t.a.frameId!];
@@ -238,9 +255,11 @@ describe("what it proves", () => {
     expect(rawOfAttempt({ ...a, shown: undefined })).toBeNull();
     expect(rowOf(rawOfAttempt(a)!)!.pace).toBeNull();
   });
-  test("what stands there is short, the example only at first", () => {
+  test("what stands there is short, how it is done only until it has been", () => {
     expect(prompt("find", null, true, true)!.line).toBe("Lift the slot of the second one and put it back. Front right is R R'. Then turn.");
-    expect(prompt("find", 1, true)!.line).toBe("Lift the slot of the later one and put it back. Then turn.");
+    expect(prompt("find", 1, true)!.line).toBe("Show it, then turn.");
+    expect(prompt("find", null, true)!.line).toBe("Show the second one, then turn.");
+    expect(prompt("find", 1, true, true)!.line).toStartWith("Lift the slot of the later one");
     expect(crossTurns(frame, [{ move: physical("R'") }])).toEqual(["R'"]);
   });
 });

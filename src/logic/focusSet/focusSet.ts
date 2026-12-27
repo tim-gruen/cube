@@ -22,7 +22,7 @@ import { quantile } from "../insights/trends";
 import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
 import { solveTry } from "../coach/progress";
 import type { BlockSpec, CoachRow, SolveMark, StoredBlock } from "../coach/types";
-import { type FocusGoal, goalById, guardTarget, MEASURES, type MeasureId } from "./goals";
+import { type FocusGoal, goalById, guardTarget, type Measure, MEASURES, type MeasureId } from "./goals";
 
 export const FOCUS_SET_VERSION = 1;
 export const SET_SIZE = 8;
@@ -83,7 +83,7 @@ export const markTarget = (goal: FocusGoal, level: Level): number => goal.target
 /** What a timer block asks of each solve, in the words its set has on the Solve page; null: nothing. */
 export function blockTitle(spec: SolveSpec): string | null {
   const goal = goalById(spec.mark);
-  return goal && goal.title.replace("{mark}", markText(shownMs(spec, spec.maxMs)));
+  return goal && goal.title.replace("{mark}", sayValue(goal.measure, shownMs(spec, spec.maxMs)));
 }
 
 /** The set of a timer block, empty; null: a block of normal solves, or one with a mark no goal is about. */
@@ -112,6 +112,9 @@ export function withBlockSolves(s: FocusSet, solves: readonly { id: string; time
 const roundUp = (ms: number, step: number) => Math.ceil(ms / step) * step;
 /** "0.9 s". */
 export const markText = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** A value of this measure: "0.9 s", "38 turns". */
+export const sayValue = (m: MeasureId, x: number) => (MEASURE_UNIT(m) === "turns" ? `${Math.round(x)} turns` : markText(x));
+const MEASURE_UNIT = (m: MeasureId) => (MEASURES[m] as Measure).unit;
 
 const valuesOf = (m: MeasureId, recent: readonly SolveFacts[]) =>
   [...recent]
@@ -159,7 +162,7 @@ export function createSet({ id, goal, level, recent, startedAt, size = SET_SIZE,
     v: FOCUS_SET_VERSION,
     id,
     goal: goal.id,
-    title: goal.title.replace("{mark}", markText(max)),
+    title: goal.title.replace("{mark}", sayValue(goal.measure, max)),
     cue: goal.cue,
     rules: [{ measure: goal.measure, max }, ...guardRules(goal.guards, level, recent)],
     size: Math.max(1, Math.round(size)),

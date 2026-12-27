@@ -13,8 +13,9 @@
 import { type Face, FRAMES, type Frame, type State, applyMoves, checks, decodeState, parseAlg, solvedState, view } from "@wodzik/cubecore/core";
 import { pairText } from "../insights/f2lAlgs";
 import { heldAt } from "../insights/f2lFlow";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { STAGES_VERSION } from "../stageDetection/lastLayerShared";
-import { type PairSlot, type Span, type TimedMove, gapAfter, gapBefore, isStop, searching } from "../lookahead/turns";
+import { type PairSlot, type Span, type TimedMove, gapAfter, gapBefore, isStop, rotatedIn, searching } from "../lookahead/turns";
 import { beatMs } from "../lookahead/pace";
 import { ownTurnMs } from "../lookahead/free";
 import { type Shown, evidence } from "../lookahead/shown";
@@ -76,6 +77,8 @@ export interface PairRow {
   hidden: boolean | null;
   /** The whole cube was turned just before it. */
   turned: boolean;
+  /** The longest stop once it was under way: after how many of its turns, and how much longer than a turn may take; null: none, or its turns do not say (some achieved nothing). */
+  halt: { after: number; ms: number } | null;
   /** A pair clearly easier than others was there: whether it was taken. Null: none was, or the pairs cannot be told apart. */
   choice: Choice | null;
   /** Shown before its turn came (lookahead/shown): whether it was had then. Asked, not concluded: it goes before `stop` and `lost`. */
@@ -182,6 +185,14 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
     const place = (s: PairSlot | null): Place => (s === null ? "top" : s === slot ? "own" : "other");
     const knownGrip = looking !== null && looking.face.D === raw.frame.face.D;
     const mine = lost.filter((l) => l.pair === k);
+    // turns of the top alone are still looking (`searching`), that wait is the one before it
+    const from = p.first + searching(turns, p, top).length - 1;
+    let halt: PairRow["halt"] = null;
+    if (!mine.length)
+      for (let i = from; i < p.last; i++) {
+        const ms = Math.round(turns[i + 1].from - turns[i].to - rotatedIn(raw.rotations, turns[i].to, turns[i + 1].from) - (raw.src === "drill" ? beat : TURN_ALLOWANCE_MS));
+        if (ms > (halt?.ms ?? 0)) halt = { after: i - p.first + 1, ms };
+      }
     const own = p.used - mine.reduce((a, l) => a + l.turns, 0);
     const end = turns[p.last].last + 1;
     return {
@@ -204,6 +215,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       edge: place(at.edge),
       hidden: knownGrip ? [at.corner, at.edge].some((s) => s && heldSlot(s, raw.frame, looking) === "BL") : null,
       turned,
+      halt,
       choice: p.slots.length === 1 ? choiceOf(views[begin], slot, own, views[end], raw.frame, knownGrip ? looking : null) : null,
     };
   });

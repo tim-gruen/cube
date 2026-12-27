@@ -8,21 +8,25 @@
  * Decided once, when the solve ends (`noteSolve`), so nothing changes under
  * the reader's eyes when old solves are still being read in the background.
  *
- * WHERE F2L'S PATTERNS JOIN. Slots not looked ahead to, where lookahead breaks
- * down and cases without a good solution are found by services/f2lPatterns.
- * Its strongest finding is handed over here (components/solve/FocusSetPanel),
- * at the one place that decides what stands out, and goes first there:
+ * WHAT MATTERS MOST is not decided here. The coach's ranking says it
+ * (services/coachSubject, handed over in components/solve/FocusSetPanel), so
+ * that this page and today's plan never send somebody two ways:
  *
- *   standsOutFrom(topF2lFinding)   // Finding | null, logic/solveFeedback/session
+ *   standsOutFrom(subjectNow)
+ *
+ * Once it is known, only its own topic comes up as a pattern; of the others
+ * only that one said before got rarer or is gone. "nothing": no pattern at
+ * all. While it is not known (too few solves), the topics speak for themselves.
  */
 
 import { eligibleFacts, recordBestMs } from "../hooks/useSolveInsights";
 import { type CostId, turnsMissing } from "../logic/insights/takeaway";
 import type { SolveFacts } from "../logic/insights/types";
 import { adviceFor } from "../logic/solveFeedback/advice";
-import { countTopics, type TopicId, topicById } from "../logic/solveFeedback/patterns";
-import { forgetGoal, remember, type SaidMemory, sayWords, whatToSay } from "../logic/solveFeedback/say";
-import { type Finding, SUMMARY_AFTER, SUMMARY_MIN, type SessionSummary, sittingLength, standing, summarise } from "../logic/solveFeedback/session";
+import { type Count, countTopics, type TopicId, topicById } from "../logic/solveFeedback/patterns";
+import { forgetGoal, remember, type SaidMemory, type Say, sayWords, whatToSay } from "../logic/solveFeedback/say";
+import type { Ranked } from "../logic/solveFeedback/ranked";
+import { SUMMARY_AFTER, SUMMARY_MIN, type SessionSummary, sittingLength, standing, summarise } from "../logic/solveFeedback/session";
 import { SITTING_GAP_MS } from "../logic/insights/types";
 import type { PracticeRef } from "../logic/practice/howTo";
 import type { SolveRecord } from "../types/solve";
@@ -46,9 +50,19 @@ interface Memory {
   named: string | null;
 }
 
-let f2lFinding: () => Finding | null = () => null;
-export function standsOutFrom(fn: () => Finding | null): void {
-  f2lFinding = fn;
+type Subject = Omit<Ranked, "topics"> & Partial<Pick<Ranked, "topics">>;
+let subject: () => Subject | "nothing" | null = () => null;
+export function standsOutFrom(fn: () => Subject | "nothing" | null): void {
+  subject = fn;
+}
+/** What to say of the counts, now that the ranking is known. */
+function within(ranked: Subject | "nothing", counts: readonly Count[], said: SaidMemory, times: readonly number[]): Say | null {
+  const topics = ranked === "nothing" ? [] : (ranked.topics ?? []);
+  const mine = whatToSay(counts.filter((c) => topics.includes(c.topic)), said, times);
+  // trained the way the plan trains it
+  if (mine) return ranked === "nothing" ? mine : { ...mine, how: ranked.how };
+  const other = whatToSay(counts.filter((c) => !topics.includes(c.topic)), said, times);
+  return other && (other.kind === "less" || other.kind === "gone") ? other : null;
 }
 
 const listeners = new Set<() => void>();
@@ -88,8 +102,14 @@ function show(next: SessionSummary | null, by: Trains = next?.how ? { goal: next
 
 export const feedbackOf = (solveId: string): SolveFeedback | null => (last?.solveId === solveId ? last.feedback : null);
 export const sessionSummary = (): SessionSummary | null => summary;
-/** What to offer first; stays until something else is said. */
-export const saidTrains = (): Trains => trains;
+let asRanked: { from: Subject; trains: Trains } | null = null;
+/** What to offer first: the subject once it is known, else what was said last. */
+export function saidTrains(): Trains {
+  const s = subject();
+  if (s === null || s === "nothing") return trains;
+  if (asRanked?.from !== s) asRanked = { from: s, trains: { goal: s.goal, how: s.how, why: s.what } };
+  return asRanked.trains;
+}
 /** …and when `saidTrains` changes. */
 export function onSessionSummary(fn: () => void): () => void {
   listeners.add(fn);
@@ -117,9 +137,10 @@ function sumUp(facts: readonly SolveFacts[], reopened: boolean): SessionSummary 
   const began = facts[sitting - 1].endedAt;
   const known = Object.entries(m.said).flatMap(([id, s]) => (s && s.at >= began ? [id] : []));
   if (named) known.push(named);
-  const f2l = f2lFinding();
-  const finding = f2l && f2l.id !== named ? f2l : standing(facts, known);
-  const s = summarise(facts, n, finding, reopened);
+  const ranked = subject();
+  // nothing but the ranking says what to work on: named once in a sitting, then the solves are only counted
+  const finding = ranked === null ? standing(facts, known) : ranked === "nothing" || known.includes(ranked.id) ? null : ranked;
+  const s = summarise(facts, n, finding, reopened, ranked !== null);
   // a pattern it names has been said: not again after the next solve
   const said = finding && topicById(finding.id) ? remember(m.said, finding.id as TopicId, s.at) : m.said;
   write({ said: s.finding ? said : m.said, summedUp: s.at, named: s.finding ?? named });
@@ -146,7 +167,8 @@ export function noteSolve(rec: SolveRecord, facts: SolveFacts | null): void {
   show(s);
   if (s || exception) return;
   const m = read();
-  const say = whatToSay(countTopics(recent), m.said, recent.map((f) => f.endedAt));
+  const [counts, times, ranked] = [countTopics(recent), recent.map((f) => f.endedAt), subject()];
+  const say = ranked === null ? whatToSay(counts, m.said, times) : within(ranked, counts, m.said, times);
   if (!say) return;
   write({ ...m, said: remember(m.said, say.topic, facts.endedAt, say.kind === "gone") });
   const topic = topicById(say.topic)!;

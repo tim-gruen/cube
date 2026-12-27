@@ -29,6 +29,7 @@
 
 import { type Frame, type State, applyMove, checks, view } from "@wodzik/cubecore/core";
 import { type PairSlot, type Span, type Turn, moveOf, rotatedIn } from "./turns";
+import { TRIES } from "./steps";
 import { crossTurns } from "./wayOut";
 
 /** Which slot a quarter turn lifts (letters with the cross down). */
@@ -78,6 +79,14 @@ export function withoutShowing<T extends { move: string; relativeMs: number }>(m
     }
   }
   return { moves: kept.map((i) => moves[i]), kept, shown };
+}
+
+/** Two sets in which it was asked for and never done: it is not asked for any more. */
+export const UNUSED = 2 * TRIES;
+/** `tries`: newest first; `shown` is there, if empty, where it was asked for. */
+export function neverShows(tries: readonly { shown?: readonly unknown[] }[]): boolean {
+  const asked = tries.filter((t) => t.shown).slice(0, UNUSED);
+  return asked.length === UNUSED && asked.every((t) => !t.shown!.length);
 }
 
 export interface Evidence {

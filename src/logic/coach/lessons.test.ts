@@ -54,7 +54,8 @@ describe("cases that take two algorithms", () => {
         const p = makePlan({ day: day(27), minutes, level: 12, rows, gap: gapOf(rows, 12), findings: fs, history: [], solves: rows.length, minSolves: MIN_GAP });
         const learn = p.blocks.filter((b) => b.skill.startsWith("learn:"));
         expect(learn).toHaveLength(1);
-        expect(p.blocks.at(-1)).toBe(learn[0]);
+        // short, and before the day's exercise: the solves come last
+        expect(p.blocks[0]).toBe(learn[0]);
         expect(learn[0]).toMatchObject({ skill: f.skill!, how: { id: "case-new" }, spec: { type: "drill", learn: "new" } });
         expect(learn[0].why).toMatch(/^It took you two algorithms \d+ of the last \d+ times\.$/);
         expect(Math.abs(p.blocks.reduce((a, b) => a + b.minutes, 0) - minutes)).toBeLessThanOrEqual(minutes * 0.25);

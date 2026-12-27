@@ -1,7 +1,7 @@
 import "../testSetup";
 import { beforeEach, expect, test } from "bun:test";
 import type { TrainerAttempt } from "../types/trainer";
-import { lookaheadSettings, saveLookaheadSettings, stepAfterSet } from "./lookahead";
+import { lookaheadSettings, saveLookaheadSettings, stepAfterSet, stopsAsking } from "./lookahead";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
 
 const DAY = 86_400_000;
@@ -40,4 +40,16 @@ test("after a set: only tries of this step, since it was begun", () => {
   expect(stepAfterSet({ step: "find", stepSince: 0 })).toMatchObject({ step: "two", why: "up" });
   expect(stepAfterSet({ step: "find", stepSince: now - 2 * DAY })).toMatchObject({ step: "find", first: true });
   expect(stepAfterSet({ step: "two", stepSince: 0 })).toMatchObject({ step: "two", why: null });
+});
+test("never shown in two sets: it stops asking; turned on again it asks for two more", () => {
+  const now = Date.now();
+  for (let i = 0; i < 20; i++) save({ endedAt: now - 2 * DAY + i, step: "find" });
+  // from before it was asked for
+  expect(stopsAsking({ showSince: 0 })).toBe(false);
+  for (let i = 0; i < 16; i++) save({ endedAt: now - DAY + i, step: "find", shown: [] });
+  expect(stopsAsking({ showSince: 0 })).toBe(true);
+  expect(stopsAsking({ showSince: now - DAY + 5 })).toBe(false);
+  // … and what was shown and not had holds the step back
+  for (let i = 0; i < 8; i++) save({ endedAt: now + i, step: "find", passed: true, shown: [{ at: 0, slot: "FR", ms: -400 }], hadNext: { had: 1, n: 3 } });
+  expect(stepAfterSet({ step: "find", stepSince: now })).toMatchObject({ step: "find", notHad: true });
 });

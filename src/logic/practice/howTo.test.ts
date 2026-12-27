@@ -75,7 +75,7 @@ describe("how to practise", () => {
       const b = draftBlock(skill, { rows: [], level: 12, history: [] });
       expect(b.target).toBeGreaterThanOrEqual(8);
       expect(b.need).toBeLessThanOrEqual(b.target);
-      expect(b.goal).toContain(`in ${b.need} of ${b.target}`);
+      expect(b.goal).toMatch(new RegExp(`in ${b.need} of (the )?${b.target}`));
       if (b.spec.type === "drill") expect(drillCase(b.spec.kind, b.spec.name)).toBeTruthy();
     }
   });
