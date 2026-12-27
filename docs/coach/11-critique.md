@@ -145,7 +145,7 @@ The mark is what 6 in 10 tries already reach. It also includes 0.3 s for the tur
 
 ### 11. The lesson has no beginning and no end
 
-**Evidence.** Anna's session takes five clicks: Coach, Start, "Back to the plan", Start, "Back to the plan". Three of them come in the middle, with both hands on the cube. It starts cold. After the crosses it says "Done, 10 passed." (11 were asked; it does not say missed.) At the end: "10 of 15 passed, 11 asked", "11 of 15 passed", "That was today's practice." ([picture](11-critique/anna-session-end.png)) A lesson ends with what changed and what comes tomorrow.
+**Evidence.** Anna's session takes five clicks: Coach, Start, "Back to the plan", Start, "Back to the plan". Two of them come between the crosses and the solves, when both hands are on the cube. It starts cold. After the crosses it says "Done, 10 passed." (11 were asked; it does not say missed.) At the end: "10 of 15 passed, 11 asked", "11 of 15 passed", "That was today's practice." ([picture](11-critique/anna-session-end.png)) A lesson ends with what changed and what comes tomorrow.
 
 **Change**
 - Warm-up: "3 solves to warm up. They do not count for the coach." first in every plan.
