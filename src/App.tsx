@@ -100,7 +100,11 @@ export default function App() {
     []
   );
   const openPage = (t: Tab) => {
-    if (t === "cross" || t === "steps") setTrainerEntry(t);
+    if (t === "cross" || t === "steps") {
+      setTrainerEntry(t);
+      // what it was last opened for is over
+      setTrainerRequest(null);
+    }
     setTab(t);
   };
   useEffect(() => onOpenTab((t) => openPage((t === "trainer" ? "cross" : t) as Tab)), []);

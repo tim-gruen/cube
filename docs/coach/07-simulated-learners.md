@@ -110,7 +110,7 @@ A weakness of 1.3 s, 56 days, 2 to 3 seeds each.
 |---|---|---|---|
 | Cross | 222 | 65 % | 14 % |
 | Cross with first pair | 20 | 54 % | 5 % |
-| F2L with fewer moves | 451 | 58 % | 25 % |
+| F2L in fewer turns | 451 | 58 % | 25 % |
 | Fast F2Ls | 596 | 66 % | 40 % |
 | Lookahead | 76 | 72 % | 75 % |
 | One PLL | 80 | 93 % | 100 % |

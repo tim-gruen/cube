@@ -41,7 +41,7 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
     // what it is made of; which of them to train first, the plan says
     const why = [
       { ms: gap.f2l.pausesMs, t: "waiting" },
-      { ms: gap.f2l.movesMs, t: "extra moves" },
+      { ms: gap.f2l.movesMs, t: "extra turns" },
       { ms: gap.f2l.speedMs, t: "slower turning" },
     ]
       .filter((x) => x.ms >= 250)

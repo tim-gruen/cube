@@ -372,7 +372,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const x = n([15, 8], [20, 11]);
     // like the cross trainer's own mark: a fixed number judges nothing where the shortest way is much shorter
     const maxMoves = moves + 1;
-    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one move more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
+    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one turn more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
   }
   if (skill === "first-corner" || skill === "first-edge") {
     const type = followed!;
@@ -420,12 +420,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const whole = what === "moves" || what === "all";
     const slots = whole ? ALL : (what.split("+") as Slot[]);
     const prev = last?.spec.type === "f2l" ? last.spec.max : undefined;
-    const x = whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
+    // fewer turns: the pair that took too many turns is done again after each, so an F2L takes twice as long
+    const x = what === "moves" ? n([8, 9], [8, 13]) : whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
     if (what === "moves") {
       const goal = LEVEL_MOVES[level].f2l;
       const now = kept.length >= FEWEST ? mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.moves, 0))) : goal * 1.5;
       const max = Math.round(prev === undefined ? Math.min(Math.round(now) - 1, now - Math.max(0, now - goal) * STEP) : Math.max(goal, prev + (last!.move === "on" ? -2 : last!.move === "back" ? 2 : 0)));
-      return { title: `${x.target} F2Ls with fewer moves`, goal: `At most ${max} moves, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
+      return { title: `${x.target} F2Ls in fewer turns`, goal: `At most ${max} turns, ${inOf(x)}. Take your time`, ...x, spec: { type: "f2l", slots, bottom, mark: "moves", max } };
     }
     const same = attempts.filter((a) => isF2lTry(a, slots)).slice(0, 30).map((a) => a.timeMs);
     const slotOf = slotNames(rows).of;
@@ -436,6 +437,10 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const max = mark(last, prev, fresh, tenth(goal));
     if (whole) return { title: `${x.target} fast F2Ls`, goal: `Cross to last pair in less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
     return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, goal: `In less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
+  }
+  if (skill === "f2l-cases") {
+    const x = n([8, 5], [16, 9]);
+    return { title: `${x.target} F2L cases, mixed`, goal: `The short way without help, ${inOf(x)}`, ...x, spec: { type: "f2l-cases", bottom } };
   }
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";

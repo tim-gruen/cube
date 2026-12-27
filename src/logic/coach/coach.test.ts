@@ -274,7 +274,7 @@ describe("the plan", () => {
         [{ cases: lateOnly("oll") }, /takes you ([\d.]+) s/, /stop over ([\d.]+) s/, null],
         [{ cases: lateOnly("pll") }, /takes you ([\d.]+) s/, /begun within ([\d.]+) s/, null],
         [{ crossPauseMs: 900 }, /for ([\d.]+) s/, /stop over ([\d.]+) s/, /At most ([\d.]+) s/],
-        [{ detours: true }, /takes (\d+) moves/, /At most (\d+) moves/, null],
+        [{ detours: true }, /takes (\d+) turns/, /At most (\d+) turns/, null],
       ];
       for (const [plants, now, drill, after] of all)
         for (const seed of [3, 7]) {
@@ -466,7 +466,7 @@ describe("progress", () => {
   test("crosses are judged against the shortest way, and following a piece by its answer", () => {
     const d = draftBlock("cross", { rows: [], level: 12, history: [] });
     expect(d.spec.type === "cross" && d.spec.maxMoves - d.spec.level).toBe(1);
-    expect(d.goal).toContain("at most one move more than the shortest way");
+    expect(d.goal).toContain("at most one turn more than the shortest way");
     for (const [skill, type] of [["first-corner", "cross-corner"], ["first-edge", "cross-edge"]] as const) {
       const b = draftBlock(skill, { rows: [], level: 12, history: [] });
       expect(b.spec).toEqual({ type, level: 3, bottom: b.spec.type === type ? b.spec.bottom : "" });
