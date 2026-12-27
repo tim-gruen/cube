@@ -102,7 +102,7 @@ export function haltText(h: Halts, ms: number): Omit<StatementText, "line"> {
     return {
       title: `You stop inside ${b ? `some pairs, most of all ${a.caseId} and ${b.caseId}` : `one pair, ${a.caseId}`}.`,
       how: { id: "pair-stop", kind: "f2l", name: a.caseId },
-      counts: `In ${a.caseId} you stopped ${times(a.halts)} in ${a.n}, in the pairs without such a stop about ${times(Math.round((10 * rest.halts) / Math.max(1, rest.n)))} in 10.`,
+      counts: `In ${a.caseId} you stopped ${times(a.halts)} in ${a.n}, in your other cases about ${times(Math.round((10 * rest.halts) / Math.max(1, rest.n)))} in 10.`,
     };
   }
   const counts = `You stopped inside ${h.halts} of ${h.n} pairs. ${h.where === "late" ? `${h.late} of these stops came before the last ${three} turns` : `${h.early} of these stops came within the first ${three} turns`}.`;

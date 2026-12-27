@@ -10,7 +10,7 @@ import type { SolveFacts } from "../logic/insights/types";
 import type { Level } from "../logic/insights/levels";
 import { findingsOf, type Finding } from "../logic/coach/findings";
 import { type Gap, MIN_GAP, dayOf, gapOf } from "../logic/coach/goal";
-import { makePlan } from "../logic/coach/plan";
+import { makePlan, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, countBlock, isPassed } from "../logic/coach/progress";
 import { mainRows, rowOf } from "../logic/coach/rows";
 import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
@@ -145,6 +145,8 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
         block.startedAt = at;
         const { attempts, drill } = triesFor(block, l.skills, r, at);
         saved.attempts = [...saved.attempts, ...attempts].slice(-2000);
+        // the first tries of an algorithm set its mark (services/coachPlan recount)
+        Object.assign(block, tuned(block, drill));
         Object.assign(block, countBlock(block, { attempts, solves: [], drill: () => drill }));
         drillFor(l, block.skill, block.minutes);
         at += block.minutes * 60_000;

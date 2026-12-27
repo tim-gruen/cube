@@ -133,7 +133,7 @@ describe("findings", () => {
       expect(ids({ seed: 4, plants: { slots: { FL: 700 } } })).toEqual(["slots:one:FL"]);
       expect(ids({ seed: 5, plants: { detours: true } })).toEqual(["f2l-moves"]);
       expect(ids({ seed: 4, plants: { rotations: { perSolve: 3, ms: 350 } } })).toEqual(["rotations"]);
-      expect(ids({ seed: 4, plants: { crossPauseMs: 600, mistakeShare: 0.6, mistakeMs: 2600 } })).toEqual(["mistakes", "cross-pause"]);
+      expect(ids({ seed: 4, plants: { crossPauseMs: 1000, mistakeShare: 0.6, mistakeMs: 3200 } })).toEqual(["mistakes", "cross-pause"]);
       expect(ids({ seed: 5, plants: { planning: 100 } })).toContain("planning");
       // trained away: history, not advice
       expect(ids({ seed: 6, plants: { firstPairMs: 700 }, later: { from: 0.8, plants: {} } })).toEqual([]);

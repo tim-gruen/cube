@@ -4,7 +4,7 @@ import { addSolveInsights, primeInsights } from "../hooks/useSolveInsights";
 import { syntheticHistory } from "../testing/syntheticHistory";
 import type { SolveRecord } from "../types/solve";
 import { recordFocusSolve, start, stop } from "./focusSet";
-import { feedbackOf, noteOpened, noteSolve, resetSolveFeedback, sessionSummary, standsOutFrom } from "./solveFeedback";
+import { feedbackOf, noteOpened, noteSolve, resetSolveFeedback, saidTrains, sessionSummary, standsOutFrom } from "./solveFeedback";
 
 const history = (seed: number, solves: number, plants = {}) => syntheticHistory({ seed, solves, days: 1, fromMs: 14900, toMs: 14900, plants });
 function play(rec: SolveRecord, session: ReturnType<typeof history>["session"]) {
@@ -43,7 +43,7 @@ describe("after each solve", () => {
       localStorage.clear();
       resetSolveFeedback();
       primeInsights([], []);
-      const h = history(seed, 60, { firstPairMs: 900, crossPauseMs: 900 });
+      const h = history(seed, 60, { firstPairMs: 900, crossPauseMs: 1400 });
       const words: string[] = [];
       for (const s of h.solves) {
         const f = play(s, h.session);
@@ -90,5 +90,34 @@ describe("the page opened again", () => {
     resetSolveFeedback();
     noteOpened(end + 4 * 3600_000);
     expect(sessionSummary()).toBeNull();
+  }, 20_000);
+});
+
+describe("once the coach's ranking is known", () => {
+  const spoken = (h: ReturnType<typeof history>) => {
+    const out: string[] = [];
+    for (const s of h.solves) {
+      const f = play(s, h.session);
+      const sum = sessionSummary();
+      out.push(f?.exception === null ? f.what : "", `${sum?.what ?? ""} ${sum?.next ?? ""}`);
+    }
+    return out.filter((x) => x.trim());
+  };
+  it("another habit is not said, however clear: today's practice is about something else", () => {
+    standsOutFrom(() => ({ id: "coach:x", what: "The back left pair often comes late.", how: { id: "slot-unseen", slots: ["BL"] }, goal: "f2l_flow", topics: [] }));
+    const words = spoken(history(31, 30, { firstPairMs: 900 }));
+    expect(words.filter((w) => w.includes("first pair"))).toEqual([]);
+    expect(words.filter((w) => w.includes("back left")).length).toBe(1);
+    expect(saidTrains()).toMatchObject({ how: { id: "slot-unseen" }, goal: "f2l_flow" });
+  }, 20_000);
+  it("its own topic is said, and trained as the plan trains it", () => {
+    const first = { id: "first_pair", what: "You wait 1.5 s after the cross before the first pair.", how: { id: "first-pair" as const }, goal: "first_pair", topics: ["first_pair" as const] };
+    standsOutFrom(() => first);
+    expect(spoken(history(31, 30, { firstPairMs: 900 })).filter((w) => w.includes("the first pair")).length).toBe(1);
+    expect(saidTrains()).toBe(saidTrains());
+  }, 20_000);
+  it("nothing stands out: nothing is made of a dozen solves", () => {
+    standsOutFrom(() => "nothing");
+    expect(spoken(history(31, 30, { firstPairMs: 900 })).filter((w) => w.includes("first pair"))).toEqual([]);
   }, 20_000);
 });

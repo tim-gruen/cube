@@ -19,7 +19,6 @@
  *                          read a habit out of the counts yourself: a statement
  *                          is there only when it is more than chance.
  *   pauseF2lPatterns(on)   nothing is read while a solve is running
- *   topF2lFinding()        what stands out most, for the Solve page's summary
  *   caseShown(id, slot)    a case's position, the way to do it, and the own way
  *                          where there is one, as held, for a StepPlayer
  *   knownWays()            every F2L algorithm of the app's sets as text
@@ -42,12 +41,10 @@ import { algEffort } from "../logic/crossCoach/algEffort";
 import { NOTICEABLE } from "../logic/crossCoach/effort";
 import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, type WeakCase, patterns, setResult } from "../logic/f2lPatterns/patterns";
-import { statementText } from "../logic/f2lPatterns/words";
 import { pairText } from "../logic/insights/f2lAlgs";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { SLOT_SUBGROUP } from "../logic/solveCases";
 import { frameForBottom } from "../logic/trainerCatalog";
-import type { Finding } from "../logic/solveFeedback/session";
 import type { SolveRecord } from "../types/solve";
 import type { TrainerAttempt } from "../types/trainer";
 import { getSubgroupCases } from "./algGroupRegistry";
@@ -281,19 +278,6 @@ export const f2lPatternsRead = (): boolean => ready && !queue.length;
 export const f2lReport = (): Report | null => (f2lPatternsRead() ? f2lPatternsSnapshot().report : null);
 
 // ─── what they lead to ───
-
-/**
- * What stands out most in F2L. The beat is the drill's own matter. A pattern
- * the Solve page has a topic for goes by that topic's name (TopicId), so the
- * same thing is not said a second time after the next solve.
- */
-export function topF2lFinding(): Finding | null {
-  const s = f2lReport()?.statements.find((x) => x.type !== "pace");
-  if (!s) return null;
-  const { line, how } = statementText(s);
-  const id = how.id === "first-pair" ? "first_pair" : s.type === "waste" ? "mistake" : `f2l:${how.id}`;
-  return { id, what: line, how, goal: id === "first_pair" ? "first_pair" : null };
-}
 
 /** The algorithm to practise a weak case with: the way the patterns show for it. */
 export function betterWayOf(caseId: string): string | undefined {

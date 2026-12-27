@@ -69,13 +69,14 @@ const after = (s: Saved, n: number): Saved => {
   return { ...s, rows: s.rows.filter((r) => r.at <= until), f2l: s.f2l.filter((r) => r.at <= until) };
 };
 
+const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 function work(t: Task): object {
   const average = AVERAGES[t.seed % 3];
   if (t.kind === "plans") {
     const at = [14_000, 15_500, 17_500][t.seed % 3];
     const l = learner(person(solverAt(at), rng(t.seed), 0.45), ratesOf(rng(t.seed + 5000)), nature);
     const { log } = run(l, rng(t.seed + 9000), { days: PLAN_DAYS, policy: t.policy });
-    return { ...t, at, won: log[0].left - leftOver(l), changes: log.filter((e, i) => i && e.focus !== log[i - 1].focus).length };
+    return { ...t, at, won: log[0].left - leftOver(l), changes: log.filter((e, i) => i && e.focus !== log[i - 1].focus).length, focus: log.map((e) => e.focus), share: mean(log.map((e) => (e.best ? e.gain / e.best : 0))) };
   }
   const calm = person(solverAt(average), rng(t.seed), ALIKE);
   const planted = t.kind === "names" ? PLANTS[t.name] : null;
@@ -105,11 +106,10 @@ function tasksOf(): Task[] {
 
 // ─── tables ───
 
-const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const row = (cells: readonly (string | number)[]) => console.log(`| ${cells.join(" | ")} |`);
 const head = (cells: readonly string[]) => (row(cells), row(cells.map(() => "---")));
 type Look = { n: number; name: Name; skill: SkillId | null; fits: boolean; said: string[]; titles: string[]; others: Name[]; ms: number };
-type Result = { name: string; size: number; seed: number; average: number; policy: Policy; won: number; changes: number; looks: Look[]; topics: Record<string, number> };
+type Result = { focus: (SkillId | null)[]; share: number; name: string; size: number; seed: number; average: number; policy: Policy; won: number; changes: number; looks: Look[]; topics: Record<string, number> };
 
 function tables(all: Result[]): void {
   if (study === "names") {
@@ -155,7 +155,12 @@ function tables(all: Result[]): void {
       const mine = by(p);
       row([p, (mean(mine.map((r) => r.won)) / 1000).toFixed(2), (mean(mine.map((r, i) => r.won - solves[i].won)) / 1000).toFixed(2), `${mine.filter((r, i) => r.won > solves[i].won).length} of ${mine.length}`, `${by("coach").filter((r, i) => r.won > mine[i].won).length} of ${mine.length}`]);
     }
-    console.log(`\nThe coach changed its subject ${mean(by("coach").map((r) => r.changes)).toFixed(1)} times in ${PLAN_DAYS} days.`);
+    console.log(`\nThe coach changed its subject ${mean(by("coach").map((r) => r.changes)).toFixed(1)} times in ${PLAN_DAYS} days. Its drill won ${Math.round(100 * mean(by("coach").map((r) => r.share)))} % of what the best drill of the day would have, a random one ${Math.round(100 * mean(by("random").map((r) => r.share)))} %.\n`);
+    head(["days on", "coach", "oracle"]);
+    const days = (p: Policy) => by(p).flatMap((r) => r.focus.map((f) => (f ? f.split(":").slice(0, f.startsWith("drill") ? 2 : 1).join(":") : "solves")));
+    const [mine, best] = [days("coach"), days("oracle")];
+    const kinds = [...new Set([...mine, ...best])].map((k) => [k, mine.filter((x) => x === k).length, best.filter((x) => x === k).length] as const).sort((a, b) => b[1] - a[1]);
+    for (const [k, a, b] of kinds) row([k, `${Math.round((100 * a) / mine.length)} %`, `${Math.round((100 * b) / best.length)} %`]);
   }
 }
 

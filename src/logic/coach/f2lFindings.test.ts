@@ -85,3 +85,35 @@ test("one try counts for one block: two weaknesses may be trained by the same dr
   const shared = shareAttempts(blocks, [a(1), a(11), a(12), a(13)]);
   expect(blocks.map((x) => countBlock(x, { attempts: shared.get(x.id)!, solves: [] }).done)).toEqual([2, 2]);
 });
+
+describe("stops inside the pairs lead to the exercise for where they are", () => {
+  const halts = { n: 400, halts: 100, early: 70, late: 10, cases: [], casesMs: 0, p: 0 };
+  const inside = f("inside", 700, { how: { id: "pair-stop" }, skill: "slots:moves" });
+  test("the end of the pair: in one go, and said with the coach's own seconds", () => {
+    const [x] = withF2l([inside], report([], { halts: { ...halts, where: "late", early: 10, late: 70 } }), rows);
+    expect(x).toMatchObject({ id: "inside", effectMs: 700, how: { id: "pair-end" }, skill: "slots:all" });
+    expect(x.evidence[0]).toContain("70 of these stops came before the last three turns");
+  });
+  test("a few cases: the dearest one is learned, also where all stops together are nothing special", () => {
+    const cases = [{ caseId: "F2L 4", n: 20, halts: 15, ms: 900, moreMs: 700 }];
+    const out = withF2l([f("cases:f2l", 60)], report([], { halts: { ...halts, where: "cases", cases, casesMs: 300 } }), rows);
+    expect(out[0]).toMatchObject({ id: "inside:cases", effectMs: 300, skill: "drill:f2l:F2L 4" });
+    expect(ids(out)).toEqual(["inside:cases"]);
+  });
+  test("where they are is no weakness as long as they are no more than usual", () => expect(withF2l([], report([], { halts: { ...halts, where: "early" } }), rows)).toEqual([]));
+  test("the dearest pause is the subject, not the one that has a name of its own", () => {
+    const gap = gapOf(rows, 12)!;
+    const first = f("first-pair", 200, { how: { id: "first-pair" }, skill: "first-pair" });
+    const top = (findings: Finding[]) => subjectsOf({ gap, findings, rows, level: 12 }).find((s) => s.stage === "f2l")!.skill;
+    expect(top([inside, first])).toBe("slots:moves");
+    expect(top([{ ...first, effectMs: 900 }, inside])).toBe("first-pair");
+  });
+});
+
+test("the OLL and the PLL each a little late are one weakness; one of them very late keeps its own name", () => {
+  // shares of the solve time, a little different each time
+  const late = (oll: number, pll: number) => findingsOf(rows.map((r, i) => ({ ...r, parts: { ...r.parts, oll_recog: r.ms * (oll + (i % 5) / 1000), pll_recog: r.ms * (pll + (i % 7) / 1000) } })), 12).filter((x) => x.id.includes("_recog"));
+  expect(ids(late(0.025, 0.029))).toEqual([]);
+  expect(ids(late(0.035, 0.038))).toEqual(["part:pll_recog:both"]);
+  expect(ids(late(0.06, 0.029))).toEqual(["part:oll_recog"]);
+});

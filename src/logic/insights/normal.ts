@@ -38,13 +38,13 @@ export type NormalId = "crossStop" | "beforePairs" | "insidePairs" | "seeOll" | 
 /** % of the solve time. */
 const SHARE: Record<NormalId, readonly [usual: number, most: number]> = {
   crossStop: [3.7, 5.5],
-  beforePairs: [6.8, 9],
-  insidePairs: [5.3, 7],
+  beforePairs: [6.8, 10],
+  insidePairs: [5.3, 7.5],
   seeOll: [2.7, 3.9],
   seePll: [3.1, 4.3],
   seeBoth: [5.8, 7.3],
   auf: [1, 2.2],
-  mistakes: [4.8, 6.8],
+  mistakes: [4.8, 5.8],
 };
 /** ms a solve at this average. */
 export const normalAt = (averageMs: number, id: NormalId): Normal => ({ usual: (SHARE[id][0] / 100) * averageMs, most: (SHARE[id][1] / 100) * averageMs });

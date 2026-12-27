@@ -70,6 +70,10 @@ export function reaches(skill: SkillId): Record<string, number> {
   if (a === "alike") return Object.fromEntries(c.join(":").split("+").filter(Boolean).flatMap((n) => [[`wrong:${b}:${n}`, 1], [`see:${b}:${n}`, 1]]));
   if (skill === "last-turn") return { "last-u": 1, auf: 0.4 };
   if (skill === "clean") return { slips: 0.4, big: 0.4 };
+  // drills other branches are building, by the names they have there: ready for the comparison of plans once they are in
+  if (a === "ll-flow") return { "see:oll": 1, ...all("oll", 0.4) };
+  if (a === "first-corner" || a === "first-edge") return { "first-pair": 0.7, "cross-stop": 0.3 };
+  if (a === "turns") return { "turn:f2l": 0.3, "turn:ll": 0.2 };
   return {};
 }
 
@@ -165,6 +169,9 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
       const extra = s[`${spec.kind}:${spec.name}`] ?? 0;
       const moves = spec.kind === "f2l" ? 8 : (casesOf(spec.kind).find((c) => c.name === spec.name)?.length ?? 11);
       drill.push({ ms: Math.round(r.spread(moves * s[spec.kind === "f2l" ? "turn:f2l" : "turn:ll"] * 1.15 + extra, 0.14)), wrong: r.next() < 0.06 + (s[`wrong:${spec.kind}:${spec.name}`] ?? 0) });
+    } else if (spec.type !== "solves") {
+      // a kind of drill this file does not know yet: like the lookahead drill, 7 in 10
+      attempts.push({ ...base, type: (spec as { type: CoachAttempt["type"] }).type, passed: r.next() < 0.7 });
     }
   }
   return { attempts, drill };

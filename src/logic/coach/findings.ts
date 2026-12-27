@@ -283,7 +283,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const sum = (ps: CoachRow["pairs"], k: "look" | "pause") => ps.reduce((a, p) => a + p[k], 0);
   // waiting for the next pair, or stopping inside one: two things to practise, so two questions
   slow("f2l_wait", "beforePairs", good.map((r) => sum(r.pairs, "look")), "The waits before your pairs add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
-  slow("f2l_wait", "insidePairs", good.map((r) => sum(r.pairs, "pause")), "You stop inside your pairs for {t} a solve.", { id: "pair-stop" }, [], "inside");
+  slow("f2l_wait", "insidePairs", good.map((r) => sum(r.pairs, "pause")), "You stop inside your pairs for {t} a solve.", { id: "pair-stop" }, ["rotations"], "inside");
   const oll = rows.filter((r) => r.oll.ok);
   const pll = rows.filter((r) => r.pll.ok);
   slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);

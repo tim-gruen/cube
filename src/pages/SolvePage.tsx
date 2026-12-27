@@ -55,6 +55,7 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { useGoalLevel } from "../hooks/useGoalLevel";
+import { pauseSubject } from "../services/coachSubject";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
@@ -612,11 +613,13 @@ function SolvePageInner({
     const busy = state.phase === "active" || state.phase === "inspecting";
     setBackfillPaused(busy);
     pauseF2lPatterns(busy);
+    pauseSubject(busy);
   }, [state.phase]);
   useEffect(
     () => () => {
       stopBackfill();
       pauseF2lPatterns(false);
+      pauseSubject(false);
     },
     []
   );
