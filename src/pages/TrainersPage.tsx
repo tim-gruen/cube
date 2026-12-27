@@ -279,10 +279,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const bottom = settings.bottom[def.family];
 
   const [current, setCurrent] = useState<Attempt | null>(null);
-  // Dev only: the case on the screen (encoded) — lets tests check which case a link opened.
+  // Dev only: the case on the screen (encoded) and the turns to it — lets tests check which case a link opened, and scramble it.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    (window as unknown as { __nactTrainerCase?: string | null }).__nactTrainerCase = current ? (encodeState(current.caseState) ?? null) : null;
+    const w = window as unknown as { __nactTrainerCase?: string | null; __nactTrainerScramble?: string | null };
+    w.__nactTrainerCase = current ? (encodeState(current.caseState) ?? null) : null;
+    w.__nactTrainerScramble = current ? formatAlg(current.scramble) : null;
   }, [current]);
   const currentRef = useRef(current);
   const [isGenerating, setIsGenerating] = useState(false);
