@@ -23,6 +23,7 @@ import { pairText } from "../insights/f2lAlgs";
 import { slotContents } from "../insights/pairMistakes";
 import { moveOf } from "../lookahead/turns";
 import { F2L_WAYS } from "./cases";
+import { pairAt } from "./where";
 
 export interface Good {
   /** "F2L 25"; null: a piece was stuck in another slot. */
@@ -121,9 +122,20 @@ export function positionOf(caseId: string, slot: F2LSlot, solved: State): State 
   return way ? applyMoves(solved, formatAlg(invert(facesOf(way)))) : null;
 }
 
-/** Null: not a position with the cross done, or the pair is in. */
+/** By slot, the filled slots, and where the pair's pieces are: a solution depends on nothing else. */
+const goodCache = new Map<number, Good | null>();
+/** Null: not a position with the cross done, or the pair is in. The answer is shared: not to be changed. */
 export function goodSolution(v: State, slot: F2LSlot): Good | null {
   if (!checks.crossSolved(v) || checks.pairSolved(v, slot)) return null;
+  const at = pairAt(v, slot);
+  if (!at) return null;
+  const filled = checks.SLOTS.reduce((a, s, i) => a | (checks.pairSolved(v, s) ? 1 << i : 0), 0);
+  const key = ((checks.SLOTS.indexOf(slot) * 16 + filled) * 24 + at.corner) * 24 + at.edge;
+  let good = goodCache.get(key);
+  if (good === undefined) goodCache.set(key, (good = solutionOf(v, slot)));
+  return good;
+}
+function solutionOf(v: State, slot: F2LSlot): Good | null {
   try {
     const f = find(v, slot, 1) ?? find(v, slot, 2);
     return f && { caseId: f.caseId, tokens: formatAlg(f.moves).split(" ").filter(Boolean), turns: f.moves.length, written: f.written };
