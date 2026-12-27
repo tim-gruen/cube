@@ -4,6 +4,11 @@
  * their own pages; when one is done, the moment between two of them
  * (components/coach/SessionMoment) covers whatever page is open.
  *
+ * Drill and solves alternate in short rounds where that helps (`roundsOf`).
+ * That many full stops would be in the way, so a change of rounds asks for
+ * nothing: the next page opens at once and a few words say what it is, until
+ * the first turn.
+ *
  *   startSession()     from the first block, or on from where it was left
  *   sessionMoment()    what the moment shows; null: practise
  *   answerQuestion()   and goOn(), leave()
@@ -14,10 +19,34 @@
  */
 
 import { isDone } from "../logic/coach/progress";
-import { type Choice, WARM_MS, endText, isWarmUp, nextBlock, questionAfter, reachedText, shortTitle, spentMs, thinkOf, verdictText, warmUp } from "../logic/coach/session";
-import { type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
+import {
+  type Choice,
+  NEW_TEXT,
+  WARM_MS,
+  drillOf,
+  endText,
+  guessAfter,
+  guessText,
+  isNew,
+  isWarmUp,
+  leftInRound,
+  lostIn,
+  mostLost,
+  nextBlock,
+  questionAfter,
+  reachedText,
+  roundNow,
+  roundsOf,
+  shortTitle,
+  spentMs,
+  thinkOf,
+  verdictText,
+  warmUp,
+} from "../logic/coach/session";
+import { practised, weeksText } from "../logic/coach/review";
+import { type GuessStage, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
 import { cueFor, howOf } from "../logic/practice/howTo";
-import { coachSolves } from "./coachData";
+import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import { stop as putSetAway } from "./focusSet";
 import { openTab } from "./tabNav";
@@ -28,10 +57,14 @@ import { hush, say } from "./voice";
 const LIVE_MS = 30 * 60_000;
 
 export type Moment =
-  /** After a block: what was reached, and what comes next. `said`: the answer to an answer. */
-  | { kind: "next"; reached: string; verdict: string; said: string; next: { id: string; title: string; goal: string; think: string } }
+  /** After a block: what was reached, and what comes next. `said`: the answer to an answer. `opening`: before the day's drill. */
+  | { kind: "next"; reached: string; verdict: string; said: string; opening: { better: string; why: string; note: string } | null; next: { id: string; title: string; goal: string; think: string } }
   | { kind: "question"; reached: string; verdict: string; choices: Choice[] }
-  | { kind: "end"; sentences: string[] };
+  /** Before the result of the timed solves. */
+  | { kind: "guess"; solves: number }
+  /** From one round to the next: it is open already, this only says so. */
+  | { kind: "round"; id: string; text: string; think: string }
+  | { kind: "end"; said: string; sentences: string[] };
 
 let moment: Moment | null = null;
 let failed = false;
@@ -81,19 +114,47 @@ export async function startSession(): Promise<void> {
   if (!b) return end();
   await open(b);
 }
-async function open(b: Pick<StoredBlock, "id">): Promise<void> {
+async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Promise<void> {
   hush();
   // a finished set still on show belongs to the block before
   putSetAway();
+  if (todaysPlan()?.session?.on !== b.id)
+    changePlan((p) => {
+      if (p.session) p.session.on = b.id;
+    });
   await startBlock(b.id);
-  show(null);
+  show(then);
 }
 
+const some = (n: number, b: StoredBlock) => (isSolves(b.skill) ? `${n} timed ${n === 1 ? "solve" : "solves"}` : shortTitle({ title: b.title.replace(/^\d+/, String(n)) }));
+/** The other one's turn. */
+function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): void {
+  const n = leftInRound(pair, b);
+  const think = thinkOf(b);
+  const text = `Now ${some(n, b)}.`;
+  void open(b, { kind: "round", id: `${b.id}-${b.done}`, text, think }).then(
+    () => say(`${text}${isSolves(b.skill) && think ? ` ${think}` : ""}`, "ready", true),
+    // it could not be opened: the full moment has a button to try again
+    () => between(todaysPlan()!, pair[0].id === b.id ? pair[1] : pair[0])
+  );
+}
+/** The first turn after a change of rounds, or its time is over. */
+export function roundSeen(): void {
+  if (moment?.kind === "round") show(null);
+}
+
+/** Before the day's drill, as a lesson begins: what got better, if the numbers show it, and the one thing for today. */
+function openingFor(p: StoredPlan, b: StoredBlock): Extract<Moment, { kind: "next" }>["opening"] {
+  if (b.id !== drillOf(p)?.id || b.done > 0) return null;
+  const history = storedPlans().filter((x) => x.day < p.day);
+  const better = practised(history, coachSnapshot().all).find((x) => x.verdict === "faster");
+  return { better: better ? weeksText(better) : "", why: b.why, note: isNew(b, history, p.day) ? NEW_TEXT : "" };
+}
 function between(p: StoredPlan, last: StoredBlock, said = ""): void {
   const b = next(p);
-  if (!b) return end();
+  if (!b) return end(said);
   const reached = reachedText(last);
-  show({ kind: "next", reached, verdict: verdictText(last), said, next: { id: b.id, title: shortTitle(b), goal: b.goal, think: thinkOf(b) } });
+  show({ kind: "next", reached, verdict: verdictText(last), said, opening: openingFor(p, b), next: { id: b.id, title: shortTitle(b), goal: b.goal, think: thinkOf(b) } });
   say(said || reached, "ready", true);
   say(`Next: ${shortTitle(b)}.`, undefined, true);
 }
@@ -101,7 +162,16 @@ let blockOver: string | null = null;
 function finished(p: StoredPlan, b: StoredBlock): void {
   blockOver = b.id;
   const choices = questionAfter(b, p, storedPlans());
-  if (!choices) return between(p, b);
+  if (!choices) {
+    const pair = roundsOf(p);
+    const now = pair?.some((x) => x.id === b.id) ? roundNow(pair) : null;
+    if (pair && now) return nextRound(now, pair);
+    if (guessAfter(b, p, storedPlans(), lostNow(p))) {
+      show({ kind: "guess", solves: b.done });
+      return say("Before you see the result: which part cost you most?", "ready", true);
+    }
+    return between(p, b);
+  }
   show({ kind: "question", reached: reachedText(b), verdict: verdictText(b), choices });
   say(reachedText(b), "ready", true);
   say("What stopped you most?", undefined, true);
@@ -125,9 +195,28 @@ export function answerQuestion(choice: Choice | null): void {
   between(todaysPlan()!, b, choice?.then);
 }
 
+/** What the timed solves of this session took over the goal, stage by stage. */
+function lostNow(p: StoredPlan) {
+  const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
+  if (!since) return null;
+  return lostIn(coachSolves().filter((s) => s.endedAt >= since).flatMap((s) => rowOfSolve(s) ?? []), p.level);
+}
+/** Null: skipped. Then the measured answer, on the next screen. */
+export function answerGuess(said: GuessStage | null): void {
+  const plan = todaysPlan();
+  const b = plan?.blocks.find((x) => x.id === blockOver);
+  const lost = plan && lostNow(plan);
+  if (!plan || !b || !lost || moment?.kind !== "guess") return;
+  changePlan((p) => {
+    if (p.session) p.session.guess = { said, was: mostLost(lost) };
+  });
+  between(todaysPlan()!, b, said ? guessText(said, lost, plan.level) : "");
+}
+
 /** From the moment to the next block. */
 export function goOn(): void {
   if (moment?.kind === "question") return answerQuestion(null);
+  if (moment?.kind === "guess") return answerGuess(null);
   if (moment?.kind !== "next") return leave();
   open(moment.next).catch(() => {
     failed = true;
@@ -136,7 +225,7 @@ export function goOn(): void {
 }
 
 /** That was it for now: by the plan, or because the user says so. What is open can still be gone on with today. */
-export function end(): void {
+export function end(said = ""): void {
   const p = todaysPlan();
   if (!p?.session) return show(null);
   const ms = spent(p);
@@ -144,7 +233,8 @@ export function end(): void {
     if (x.session) x.session.endedAt = Date.now();
   });
   const sentences = endText(p, ms, planAfterToday());
-  show({ kind: "end", sentences });
+  show({ kind: "end", said, sentences });
+  say(said, "ready", true);
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
 export function leave(): void {
@@ -152,6 +242,12 @@ export function leave(): void {
   openTab("coach");
   show(null);
 }
+
+/** The solves are to warm up: nothing about their times is said. */
+export const warmingUp = (): boolean => {
+  const p = todaysPlan();
+  return !!p?.blocks.some((b) => isWarmUp(b) && b.id === p.session?.on);
+};
 
 /** Blocks known to be done, of which day: only one that has just become done is news. */
 let known: { day: string; done: Set<string> } | null = null;
@@ -162,9 +258,15 @@ function look(): void {
   const done = doneIn(p);
   const was = known;
   known = { day: p.day, done };
-  if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || moment) return;
+  if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
+  if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
-  if (b && lastDone(p) > Date.now() - LIVE_MS) finished(p, b);
+  if (b) return finished(p, b);
+  // the share of this round is done: the other one's turn, but only from the one whose turn it was
+  const pair = roundsOf(p);
+  const now = pair && roundNow(pair);
+  const on = p.session.on;
+  if (pair && now && on !== now.id && pair.some((x) => x.id === on)) nextRound(now, pair);
 }
 onCoachPlanChange(look);
 /** Exercises whose page says nothing itself (the cross, the lookahead drill and the timer have their own sentence). */

@@ -12,6 +12,8 @@
  */
 
 import { type Change, change, holm, mean, winsor } from "./stats";
+import { pastOf } from "./kept";
+import { isPassed } from "./progress";
 import { slotNames } from "./rows";
 import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId, type StoredPlan } from "./types";
 
@@ -111,6 +113,10 @@ export interface Practised {
   verdict: "faster" | "slower" | "noise" | "wait";
   /** How the rest of the solve changed meanwhile, ms. */
   restMs: number | null;
+  /** Tried again some days after the last practice, with nothing before it that day (coach/kept). */
+  test?: { done: number; passed: number; ok: boolean; days: number };
+  /** The part got better, but over FLAT solves since the solve as a whole did not. */
+  flat?: boolean;
 }
 
 /** Without the drill for this long before the solves are asked again. */
@@ -126,13 +132,16 @@ export function holds(before: readonly number[], during: readonly number[], late
   return kept && kept.hi < 0 ? "held" : "open";
 }
 
+/** So many solves without a gain as a whole: the time is elsewhere (06-coaching-evidence, 11; the number is ours). */
+const FLAT = 300;
+
 /** What was practised, the newest first. `rows`: newest first. */
 export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[], now = Date.now()): Practised[] {
   const slotOf = slotNames(rows).of;
   const by = new Map<SkillId, { since: number; last: number; days: Set<string>; passed: number }>();
   for (const p of plans)
     for (const b of p.blocks) {
-      if (b.startedAt === null || b.done === 0 || isSolves(b.skill)) continue;
+      if (b.startedAt === null || b.done === 0 || b.test || isSolves(b.skill)) continue;
       const x = by.get(b.skill) ?? { since: b.startedAt, last: b.startedAt, days: new Set<string>(), passed: 0 };
       x.since = Math.min(x.since, b.startedAt);
       x.last = Math.max(x.last, b.startedAt);
@@ -140,9 +149,13 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       if (b.passed >= b.need) x.passed++;
       by.set(b.skill, x);
     }
+  const past = pastOf(plans, "9");
   return [...by]
     .sort((a, b) => b[1].last - a[1].last)
     .map(([skill, x]): Practised => {
+      const p = past.get(skill);
+      const since = rows.filter((r) => r.at >= x.since);
+      const whole = (rs: readonly CoachRow[]) => winsor(rs.slice(0, SIDE).map((r) => r.ms));
       const m = measureOf(skill, slotOf);
       const take = (rs: readonly CoachRow[]) => rs.flatMap((r) => (m(r) === null ? [] : [{ v: m(r)!, rest: r.ms - m(r)! }])).slice(0, SIDE);
       const after = take(rows.filter((r) => r.at >= x.since));
@@ -170,6 +183,8 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         nAfter: b.length,
         change: c,
         verdict: !c ? "wait" : c.hi < 0 ? "faster" : c.lo > 0 ? "slower" : "noise",
+        ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
+        ...(c && c.hi < 0 && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
         restMs: enough ? mean(winsor(after.map((y) => y.rest))) - mean(winsor(before.map((y) => y.rest))) : null,
       };
     });
@@ -196,8 +211,11 @@ function spanWords(days: number): string {
   if (days < 7) return `${days} days`;
   return days < 11 ? "One week" : `${["Two", "Three", "Four"][Math.round(days / 7) - 2] ?? Math.round(days / 7)} weeks`;
 }
-/** "Two weeks on the first pair: the wait went from 0.9 to 0.6 s." and whether it held. */
-export function weeksText(p: Practised): string {
+/** The test some days later, in words. */
+const testText = (t: NonNullable<Practised["test"]>) => ` Tested after ${t.days} days without practice: ${t.passed} of ${t.done}. ${t.ok ? "You keep it." : "Not kept yet."}`;
+/** "Two weeks on the first pair: the wait went from 0.9 to 0.6 s.", whether it held, and whether it is kept. */
+export const weeksText = (p: Practised): string => weeks(p) + (p.test ? testText(p.test) : "");
+function weeks(p: Practised): string {
   const [topic, what] = ABOUT[p.skill] ?? [inner(p.name), "it"];
   const head = `${spanWords(Math.max(1, Math.round((p.last - p.since) / DAY) + 1))} on ${topic}: `;
   if (p.verdict === "wait") {

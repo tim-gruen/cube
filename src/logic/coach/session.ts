@@ -17,22 +17,26 @@
  * the test of the drill, and a test does not move. Rules of thumb;
  * docs/coach/07-session.md says what is behind them.
  *
- * THE QUESTION. The cube sees a stop, never why: looking for a piece and
- * changing one's grip are the same to it. So after a drill about stops it
- * asks, but only where the answer changes the exercise.
+ * ONE QUESTION a day at most. The cube sees a stop, never why: looking for a
+ * piece and changing one's grip are the same to it. So after a drill about
+ * stops it asks, but only where the answer changes the exercise, and once a
+ * week. Else it asks after the timed solves, before their result, which part
+ * cost the most, and then says what was measured.
  *
  * Pure.
  */
 
 import { type PracticeRef, cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
-import type { StopAnswer, StoredBlock, StoredPlan } from "./types";
-import { type SkillId, isSolves } from "./types";
+import { LEVEL_PARTS, type Level } from "../insights/levels";
+import { meanParts, targetParts } from "./goal";
+import type { CoachRow, PartId, StopAnswer, StoredBlock, StoredPlan } from "./types";
+import { GUESS_STAGES, type GuessStage, type SkillId, isSolves } from "./types";
 import { isDone, isPassed } from "./progress";
 
 export const isWarmUp = (b: Pick<StoredBlock, "skill">) => b.skill === "solves:warm-up";
-/** What the day is about: the first block that is no solves. */
-export const drillOf = (p: Pick<StoredPlan, "blocks">): StoredBlock | undefined => p.blocks.find((b) => !isSolves(b.skill));
+/** What the day is about: the first block that is neither solves nor a test. */
+export const drillOf = (p: Pick<StoredPlan, "blocks">): StoredBlock | undefined => p.blocks.find((b) => !isSolves(b.skill) && !b.test);
 
 // ─── what comes next ───
 
@@ -63,8 +67,44 @@ export function warmUp(plan: Pick<StoredPlan, "day" | "minutes">): StoredBlock {
 /** The block to go on with; null: that was today's session. `spentMs`: practised so far, breaks left out. */
 export function nextBlock(plan: StoredPlan, spentMs: number): StoredBlock | null {
   const running = plan.blocks.filter((b) => b.startedAt !== null && !isDone(b)).sort((a, b) => b.startedAt! - a.startedAt!)[0];
+  const pair = roundsOf(plan);
+  if (pair && (!running || pair.includes(running))) {
+    // the one whose share of a round is still open; before the drill whatever comes first
+    const before = plan.blocks.slice(0, plan.blocks.indexOf(pair[0])).find((b) => !isDone(b));
+    const now = before ?? roundNow(pair);
+    if (now) return now;
+  }
   if (running) return running;
   return plan.blocks.find((b, k) => !isDone(b) && (!isSecondDrill(plan, k) || spentMs <= (plan.minutes - b.minutes / 2) * MINUTE)) ?? null;
+}
+
+/** Tries and solves in a round, about. */
+const ROUND = { tries: 4, solves: 2 };
+/** The marks of solves in which looking and turning happen at once, as in their drill. */
+const AT_ONCE = ["cross_flow", "first_pair", "f2l_flow"];
+/**
+ * The day's drill and its solves, where they alternate in short rounds instead
+ * of one after the other: what happens at the same time in a solve carries
+ * over badly when it is trained apart for long (06-coaching-evidence, 6).
+ * Null: one after the other, as for an algorithm or a case, which is a step of
+ * its own in a solve too.
+ */
+export function roundsOf(plan: Pick<StoredPlan, "blocks">): [drill: StoredBlock, solves: StoredBlock] | null {
+  const drill = drillOf(plan);
+  const solves = drill && plan.blocks[plan.blocks.indexOf(drill) + 1];
+  return drill && solves?.spec.type === "solves" && AT_ONCE.includes(solves.spec.mark) ? [drill, solves] : null;
+}
+/** Whose turn it is, from the counts alone, so that a reload cannot lose the place; null: both are done. */
+export function roundNow([drill, solves]: readonly [StoredBlock, StoredBlock]): StoredBlock | null {
+  const rounds = Math.max(1, Math.min(Math.round(drill.target / ROUND.tries), Math.floor(solves.target / ROUND.solves)));
+  for (let k = 1; k <= rounds; k++) for (const b of [drill, solves]) if (b.done < Math.ceil((b.target * k) / rounds)) return b;
+  return null;
+}
+/** How many of it are still to do before the other one's turn. */
+export function leftInRound(pair: readonly [StoredBlock, StoredBlock], b: StoredBlock): number {
+  let n = 0;
+  for (let done = b.done; done < b.target; done++, n++) if (roundNow([pair[0].id === b.id ? { ...b, done } : pair[0], pair[1].id === b.id ? { ...b, done } : pair[1]])?.id !== b.id) break;
+  return n;
 }
 const isSecondDrill = (plan: StoredPlan, k: number) => !isSolves(plan.blocks[k].skill) && plan.blocks.slice(0, k).some((b) => isSolves(b.skill) && !isWarmUp(b));
 
@@ -147,6 +187,7 @@ export function reachedText(b: StoredBlock): string {
 }
 /** Was that enough? After reachedText. */
 export function verdictText(b: StoredBlock): string {
+  if (b.test) return isPassed(b) ? "It stays without practice." : "It comes back into your plan.";
   if (b.spec.type === "solves" && b.spec.mark === "any") return "";
   if (isPassed(b)) return "That is what was asked.";
   return b.passed >= b.need - 2 ? "Almost what was asked." : "That is still hard. It is meant to be.";
@@ -171,9 +212,7 @@ export interface Choice {
 }
 /** Fewer misses, and nothing stopped them often enough to ask about. */
 const MISSES = 3;
-/** Answered within these days: not asked again. */
-const ASKED_DAYS = 3;
-/** An answer decides which exercise it is for this long. */
+/** An answer decides which exercise it is for this long, and is not asked for again. */
 export const ANSWER_DAYS = 7;
 const DAY = 86_400_000;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -204,7 +243,7 @@ export function choicesFor(skill: SkillId): Choice[] | null {
 export function questionAfter(b: StoredBlock, plan: StoredPlan, history: readonly StoredPlan[]): Choice[] | null {
   if (plan.session?.asked || isSolves(b.skill) || b.id !== drillOf(plan)?.id) return null;
   if (b.done - b.passed < MISSES) return null;
-  const lately = history.some((p) => p.day < plan.day && daysBetween(p.day, plan.day) <= ASKED_DAYS && p.session?.answer?.skill === b.skill);
+  const lately = history.some((p) => p.day < plan.day && daysBetween(p.day, plan.day) <= ANSWER_DAYS && p.session?.answer?.skill === b.skill);
   return lately ? null : choicesFor(b.skill);
 }
 /** What the solver said lately about this skill, as the exercise it leads to; null: nothing that changes it. */
@@ -216,6 +255,54 @@ export function toldAbout(skill: SkillId, history: readonly StoredPlan[], day: s
   return c?.how ? c : null;
 }
 
+// ─── the guess ───
+
+/** The parts of each stage in a row. */
+const STAGE_PARTS: Record<GuessStage, PartId[]> = { cross: ["cross"], f2l: ["f2l_wait", "f2l_turn"], oll: ["oll_recog", "oll_exec"], pll: ["pll_recog", "pll_exec", "auf"] };
+export const GUESS_TEXT: Record<GuessStage, string> = { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL" };
+const THE: Record<GuessStage, string> = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
+/** Fewer solves say nothing about where the time went. */
+export const GUESS_SOLVES = 5;
+/** Asked this often, and more than half skipped: it is not wanted. */
+const GUESSES = 6;
+
+/** What each stage of these solves took over the goal, ms a solve; null: too few. */
+export function lostIn(rows: readonly CoachRow[], level: Level): Record<GuessStage, number> | null {
+  if (rows.length < GUESS_SOLVES) return null;
+  const now = meanParts(rows);
+  const goal = targetParts(LEVEL_PARTS[level]);
+  return Object.fromEntries(GUESS_STAGES.map((s) => [s, STAGE_PARTS[s].reduce((a, p) => a + now[p] - goal[p], 0)])) as Record<GuessStage, number>;
+}
+export const mostLost = (lost: Record<GuessStage, number>): GuessStage => [...GUESS_STAGES].sort((a, b) => lost[b] - lost[a])[0];
+/**
+ * Before the result of the timed solves: which part cost the most? Whether one
+ * notices it is worth knowing, and costs one turn. At most one question a day,
+ * and not again once it is mostly skipped.
+ */
+export function guessAfter(b: StoredBlock, plan: StoredPlan, history: readonly StoredPlan[], lost: Record<GuessStage, number> | null): boolean {
+  if (plan.session?.asked || plan.session?.guess || !lost || b.spec.type !== "solves" || isWarmUp(b) || b.id !== plan.blocks.filter((x) => isSolves(x.skill) && !isWarmUp(x))[0]?.id) return false;
+  if (lost[mostLost(lost)] < 100) return false;
+  const last = history.filter((p) => p.day < plan.day).flatMap((p) => p.session?.guess ?? []).slice(-GUESSES);
+  return last.length < GUESSES || last.filter((g) => g.said === null).length * 2 <= GUESSES;
+}
+/** The answer to a guess: what the cube measured. */
+export function guessText(said: GuessStage, lost: Record<GuessStage, number>, level: Level): string {
+  const most = mostLost(lost);
+  const much = `${s1(lost[most])} a solve more than sub-${level} needs`;
+  if (said === most) return `You noticed it: ${THE[most]} took ${much}.`;
+  // a tenth or two between them: nobody can feel that
+  if (lost[most] - lost[said] < 200) return `Close: ${THE[most]} took ${much}, ${THE[said]} almost as much.`;
+  return `It was ${THE[most]}: ${much}. ${cap(THE[said])}: ${lost[said] < 50 ? "nothing over" : `${s1(lost[said])} over`}.`;
+}
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+// ─── the opening ───
+
+/** On the first day of a drill that changes how something is done. */
+export const isNew = (drill: StoredBlock, history: readonly StoredPlan[], day: string): boolean => markOf(drill.skill) && !history.some((p) => p.day < day && p.blocks.some((b) => b.skill === drill.skill && b.done > 0));
+const markOf = (s: SkillId) => !/^(drill|fix|alike|recog|solves|clean)/.test(s);
+export const NEW_TEXT = "Your times may go up while this is new. That is fine: watch the exercise, not the clock.";
+
 // ─── the end ───
 
 const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -223,7 +310,7 @@ const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.
 export const shortTitle = (b: Pick<StoredBlock, "title">) => b.title.split(",")[0];
 
 function doneText(plan: StoredPlan, ms: number): string {
-  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b)).map((b) => (isDone(b) ? shortTitle(b) : `${b.done} of ${shortTitle(b)}`));
+  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? shortTitle(b) : `${b.done} of ${shortTitle(b)}`));
   if (!did.length) return "That was only the warm-up.";
   const min = Math.round(ms / MINUTE);
   return `You did ${list(did)}${min >= 5 ? ` in ${min} minutes` : ""}.`;

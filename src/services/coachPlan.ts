@@ -129,15 +129,16 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
   return 12;
 }
 
-/** What got better with practice and worse again without it. */
-const slippedOf = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
+/** What got better with practice and worse again without it, and what got better without the solves following. */
+const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
   const all = coachSnapshot().all;
-  return practised(plans, all.length >= rows.length ? all : rows).flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : []));
+  const past = practised(plans, all.length >= rows.length ? all : rows);
+  return { slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
 };
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), slipped: slippedOf(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
   return makePlan(input);
 };
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */
@@ -246,6 +247,8 @@ function changeStep(b: StoredBlock, level: Level): boolean {
   return true;
 }
 
+/** What is there before today's practice adds to it. */
+const FIRST_TRIES = 5;
 /** Counts today's started blocks again. True: something changed. */
 function recount(): boolean {
   const plan = todaysPlan();
@@ -267,6 +270,7 @@ function recount(): boolean {
     b.done = done;
     b.passed = passed;
     b.lastAt = Date.now();
+    if (done <= FIRST_TRIES && !b.changed) b.first = { done, passed };
     changed = true;
     if (changeStep(b, plan.level)) stepped = b;
   }
@@ -430,8 +434,9 @@ const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trai
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {
-  const open = todaysPlan()?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
-  const b = open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
+  const plan = todaysPlan();
+  const open = plan?.blocks.filter((b) => b.startedAt !== null && !isDone(b)) ?? [];
+  const b = open.find((x) => x.id === plan?.session?.on) ?? open.sort((x, y) => y.startedAt! - x.startedAt!)[0];
   return b ? asPractice(b) : null;
 }
 

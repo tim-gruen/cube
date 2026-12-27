@@ -181,6 +181,10 @@ export interface StoredBlock {
   base?: Record<string, number>;
   /** Made one step easier or harder in the middle (coach/session). `done`, `passed`: the tries under the mark before; `said`: the sentence. */
   changed?: { at: number; done: number; passed: number; harder: boolean; said: string };
+  /** Five tries to see whether it still works without practice (coach/kept). */
+  test?: true;
+  /** Its first tries (up to FIRST_TRIES): what was there before today's practice, kept apart from what today added. */
+  first?: { done: number; passed: number };
   /** When the count last moved (epoch ms): a block being practised goes on past the end of the day. */
   lastAt?: number;
   /** The last count (kept when the plan is over: the history reads it). */
@@ -191,6 +195,10 @@ export interface StoredBlock {
 /** What stopped the solver, in their own words (coach/session choicesFor). Stored: keep the ids. */
 export type StopAnswer = "search" | "way" | "hands" | "forgot" | "unfinished" | "case" | "top";
 
+/** The parts one can tell apart while solving. */
+export const GUESS_STAGES = ["cross", "f2l", "oll", "pll"] as const;
+export type GuessStage = (typeof GUESS_STAGES)[number];
+
 /** Today's practice as one session. Absent: its blocks were started one by one. */
 export interface StoredSession {
   /** Epoch ms. */
@@ -200,6 +208,10 @@ export interface StoredSession {
   /** Id of the block that was asked about, answered or not. */
   asked?: string;
   answer?: { skill: SkillId; id: StopAnswer };
+  /** Asked before the result which part cost the most: what was said (null: skipped), and what the cube measured. */
+  guess?: { said: GuessStage | null; was: GuessStage };
+  /** The block whose turn it is while a drill and its solves alternate. */
+  on?: string;
 }
 
 export interface StoredPlan {

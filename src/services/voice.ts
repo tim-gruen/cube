@@ -85,15 +85,23 @@ export function setQuiet(who: object, on: boolean): void {
 export const isQuiet = (): boolean => quiet.size > 0 || attemptRunning();
 
 let waiting: ReturnType<typeof setTimeout>[] = [];
+/** About to be said: the same sentence twice at once (an effect run twice) is one. */
+const due = new Set<string>();
 /**
  * Says it, if the voice is on and nobody is planning or solving. `sound`: what
  * is played where there is no voice. `over`: from something that lies over the
  * page and has the cube, so a case waiting below is nobody's yet.
  */
 export function say(sentence: string, sound?: TrainerSound, over = false): void {
-  if (!sentence || !voiceOn()) return;
+  if (!sentence || !voiceOn() || due.has(sentence)) return;
+  due.add(sentence);
   // a moment later: whoever says it at the last turn is, for one more render, still solving
-  waiting.push(setTimeout(() => (over ? !attemptRunning() : !isQuiet()) && speak(sentence, sound), AFTER_MS));
+  waiting.push(
+    setTimeout(() => {
+      due.delete(sentence);
+      if (over ? !attemptRunning() : !isQuiet()) speak(sentence, sound);
+    }, AFTER_MS)
+  );
 }
 const AFTER_MS = 80;
 function speak(sentence: string, sound?: TrainerSound): void {
@@ -112,5 +120,6 @@ function speak(sentence: string, sound?: TrainerSound): void {
 export function hush(): void {
   waiting.forEach(clearTimeout);
   waiting = [];
+  due.clear();
   synth()?.cancel();
 }

@@ -29,13 +29,17 @@
  * Not half of it: it comes back. In between: again. With too few tries to go
  * by, half as much again as the goal.
  *
- * Staying with it: the weakness stays for one to two weeks. In the first week
- * only something worth far more takes its place (it has to be under 40 % of the
- * largest reach), in the second something worth more (60 %). After two weeks
- * it rests for a week, so that the solves can show whether it holds without
- * the drill (coach/review `later`). If not, it goes first again. The second
- * subject changes from day to day. What the solver said stopped them
- * (coach/session) picks the exercise for a week.
+ * Staying with it: the weakness stays for one to two weeks. In the first week,
+ * and until FOCUS_SOLVES timed solves were done with it, only something worth
+ * far more takes its place (it has to be under 40 % of the largest reach),
+ * then something worth more (60 %). After two weeks and those solves it rests
+ * for a week, so that the solves can show whether it holds without the drill
+ * (coach/review `later`), and a test whether it is kept (coach/kept). If not,
+ * it goes first again. A drill that keeps failing need not wait for the
+ * solves; and where the part got better but the solves stayed as they were for
+ * 300, it is another part's turn. The second subject changes from day to day.
+ * What the solver said stopped them (coach/session) picks the exercise for a
+ * week. A weakness with easier exercises in front of it: coach/ladder.
  *
  * Pure.
  */
@@ -53,6 +57,8 @@ import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress"
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
 import { mean } from "./stats";
+import { familyOf, isPoor, isPractice, stepOf } from "./ladder";
+import { lostSkills, testFor } from "./kept";
 import { toldAbout } from "./session";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillText, efficiencyText } from "../f2lPatterns/words";
@@ -65,6 +71,8 @@ const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
 /** The focus stays at most this long, while it is worth this share of the best. */
 export const FOCUS_DAYS = 14;
 const STAY = 0.6;
+/** …and until as many timed solves were done with it: fewer cannot show 0.7 s (06-coaching-evidence). */
+const FOCUS_SOLVES = 100;
 /** In its first days a focus gives way only to something much larger. */
 const FIRST_DAYS = 7;
 const STAY_FIRST = 0.4;
@@ -93,6 +101,8 @@ export interface PlanInput {
   f2l?: Report | null;
   /** Practised, better, and worse again without the drill (review `later`). */
   slipped?: readonly SkillId[];
+  /** The part got better, the solves did not, for a long time (review `flat`). */
+  flat?: readonly SkillId[];
   /** Earlier days, any order. */
   history: readonly StoredPlan[];
   /** For marks from the trainers' own numbers. */
@@ -202,14 +212,12 @@ const caseWhy = (c: CaseItem) => `${caseName(c.kind, c.name)} takes you ${s1(c.m
 function lastMark(mine: (b: StoredBlock) => boolean, history: readonly StoredPlan[]): { spec: BlockSpec; move: "on" | "back" | "stay" } | null {
   const all = [...history]
     .sort((a, b) => (a.day < b.day ? 1 : -1))
-    .flatMap((p) => p.blocks.filter((b) => mine(b) && b.startedAt !== null && b.done >= b.target / 2).map((b) => ({ day: p.day, b })));
+    .flatMap((p) => p.blocks.filter((b) => mine(b) && isPractice(b)).map((b) => ({ day: p.day, b })));
   if (!all.length) return null;
   const { b } = all[0];
   const same = all.filter((x) => JSON.stringify(x.b.spec) === JSON.stringify(b.spec));
   const passedDays = new Set(same.filter((x) => isPassed(x.b)).map((x) => x.day)).size;
-  // under half of the passes asked, on a block taken seriously
-  const poor = b.passed < (b.need * b.done) / b.target / 2;
-  return { spec: b.spec, move: passedDays >= 2 ? "on" : poor ? "back" : "stay" };
+  return { spec: b.spec, move: passedDays >= 2 ? "on" : isPoor(b) ? "back" : "stay" };
 }
 
 /** The solver's own number × the move of the mark; never easier than now, never past the goal. */
@@ -330,11 +338,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
 
   if (skill === "cross") {
     const prev = last?.spec.type === "cross" ? { max: last.spec.maxPauseMs, level: last.spec.level } : null;
+    // any cross can be done in 8: whoever passes that is asked for 7, or one more than its shortest way
+    const tight = last?.spec.type === "cross" && (last.spec.maxMoves < 8 || last.move === "on");
     // all of a cross's waiting is mostly one stop
     const stops = rows.flatMap((r) => (r.cross.ok ? [r.cross.pause + TURN_ALLOWANCE_MS] : []));
     const { max, level: moves } = ladder(last, prev, Math.min(800, own(stops, 400)), 400, { first: 5, min: 3, max: 7 });
     const x = n([15, 8], [20, 11], 0.8);
-    return { title: `${x.target} crosses`, ...withGoal(x, { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 }) };
+    return { title: `${x.target} crosses`, ...withGoal(x, { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: tight ? Math.max(7, moves + 1) : 8 }) };
   }
   if (skill === "first-pair") {
     const prev = last?.spec.type === "cross-pair" ? { max: last.spec.maxWaitMs, level: last.spec.level } : null;
@@ -435,7 +445,8 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
 }
 
 /** The mark that asks a timed solve for what a skill is about; null: there is none. */
-export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "clean"> | null {
+export function markFor(step: SkillId): Exclude<SolveMark, "any" | "time" | "clean"> | null {
+  const skill = familyOf(step);
   if (skill === "cross") return "cross_flow";
   if (skill === "first-pair") return "first_pair";
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
@@ -479,34 +490,39 @@ export function mostFace(rows: readonly CoachRow[]): string {
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "U";
 }
 
-/** Whether the focus of the last days still holds, and since when. */
-function focusBefore(history: readonly StoredPlan[], day: string): { skill: SkillId; days: number } | null {
-  const main = (p: StoredPlan) => p.blocks.find((b) => !isSolves(b.skill))?.skill;
+/** The focus of the last days and since when. `proven`: enough solves were done with it to judge it by, or the drill itself does not work out. */
+function focusBefore(history: readonly StoredPlan[], day: string, rows: readonly CoachRow[]): { skill: SkillId; days: number; proven: boolean } | null {
+  const drill = (p: StoredPlan) => p.blocks.find((b) => !isSolves(b.skill) && !b.test);
+  const main = (p: StoredPlan) => drill(p) && familyOf(drill(p)!.skill);
   const past = [...history].filter((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null) && main(p)).sort((a, b) => (a.day < b.day ? 1 : -1));
   const skill = past[0] && main(past[0]);
   if (!skill) return null;
   let since = past[0].day;
+  const mine: StoredBlock[] = [];
   for (const p of past) {
     if (main(p) !== skill) break;
     since = p.day;
+    mine.push(drill(p)!);
   }
-  return { skill, days: Math.round((Date.parse(day) - Date.parse(since)) / 86_400_000) };
+  const failing = mine.length >= 3 && mine.slice(0, 3).every((b) => isPoor(b));
+  const solves = rows.filter((r) => r.at >= Date.parse(since) && r.at < Date.parse(day)).length;
+  return { skill, days: Math.round((Date.parse(day) - Date.parse(since)) / 86_400_000), proven: failing || solves >= FOCUS_SOLVES };
 }
 
 /** Skills that were the focus for FOCUS_DAYS and have not rested for REST_DAYS since. */
-function resting(history: readonly StoredPlan[], day: string): Set<SkillId> {
+function resting(history: readonly StoredPlan[], day: string, rows: readonly CoachRow[]): Set<SkillId> {
   const out = new Set<SkillId>();
   const days = [...history].filter((p) => p.day < day).sort((a, b) => (a.day < b.day ? 1 : -1));
   const until = [day, ...days.map((p) => p.day)].filter((d) => Date.parse(day) - Date.parse(d) <= REST_DAYS * 86_400_000);
   for (const d of until) {
-    const f = focusBefore(history, d);
-    if (f && f.days >= FOCUS_DAYS) out.add(f.skill);
+    const f = focusBefore(history, d, rows);
+    if (f && f.proven && f.days >= FOCUS_DAYS) out.add(f.skill);
   }
   return out;
 }
 
 export function makePlan(input: PlanInput): StoredPlan {
-  const { day, minutes, level, gap, history } = input;
+  const { day, minutes, level, gap, history, rows } = input;
   const block = (skill: SkillId, part: PartId | null, why: string, k: number, draft: Draft, how: PracticeRef | null = null): StoredBlock => ({ id: `${day}-${k}-${skill}`, startedAt: null, done: 0, passed: 0, ...draft, skill, part, why, ...(how && { how }) });
 
   if (!gap) {
@@ -516,26 +532,32 @@ export function makePlan(input: PlanInput): StoredPlan {
   }
 
   const subjects = subjectsOf(input);
-  const before = focusBefore(history, day);
-  const rest = resting(history, day);
+  const before = focusBefore(history, day, rows);
+  const rest = resting(history, day, rows);
+  for (const s of input.flat ?? []) rest.add(familyOf(s));
   const fresh = subjects.filter((s) => !rest.has(s.skill) && s.reachMs >= OTHER_MS);
   const open = fresh.length ? fresh : subjects;
   const best = open[0];
-  const kept = before && before.days < FOCUS_DAYS ? open.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * (before.days < FIRST_DAYS ? STAY_FIRST : STAY)) : undefined;
-  const back = open.find((s) => input.slipped?.includes(s.skill) && s.reachMs >= best.reachMs * STAY);
-  const weakest = kept ?? (back && { ...back, why: `It got better with practice and came back without it. ${back.why}` }) ?? best;
+  const kept = before && (before.days < FOCUS_DAYS || !before.proven) ? open.find((s) => s.skill === before.skill && s.reachMs >= best.reachMs * (before.days < FIRST_DAYS || !before.proven ? STAY_FIRST : STAY)) : undefined;
+  const lost = new Map([...lostSkills(history, day)].map(([s, days]) => [familyOf(s), days]));
+  const back = open.find((s) => (input.slipped?.some((x) => familyOf(x) === s.skill) || lost.has(s.skill)) && s.reachMs >= best.reachMs * STAY_FIRST);
+  const weakest = kept ?? (back && { ...back, why: `${lost.has(back.skill) ? `After ${lost.get(back.skill)} days without practice it no longer worked.` : "It got better with practice and came back without it."} ${back.why}` }) ?? best;
   // the cube shows that it stops, the solver said why
   const told = weakest && toldAbout(weakest.skill, history, day);
-  const focus = told ? { ...weakest, skill: skillOf(told.how!) ?? weakest.skill, how: told.how, why: `You said: "${told.text}."` } : weakest;
+  const meant = told ? { ...weakest, skill: skillOf(told.how!) ?? weakest.skill, how: told.how, why: `You said: "${told.text}."` } : weakest;
+  const step = meant && stepOf(meant.skill, history);
+  const focus = meant && step !== meant.skill ? { ...meant, skill: step, how: refOf(step) } : meant;
   const count = minutes === 15 ? 8 : minutes === 30 ? 15 : 20;
-  if (!focus) return { day, minutes, level, blocks: [block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
+  const test = testFor(history, day, focus ? [focus.skill, meant.skill] : []);
+  const first = test ? [test] : [];
+  if (!focus) return { day, minutes, level, blocks: [...first, block("solves", null, "You are at your goal. Keep solving.", 0, normalSolves(count))] };
 
   const after = solvesAfter(focus, input, count);
-  const blocks = [block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15, focus.how), focus.how), block(after.skill, focus.part, after.why, 1, after)];
+  const blocks = [...first, block(focus.skill, focus.part, focus.why, 0, draftBlock(focus.skill, input, minutes > 15, focus.how), focus.how), block(after.skill, focus.part, after.why, 1, after)];
   if (minutes === 45) {
     // of another stage; what was second last time steps back when something is worth nearly as much
     const lastDay = [...history].filter((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null)).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
-    const seenLast = new Set(lastDay?.blocks.filter((b) => b.done > 0 && !isSolves(b.skill)).slice(1).map((b) => b.skill));
+    const seenLast = new Set(lastDay?.blocks.filter((b) => b.done > 0 && !isSolves(b.skill) && !b.test).slice(1).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
     const second = open.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
     if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, second.how), second.how));
