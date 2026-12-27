@@ -40,6 +40,11 @@ describe("planted weaknesses", () => {
     expect(solves(ex.setup, ex.slot!, ex.better)).toBe(true);
     expect(solves(ex.setup, ex.slot!, ex.own)).toBe(true);
   });
+  test("after a long pair, in timed solves: their first pair has a wait and no pair before it", () => {
+    // found by the simulated learners: the second round of questions asked "after a long pair?" of a first pair, and threw
+    const solves = rows({ tries: 120, seed: 5, miss: 0.1, plants: { afterLong: { turns: 9, more: 0.6 } } }).map((r): F2lRow => ({ ...r, src: "solve", pace: null, pairs: r.pairs.map((p, k) => (k ? p : { ...p, wait: 0 })) }));
+    expect(names(patterns(solves))).toContain("after-long");
+  });
   test("trained away: no longer said", () => {
     const old = rows({ tries: 60, seed: 3, endAt: Date.UTC(2026, 10, 1), plants: { slots: { BL: 0.4 } } });
     const now = rows({ tries: 60, seed: 6, miss: 0.2 }).map((r) => ({ ...r, id: `n${r.id}` }));

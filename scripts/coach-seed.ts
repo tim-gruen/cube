@@ -5,6 +5,7 @@
  * `f2l`: the back left pair is seen late, in the solves and in 120 tries of the
  * lookahead drill. `f2l-cases`: two F2L cases are done the long way in 120 tries.
  * `f2l-late`, `f2l-wasted`: F2L 4 is done in a good way, but seen late, or with turns taken back.
+ * `human`: a solver as uneven as real ones (src/testing/human) instead of the smooth one, 15 solves a day.
  * DEV ONLY, never run by the build. Load it into a FRESH browser profile:
  * it replaces the solve history of whatever it is loaded into.
  */
@@ -12,6 +13,8 @@ import "../src/testSetup";
 import { writeFileSync } from "node:fs";
 import { casesOf } from "../src/logic/coach/cases";
 import { type F2lPlants, syntheticF2ls } from "../src/testing/syntheticF2l";
+import { humanAt, humanHistory, humanSession, person } from "../src/testing/human";
+import { rng } from "../src/testing/madeSolve";
 import { type Plants, syntheticHistory } from "../src/testing/syntheticHistory";
 
 const late = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
@@ -34,15 +37,13 @@ const WEAK: Record<string, Plants> = {
 };
 
 const [out, solves = "400", kind = "planted"] = process.argv.slice(2);
-if (!out) throw new Error("where to? bun scripts/coach-seed.ts <out.json> [solves] [neutral|planted|<weakness>]");
-if (kind !== "neutral" && !WEAK[kind]) throw new Error(`one of: neutral, ${Object.keys(WEAK).join(", ")}`);
-const h = syntheticHistory({
-  solves: Number(solves),
-  seed: 3,
-  days: Math.max(1, Math.round(Number(solves) / 10)),
-  endAt: Date.now() - 3 * 3_600_000,
-  plants: WEAK[kind],
-});
+if (!out) throw new Error("where to? bun scripts/coach-seed.ts <out.json> [solves] [neutral|human|planted|<weakness>]");
+if (kind !== "neutral" && kind !== "human" && !WEAK[kind]) throw new Error(`one of: neutral, human, ${Object.keys(WEAK).join(", ")}`);
+const endAt = Date.now() - 3 * 3_600_000;
+const h =
+  kind === "human"
+    ? { solves: humanHistory({ skills: person(humanAt(15_000), rng(3), 0.3), solves: Number(solves), seed: 3, endAt }), session: humanSession("human") }
+    : syntheticHistory({ solves: Number(solves), seed: 3, days: Math.max(1, Math.round(Number(solves) / 10)), endAt, plants: WEAK[kind] });
 const F2L: Record<string, F2lPlants> = {
   f2l: { slots: { BL: 0.45 } },
   "f2l-cases": { longCases: ["F2L 1", "F2L 4"] },

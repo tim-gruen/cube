@@ -266,6 +266,35 @@ describe("the plan", () => {
     SLOW
   );
   test(
+    "two weeks of one weakness, then a week of another, however large it still is",
+    () => {
+      const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });
+      const history: StoredPlan[] = [];
+      const focus = Array.from({ length: 30 }, (_, i) => {
+        const day = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+        const p = makePlan(input(rs, { day, history }));
+        history.push(played(p, day, 5));
+        return p.blocks[0].skill;
+      });
+      const first = focus[0];
+      expect(focus.slice(0, 14)).toEqual(Array(14).fill(first));
+      expect(focus.slice(14, 21)).not.toContain(first);
+      expect(focus.slice(21, 30)).toEqual(Array(9).fill(first));
+    },
+    SLOW
+  );
+  test(
+    "solves without a mistake: one more than usual, not 6 in 10 when hardly any of yours is",
+    () => {
+      const rs = rows({ seed: 7, plants });
+      const usual = (each: number) => rs.map((r, i) => ({ ...r, parts: { ...r.parts, mistakes: i % each ? 600 : 0 } }));
+      const need = (each: number) => draftBlock("clean", { rows: usual(each), level: 12, history: [] }, true).need;
+      expect([need(10), need(4), need(1)]).toEqual([2, 4, 8]);
+      expect(draftBlock("clean", { rows: [], level: 12, history: [] }, true).need).toBe(8);
+    },
+    SLOW
+  );
+  test(
     "changing the length keeps what was started",
     () => {
       const rs = rows({ seed: 7, plants });
