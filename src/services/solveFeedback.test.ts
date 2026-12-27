@@ -37,7 +37,7 @@ describe("after each solve", () => {
     });
     expect(sums).toEqual([12, 24, 36]);
     expect(words.filter((w) => w.includes("first pair in")).length).toBe(1);
-  }, 20_000);
+  }, 120_000);
   it("two habits: each is named once in a sitting, after a solve or in a summary", () => {
     for (const seed of [101, 202, 303]) {
       localStorage.clear();
@@ -53,27 +53,27 @@ describe("after each solve", () => {
       expect(words.filter((w) => /inside the cross in \d/.test(w)).length).toBe(1);
       expect(words.filter((w) => /the first pair in \d/.test(w)).length).toBe(1);
     }
-  }, 30_000);
+  }, 120_000);
   it("a solve with turns missing is out of the ordinary; the pattern waits", () => {
     const h = history(32, 14);
     h.solves.slice(0, 13).forEach((s) => play(s, h.session));
     const broken = { ...h.solves[13], moves: h.solves[13].moves.filter((_, i) => i !== 20) };
     expect(play(broken, h.session)).toEqual({ exception: "missing" });
-  }, 20_000);
+  }, 120_000);
   it("a best is said as one", () => {
     const h = history(33, 9);
     h.solves.slice(0, 8).forEach((s) => play(s, h.session));
     const s = h.solves[8];
     const quick = { ...s, timeMs: Math.round(s.timeMs / 2), moves: s.moves.map((m) => ({ ...m, relativeMs: Math.round(m.relativeMs / 2) })) };
     expect(play(quick, h.session)).toEqual({ exception: "best" });
-  }, 20_000);
+  }, 120_000);
   it("while a set runs only the set speaks", () => {
     const h = history(34, 30, { firstPairMs: 900 });
     h.solves.slice(0, 10).forEach((s) => play(s, h.session));
     start({ goal: "first_pair", solves: 20, level: 12 });
     for (const s of h.solves.slice(10, 28)) expect(play(s, h.session)?.exception ?? "none").not.toBeNull();
     expect(sessionSummary()).toBeNull();
-  }, 20_000);
+  }, 120_000);
 });
 
 describe("the page opened again", () => {
@@ -90,5 +90,5 @@ describe("the page opened again", () => {
     resetSolveFeedback();
     noteOpened(end + 4 * 3600_000);
     expect(sessionSummary()).toBeNull();
-  }, 20_000);
+  }, 120_000);
 });

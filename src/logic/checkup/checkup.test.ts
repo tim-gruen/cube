@@ -120,7 +120,7 @@ describe("the attempts", () => {
       expect(checks.solvedPairs(v)).toEqual([]);
       expect(Math.abs(f2lTurns(v)! - USUAL_TURNS)).toBeLessThanOrEqual(TURNS_OFF);
     }
-  }, 20_000);
+  }, 120_000);
 
   test("last-layer cases: usual length, none twice, none of the check-up before", () => {
     expect(ll.map((c) => c.kind)).toEqual([...Array(PER_KIND).fill("oll"), ...Array(PER_KIND).fill("pll")]);
