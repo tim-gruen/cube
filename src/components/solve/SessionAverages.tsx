@@ -29,11 +29,11 @@ export const SessionAverages = memo(function SessionAverages({ values, level }: 
   ].filter((r): r is [string, number] => r[1] !== null);
   if (values.length < 5) {
     const left = 5 - values.length;
-    return <p className="text-[18px] text-gray-400">{values.length === 0 ? "Follow the scramble. The time starts with your first turn after it." : `Solve ${["", "one", "two", "three", "four"][left]} more for your first average.`}</p>;
+    return <p data-now="hint" className="text-[18px] text-gray-400">{values.length === 0 ? "Follow the scramble. The time starts with your first turn after it." : `Solve ${["", "one", "two", "three", "four"][left]} more for your first average.`}</p>;
   }
   const goal = level === null ? null : goalWords(values, level);
   return (
-    <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+    <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
       {rows.map(([name, v]) => (
         <div key={name} className="text-[15px] leading-tight text-gray-400">
           {name}

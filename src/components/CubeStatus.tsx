@@ -41,6 +41,7 @@ export function CubeStatus({ quiet }: { quiet: boolean }) {
   if (!connected) {
     return (
       <button
+        data-now="connect"
         onClick={() => void cube.connect()}
         disabled={link === "connecting"}
         className={`${button} ${quiet ? "bg-white/[0.06] text-gray-100 hover:bg-white/[0.12]" : "bg-gray-100 text-gray-950 hover:bg-white"} disabled:opacity-70`}

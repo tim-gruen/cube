@@ -38,7 +38,7 @@ interface Props {
 
 export function NextButton({ label, onClick, bottom, main = false, disabled, top = false, children }: Props) {
   return (
-    <div className="flex flex-col items-start gap-2" data-testid="next" data-does={label}>
+    <div className="flex flex-col items-start gap-2" data-testid="next" data-now="next" data-does={label}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button className={main ? PRIMARY : `${SECONDARY} h-12! px-6!`} onClick={onClick} disabled={disabled}>
           {label}

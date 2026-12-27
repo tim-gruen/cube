@@ -29,7 +29,7 @@ export function ReplayControls({ replay, playing, atStart, options }: { replay: 
   const [speed, setSpeed] = useState(1);
   return (
     <div className="w-full">
-      <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-2">
+      <div data-now="controls" className="grid grid-cols-[1fr_1.6fr_1fr] gap-2">
         <button type="button" className={PLAYER_BUTTON} onClick={() => replay.current?.step(-1)} disabled={atStart} title="Left arrow key">
           Back
         </button>
