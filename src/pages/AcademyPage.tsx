@@ -164,6 +164,16 @@ function AcademyInner() {
     setDrillIdx(Math.max(0, ids.indexOf(algId)));
   };
 
+  /** This attempt's turns, by which its last one is known before the page is drawn again. */
+  const turns = useRef<string[]>([]);
+  /** One turn of the cube into the attempt. True: it was the last one. */
+  const feed = (move: string, timestamp: number): boolean => {
+    submitCubeMove(move, timestamp);
+    view.addMove(move);
+    turns.current.push(move);
+    return targetProgress(turns.current)?.complete ?? false;
+  };
+
   // Arm the drilled algorithm (and re-arm after each completed round).
   const algIdKey = alg?.id;
   useEffect(() => {
@@ -175,13 +185,8 @@ function AcademyInner() {
     view.setSetupAlgorithm(buildCaseSetupAlg(decorated.tokens.join(" ")), "");
     // Replay moves chained straight out of the previous round — stop at
     // completion, tail waits a round (see usePendingMoveBuffer).
-    const delivered: string[] = [];
-    moveBuffer.flush((move, timestamp) => {
-      submitCubeMove(move, timestamp);
-      view.addMove(move);
-      delivered.push(move);
-      return !targetProgress(delivered)?.complete;
-    });
+    turns.current = [];
+    moveBuffer.flush((move, timestamp) => !feed(move, timestamp));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [algIdKey, drillRound]);
 
@@ -195,10 +200,17 @@ function AcademyInner() {
       // suppresses its onMove while CaseEdit is open).
       if (academyView !== "drill") return;
       if (moveBuffer.capture(move, timestamp)) return;
-      submitCubeMove(move, timestamp);
-      view.addMove(move);
+      if (feed(move, timestamp)) moveBuffer.ended();
     },
   });
+
+  // broken off, the session has dropped its target: connected again, the same one once more
+  useEffect(() => {
+    if (!cube.connected || state.phase !== "idle") return;
+    moveBuffer.clear();
+    setDrillRound((r) => r + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cube.connected]);
 
   const displaySec = useAnimationTimer(state.startTime, state.endTime, state.phase === "active");
 

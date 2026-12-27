@@ -31,7 +31,8 @@ import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsight
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
-import { drillOf, isSlowSet, isWarmUp, shortTitle } from "../../logic/coach/session";
+import { drillOf, isSlowSet, isWarmUp } from "../../logic/coach/session";
+import { exerciseName } from "../../logic/coach/names";
 import { type StoredBlock, type StoredPlan, isSolves } from "../../logic/coach/types";
 import { type FocusSet, judged, markText, rankGoals, room, SET_SIZE, summarise } from "../../logic/focusSet/focusSet";
 import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/goals";
@@ -42,7 +43,7 @@ import { blockHow, changePlan, coachPlanVersion, justFinished, onCoachPlanChange
 import { onSubject, subjectNow } from "../../services/coachSubject";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
-import { nextUp, startSession } from "../../services/session";
+import { nextUp, startSession, useCalm } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
@@ -211,11 +212,11 @@ function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: Sto
   }, [lastSolveAt, since]);
   const begun = plan.blocks.some((b) => b.startedAt !== null);
   const drill = drillOf(plan) ?? next;
-  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? `, then ${plan.blocks.some(isSlowSet) ? "slow" : "timed"} solves` : "";
+  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then solves with one task" : "";
   return (
     <section aria-label="Today's session" className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <p className="text-[18px] text-gray-300">
-        {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${shortTitle(next)}.` : `Today's session, ${plan.minutes} minutes: ${shortTitle(drill)}${then}.`}
+        {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${exerciseName(next)}.` : `Today's session, ${plan.minutes} minutes: ${exerciseName(drill)}${then}.`}
       </p>
       <div className="flex flex-wrap items-center gap-x-3">
         <button onClick={() => startSession().catch(() => setFailed(true))} className="min-h-12 rounded-xl bg-white/[0.08] px-5 text-[18px] font-semibold text-gray-100 hover:bg-white/[0.14]">
@@ -281,6 +282,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
   // "just finished" depends on the solves
   const v = useInsightsVersion();
+  const calm = useCalm();
   const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
   const trains = useSyncExternalStore(onSessionSummary, saidTrains, saidTrains);
   const f2lRead = useSyncExternalStore(onF2lPatterns, f2lPatternsRead);
@@ -295,7 +297,8 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   }, [v, f2lRead]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
   const step = planStep(todaysPlan(), cube, trains, lastSolveAt) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
-  if (!summary) return step;
+  // no averages while getting warm, nor with solves that are slow on purpose
+  if (!summary || calm) return step;
   return (
     <div className="flex flex-col items-start gap-5">
       <section aria-label="Your last solves" className="max-w-[60rem]">

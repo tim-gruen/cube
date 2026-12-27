@@ -18,7 +18,9 @@
  * and that count is what it `saves`.
  *
  * All of it as the cube was held, where that is known: a pair that is easy
- * from the front may take eight turns from where the solver stood.
+ * from the front may take eight turns from where the solver stood. And then a
+ * pair at the back with both pieces on top is never the wrong one: to take it
+ * as soon as it is seen is what the app says (practice/howTo NEXT.back).
  *
  * Pure; states are seen with the cross on D (`view`).
  */
@@ -101,7 +103,8 @@ export function choiceOf(before: State, takenAs: PairSlot, used: number, afterAs
   const turns = Math.min(own.turns, used);
   const took: Option = { ...own, turns, whole: Math.min(own.whole, turns + restOf(after)) };
   let saves = 0;
-  if (easy.slot !== taken && clearlyEasier(easy, took)) {
+  const advised = known !== null && own.onTop && taken[0] === "B";
+  if (easy.slot !== taken && !advised && clearlyEasier(easy, took)) {
     const first = (slot: PairSlot) => {
       const good = goodSolution(v, slot)!;
       return good.turns + shortest(applyMoves(v, good.tokens.join(" ")));

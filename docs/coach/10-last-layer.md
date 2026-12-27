@@ -67,7 +67,7 @@ Which corners stay together through the user's own OLL can be computed. It is no
 
 ## Is another algorithm faster for you? (`logic/algDrill/compare`)
 
-The user's own question, asked in the drill of any OLL or PLL. Both in turn, five each without a mistake, neither always the warmer one. The fastest and slowest fifth are left out. One day decides nothing; from the second day on a difference is named only when chance alone would show it less than 1 in 20 times. A made-up history without a difference is called one in fewer than 9 of 100 (test). It never changes what the site recommends. Idea: McNeill, "Time your algorithms" [C]; the numbers are ours.
+The user's own question, asked in the drill of any OLL or PLL. Both in turn, five each without a mistake, neither always the warmer one. The fastest and slowest fifth are left out. One day decides nothing; from the second day on a difference is named only when chance alone would show it less than 1 in 20 times. A made-up history without a difference is called one in fewer than 9 of 100 (test). It never changes what the site recommends. The untried ones are listed with the easiest to turn first (`algEffort`), and the own one written another way is left out. Idea: McNeill, "Time your algorithms" [C]; the numbers are ours.
 
 ## Not built
 

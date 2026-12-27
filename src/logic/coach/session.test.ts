@@ -122,7 +122,10 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(end[2]).toBe("Next time: the same once more.");
   // the drill missed, the solves passed: nothing "too"
   expect(endText(plan([did(drill, 2), did(solves, 15)]), 28 * MIN, null)[1]).toBe("The drill is still hard, but in your solves it worked: 15 of 15 solves without a wait over 1.0 s before a pair.");
-  expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: 25 PLLs to recognise, then 15 timed solves.");
+  expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: Seeing the last layer, then solves with one task.");
+  const pair: StoredBlock = { ...drill, skill: "first-pair", title: "15 crosses with the first pair", spec: { type: "cross-pair", level: 4, bottom: "U", maxPauseMs: 500, maxWaitMs: 1500 } };
+  const edge: StoredBlock = { ...pair, title: "15 crosses with one corner and its edge", goal: "You know where it is after the cross, in 9 of 15", spec: { type: "cross-edge", level: 3, bottom: "U" } };
+  expect(endText(plan([did(pair, 1)]), MIN, plan([edge]))[2]).toBe("Next time, one step easier: 15 crosses with one corner and its edge.");
   expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
   // stopped after four tries: nothing learned from four
   expect(endText(plan([did(drill, 1, 4), solves]), 4 * MIN, null)).toEqual(["You did 4 of 12 F2Ls."]);

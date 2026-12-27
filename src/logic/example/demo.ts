@@ -15,7 +15,7 @@
  * Pure. All letters and slots as the cube was held when the F2L began.
  */
 
-import { CORNER_FACELETS, EDGE_FACELETS, FRAMES, type Frame, type Mask, type State, applyMove, applyMoves, buildMask, checks, view } from "@wodzik/cubecore/core";
+import { CORNER_FACELETS, EDGE_FACELETS, FRAMES, type Frame, type Mask, type State, applyMove, applyMoves, buildMask, checks, formatMove, parseAlg, simplify, view } from "@wodzik/cubecore/core";
 import { clearlyBetter, goodSolution, solves } from "../f2lPatterns/good";
 import { heldSlot, heldTokens } from "../f2lPatterns/held";
 import { type RawF2l, read } from "../f2lPatterns/rows";
@@ -30,6 +30,8 @@ export interface DemoPair {
   to: number;
   /** After so many turns of the whole it only has to go in: the eyes go on. */
   free: number;
+  /** While it is looked for one of its pieces is out of sight, from the better side as well. */
+  behind: boolean;
 }
 export interface Demo {
   frameId: number;
@@ -43,8 +45,6 @@ export interface Demo {
   from: "own" | "order" | "example";
   /** The side it is looked at from: the one from which hardly a piece to look for is out of sight. */
   side: "right" | "left";
-  /** Also from there one is. */
-  behind: boolean;
 }
 
 /** An own F2L of no more turns than this needs no example beside it: what fast solvers take (docs/coach/01, S5). */
@@ -100,7 +100,8 @@ function ownPairs(raw: RawF2l, held: Frame): { pairs: Turned; exact: boolean } |
     const slot = heldSlot(p.slots[0], raw.frame, held);
     if (!slot) return null;
     const good = goodSolution(v, slot);
-    const own = heldTokens(p.tokens, raw.frame, held);
+    // a top turned on in two goes is one turn when nobody stops
+    const own = simplify(parseAlg(heldTokens(p.tokens, raw.frame, held).join(" "))).map(formatMove);
     // one pair turned another way: the pieces of the later ones lie elsewhere
     if (exact && (lost.some((l) => l.pair === k) || !solves(v, slot, own) || (good && clearlyBetter(good, own)))) exact = false;
     const tokens = exact ? own : good?.tokens;
@@ -120,23 +121,26 @@ export function gripOf(raw: RawF2l): Frame {
 /**
  * From the front and the right only the back left slot cannot be seen, from
  * the left only the back right one. While a pair is looked for (from lighting
- * up to its first turn) one of its pieces was out of sight for 7 of 100 pairs
- * from the right, for 1 of 100 from the better side of the two (60 random
- * scrambles). So one view that stands still does, without a second cube.
+ * up to its first turn) one of its pieces is in the slot that is out of sight
+ * for about 15 of 100 pairs, from the better side of the two (120 random
+ * scrambles). So one view that stands still does, without a second cube: only
+ * for those pairs something has to float (useDemoPlayer).
  */
-function sideOf(start: State, list: Turned, pairs: readonly DemoPair[]): Pick<Demo, "side" | "behind"> {
+function sideOf(start: State, list: Turned, pairs: readonly Omit<DemoPair, "behind">[]): Pick<Demo, "side" | "pairs"> {
   const turns = list.flatMap((p) => p.tokens);
   const views = [start];
   for (const t of turns) views.push(applyMove(views.at(-1)!, moveOf(t)));
-  const out = { BL: 0, BR: 0 };
+  /** For how many turns each pair has a piece there. */
+  const out = { BL: pairs.map(() => 0), BR: pairs.map(() => 0) };
   pairs.forEach((p, i) => {
     for (let n = i ? pairs[i - 1].free : 0; n <= p.from; n++) {
       const at = pairAt(views[n], p.slot);
-      for (const s of ["BL", "BR"] as const) if (at && (cornerSlot(at) === s || edgeSlot(at) === s)) out[s]++;
+      for (const s of ["BL", "BR"] as const) if (at && (cornerSlot(at) === s || edgeSlot(at) === s)) out[s][i]++;
     }
   });
-  const side = out.BR < out.BL ? "left" : "right";
-  return { side, behind: out[side === "left" ? "BR" : "BL"] > 0 };
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+  const side = sum(out.BR) < sum(out.BL) ? "left" : "right";
+  return { side, pairs: pairs.map((p, i) => ({ ...p, behind: out[side === "left" ? "BR" : "BL"][i] > 0 })) };
 }
 
 /** `example`: solve.pairsInOrder in the frame of gripOf (slow, so asked for elsewhere). Null: no cross to begin from, nothing left to do, or no way known. */
@@ -148,7 +152,7 @@ export function demoOf(raw: RawF2l, example: Turned | null): Demo | null {
   const mine = own && (!example || count(own.pairs) <= count(example) + FINE) ? own : null;
   const list = mine?.pairs ?? example;
   if (!list?.length) return null;
-  const pairs: DemoPair[] = [];
+  const pairs: Omit<DemoPair, "behind">[] = [];
   let at = 0;
   for (const { slot, tokens } of list) {
     pairs.push({ slot, from: at, to: at + tokens.length, free: at + freeAfter(v, slot, tokens) });
@@ -156,7 +160,7 @@ export function demoOf(raw: RawF2l, example: Turned | null): Demo | null {
     v = applyMoves(v, tokens.join(" "));
   }
   const seen = sideOf(view(raw.start, held), list, pairs);
-  return { ...seen, frameId: held.id, start: raw.start, tokens: list.flatMap((p) => p.tokens), pairs, beatMs: ownBeat(raw), from: mine ? (mine.exact ? "own" : "order") : "example" };
+  return { ...seen, frameId: held.id, start: raw.start, tokens: list.flatMap((p) => p.tokens), beatMs: ownBeat(raw), from: mine ? (mine.exact ? "own" : "order") : "example" };
 }
 
 /** Index of the pair in colour after so many turns. */
@@ -208,10 +212,10 @@ export interface Waits {
   at: number[];
   ends: number[];
 }
-/** Null: not four pairs one after the other. */
+/** Null: two pairs at once, or not all of them. Fewer than four when some were in with the cross. */
 export function waitsOf(raw: RawF2l, beatMs: number): Waits | null {
   const { turns, views, pairs } = read(raw);
-  if (pairs.length !== 4 || !checks.f2lSolved(views.at(-1)!)) return null;
+  if (pairs.length < 2 || pairs.length !== 4 - checks.solvedPairs(views[0]).length || pairs.some((p) => p.slots.length !== 1) || !checks.f2lSolved(views.at(-1)!)) return null;
   const t0 = turns[0].from;
   const gaps = pairs.slice(1).map((p) => gapBefore(turns, p, raw.frame.face.U, beatMs, raw.rotations));
   return { before: gaps.map((g) => g.waitMs), at: gaps.map((g) => turns[g.at].to - t0), ends: pairs.map((p) => turns[p.last].to - t0) };

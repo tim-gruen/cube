@@ -60,8 +60,9 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
 
   // read out once, when it appears
   useEffect(() => {
-    if (moveCountOnly) return;
-    say([slow ? null : `${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? (judged.pass ? "passed" : "missed") : undefined);
+    // in a set a passed solve needs no words: the hands may go on
+    if (moveCountOnly || judged?.pass) return;
+    say([slow ? null : `${(record.timeMs / 1000).toFixed(1)}.`, words?.what, words?.next].filter(Boolean).join(" "), judged ? "missed" : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.id]);
 

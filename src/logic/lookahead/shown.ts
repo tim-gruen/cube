@@ -19,7 +19,10 @@
  * where only turning was left: after the pair behind it has been shown too, or
  * before the last pair, where nothing else is to be found. A search hidden in
  * the free pause, before the next showing, is not seen: so "had" is at most
- * a little too kind, "not had" is sure.
+ * a little too kind, "not had" is meant to be sure. So the pause may hold what is
+ * no search (reading the page, seeing which algorithm it is), showing the pair
+ * that is turned now is not an end of looking, and of two shown at once
+ * nothing is said when it was the first that went in.
  *
  * Pure.
  */
@@ -34,7 +37,7 @@ export const LIFTS: Readonly<Record<string, PairSlot>> = { R: "FR", "F'": "FR", 
 /** There and back; slower, it is somebody thinking with a turn half made. */
 export const LIFT_MS = 1500;
 /** Where only turning is left, this much more than an own turn is looking again. A rule of thumb. */
-export const AGAIN_MS = 1000;
+export const AGAIN_MS = 1500;
 
 /** `at`: after so many of the turns kept. `ms`: when it was back down, on the clock of the turns. */
 export interface Shown {
@@ -44,27 +47,35 @@ export interface Shown {
 }
 const inverse = (m: string) => (m.endsWith("'") ? m[0] : `${m[0]}'`);
 
-/** Takes the showing out of the turns. Only between pairs: inside one a turn taken back is what it always was. */
+/**
+ * Takes the showing out of the turns. Only between pairs: inside one a turn
+ * taken back is what it always was. A slot that is done lifted by mistake
+ * shows nothing, and is no turn of the F2L either.
+ */
 export function withoutShowing<T extends { move: string; relativeMs: number }>(moves: readonly T[], start: State, frame: Frame): { moves: T[]; kept: number[]; shown: Shown[] } {
   const seen = crossTurns(frame, moves);
   const kept: number[] = [];
   const shown: Shown[] = [];
   let v = view(start, frame);
   let had = checks.solvedPairs(v).length;
-  let between = true;
+  /** What was turned since the last pair went in, less what was taken back: only the top, and it is still between two. */
+  let open: string[] = [];
+  const between = () => open.every((m) => m[0] === "U");
   for (let i = 0; i < moves.length; i++) {
     const slot = LIFTS[seen[i]];
-    if (between && slot && seen[i + 1] === inverse(seen[i]) && moves[i + 1].relativeMs - moves[i].relativeMs <= LIFT_MS && !checks.pairSolved(v, slot)) {
-      shown.push({ at: kept.length, slot, ms: moves[++i].relativeMs });
+    if (slot && between() && seen[i + 1] === inverse(seen[i]) && moves[i + 1].relativeMs - moves[i].relativeMs <= LIFT_MS) {
+      i++;
+      if (!checks.pairSolved(v, slot)) shown.push({ at: kept.length, slot, ms: moves[i].relativeMs });
       continue;
     }
     kept.push(i);
     v = applyMove(v, moveOf(seen[i]));
-    if (seen[i][0] !== "U") between = false;
+    if (open.at(-1) === inverse(seen[i])) open.pop();
+    else open.push(seen[i]);
     const now = checks.crossSolved(v) ? checks.solvedPairs(v).length : 0;
     if (now > had) {
       had = now;
-      between = true;
+      open = [];
     }
   }
   return { moves: kept.map((i) => moves[i]), kept, shown };
@@ -101,8 +112,8 @@ export interface EvidenceInput {
 export function evidence({ turns, pairs, shown, askedAt = [], rotations = [], ownMs }: EvidenceInput): Evidence[] {
   /** Raw turns made when pair k was in. */
   const end = (k: number) => (k < 0 ? 0 : turns[pairs[k].last].last + 1);
-  /** The last word on the pair after k, said before k's own first turn of a side. */
-  const said = (k: number) => shown.filter((s) => s.at >= end(k - 1) && s.at < end(k) && !pairs[k].slots.includes(s.slot)).at(-1);
+  /** What was shown while pair k was next, other than that one itself. */
+  const during = (k: number) => shown.filter((s) => s.at >= end(k - 1) && s.at < end(k) && !pairs[k].slots.includes(s.slot));
   const out: Evidence[] = [];
   let n = 1;
   pairs.forEach((p, k) => {
@@ -110,17 +121,30 @@ export function evidence({ turns, pairs, shown, askedAt = [], rotations = [], ow
     const next = pairs[k + 1];
     if (!next) return;
     const last = k + 2 === pairs.length;
-    const s = said(k);
+    const said = during(k);
+    // the last word counts
+    const s = said.at(-1);
     // the last one needs no showing: which it is is plain, only having found it counts
     const slot = s?.slot ?? (last && shown.length && next.slots.length === 1 ? next.slots[0] : null);
     if (!slot) return;
     const e = { slot, pair: n };
+    // shown as well, and then another one: a second thought, or the wrong way round. Nobody knows which was meant
+    if (!next.slots.includes(slot) && said.some((x) => next.slots.includes(x.slot))) return;
     if (!next.slots.includes(slot)) return out.push({ ...e, had: false, why: "other", took: next.slots[0] });
     if (askedAt.some((a) => a >= end(k) && a < end(k + 1))) return out.push({ ...e, had: false, why: "asked", took: null });
     // from where on nothing was left but to turn it
-    const after = shown.filter((x) => x.at >= end(k) && x.at < end(k + 1)).at(-1);
-    const from = after ? { ms: after.ms, turn: turns.findIndex((t) => t.last >= after.at) } : last ? { ms: turns[p.last].to, turn: next.first } : null;
-    const wait = from ? turns[from.turn].from - from.ms - ownMs - rotatedIn(rotations, from.ms, turns[from.turn].from) : 0;
+    let from = 0;
+    let to = 0;
+    const after = during(k + 1).at(-1);
+    if (last) {
+      from = turns[p.last].to;
+      // shown once more: found by then
+      to = Math.min(turns[next.first].from, shown.find((x) => x.at >= end(k))?.ms ?? Infinity);
+    } else if (after) {
+      from = after.ms;
+      to = turns.find((t) => t.last >= after.at)!.from;
+    }
+    const wait = to - from - ownMs - rotatedIn(rotations, from, to);
     const again = wait > AGAIN_MS;
     out.push({ ...e, had: !again, why: again ? "again" : null, took: null });
   });
