@@ -207,6 +207,33 @@ describe("the plan", () => {
       SLOW
     );
   test(
+    "no habit stands out, or only some algorithms are slow: F2Ls to a beat, and it says that this is a default; never faster F2Ls",
+    () => {
+      const slow = { "pll:T": { ms: 1400 }, "pll:Ga": { ms: 1400 }, "oll:OLL 33": { ms: 1400 } };
+      for (const plants of [{}, { cases: slow }])
+        for (const seed of [1, 2, 3, 4, 5, 6]) {
+          const rs = rows({ seed, plants });
+          const all = subjectsOf(input(rs));
+          expect(all.map((s) => s.skill)).not.toContain("slots:all");
+          const { blocks } = makePlan(input(rs));
+          if (all[0].proven) continue;
+          expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
+          expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
+          expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
+        }
+    },
+    SLOW
+  );
+  test(
+    "OLL and PLL both seen a little late, in every case: that is the subject, whatever the history",
+    () => {
+      const late = Object.fromEntries(Object.entries(seenLate).map(([k, v]) => [k, { ...v, ms: 450 }]));
+      const skills = [1, 2, 3, 4, 5, 6].map((seed) => makePlan(input(rows({ seed, plants: { cases: late } }))).blocks[0].skill);
+      expect(skills.filter((s) => s.startsWith("recog:")).length).toBeGreaterThanOrEqual(5);
+    },
+    SLOW
+  );
+  test(
     "a mark everybody passes is none: normal solves; few solves to go by: half as much again as the goal",
     () => {
       const rs = rows({ seed: 3, solves: 300, days: 30, plants: { pairWaitMs: 450 } });

@@ -24,6 +24,13 @@
  * F2L has three reasons (pauses, moves, turning speed) and only the largest
  * is trained: three at once is none.
  *
+ * What your own solves prove comes before what a typical value suggests. When
+ * nothing is proven the day is F2Ls to a beat, and says that it is a default:
+ * from 15 to 12 s most of the time is won by stopping less in F2L
+ * (01-research.md 2.1). Turning F2Ls faster is only offered to somebody whose
+ * solves show slow turning, and only once the pauses are gone or the average
+ * is under FAST_MS: before that it teaches fast turns with a stop after them.
+ *
  * Which marks: what 6 in 10 of your own tries reach today, and the block asks
  * for 7 in 10: within reach, not free. Passed on two days: the mark moves on.
  * Not half of it: it comes back. In between: again. With too few tries to go
@@ -64,6 +71,10 @@ const PROVEN = 0.8;
 /** Of the tries: what a block asks for, and what its first mark lets through today. */
 const NEED = 0.7;
 const REACHED = 0.6;
+/** A proven weakness worth this much a solve goes before the default. */
+const PROVEN_MS = 150;
+/** From this average on, faster turning in F2L is worth a day although there are pauses. */
+const FAST_MS = 13_000;
 /** A drill without a limit: nobody takes a minute for one algorithm. */
 const ANY_SPEED_MS = 60_000;
 /** Fewer tries say nothing about a mark. */
@@ -97,6 +108,8 @@ export interface Subject {
   reachMs: number;
   why: string;
   how: PracticeRef | null;
+  /** The solver's own solves show it (a finding); else it is over the goal's typical value. */
+  proven: boolean;
 }
 
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -119,27 +132,31 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const against = (id: PartId) => `${PART_PHRASE[id][0].toUpperCase()}${PART_PHRASE[id].slice(1)} takes you ${s1(part(id).nowMs)}. Sub-${level} has ${s1(part(id).goalMs)}.`;
   const out: Subject[] = [];
   /** `how` of the finding, where it is trained by the same drill; else what the skill stands for. */
-  const add = (s: Omit<Subject, "how">, f?: Finding) => out.push({ ...s, how: f?.how && f.skill === s.skill ? f.how : refOf(s.skill) });
+  const add = (s: Omit<Subject, "how" | "proven">, f?: Finding) => out.push({ ...s, proven: !!f, how: f?.how && f.skill === s.skill ? f.how : refOf(s.skill) });
 
   const cross = part("cross");
   const fc = found("cross-", "planning");
   add({ skill: "cross", part: "cross", stage: "cross", reachMs: lift(reach(cross.overMs, cross.nowMs - cross.bestMs, "cross"), fc), why: fc?.title ?? against("cross") }, fc);
 
-  // F2L: the largest of the three only
+  // F2L: the largest of the three that the solves prove, else the default
   const wait = part("f2l_wait");
   const turn = part("f2l_turn");
   const first = found("first-pair");
   const slots = found("slots:");
+  const slow = gap.averageMs <= FAST_MS || wait.overMs <= 0 ? found("f2l-speed") : undefined;
   const own = turn.nowMs - turn.bestMs;
   // where the pauses are, before how much they add up to
   const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
-  const pauses = lift(reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l"), late);
+  const waiting = reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l");
+  const pauses = late ? lift(waiting, late) : 0;
   const extra = found("turns:case", "turns:stuck", "f2l-moves");
-  const moves = lift(reach(gap.f2l.movesMs, own, "f2l"), extra);
-  const speed = lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? found("f2l-speed"));
-  if (pauses >= moves && pauses >= speed) {
+  const moves = extra ? lift(reach(gap.f2l.movesMs, own, "f2l"), extra) : 0;
+  const speed = slots || slow ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? slow) : 0;
+  if (!late && !extra && !slots && !slow) {
+    if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
+  } else if (pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
-    add({ skill: late?.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late?.title ?? against("f2l_wait") }, late);
+    add({ skill: late?.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late!.title }, late);
   } else if (slots && speed >= moves) add({ skill: slots.skill!, part: "f2l_turn", stage: "f2l", reachMs: speed, why: slots.title }, slots);
   else if (moves > speed) {
     // one case is worth a day only where it is a good part of all the turns too many
@@ -147,12 +164,13 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     const e = input.f2l?.enough ? input.f2l.efficiency.solve : null;
     add({ skill: f?.skill ?? "slots:moves", part: "f2l_turn", stage: "f2l", reachMs: moves, why: f?.title ?? (e ? efficiencyText(e) : `Your F2L takes ${gap.f2l.moves.toFixed(0)} turns. ${gap.f2l.goalMoves} are enough for sub-${level}.`) }, f);
   }
-  else add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: speed, why: found("f2l-speed")?.title ?? against("f2l_turn") });
+  else add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: speed, why: slow!.title }, slow);
 
   for (const kind of ["oll", "pll"] as const) {
     const see = part(`${kind}_recog`);
     const exec = part(`${kind}_exec`);
-    const f = found(`cases:${kind}`);
+    // some cases are slow, or all of them are seen late
+    const f = found(`cases:${kind}`, `part:${kind}_recog`);
     const seeing = reach(see.overMs, see.nowMs - see.bestMs, kind);
     const turning = reach(exec.overMs, exec.nowMs - exec.bestMs, kind);
     // a whole set of cases cannot be drilled at once: the dearest three are what a week can reach
@@ -178,8 +196,9 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const cause = mistakeCause(rows.slice(0, HABIT_WINDOW));
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
-  out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how });
-  return out.filter((s) => s.reachMs >= 30).sort((a, b) => b.reachMs - a.reachMs);
+  out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
+  const tier = (s: Subject) => (s.proven && s.reachMs >= PROVEN_MS ? 2 : s.stage === "f2l" && !s.proven ? 1 : 0);
+  return out.filter((s) => s.reachMs >= 30).sort((a, b) => tier(b) - tier(a) || b.reachMs - a.reachMs);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
 const caseWhy = (c: CaseItem) => `${caseName(c.kind, c.name)} takes you ${s1(c.meanMs)}. No other ${c.kind.toUpperCase()} costs you more, for how often it comes up.`;
