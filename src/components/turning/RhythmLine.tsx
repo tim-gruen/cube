@@ -6,7 +6,7 @@
  */
 
 import { SolveLine } from "../SolveLine";
-import { type Rhythm, repLine, tryLine } from "../../logic/turning/line";
+import { type Rhythm, repLine } from "../../logic/turning/line";
 
 const INK = "var(--color-gray-200)";
 
@@ -30,12 +30,4 @@ export function RhythmLine({ now, before, tokens, goalMs, description }: { now: 
       {goal !== null && <div className="absolute top-6 bottom-0 w-0.5 bg-white" style={{ left: `${(goal / scale) * 100}%` }} aria-hidden />}
     </div>
   );
-}
-
-/** After any try of an algorithm: where it stood still. */
-export function TryRhythm({ times }: { times: readonly number[] }) {
-  const parts = tryLine(times, INK);
-  if (!parts.length) return null;
-  const waits = parts.filter((p) => !p.colour && p.to - p.from >= 100).length;
-  return <SolveLine parts={parts} scaleMs={parts.at(-1)!.to} height={16} description={waits ? `The turns of this try, with ${waits} ${waits === 1 ? "wait" : "waits"} between them` : "The turns of this try, without a wait"} />;
 }

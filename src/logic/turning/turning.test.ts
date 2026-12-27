@@ -3,7 +3,7 @@ import { FRAMES } from "@wodzik/cubecore/core";
 import { heldMove } from "../algDrill/hold";
 import { fingering, handStep, kindOf } from "./fingers";
 import { type Judged, STEPS, judgeRep, partAt, saySet, stepAfter } from "./judge";
-import { repLine, tryLine } from "./line";
+import { repLine } from "./line";
 import type { SlowSequence } from "../turnSpeed";
 import { algorithmWith, heldAs } from "./algorithms";
 import { type Rep, Repeater } from "./reps";
@@ -79,7 +79,7 @@ const OWN = [150, 150];
 describe("one repetition", () => {
   test("slow: only evenness counts, and a half turn may take longer", () => {
     expect(judgeRep(rep([700, 760]), SEQ, "slow", OWN).passed).toBe(true);
-    expect(judgeRep(rep([700, 1300]), SEQ, "slow", OWN)).toEqual({ passed: false, late: 2, split: false });
+    expect(judgeRep(rep([700, 1300]), SEQ, "slow", OWN)).toEqual({ passed: false, late: 2, split: null });
     expect(judgeRep(rep([500, 800, 500]), ["R", "U2", "R'", "U'"], "slow", [150, 200, 150]).passed).toBe(true);
     // …or as long as any other
     expect(judgeRep(rep([450, 460]), ["R", "U2", "R'"], "slow", OWN).passed).toBe(true);
@@ -95,8 +95,8 @@ describe("one repetition", () => {
   });
   test("a half turn in two goes is one, where that is what is practised", () => {
     const two = rep([600, 500], { inner: [null, 420, null] });
-    expect(judgeRep(two, ["R", "U2", "R'"], "slow", OWN, 0, 150)).toMatchObject({ passed: false, split: true });
-    expect(judgeRep(two, ["R", "U2", "R'"], "slow", OWN).split).toBe(false);
+    expect(judgeRep(two, ["R", "U2", "R'"], "slow", OWN, 0, 150)).toMatchObject({ passed: false, split: 1 });
+    expect(judgeRep(two, ["R", "U2", "R'"], "slow", OWN).split).toBeNull();
   });
   test("wrong or too far never passes", () => {
     expect(judgeRep(rep([150], { slip: 2 }), SEQ, "slow", OWN).passed).toBe(false);
@@ -132,6 +132,27 @@ describe("one thing after a set", () => {
   test("uneven, but nowhere in particular", () => expect(say([...good, rep([900, 400, 400]), rep([400, 900, 400]), rep([400, 400, 900]), rep([900, 400, 400])]).what).toBe("uneven"));
   test("wrong turns come first", () => expect(say([...good, ...Array(3).fill(rep([400], { slip: 2 })), rep([400, 900, 400])]).what).toBe("slips"));
   test("too far", () => expect(say([...good, ...Array(4).fill(rep([400, 420, 400], { over: 1 }))])).toMatchObject({ what: "over", turn: 1 }));
+  test("two turns after the first: late a few times is noise, not a habit", () => {
+    const three = (gaps: number[][]) => say(gaps.map((g) => rep(g)), kind, SEQ, OWN).what;
+    const fine = Array(7).fill([400, 420]);
+    expect(three([...fine, [400, 700], [400, 700], [400, 700]])).toBe("uneven");
+    expect(three([...fine.slice(1), [400, 700], [400, 700], [400, 700], [400, 700]])).toBe("late");
+    expect(three([...fine.slice(0, 4), [700, 400], [700, 400], [400, 700], [400, 700], [400, 700], [400, 700]])).toBe("uneven");
+  });
+  test("the half turn that was two turns, not the first one of the algorithm", () => {
+    const tokens = ["R2", "U", "R", "U2", "R'"];
+    const all = Array(5).fill(0).map(() => ({ rep: rep([200, 200, 500, 200]), judged: { passed: false, late: null, split: 3 } }));
+    expect(saySet(all, tokens, kind)).toMatchObject({ what: "sweep", turn: 3 });
+  });
+  test("slowly, a wrist may take its time for R2", () => {
+    const two = rep([600, 600], { inner: [null, 420, null] });
+    expect(judgeRep(two, ["U", "R2", "U'"], "slow", OWN, 0, 150).split).toBeNull();
+    expect(judgeRep(two, ["U", "R2", "U'"], "faster", OWN, 0, 150).split).toBe(1);
+  });
+  test("faults of all kinds are not called even, and slowly nothing is too slow", () => {
+    const s = say([...Array(4).fill(rep([400, 420, 400])), ...Array(2).fill(rep([400], { slip: 2 })), ...Array(2).fill(rep([400, 400, 400], { over: 1 })), ...Array(2).fill(rep([400, 900, 400]))]);
+    expect(s).toMatchObject({ what: "good", text: "Even in 4 of 10. Go slower until most of them are." });
+  });
   test("fine", () => expect(say([...good, ...good]).text).toBe("Even in 12 of 12."));
   test("no typography the site does not use", () => {
     for (const s of [say([...good, ...Array(4).fill(rep([400, 900, 400]))]), say(Array(5).fill(rep([400, 420, 400], { over: 1 })))]) expect(s.text).not.toMatch(/→|·|—|undefined/);
@@ -148,13 +169,13 @@ describe("the drawing", () => {
     expect(holes[0]).toMatchObject({ label: "0.3 s" });
     expect(holes[0].to - holes[0].from).toBe(300);
   });
+  test("what is not judged late has no hole", () => {
+    expect(repLine({ times: [0, 200, 500], should: [200, 200] }, "red").every((p) => p.colour)).toBe(true);
+    expect(repLine({ times: [0, 80, 215], should: [80, 80] }, "red").every((p) => p.colour)).toBe(true);
+  });
   test("a half turn done as two has the hole inside it", () => {
     const parts = repLine({ times: [0, 700, 1000], should: [480, 300], halves: [null, { inner: 400, wait: 250 }, null] }, "red", ["R", "U2", "R'"]);
     expect(parts.map((p) => [p.from, p.to, !!p.colour])).toEqual([[0, 300, true], [300, 600, true], [600, 850, false], [850, 1000, true], [1000, 1300, true]]);
-  });
-  test("any try of an algorithm", () => {
-    expect(tryLine([0, 100], "red")).toEqual([]);
-    expect(tryLine([0, 150, 300, 450, 1200, 1350], "red").filter((p) => !p.colour)).toHaveLength(1);
   });
 });
 

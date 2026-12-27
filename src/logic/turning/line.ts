@@ -1,6 +1,7 @@
 /**
  * One repetition as the parts of a SolveLine: a turn is solid for as long as it
- * should take beside the others, whatever is over that is an empty gap. An even
+ * should take beside the others. One that is late (judge.ts) has a hole before
+ * it, as long as what is over that: the picture says what the words say. An even
  * repetition is one solid strip, a late finger a hole in it.
  *
  * The cube reports when a turn is finished, not when it begins: the first one
@@ -10,9 +11,8 @@
  */
 
 import type { SolveLinePart } from "../../components/SolveLine";
+import { LATE, LATE_MS } from "./judge";
 
-/** Up to this many times what it should take a turn is drawn without a hole. */
-const SLACK = 1.25;
 /** From this length on a hole is given its time. */
 const WORTH_SAYING_MS = 100;
 
@@ -43,7 +43,8 @@ export function repLine({ times, should, lead: asked, halves }: Rhythm, colour: 
     const two = halves?.[k + 1];
     // (what is before a half turn's first quarter is its own gap)
     const own = two ? gap - two.inner : gap;
-    const solid = own <= should[k] * SLACK ? own : Math.min(own, should[k]);
+    const late = own > should[k] * LATE && own - should[k] > LATE_MS;
+    const solid = late ? should[k] : own;
     const start = end - gap + own - solid;
     if (own > solid) hole(end - gap, start);
     out.push({ from: start, to: start + solid, colour, label: labels?.[k + 1] });
@@ -54,12 +55,4 @@ export function repLine({ times, should, lead: asked, halves }: Rhythm, colour: 
   });
   if (longest && labels) (longest as SolveLinePart).label = `${(((longest as SolveLinePart).to - (longest as SolveLinePart).from) / 1000).toFixed(1)} s`;
   return out;
-}
-
-/** Any try of an algorithm: what a turn of it usually took stands for what it should take. */
-export function tryLine(times: readonly number[], colour: string): SolveLinePart[] {
-  const gaps = times.slice(1).map((t, i) => t - times[i]);
-  if (gaps.length < 3) return [];
-  const usual = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
-  return repLine({ times, should: gaps.map(() => usual * 1.3) }, colour);
 }

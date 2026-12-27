@@ -51,6 +51,10 @@ interface Done {
   line: Rhythm;
 }
 
+/** Whoever looks at another page in the middle of a set goes on where they were. */
+const KEEP_MS = 30 * 60_000;
+let left: { of: string; text: string; reps: Done[]; at: number } | null = null;
+
 const NOTHING: Pick<Rep, "times" | "inner"> = { times: [], inner: [] };
 const PART_TITLE: Record<Part, string> = { slow: "Slowly, every turn as long as the next", faster: "Faster, to end before the line", inside: "Now inside" };
 const nameOf = (a: { kind: string; name: string }) => (a.kind === "pll" ? `PLL ${a.name}` : a.name);
@@ -58,8 +62,10 @@ const nameOf = (a: { kind: string; name: string }) => (a.kind === "pll" ? `PLL $
 export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?: string[]; block?: string; onAlgorithms: () => void }) {
   const { report } = useTurning();
   const slow = report?.slow.filter((s) => s.within.length > 2) ?? [];
-  const [picked, setPicked] = useState<string | null>(asked?.join(" ") ?? null);
-  const [reps, setReps] = useState<Done[]>([]);
+  const of = `${block}|${asked?.join(" ")}`;
+  const [resumed] = useState(() => (left?.of === of && left.reps.length < TRIES && Date.now() - left.at < KEEP_MS ? left : null));
+  const [picked, setPicked] = useState<string | null>(resumed?.text ?? asked?.join(" ") ?? null);
+  const [reps, setReps] = useState<Done[]>(resumed?.reps ?? []);
   const text = picked ?? slow[0]?.within.join(" ") ?? COMMON[1];
   const tokens = useMemo(() => text.split(" "), [text]);
   const found = slow.find((s) => s.within.join(" ") === text);
@@ -108,17 +114,22 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
   const lineOf = (rep: Pick<Rep, "times" | "gaps" | "inner">): Rhythm => ({
     times: rep.times,
     should: rep.gaps.length ? shouldTake(rep, tokens, part, even) : [],
-    halves: splitAt(rep.inner, part, step, sweep),
+    halves: splitAt(rep.inner, tokens, part, step, sweep),
     ...(part !== "slow" && { lead: sum(even) / even.length }),
   });
 
   const finish = (rep: Rep) => {
     setBlind(rep.blind);
     if (rep.blind) return;
+    // what is slow may be known only later: the turns stay the ones that were begun with
+    setPicked(text);
     const mine = own(rep);
+    const inAll = (turn: number | null) => (turn === null ? null : turn + from);
     const judged = judgeRep({ ...rep, ...mine, over: rep.over !== null && rep.over >= from && rep.over < from + tokens.length ? rep.over - from : null }, tokens, part, even, step, sweep);
-    const done: Done = { rep, judged: { ...judged, late: judged.late === null ? null : judged.late + from }, part, step, line: lineOf(mine) };
-    setReps(over ? [done] : [...reps, done]);
+    const done: Done = { rep, judged: { ...judged, late: inAll(judged.late), split: inAll(judged.split) }, part, step, line: lineOf(mine) };
+    const next = over ? [done] : [...reps, done];
+    setReps(next);
+    left = { of, text, reps: next, at: Date.now() };
     const t0 = rep.times[0];
     const moves = raw.current.filter((m) => m.at >= t0);
     raw.current = [];
@@ -181,7 +192,9 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
     if (!ended) return null;
     const set = reps.filter((r) => r.part === ended);
     const all = ended === "inside" ? around!.tokens : tokens;
-    return saySet(set, all, kindAt(all));
+    const says = saySet(set, all, kindAt(all));
+    // the next part is going on already: which one it was about
+    return over || says.what !== "good" ? says : { ...says, text: `${ended === "slow" ? "Slowly" : "Faster"}, ${says.text[0].toLowerCase()}${says.text.slice(1)}` };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reps, part, over]);
 
@@ -198,6 +211,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
   const pick = (next: string) => {
     setPicked(next);
     setReps([]);
+    left = null;
     setBlind(false);
   };
   const options = [...new Set([...slow.map((s) => s.within.join(" ")), ...(asked ? [asked.join(" ")] : []), ...COMMON])];
@@ -242,7 +256,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
           </div>
 
           {!cube.connected ? (
-            <NoCube lost={reps.length ? "between" : null} virtual error={cube.error} onConnect={() => void cube.connect()} />
+            <NoCube lost={reps.length ? "turns" : null} virtual first="Connect your smart cube to see the rhythm of your turns. You need not scramble or solve it." error={cube.error} onConnect={() => void cube.connect()} />
           ) : (
             <>
               <div className="min-h-[11.5rem]">
@@ -251,7 +265,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
                   before={before}
                   tokens={tokens}
                   goalMs={goalMs}
-                  description={last ? (last.rep.slip !== null ? "A wrong turn" : last.judged.late === null ? "Even" : `A wait before ${turns[last.judged.late] ?? ""}`) : "Nothing turned yet"}
+                  description={last ? (last.rep.slip !== null ? "A wrong turn" : last.judged.late === null ? "Even" : `A wait before ${(last.part === "inside" ? around!.tokens : tokens)[last.judged.late]}`) : "Nothing turned yet"}
                 />
               </div>
               <p className="min-h-[4.25rem] max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-100" role="status" data-testid="said">

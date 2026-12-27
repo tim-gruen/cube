@@ -33,9 +33,9 @@ export const STEPS = [1.8, 1.4, 1.2, 1.05] as const;
 /** In an algorithm, from one turn to the next: a little more room. */
 const INSIDE = 1.2;
 /** A turn that takes this many times as long as the others is late. */
-const LATE = 1.6;
+export const LATE = 1.6;
 /** …and this much longer: at full speed a few hundredths are nobody's fault. */
-const LATE_MS = 60;
+export const LATE_MS = 60;
 /** A half turn takes about this many turns' time when turned slowly. */
 const HALF = 1.6;
 
@@ -43,8 +43,8 @@ export interface Judged {
   passed: boolean;
   /** The turn that was waited for; null: none stands out. */
   late: number | null;
-  /** The half turn was two turns, not one movement. */
-  split: boolean;
+  /** The half turn that was two turns, not one movement; null: none. */
+  split: number | null;
 }
 
 const median = (xs: readonly number[]) => {
@@ -64,11 +64,15 @@ export function shouldTake(rep: Pick<Rep, "gaps">, tokens: readonly string[], pa
   return rep.gaps.map((_, i) => unit * (slow ? (tokens[i + 1]?.endsWith("2") ? HALF : 1) : even[i]));
 }
 
-/** The half turns that were two turns: from quarter to quarter, and how much of it was waiting. By turn. */
-export function splitAt(inner: Rep["inner"], part: Part, step: number, sweep: number | null): ({ inner: number; wait: number } | null)[] {
+/**
+ * The half turns that were two turns: from quarter to quarter, and how much of
+ * it was waiting. By turn. Slowly, R2 and L2 are left out: the wrist goes all
+ * the way round, and slowly that takes its time without being two turns.
+ */
+export function splitAt(inner: Rep["inner"], tokens: readonly string[], part: Part, step: number, sweep: number | null): ({ inner: number; wait: number } | null)[] {
   if (sweep === null) return [];
   const slack = part === "slow" ? 2 : part === "inside" ? INSIDE : STEPS[step];
-  return inner.map((x) => (x !== null && x > sweep * slack && x - sweep > LATE_MS ? { inner: x, wait: x - sweep } : null));
+  return inner.map((x, i) => (x !== null && !(part === "slow" && "RL".includes(tokens[i][0])) && x > sweep * slack && x - sweep > LATE_MS ? { inner: x, wait: x - sweep } : null));
 }
 
 /**
@@ -77,15 +81,16 @@ export function splitAt(inner: Rep["inner"], part: Part, step: number, sweep: nu
  * to be one movement: its second quarter within this time, ms.
  */
 export function judgeRep(rep: Rep, tokens: readonly string[], part: Part, even: readonly number[], step = 0, sweep: number | null = null): Judged {
-  if (rep.slip !== null) return { passed: false, late: null, split: false };
+  if (rep.slip !== null) return { passed: false, late: null, split: null };
   const should = shouldTake(rep, tokens, part, even);
   const ratios = rep.gaps.map((g, i) => g / should[i]);
   const worst = ratios.indexOf(Math.max(...ratios));
   const late = ratios[worst] > LATE && rep.gaps[worst] - should[worst] > LATE_MS ? worst + 1 : null;
   const total = sum(rep.gaps);
   const inTime = part === "slow" || total <= sum(even) * (part === "inside" ? INSIDE : STEPS[step]);
-  const split = splitAt(rep.inner, part, step, sweep).some((x) => x !== null);
-  return { passed: late === null && rep.over === null && inTime && !split, late, split };
+  const two = splitAt(rep.inner, tokens, part, step, sweep).findIndex((x) => x !== null);
+  const split = two < 0 ? null : two;
+  return { passed: late === null && rep.over === null && inTime && split === null, late, split };
 }
 
 /** The step after these results of the part, oldest first. */
@@ -133,19 +138,18 @@ export function saySet(reps: readonly { rep: Rep; judged: Judged }[], tokens: re
     return { what: "slips", turn: slips.turn, text: slips.n * 2 > allSlips ? `A wrong turn in ${allSlips} of ${n}, mostly where ${tokens[slips.turn]} is due. Go slower than you think you need to.` : `A wrong turn in ${allSlips} of ${n}. Go slower than you think you need to.` };
   const over = often(reps.map((r) => r.rep.over));
   if (over && over.n >= third) return { what: "over", turn: over.turn, text: `${tokens[over.turn]} went too far and came back in ${over.n} of ${n}. Push with less force and stop the finger at the corner.` };
-  const two = reps.filter((r) => r.judged.split).length;
-  if (two >= third) {
-    const turn = tokens.findIndex((t) => t.endsWith("2"));
-    return { what: "sweep", turn, text: `${tokens[turn]} was two turns in ${two} of ${n}. Do it as one sweep, also when the rest is slow.` };
-  }
+  const two = often(reps.map((r) => r.judged.split));
+  if (two && two.n >= third) return { what: "sweep", turn: two.turn, text: `${tokens[two.turn]} was two turns in ${two.n} of ${n}. Do it as one ${"RL".includes(tokens[two.turn][0]) ? "turn of the wrist" : "sweep"}, also when the rest is slow.` };
   const late = often(reps.map((r) => r.judged.late));
   const uneven = reps.filter((r) => r.judged.late !== null).length;
-  if (late && late.n >= third && late.n * 2 > uneven) {
+  // of two turns after the first one is always the later one: more often than hands are uneven by themselves
+  if (late && late.n >= Math.max(4, Math.ceil(n * 0.4)) && late.n >= uneven * 0.75) {
     const end = late.turn === tokens.length - 1;
     return { what: "late", turn: late.turn, text: `You wait before ${tokens[late.turn]} in ${late.n} of ${n}. ${end && kindAt(late.turn) === "trigger" ? "Go through to the last turn, it is part of it." : LATE_FIX[kindAt(late.turn)]}` };
   }
-  if (uneven >= third) return { what: "uneven", turn: null, text: `Uneven in ${uneven} of ${n}, but not always at the same turn. Halve the speed until every turn is as long as the next.` };
-  const passed = reps.filter((r) => r.judged.passed).length;
-  if (passed * 2 < n) return { what: "slow", turn: null, text: "Even, but slower than your other turns. That is the right order: the speed comes with the next days." };
-  return { what: "good", turn: null, text: `Even in ${n - uneven - allSlips} of ${n}.` };
+  if (uneven >= third) return { what: "uneven", turn: null, text: `Uneven in ${uneven} of ${n}, but not clearly at one turn. Halve the speed until every turn is as long as the next.` };
+  const evenOnes = reps.filter((r) => r.rep.slip === null && r.rep.over === null && r.judged.late === null && r.judged.split === null);
+  const slower = evenOnes.filter((r) => !r.judged.passed).length;
+  if (slower * 2 > n) return { what: "slow", turn: null, text: "Even, but not at full speed yet. That is the right order: even first, then fast." };
+  return { what: "good", turn: null, text: `Even in ${evenOnes.length} of ${n}.${evenOnes.length * 2 < n ? " Go slower until most of them are." : ""}` };
 }

@@ -70,7 +70,6 @@ import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
 import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
 import { TurnDrill } from "../components/turning/TurnDrill";
-import { TryRhythm } from "../components/turning/RhythmLine";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
 import { DrillResults } from "../components/algDrill/DrillResults";
@@ -97,8 +96,6 @@ interface Last {
   name: string;
   ms: number;
   wrong: boolean;
-  /** When each turn was finished. */
-  turns: number[];
 }
 
 const TRAINING_CONFIG: SessionConfig = {
@@ -401,7 +398,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     const wrong = progress?.hadErrors ?? false;
     proved.current = true;
     likely.current = [holdAfter(alg, holdRef.current, orientation)];
-    setLast({ key: practised, name: nameOf(group, currentCase.name), ms, wrong, turns: state.moveLog.map((m) => m.timestamp) });
+    setLast({ key: practised, name: nameOf(group, currentCase.name), ms, wrong });
 
     if (part) {
       saveTrainerAttempt({
@@ -606,12 +603,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             ) : active || state.phase === "done" ? (
               <SolveClock startTime={state.startTime} endTime={state.endTime} running={active} />
             ) : shownLast ? (
-              <>
-                <StillClock ms={shownLast.ms} />
-                <div className="mt-4 max-w-md">
-                  <TryRhythm times={shownLast.turns} />
-                </div>
-              </>
+              <StillClock ms={shownLast.ms} />
             ) : (
               <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
