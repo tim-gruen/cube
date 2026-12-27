@@ -3,6 +3,7 @@ import "../testSetup";
 import { attemptRecords, recordDb, solveRecords } from "./db";
 import { backupContents, buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
 import { checkups } from "./checkup";
+import { f2lSchedule } from "./f2lCases";
 import { goalChoice, setGoal } from "./coachPlan";
 import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
 import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
@@ -55,6 +56,32 @@ describe("backup", () => {
     expect(getSolves()).toEqual([solve("a"), solve("b", { endedAt: T + 1 })]);
     expect(getTrainerAttempts()).toEqual([attempt("x")]);
     expect(getSessions()).toHaveLength(1);
+  });
+
+  it("F2L cases come back on the same day after a restore, and after a merge done twice", async () => {
+    await clearTrainerHistory();
+    const DAY = 86_400_000;
+    const tried = (id: string, day: number, over: Partial<TrainerAttempt>) => saveTrainerAttempt({ ...attempt(id), type: "f2l-case", slots: ["BR"], endedAt: T + day * DAY, passed: true, ...over } as TrainerAttempt);
+    tried("1", 0, { caseName: "F2L 25", passed: false });
+    tried("2", 1, { caseName: "F2L 25" });
+    tried("3", 0, { caseName: "F2L 8", retry: true, moves: [] });
+    tried("4", 1, { caseName: "F2L 8", retry: true, moves: [] });
+    const was = f2lSchedule(T + 2 * DAY);
+    expect(was.due.map((c) => c.caseId)).toEqual(["F2L 8"]);
+    expect(was.coming).toMatchObject([{ caseId: "F2L 25", inDays: 2 }]);
+    const text = JSON.stringify(await buildBackup());
+    await clearTrainerHistory();
+    expect(f2lSchedule(T + 2 * DAY).due).toEqual([]);
+    await importBackup(text);
+    expect(f2lSchedule(T + 2 * DAY)).toEqual(was);
+    await mergeBackupFile(text);
+    expect(f2lSchedule(T + 2 * DAY)).toEqual(was);
+    // practised here since: the newer tries count, the backup's go in between
+    await clearTrainerHistory();
+    tried("5", 2, { caseName: "F2L 25", passed: false });
+    await mergeBackupFile(text);
+    expect(f2lSchedule(T + 2 * DAY).coming).toMatchObject([{ caseId: "F2L 25", inDays: 1, well: 0 }]);
+    await clearTrainerHistory();
   });
 
   it("repetitions of the fingertrick drill go along, whole and merged", async () => {
