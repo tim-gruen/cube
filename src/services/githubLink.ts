@@ -66,11 +66,11 @@ export function linkBroken(now = Date.now()): boolean {
 export function troubleText(t: NonNullable<Link["trouble"]>): string {
   switch (t) {
     case "token":
-      return "GitHub does not accept this token. It is mistyped, expired or was deleted. Make a new one and connect again.";
+      return "GitHub does not accept this token. It is mistyped, expired or was deleted. Make a new one and enter it.";
     case "repo":
       return "There is no such repository, or the token was not given it. Check the name, and that you picked this repository when you made the token.";
     case "public":
-      return "This repository is public: everyone could read your data. Make it private on GitHub, then connect again.";
+      return "This repository is public: everyone could read your data. Make it private on GitHub, then try again.";
     case "write":
       return "The token may read this repository, but not write to it. It needs “Contents: Read and write”.";
     case "offline":

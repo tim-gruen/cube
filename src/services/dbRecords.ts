@@ -897,6 +897,7 @@ export class RecordDb {
   async importRecords(data: Partial<Record<RecordName, readonly unknown[]>>, how: "replace" | "merge"): Promise<void> {
     const names = NAMES.filter((n) => data[n] !== undefined && this.stores.has(n));
     if (names.length === 0) return;
+    this.changedAt = Date.now();
     if (this.mode === "local") return this.importLocal(data, names, how);
     if (!(await this.settled())) throw new DOMException("the storage is full or not answering", "QuotaExceededError");
     const now = await this.transact([...NAMES, DELETED], "readwrite", async (tx) => {

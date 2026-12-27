@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useLink } from "../hooks/useLink";
 import { repoOf, tokenPage } from "../logic/githubSync/files";
-import { type Link, onLink, troubleText } from "../services/githubLink";
+import { type Link, needsUser, onLink, troubleText } from "../services/githubLink";
 import { connect, disconnect, isSaving, lastRound, saveNow, setBring } from "../services/githubSave";
 
 const BTN = "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-white/[0.06] px-4 text-[15px] font-medium text-gray-200 hover:bg-white/[0.12] disabled:opacity-50";
@@ -34,7 +34,7 @@ export function GithubSection() {
   return link?.token ? <Connected link={link} /> : <Connect repoBefore={link?.repo ?? ""} bringBefore={link?.bring ?? true} />;
 }
 
-function Connect({ repoBefore, bringBefore }: { repoBefore: string; bringBefore: boolean }) {
+function Connect({ repoBefore, bringBefore, again = false }: { repoBefore: string; bringBefore: boolean; again?: boolean }) {
   const [repo, setRepo] = useState(repoBefore);
   const [token, setToken] = useState("");
   const [bring, setBringIn] = useState(bringBefore);
@@ -51,9 +51,11 @@ function Connect({ repoBefore, bringBefore }: { repoBefore: string; bringBefore:
   };
   return (
     <form onSubmit={(e) => void go(e)} autoComplete="off">
-      <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-gray-200">
-        Your solves, tries, plans and settings are saved to a private repository of yours, by themselves, after you practise. Another computer connected to it gets them from there.
-      </p>
+      {!again && (
+        <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-gray-200">
+          Your solves, tries, plans and settings are saved to a private repository of yours, by themselves, after you practise. Another computer connected to it gets them from there.
+        </p>
+      )}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}r`} className="mb-1 block text-[15px] text-gray-300">
@@ -97,6 +99,8 @@ function Connected({ link }: { link: Link }) {
     return () => clearInterval(t);
   }, []);
   const last = lastRound();
+  const stuck = needsUser(link.trouble) && !saving;
+  const [renew, setRenew] = useState(false);
   const n = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
   const came = last?.others.map((o) => `${[...n(o.solves, "solve", "solves"), ...n(o.tries, "try", "tries"), ...n(o.deleted, "deletion", "deletions")].join(", ")} from ${o.name}`) ?? [];
   return (
@@ -114,15 +118,25 @@ function Connected({ link }: { link: Link }) {
         </p>
       )}
       {last?.newer && <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-amber-200">“{last.newer}” uses a newer version of this site. Reload this page to get its solves.</p>}
-      <Bring on={link.bring} set={setBring} />
+      {!stuck && <Bring on={link.bring} set={setBring} />}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button disabled={saving} onClick={() => void saveNow()} className={BTN}>
-          Save now
+          {stuck ? "Try again" : "Save now"}
         </button>
+        {stuck && !renew && (
+          <button onClick={() => setRenew(true)} className={BTN}>
+            Enter a new token
+          </button>
+        )}
         <button onClick={disconnect} className={BTN} title="Forgets the token. What is saved stays on GitHub.">
           Disconnect
         </button>
       </div>
+      {stuck && renew && (
+        <div className="mt-6">
+          <Connect repoBefore={link.repo} bringBefore={link.bring} again />
+        </div>
+      )}
     </>
   );
 }

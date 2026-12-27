@@ -7,7 +7,9 @@ recognised as you solve, and the trainers can tell you — exactly — how many
 moves you used versus the optimal solution.
 
 Runs entirely in the browser at **[cubetrainer.cc](https://cubetrainer.cc)**.
-No backend, no accounts — everything is stored locally in your browser.
+No backend, no accounts — everything is stored locally in your browser
+(and, only if you connect one, in a private GitHub repository of your own:
+[how](docs/coach/16-data.md)).
 
 ## Pages
 
@@ -22,7 +24,7 @@ No backend, no accounts — everything is stored locally in your browser.
 | **More → Analyze a scramble** | A scramble through CFOP, Roux and ZZ, step by step (optimal cross / blocks, pairs, last-layer cases), each playable on the 3D cube — also opened from any of your solves. |
 | **More → Case times** | Per case: how often it came up in your solves and how fast you solved it, your drill times, your recognition times. Each case opens its algorithms with their stats — ⚡ the fastest, 🏆 the most consistent — and a Drill button. |
 | **More → Academy** | Guides to learn solving, from the first layer to F2L. |
-| **Settings** (gear) | Backup (save, add, restore), cube look (skins, stickers, finish, a logo of your own), your smart cubes each with its own settings, turn arrows. |
+| **Settings** (gear) | Backup (save, add, restore), your data on GitHub and across computers, cube look (skins, stickers, finish, a logo of your own), your smart cubes each with its own settings, turn arrows. |
 | **Check the cube** (gear) | Measures where a late turn comes from: the cube, the radio or the app. Also the raw turns and the gyroscope. |
 
 ### Steps — the step trainers
