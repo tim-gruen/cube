@@ -155,7 +155,7 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 
 | Step | Entry | A try is missed by |
 |---|---|---|
-| Find first | `find-first` | a stop inside a pair (0.6 s more than an own turn), turns for nothing |
+| Find first | `find-first` | a stop inside a pair (0.6 s more than an own turn), turns for nothing, and, while pairs are shown, the next pair not had most of the times |
 | Two in one go | `two-in-one` | a stop before the second or the last pair (0.4 s more than an own turn), turns for nothing |
 | To the beat | `f2l-pauses` | a missed beat between pairs, turns for nothing, falling behind |
 
@@ -163,7 +163,8 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 - Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set; the bottom face four times then takes the easier step, so no mouse is needed. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
 - Whoever has turned to the beat before there were steps stays there.
 - Help (the bottom face four times) counts as missed: first where the pair is, then the way.
-- "Find first" asks for the next pair with the cube, see below. Not having had it does not fail a try: that is what the step is there to teach.
+- "Find first" asks for the next pair with the cube, see below. Not having had it most of the times (1 of 3, 1 of 2) fails a try since the third critique: it is what the step teaches, so it is what the goal has to say and count. Shown nothing: nothing is held against it.
+- A stop inside a pair is answered with that pair, never with the next one (`lookahead/insideStop`): a case that often stops you, a clearly shorter way (written for the front right), an unsure start, or its end. One stop proves no habit, so it is said as what to do. "See it without the stops" is offered only after a wait for the next pair.
 - After a miss: one fact, one sentence (`logic/lookahead/next`). "Often", "you keep" only for a proven pattern, or the same miss three times in the newest ten.
 - The cube does not see eyes. No text says "you did not look".
 - "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.
