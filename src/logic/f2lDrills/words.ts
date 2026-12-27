@@ -7,6 +7,7 @@
  * Pure.
  */
 
+import { judgedTime, markTime, overTime } from "../algDrill/judged";
 import type { TrainerAttempt } from "../../types/trainer";
 import { writtenTurns } from "../f2lPatterns/good";
 import { SLOT_WORDS } from "../f2lPatterns/held";
@@ -31,10 +32,12 @@ export function taskText(slots: readonly string[]): string {
   const side = SIDES.find(([, two]) => two.every((s) => mine.includes(s)));
   return side ? `Solve both ${side[0]} pairs.` : `Solve the ${SLOT_WORDS[mine[0]]} and the ${SLOT_WORDS[mine[1]]} pair.`;
 }
+/** Never on two lines. */
+const nb = (s: string) => s.replace(" ", "\u00a0");
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 export const turnsText = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 /** What counts, under the task. */
-export const markText = (m: F2lMark | null): string => (!m ? "" : m.mark === "moves" ? `In at most ${turnsText(m.max)}. No clock, take your time.` : `In less than ${s1(m.max)}.`);
+export const markText = (m: F2lMark | null): string => (!m ? "" : m.mark === "moves" ? `In at most ${turnsText(m.max)}. No clock, take your time.` : `In less than ${nb(markTime(m.max))}.`);
 
 export interface F2lResultText {
   /** The large number: what the block judges. */
@@ -45,13 +48,13 @@ export interface F2lResultText {
 }
 export function resultText(a: Pick<TrainerAttempt, "timeMs" | "moveCount" | "hintUsed" | "isDNF">, m: F2lMark | null): F2lResultText {
   const byTurns = m?.mark === "moves";
-  const big = byTurns ? turnsText(a.moveCount) : s1(a.timeMs);
+  const big = byTurns ? turnsText(a.moveCount) : m ? nb(judgedTime(a.timeMs, m.max)) : s1(a.timeMs);
   if (!m) return { big, passed: null, why: `${turnsText(a.moveCount)}.` };
   const value = byTurns ? a.moveCount : a.timeMs;
   const over = value - m.max;
   if (a.hintUsed) return { big, passed: false, why: "Not passed, because you saw a solution." };
-  if (over > 0) return { big, passed: false, why: byTurns ? `Not passed, ${over} more than ${m.max}.` : `Not passed, ${s1(Math.max(100, over))} over ${s1(m.max)}.` };
-  return { big, passed: true, why: byTurns ? `Passed. At most ${m.max} counted.` : `Passed. Less than ${s1(m.max)} counted.` };
+  if (over > 0) return { big, passed: false, why: byTurns ? `Not passed, ${over} more than ${m.max}.` : `Not passed, ${nb(overTime(a.timeMs, m.max))} over ${nb(markTime(m.max))}.` };
+  return { big, passed: true, why: byTurns ? `Passed. At most ${m.max} counted.` : `Passed. Up to ${nb(markTime(m.max))} counted.` };
 }
 
 /** Not up to what the block asks for; given up is that too. Without a block nothing is asked for. */
