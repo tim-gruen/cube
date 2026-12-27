@@ -1,18 +1,21 @@
 /**
- * "Your F2L patterns": what many tries and solves show together. At most three
- * statements, dearest first, each with its entry of the one catalogue
- * (components/practice/HowTo) and the button that starts exactly that; then the four slots; then the cases that still take too many
- * turns. How it is counted opens on request. With too little for a statement
- * the counts are there all the same, and it says what is missing.
+ * "Your F2L patterns": what many tries and solves show together, as answers to
+ * what a cuber asks. First how many turns are too many; then which cases have
+ * no good solution, which slot is not looked ahead to, when it breaks down,
+ * the one that costs most first. Each answer has the button that starts
+ * exactly that, and its entry of the one catalogue (components/practice/HowTo).
+ * How it is counted opens on request. With too little for an answer the slots
+ * are counted all the same, and it says what is missing.
  */
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
-import { MIN_F2LS, type Report } from "../../logic/f2lPatterns/patterns";
+import { type Answer, type Question, answers } from "../../logic/f2lPatterns/answers";
+import { MIN_F2LS, type Report, type Statement } from "../../logic/f2lPatterns/patterns";
 import type { Source } from "../../logic/f2lPatterns/rows";
 import { NOT_HELD, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
 import { HowTo, PracticeButton } from "../practice/HowTo";
-import { More, PRIMARY, QUIET, Section } from "../coach/parts";
+import { More, PRIMARY, QUIET } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
 import { WeakCases } from "./WeakCases";
 
@@ -23,17 +26,19 @@ const SOURCES: readonly (readonly [Source, string])[] = [
 ];
 const ORDER = ["First", "Second", "Third", "Last"];
 
+const QUESTION: Record<Question, string> = {
+  cases: "Which cases have no good solution yet?",
+  slots: "Which slot do you not look ahead to?",
+  when: "When does it break down?",
+};
+const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "stuck" ? "f2l_turn" : "f2l_wait");
+
 export function Patterns({ onBack }: { onBack: () => void }) {
   const { ready, done, total, report } = useF2lPatterns();
   const reading = !ready || done < total;
   const n = report.f2ls.drill + report.f2ls.solve;
-  // the cases have their own list below, with a picture
-  const statements = report.statements.filter((s) => s.type !== "case");
-  const cases = n >= MIN_F2LS && (
-    <Section title="Your weak F2L cases">
-      {report.weak.length ? <WeakCases weak={report.weak} /> : <p className="max-w-prose text-[15px] text-gray-300">No case stands out. You solve them about as well as each other.</p>}
-    </Section>
-  );
+  const found = useMemo(() => (reading ? [] : answers(report)), [reading, report]);
+  const nothing = !report.statements.length && !report.weak.length;
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-12 px-4 py-6 sm:px-6 sm:py-10">
       <div className="flex flex-col gap-1">
@@ -46,42 +51,61 @@ export function Patterns({ onBack }: { onBack: () => void }) {
         <p className="text-[15px] tabular-nums text-gray-400" aria-live="polite">
           {reading ? (total ? `Reading your F2Ls, ${done} of ${total}` : "Reading your F2Ls") : n ? from(report) : ""}
         </p>
+        {!reading && report.enough && <Turns report={report} />}
       </div>
 
       {/* what is said must not change under the eyes: only when all is read */}
-      {!reading && (
-        <>
-          {statements.length > 0 ? (
-            <ol className="flex flex-col gap-10">
-              {statements.map((s, i) => {
-                const t = statementText(s);
-                return (
-                  <li key={t.title} className="flex flex-col gap-3">
-                    <h2 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h2>
-                    <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
-                    <PracticeButton how={t.how} why={t.line} part={s.type === "waste" ? "mistakes" : s.type === "stuck" ? "f2l_turn" : "f2l_wait"} className={i === 0 ? PRIMARY : SECOND} />
-                    <HowTo how={t.how} open={i === 0} />
-                  </li>
-                );
-              })}
-            </ol>
-          ) : report.weak.length > 0 ? null : (
-            <div className="flex flex-col gap-5">
-              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
-              <button className={`${PRIMARY} self-start`} onClick={onBack}>
-                Start the beat
-              </button>
-            </div>
-          )}
-          {/* nothing to say above: the cases are the first thing to do */}
-          {!statements.length && report.weak.length > 0 && cases}
-          {n > 0 && <Slots report={report} />}
-          {(statements.length > 0 || !report.weak.length) && cases}
-          {n > 0 && <Turns report={report} />}
-          {n > 0 && <Counted report={report} />}
-        </>
+      {!reading && nothing && (
+        <div className="flex flex-col gap-5">
+          <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
+          <button className={`${PRIMARY} self-start`} onClick={onBack}>
+            Start the beat
+          </button>
+        </div>
       )}
+      {!reading && n > 0 && !report.enough && <Slots report={report} />}
+      {!reading &&
+        report.enough &&
+        found.map((a, i) => (
+          <section key={a.question} aria-labelledby={`q-${a.question}`} className="flex flex-col gap-4">
+            {/* quieter than its answer */}
+            <h2 id={`q-${a.question}`} className="text-[18px] text-gray-400">
+              {QUESTION[a.question]}
+            </h2>
+            <Answered a={a} first={i === 0 && !nothing} />
+            {a.question === "slots" && <Slots report={report} />}
+            {a.question === "when" && <Order report={report} />}
+          </section>
+        ))}
+      {!reading && n > 0 && <Counted report={report} />}
     </main>
+  );
+}
+
+const NOTHING: Record<Question, string> = {
+  cases: "None stands out. You solve them about as well as each other.",
+  slots: "None stands out.",
+  when: "At no point in particular.",
+};
+/** What was found, each with the button that starts exactly that. `first`: the page's main one. */
+function Answered({ a, first }: { a: Answer; first: boolean }) {
+  if (a.weak.length) return <WeakCases weak={a.weak} main={first} />;
+  if (!a.statements.length) return <p className="max-w-prose text-[22px] text-gray-200">{NOTHING[a.question]}</p>;
+  return (
+    <ul className="flex flex-col gap-10">
+      {a.statements.map((s, i) => {
+        const t = statementText(s);
+        const main = first && i === 0;
+        return (
+          <li key={t.title} className="flex flex-col gap-3">
+            <h3 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h3>
+            <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
+            <PracticeButton how={t.how} why={t.line} part={partOf(s)} className={main ? PRIMARY : SECOND} />
+            <HowTo how={t.how} open={main} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -113,38 +137,42 @@ function useSource(report: Report): { src: Source; pick: ReactNode } {
 function Slots({ report }: { report: Report }) {
   const { src, pick } = useSource(report);
   return (
-    <Section title="Pairs you had in time" aside={pick}>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <p className="text-[15px] text-gray-300">Pairs you had in time</p>
+        {pick}
+      </div>
       <SlotPicture slots={report.slots[src]} />
       {!report.enough && <p className="max-w-prose text-[15px] text-gray-400">Counts only. So few can look uneven by chance.</p>}
       {!report.held[src] && !report.statements.some((s) => s.type === "habit" && s.habit.atStart) && <p className="max-w-prose text-[15px] text-gray-400">{NOT_HELD}</p>}
-      <More label="By place in the order">
-        <ul className="flex flex-col gap-1 text-[15px] tabular-nums text-gray-300">
-          {report.order[src].map((o, i) => o.n > 0 && <li key={i}>{`${ORDER[i]} pair: ${o.n - o.broke} of ${o.n} in time`}</li>)}
-        </ul>
-      </More>
-    </Section>
+    </div>
   );
 }
 
-function Turns({ report }: { report: Report }) {
-  const both = SOURCES.filter(([src]) => report.efficiency[src]);
-  if (!both.length) return null;
+/** For those who want to look: which place in the order holds. */
+function Order({ report }: { report: Report }) {
+  const src: Source = report.f2ls.drill >= MIN_F2LS || !report.f2ls.solve ? "drill" : "solve";
   return (
-    <Section title="Turns">
-      <ul className="flex flex-col gap-3">
-        {both.map(([src, label]) => {
-          const e = report.efficiency[src]!;
-          const trend = trendText(e);
-          return (
-            <li key={src} className="flex max-w-prose flex-col">
-              {both.length > 1 && <span className="text-[15px] text-gray-400">{label}</span>}
-              <span className="text-[18px] leading-snug tabular-nums text-gray-100">{efficiencyText(e)}</span>
-              {trend && <span className="text-[15px] tabular-nums text-gray-400">{trend}</span>}
-            </li>
-          );
-        })}
+    <More label="Pairs in time, by their place in the order">
+      <ul className="flex flex-col gap-1 text-[15px] tabular-nums text-gray-300">
+        {report.order[src].map((o, i) => o.n > 0 && <li key={i}>{`${ORDER[i]} pair: ${o.n - o.broke} of ${o.n}`}</li>)}
       </ul>
-    </Section>
+    </More>
+  );
+}
+
+/** How many turns an F2L takes, against what is enough: in solves, where there are some, for that is what counts. */
+function Turns({ report }: { report: Report }) {
+  const e = (report.f2ls.solve >= MIN_F2LS && report.efficiency.solve) || report.efficiency.drill || report.efficiency.solve;
+  if (!e) return null;
+  const trend = trendText(e);
+  return (
+    <div className="mt-6 flex max-w-prose flex-col gap-1">
+      <p className="text-[22px] leading-snug tabular-nums text-gray-100">{efficiencyText(e)}</p>
+      <p className="text-[15px] tabular-nums text-gray-400">
+        {e === report.efficiency.solve ? "In your solves." : "In this drill."} {trend}
+      </p>
+    </div>
   );
 }
 
