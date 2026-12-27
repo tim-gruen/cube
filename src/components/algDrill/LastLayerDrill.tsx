@@ -272,7 +272,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
     const whole = flow ? (kind === "oll" ? readFlow : readPllFlow)(c.state, timed, frame) : null;
     const twoSteps = see && outcome === "solved" && inTwoSteps(kind, c.name, statesOf(c.state, timed.map((m) => m.move), frame), timed, frame);
-    const seenMs = see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current);
+    // whole milliseconds, as they are shown: what is judged is what is read
+    const seenMs = Math.round(see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current));
     const passed = flow ? whole !== null && flowPasses(whole, mark) : outcome === "solved" && !twoSteps && (!lastTurn || (turn !== null && inOneGo(turn)));
     const shown = lastTurn && outcome === "solved" ? shownOf(c, timed.map((m) => m.move)) : null;
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;

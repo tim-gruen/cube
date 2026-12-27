@@ -6,14 +6,12 @@
  * Pure.
  */
 
+import { judgedTime } from "../algDrill/judged";
 import { type FocusResult, type FocusSet, judged, markText, summarise } from "./focusSet";
 import type { InsideStop } from "../lookahead/insideStop";
 import { stoppedIn } from "../lookahead/words";
 import { INSIDE } from "../practice/howTo";
 import { type FocusGoal, goalById, MEASURES } from "./goals";
-
-/** A value over its mark: rounding must not say "0.9 s, the mark is 0.9 s". */
-const over = (ms: number, max: number) => (markText(ms) === markText(max) ? `${(Math.max(ms, max + 10) / 1000).toFixed(2)} s` : markText(ms));
 
 /** The solve against the set's goal, and the one thing to think of. `mistake`: what went wrong, where the set is about that; `stop`: which pair it stopped in. */
 export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, mistake: string | null = null, stop: InsideStop | null = null): { what: string; next: string | null } {
@@ -25,12 +23,12 @@ export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, m
   if (rule.measure === "f2l_inside" && !r.pass && stop) return { what: `Missed. ${stoppedIn(stop.ms, stop.pair, stop.colours)}`, next: stop.next };
   if (rule.measure === "f2l_inside") return r.pass ? { what: "Passed. No stop inside a pair.", next: null } : { what: `Missed. You stopped ${r.value === null ? "" : `${markText(r.value)} `}inside a pair.`, next: INSIDE.whole };
   if (rule.measure === "f2l_turns" && r.value !== null) return r.pass ? { what: `Passed. F2L in ${r.value} turns.`, next: null } : { what: `Missed. F2L took ${r.value} turns, ${rule.max} are asked.`, next: s.cue };
-  if (r.pass) return { what: `Passed. ${name} ${markText(r.value!)}.`, next: null };
+  if (r.pass) return { what: `Passed. ${name} ${judgedTime(r.value!, rule.max)}.`, next: null };
   if (r.missedGuard) {
     const g = r.missedGuard;
-    return { what: `Missed: the goal was met, but ${MEASURES[g.measure].name === "F2L" ? "F2L" : MEASURES[g.measure].name.toLowerCase()} took ${over(g.value, g.max)}. The limit is ${markText(g.max)}.`, next: s.cue };
+    return { what: `Missed: the goal was met, but ${MEASURES[g.measure].name === "F2L" ? "F2L" : MEASURES[g.measure].name.toLowerCase()} took ${judgedTime(g.value, g.max)}. The limit is ${markText(g.max)}.`, next: s.cue };
   }
-  return { what: `Missed. ${name} ${over(r.value!, rule.max)}, the mark is ${markText(rule.max)}.`, next: s.cue };
+  return { what: `Missed. ${name} ${judgedTime(r.value!, rule.max)}, the mark is ${markText(rule.max)}.`, next: s.cue };
 }
 
 /** "3 of 5 passed, 3 to go"; "8 solves to go" before the first. */

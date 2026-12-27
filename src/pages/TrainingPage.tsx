@@ -31,7 +31,9 @@
 import { PAGE, SETUP } from "../components/practice/layout";
 import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, Play, SlidersHorizontal } from "lucide-react";
+import { isFast } from "../logic/coach/progress";
+import { judgedTime, markTime } from "../logic/algDrill/judged";
+import { Check, ListChecks, Play, SlidersHorizontal, X } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -450,7 +452,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     if (recordedEnd.current === state.endTime) return;
     recordedEnd.current = state.endTime;
 
-    const ms = state.endTime - state.startTime;
+    const ms = Math.round(state.endTime - state.startTime);
     const progress = state.target ? sequenceProgress(state.targetNotation, state.target, state.moveLog.map((m) => m.move)) : null;
     const trace = readTurns(alg, state.moveLog.map((m) => ({ move: m.move, at: m.timestamp })), orientation);
     const wrong = progress?.hadErrors ?? false;
@@ -577,9 +579,18 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       ? last.wrong
         ? "A wrong turn."
         : blockTries(coachBlock!).length > (spec.first ?? 0) && last.ms > spec.maxMs
-          ? `${(last.ms / 1000).toFixed(1)} s. Under ${(spec.maxMs / 1000).toFixed(1)} counts.`
+          ? `${judgedTime(last.ms, spec.maxMs)}. Under ${markTime(spec.maxMs)} counts.`
           : ""
       : "";
+  /** The last one that counted, in a block of the coach, in the words of the other drills; null: it only shows how fast, or was slow on purpose. */
+  const verdict = ((): { passed: boolean; why: string } | null => {
+    if (spec?.type !== "drill" || part || learn || last?.key !== practised) return null;
+    const done = blockTries(coachBlock!).length;
+    if (!done || !isFast(spec, done - 1)) return null;
+    if (last.wrong) return { passed: false, why: "A wrong turn." };
+    if (done <= (spec.first ?? 0)) return null;
+    return last.ms > spec.maxMs ? { passed: false, why: `Under ${markTime(spec.maxMs)} counts.` } : { passed: true, why: "" };
+  })();
   // the result first, then what comes: one sentence each, and none after a pass
   useEffect(() => {
     if (pace) say([over, pace === "slow" ? "Now slowly." : "Now fast."].filter(Boolean).join(" "), over ? "missed" : undefined, true);
@@ -724,9 +735,17 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             ) : learn || pace ? null : (
               <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
+            {verdict && cube.connected && !active && !versus && (
+              <div className="mt-5" data-testid="verdict">
+                <p className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white">
+                  {verdict.passed ? <Check size={28} strokeWidth={3} style={{ color: "var(--insight-fast)" }} aria-hidden /> : <X size={28} strokeWidth={3} style={{ color: "var(--insight-slow)" }} aria-hidden />}
+                  {verdict.passed ? "Passed" : "Not passed"}
+                </p>
+                {verdict.why && <p className="mt-1 text-[22px] leading-snug text-gray-200 tabular-nums">{verdict.why}</p>}
+              </div>
+            )}
             {cube.connected && pace && !active && !versus && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
-            {over && !active && <p className="mt-3 text-[22px] text-gray-300 tabular-nums">{over}</p>}
-            {cube.connected && !active && !versus && !over && !learn && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
+            {cube.connected && !active && !versus && !verdict && !learn && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
               <p className="mt-3 text-[18px] text-gray-300" data-testid="last">
                 {selectedCases.length > 1 ? `${shownLast.name}${shownLast.wrong ? ", with a wrong turn" : ""}` : "With a wrong turn"}
               </p>

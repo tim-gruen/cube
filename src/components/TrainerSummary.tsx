@@ -102,7 +102,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, o
   // Too many moves and nothing else: what to change is read from the better way.
   const long = coach && missed[0] === "moves";
   const tip = long ? null : advice(a, mark, short);
-  const wait = pauseText(a);
+  const wait = pauseText(a, plan ? mark.maxPauseMs : undefined);
   const parts = useMemo(() => {
     const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
     const from = plan ? mark.maxPauseMs + 0.001 : FREE_LABEL_MS;

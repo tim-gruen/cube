@@ -18,6 +18,7 @@
  */
 
 import { FRAMES } from "@wodzik/cubecore/core";
+import { judgedTime, markTime } from "../algDrill/judged";
 import { cueFor, howTo, NOW } from "../practice/howTo";
 import { longestPause } from "./execution";
 import { followText } from "./follow";
@@ -82,11 +83,12 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const count = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 
-/** "You paused 0.8 s before move 4" */
-export function pauseText(a: TrainerAttempt): string | null {
+/** "You paused 0.8 s before move 4". `max`: the longest one still allowed, which the number must not look like. */
+export function pauseText(a: TrainerAttempt, max?: number): string | null {
   const p = longestPause(crossPart(a).moves);
   if (!p) return null;
-  return p.inside ? `You paused ${sec(p.ms)} in the middle of turn ${p.beforeMove}` : `You paused ${sec(p.ms)} before turn ${p.beforeMove}`;
+  const ms = max === undefined ? sec(p.ms) : judgedTime(p.ms, max);
+  return p.inside ? `You paused ${ms} in the middle of turn ${p.beforeMove}` : `You paused ${ms} before turn ${p.beforeMove}`;
 }
 
 const overText = (over: number) => (over <= 0 ? "the shortest way" : `${count(over)} longer than needed`);
@@ -102,9 +104,10 @@ export interface Verdict {
 /** "The green-red pair started 0.4 s after the cross", with a second pair "…, and the second 0.6 s after that". */
 function startedText(a: TrainerAttempt): string {
   const [first, second] = [a.firstPair?.waitMs, a.secondPair?.waitMs];
-  const one = first != null ? `${capital(a.secondPair ? "the first pair" : pairText(a))} started ${sec(first)} after the cross` : `XCross: ${pairText(a)} went in with the cross`;
+  const said = (ms: number, max?: number) => (max === undefined ? sec(ms) : judgedTime(ms, max));
+  const one = first != null ? `${capital(a.secondPair ? "the first pair" : pairText(a))} started ${said(first, a.firstPair?.maxWaitMs)} after the cross` : `XCross: ${pairText(a)} went in with the cross`;
   if (!a.secondPair) return one;
-  return `${one}, and the second ${second != null ? `${first != null ? "" : "started "}${sec(second)} after that` : "went in with it"}`;
+  return `${one}, and the second ${second != null ? `${first != null ? "" : "started "}${said(second, a.secondPair.maxWaitMs)} after that` : "went in with it"}`;
 }
 
 /** After an attempt: passed or not, and the one fact that decided it. */
@@ -133,9 +136,9 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   const reasons: Record<Miss, string> = {
     gaveUp: `You gave up after ${count(a.moveCount)}`,
     hint: "You looked at the solution",
-    pause: pauseText(a) ?? "",
-    wait: `${capital(pairText(a))} started ${sec(a.firstPair?.waitMs ?? 0)} after the cross, ${sec(a.firstPair?.maxWaitMs ?? 0)} is the limit`,
-    second: `${capital(pairText(a, "second"))} started ${sec(a.secondPair?.waitMs ?? 0)} after the first, ${sec(a.secondPair?.maxWaitMs ?? 0)} is the limit`,
+    pause: pauseText(a, mark.maxPauseMs) ?? "",
+    wait: `${capital(pairText(a))} started ${judgedTime(a.firstPair?.waitMs ?? 0, a.firstPair?.maxWaitMs ?? 0)} after the cross, ${markTime(a.firstPair?.maxWaitMs ?? 0)} is the limit`,
+    second: `${capital(pairText(a, "second"))} started ${judgedTime(a.secondPair?.waitMs ?? 0, a.secondPair?.maxWaitMs ?? 0)} after the first, ${markTime(a.secondPair?.maxWaitMs ?? 0)} is the limit`,
     moves: `${a.firstPair ? "The cross" : "It"} was ${count(a.overhead)} longer than needed`,
     place: "It was somewhere else",
     late: `You started ${sec(lateMs(a))} after the limit`,
