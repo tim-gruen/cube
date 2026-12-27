@@ -73,7 +73,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     if (run.phase !== "done") setSaid("");
     session.current = [...session.current, { ...c.item, ok: o.how === "right" }];
     saveCaseTry(c.item, c.task.frame, c.task.way, o, c.again);
-    coachProgressChanged();
+    // one that went wrong is told when it has been turned right: the coach's session leaves this page with the last of a block
+    if (run.phase === "done") coachProgressChanged();
   }, []);
   const ended = useCallback(
     (run: Run) => {
@@ -83,6 +84,7 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
       // left out: not asked again now
       if (!run.tries) session.current = [...session.current, { ...c.item, ok: true }];
       next();
+      if (!well && run.tries) coachProgressChanged();
     },
     [next]
   );
