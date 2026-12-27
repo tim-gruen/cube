@@ -119,7 +119,7 @@ test("no comparison before three evenings and twenty solves, and no rise while f
   expect(at(1, 80, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
   expect(at(3, 6, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
   expect(at(3, 20, 600, "beat").verdict).toBe("faster");
-  expect(at(4, 20, 3400, "find")).toMatchObject({ verdict: "wait", waits: "week", change: null });
+  expect(at(4, 20, 3400, "find")).toMatchObject({ verdict: "wait", early: true, change: null });
   expect(weeksText(at(4, 20, 3400, "find"))).toBe("Day 4 on finding the next pair. It is slow at first, and meant to be. I compare after a week.");
   expect(at(4, 20, 900, "find").verdict).toBe("faster");
   expect(at(9, 20, 3400, "find").verdict).toBe("slower");
