@@ -109,6 +109,8 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
       slot: a.type === "cross-corner" ? `${f.slot} corner` : f.slot,
       moves: a.moves.slice(0, f.crossTurns ?? a.moves.length),
       ...(a.rotations && f.crossTurns !== undefined ? { rotations: a.rotations.filter((r) => r.after < f.crossTurns!) } : {}),
+      // Given up only at the question: the cross was done.
+      isDNF: a.isDNF && f.crossTurns === undefined,
       follow: undefined,
     };
   // Given up: a cross that was done by then is one of its own, else it is one given up.

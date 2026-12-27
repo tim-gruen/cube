@@ -92,7 +92,7 @@ import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForB
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
-import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
+import { crossPart, firstWait, isXCross, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
 import { type Habit, costlyKind, habits, telling } from "../logic/crossTraining/habits";
 import { arrive, climbTo, exerciseBeside } from "../logic/crossTraining/climb";
 import { type FollowChoice, NEAR_UP_TO, chooseFollow, followRecord, follows, readFollowing } from "../logic/crossTraining/follow";
@@ -102,9 +102,10 @@ import { canMix } from "../logic/crossTraining/mixed";
 import { advice, passes, rushed, verdict } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
-import { shortScramble } from "../logic/crossTraining/shortScramble";
+import { AFTER_CROSS } from "../logic/crossTraining/inSolves";
+import { type ShortOptions, shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
-import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { GESTURE_GAP_MS, aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
   type Difficulty,
   type TrainerSettings,
@@ -138,6 +139,7 @@ import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
+import { InSolves } from "../components/crossTraining/InSolves";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
 import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
 import { CasesDrill } from "../components/f2lDrills/CasesDrill";
@@ -798,7 +800,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const first = moves[0].timestamp;
     const s = settingsRef.current;
     const written = moves.map((m) => m.move);
-    const follow = a.follow && (gaveUp ? { ...a.follow, right: false } : followRecord(moves, a.caseState, a.frame, a.follow));
+    const follow = a.follow && followRecord(moves, a.caseState, a.frame, a.follow, gaveUp);
     const moveCount = follow?.crossMoves ?? (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const times = timing(moves, a.virtual ? shownAtRef.current : (planFrom.current ?? plannedSince(first)));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
@@ -1025,8 +1027,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!a || state.phase !== "active" || !state.moveLog.length || finished.current === a) return;
     if (a.follow) {
       const { answer } = readFollowing(state.moveLog, a.caseState, a.frame, a.follow);
-      if (answer) finish(a, state.moveLog.slice(0, answer.turns));
-      return;
+      if (!answer) return;
+      const end = () => finishRef.current(a, state.moveLog.slice(0, answer.turns));
+      if (!answer.open) return end();
+      // A little more than the gesture allows between two turns: the cube reports them late now and then.
+      const wait = setTimeout(end, GESTURE_GAP_MS + 100);
+      return () => clearTimeout(wait);
     }
     if (checked.current.attempt !== a) checked.current = { attempt: a, turns: 0 };
     const log = state.moveLog;
@@ -1516,6 +1522,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </div>
 
       <div className={`mt-20 ${recede}`}>
+        {AFTER_CROSS.includes(def.id) && <InSolves attempts={attempts} />}
         <TrainerProgress
           key={`${choiceKey}|${trainMode}`}
           attempts={scope}
@@ -1553,6 +1560,14 @@ const sameCase = (a: Attempt): WantedCase => ({
   attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id, caseName: a.caseName, difficulty: a.difficulty ?? undefined, ...(a.follow && { follow: { ...a.follow, right: false } }) } as TrainerAttempt,
 });
 
+/** What has to come back with the cross when a case is done once more. Null: every piece (which ones were looked at is not known). */
+function keptPieces(def: TrainerDef, a: TrainerAttempt): ShortOptions["keep"] | null {
+  if (def.id === "cross") return undefined;
+  if (a.follow) return { slot: a.follow.slot as F2LSlot, pieces: def.id === "cross-edge" ? "both" : "corner" };
+  const [first] = a.firstPair && !isXCross(a) ? a.firstPair.slots : [];
+  return def.pairs === 1 && first ? { slot: first as F2LSlot, pieces: "both" } : null;
+}
+
 /** A new case (or the wanted one), and the way to it from `from`. */
 async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, lastSlot?: string): Promise<Attempt> {
   const solver = cubecoreSolver();
@@ -1562,8 +1577,8 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     return moves;
   };
   /** The crosses: a cross drawn at random (or the one of `like`), and few turns to it where that is as good. */
-  const toCross = async (frame: Frame, length: number, pairs: 0 | 1 | 2, like?: State) => {
-    const { moves, state } = shortScramble(from, frame, length, { pairs, like });
+  const toCross = async (frame: Frame, length: number, pairs: 0 | 1 | 2, like?: State, keep?: ShortOptions["keep"]) => {
+    const { moves, state } = shortScramble(from, frame, length, { pairs, like, keep });
     return { caseState: state, scramble: s.virtual ? [] : moves ? checkedWay(moves, state) : await to(state) };
   };
   // 21 turns or fewer turn up in milliseconds; on a machine too busy for that, a slightly longer way does.
@@ -1573,8 +1588,9 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     const a = wanted.attempt;
     const def = trainerById(a.type) ?? TRAINERS[0];
     const frame = FRAMES.find((f) => f.id === a.frameId) ?? frameForBottom(s.bottom[def.family]);
-    // Once more, or in a block: of the cross alone only its edges matter, so the way back is short as well.
-    const again = def.id === "cross" && !s.virtual && !wanted.whole ? await toCross(frame, a.targetLength, 0, wanted.caseState) : null;
+    // Once more, or in a block: only the pieces it is about have to be where they were, so the way back is short as well.
+    const keep = keptPieces(def, a);
+    const again = keep !== null && !s.virtual && !wanted.whole ? await toCross(frame, a.targetLength, 0, wanted.caseState, keep) : null;
     return {
       def, frame, caseState: again?.caseState ?? wanted.caseState,
       variant: a.slot ?? variantOf(def, s),

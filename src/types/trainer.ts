@@ -184,7 +184,7 @@ export interface Followed {
   slot: string;
   asked: "corner" | "edge";
   right: boolean;
-  /** Where it was when the cross was done ("UFR", "UF"; "FR": in that slot), and where the user said ("low": not on top). Absent: given up. */
+  /** Where it was when the cross was done ("UFR", "UF"; "FR": in that slot), and where the user said ("low": not on top). Given up: nothing said; before the cross was done no place either. */
   place?: string;
   said?: string;
   /** The cross's part of the attempt: raw turns, written moves, time. */

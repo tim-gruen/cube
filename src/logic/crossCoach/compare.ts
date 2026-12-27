@@ -36,7 +36,7 @@ export interface CrossComparison {
 }
 
 /** Quarter turns joined and turns taken back removed; `raw`: index of each turn's first move. */
-function joined(moves: readonly number[]): { move: number; raw: number }[] {
+export function joined(moves: readonly number[]): { move: number; raw: number }[] {
   const out: { face: number; quarters: number; raw: number }[] = [];
   moves.forEach((m, raw) => {
     const face = faceOf(m);
@@ -126,6 +126,6 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
     const saved = count - closest.moves;
     const gain = !solved ? "" : saved > 0 ? `: ${countOf(saved, "turn")} fewer in all` : effort - closest.effort >= NOTICEABLE ? ": easier in all" : "";
     if (near.shared === 0) return `Start with ${turns}${front(closest)}${instead} ${goal}${gain}.`;
-    return `After your first ${near.shared === 1 ? "move" : `${near.shared} turns`}, turn ${turns}${instead}${closest.front ? ` (${closest.front} in front)` : ""} ${goal}${gain}.`;
+    return `After your first ${near.shared === 1 ? "turn" : `${near.shared} turns`}, turn ${turns}${instead}${closest.front ? ` (${closest.front} in front)` : ""} ${goal}${gain}.`;
   }
 }

@@ -107,10 +107,23 @@ After a miss in plan mode the page says what happened and one thing to do, and t
 | a stop | "Go through moves 4 and 5 in your head first." | step 3 of `cross-stops` |
 | a stop, the third in ten tries planned for under 5 s | "You looked for 1.4 s. Take 10 s. Do not turn before you can say the last turn." | **rule of thumb**, both numbers |
 | the wait before a pair | "After your cross the white-blue-orange corner is on top between green and red. Watch it while the cross goes in." | `first-pair` |
-| too many moves | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
+| too many moves | where the user's own way left the better one: "Your first two turns were the same. Then you put white-red in alone; it goes in together with white-green. Find the shorter way." | checked against the turns of both ways and the distance of every cross |
+| too many moves, and nothing true to say about that | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
+| only turns too many in the right way | "The way itself was right, only with 2 extra moves in it. Say each turn with its direction in your head before you start." | step 1 of `cross-undo` |
+| too many moves, neither of these | "Before you turn, look for two cross edges that one or two turns bring into place together. Start with those." | `cross-moves`, rule of thumb |
 | the followed piece | "Follow that corner in your head through one cross turn after the other." | `first-corner` |
 
 `crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a try of that kind missed by its moves opens the better way at once. The cue for the same scramble only names what can be seen in the scramble itself; an idea that comes later in the way would tell its first turns, so it waits until the way is open.
+
+`crossTraining/parting` says where the two ways part, and only what cost moves: after it the cross was further from done than the turns spent allow. An edge taken out that could stay, one put in alone that goes in with its opposite, one put in before another that comes first in every shortest way, more turns for the same edge, the bottom turned twice or more too often. For a made-up solver who does one edge after the other it finds one of these in about six of seven crosses with moves lost. A kind of cross that keeps costing moves comes before it.
+
+Four turns of the bottom mean giving up at the question about a piece as well. "Not on top" is one turn of the bottom, so that answer waits a second for more of them.
+
+The lines under the exercise show only what is judged there: none while a piece is followed, no turning time where only stops count.
+
+The same case again (`shortScramble`, `keep`): the cross, with the followed piece or the pair that came after it, is where it was. The other pieces are not. That takes 9 to 11 turns instead of 20. With two pairs, and with a cross of 8, it is still the full scramble.
+
+In solves (`crossTraining/inSolves`): the wait after the cross, and the cross with its first pair, in the 8 weeks before the exercises were begun against the newest 120 solves since. From 14 days, 30 tries and 30 solves on each side on. A shorter wait after a slower cross is never called faster. Four weeks without a try, and it counts as begun anew. The numbers are rules of thumb.
 
 Steps to the first pair (`crossTraining/climb`): one corner, a corner and its edge, the pair, two pairs. 7 of the last 10 leads on, 6 misses lead back. Length first (from 4 moves to 6, then mixed), then the time to plan (30, 20, 15 s with pairs) and the wait before the pair. The order is from coaches (06, recommendation 5). The numbers are rules of thumb. A guess is right about once in five.
 

@@ -120,6 +120,10 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
     return { head: a.overhead <= 0 ? "Shortest way" : `${count(a.overhead)} over`, why: `You used ${a.moveCount}. The shortest way is ${a.optimalLength}.`, passed: null };
   }
   const [missed] = misses(a, mark);
+  if (a.follow?.place && missed === "gaveUp") {
+    const frame = FRAMES.find((f) => f.id === a.frameId);
+    return { head: "Not passed", why: frame ? `You gave up. ${followText(a, frame)}` : "You gave up.", passed: false };
+  }
   if (a.follow && missed !== "gaveUp" && missed !== "hint") {
     const frame = FRAMES.find((f) => f.id === a.frameId);
     return { head: a.follow.right ? "Right" : "Not there", why: frame ? followText(a, frame) : "", passed: a.follow.right };
@@ -154,9 +158,9 @@ export function rushed(a: TrainerAttempt, attempts: readonly TrainerAttempt[], m
 export function advice(a: TrainerAttempt, mark: PassMark, short = false): string | null {
   if (a.trainMode !== "plan") return null;
   const missed = misses(a, mark);
-  if (missed.includes("gaveUp")) return NOW.toTheEnd;
+  if (missed.includes("gaveUp") && !a.follow?.place) return NOW.toTheEnd;
   if (missed.includes("hint")) return NOW.planAgain;
-  if (missed.includes("place")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
+  if (missed.includes("place") || missed.includes("gaveUp")) return a.follow?.asked === "edge" ? NOW.followEdge : NOW.followCorner;
   const p = longestPause(crossPart(a).moves);
   if (missed.includes("pause") && p) {
     if (short) return NOW.lookLonger((a.planMs ?? 0) / 1000);
