@@ -100,6 +100,8 @@ function Connected({ link }: { link: Link }) {
   }, []);
   const last = lastRound();
   const stuck = needsUser(link.trouble) && !saving;
+  // a new token helps with the token only
+  const byToken = link.trouble === "token" || link.trouble === "repo" || link.trouble === "write";
   const [renew, setRenew] = useState(false);
   const n = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
   const came = last?.others.map((o) => `${[...n(o.solves, "solve", "solves"), ...n(o.tries, "try", "tries"), ...n(o.deleted, "deletion", "deletions")].join(", ")} from ${o.name}`) ?? [];
@@ -117,13 +119,14 @@ function Connected({ link }: { link: Link }) {
           {troubleText(link.trouble)}
         </p>
       )}
+      {last?.notIn && !saving && !link.trouble && <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-amber-200">There is no room in this browser for what the other computer did. Everything done here is saved.</p>}
       {last?.newer && <p className="mt-2 max-w-[60ch] text-[16px] leading-snug text-amber-200">“{last.newer}” uses a newer version of this site. Reload this page to get its solves.</p>}
       {!stuck && <Bring on={link.bring} set={setBring} />}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button disabled={saving} onClick={() => void saveNow()} className={BTN}>
           {stuck ? "Try again" : "Save now"}
         </button>
-        {stuck && !renew && (
+        {stuck && byToken && !renew && (
           <button onClick={() => setRenew(true)} className={BTN}>
             Enter a new token
           </button>
@@ -132,7 +135,7 @@ function Connected({ link }: { link: Link }) {
           Disconnect
         </button>
       </div>
-      {stuck && renew && (
+      {stuck && byToken && renew && (
         <div className="mt-6">
           <Connect repoBefore={link.repo} bringBefore={link.bring} again />
         </div>

@@ -29,6 +29,7 @@ import type { FromWorker, ToWorker } from "./githubSync/sync.worker";
 import { onSessionMoment, sessionMoment } from "./session";
 import { getSessions } from "./solveStore";
 import { resetSolveTracks } from "./solveTracks";
+import { isQuiet } from "./voice";
 
 const LOOK_MS = 15_000;
 /** The cube still for so long: a pause. */
@@ -71,7 +72,8 @@ function takeExtras(data: Record<string, unknown>): void {
 }
 const free = () =>
   new Promise<void>((resolve) => {
-    const look = () => (betweenAttempts(performance.now()) ? resolve() : void setTimeout(look, 1000));
+    // a case to look at is an exercise too, though nothing turns; a page left alone for minutes is not
+    const look = () => ((betweenAttempts(performance.now()) && !isQuiet()) || stillFor(performance.now()) >= PAUSE_MS ? resolve() : void setTimeout(look, 1000));
     look();
   });
 
@@ -115,6 +117,8 @@ async function round(bring: boolean): Promise<void> {
     learnt.set(store, [...(learnt.get(store) ?? []), ...ids])
   );
   if (learnt.size || ("ok" in a && a.ok?.tracksIn)) {
+    // sending took a while: somebody may be solving again
+    await free();
     await recordDb.learnt(learnt);
     if ("ok" in a && a.ok?.tracksIn) resetSolveTracks();
     refreshCoachData();

@@ -54,7 +54,7 @@ export function writeLink(l: Link): void {
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", (e) => e.key === LINK_KEY && tellLink());
 
 /** Only the user can put these right: trying again by itself is no use. */
-export const needsUser = (t: Link["trouble"]): boolean => t === "token" || t === "repo" || t === "public" || t === "write";
+export const needsUser = (t: Link["trouble"]): boolean => t === "token" || t === "repo" || t === "public" || t === "write" || t === "old";
 const TOO_LONG_MS = 3 * 86_400_000;
 /** Nothing is saved any more, and it will not get better by itself: the header says so. */
 export function linkBroken(now = Date.now()): boolean {
@@ -73,6 +73,8 @@ export function troubleText(t: NonNullable<Link["trouble"]>): string {
       return "This repository is public: everyone could read your data. Make it private on GitHub, then try again.";
     case "write":
       return "The token may read this repository, but not write to it. It needs “Contents: Read and write”.";
+    case "old":
+      return "This page is older than the one that saved last from this computer. Reload the page.";
     case "offline":
       return "GitHub can't be reached. Are you online? It is tried again by itself.";
     case "busy":
