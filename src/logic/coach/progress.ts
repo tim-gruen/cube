@@ -11,6 +11,7 @@ import type { TrainerAttempt } from "../../types/trainer";
 import { flowPasses } from "../algDrill/flow";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { stepOf } from "../lookahead/steps";
 import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
@@ -53,6 +54,17 @@ const longest = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
 /** Whether the try of this number (from 0) of an algorithm is one of the fast ones: a slow one first, then in turn. */
 export const isFast = (spec: StoredBlock["spec"], i: number): boolean => spec.type !== "drill" || !spec.alternate || i % 2 === 1;
 
+/**
+ * The longest stop in the F2L, wherever it is. Counting only the waits before
+ * the pairs paid for moving one: a wait of 1.0 s that became a stop of 1.0 s
+ * inside the pair was "goal met" (docs/coach/13-session.md). `ms`: over the
+ * turn allowance, as the row has a wait. Null: every pair was a skip.
+ */
+export function longestStop(r: Pick<CoachRow, "pairs">): { ms: number; pair: number; inside: boolean } | null {
+  const stops = r.pairs.flatMap((p, k) => (p.moves > 0 ? [{ ms: p.look, pair: k + 1, inside: false }, { ms: Math.max(0, (p.stop ?? 0) - TURN_ALLOWANCE_MS), pair: k + 1, inside: true }] : []));
+  return stops.length ? stops.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
+}
+
 /** What a mark looks at, ms (turns for f2l_turns); null: this solve cannot say (every pair or both last-layer steps were skips). */
 const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> = {
   time: (r) => r.ms,
@@ -60,6 +72,7 @@ const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> 
   // the first pair with turns of its own: after an xcross the next one
   first_pair: (r) => r.pairs.find((p) => p.moves > 0)?.look ?? null,
   f2l_flow: (r) => longest(r.pairs.filter((p) => p.moves > 0).map((p) => p.look)),
+  f2l_stops: (r) => longestStop(r)?.ms ?? null,
   // pairs are where one knows the way: a stop there is none for looking. A row from before it was read cannot say.
   f2l_inside: (r) => longest(r.pairs.flatMap((p) => (p.moves > 0 && p.stop !== undefined ? [p.stop] : []))),
   f2l_turns: (r) => r.pairs.reduce((a, p) => a + p.moves, 0) || null,

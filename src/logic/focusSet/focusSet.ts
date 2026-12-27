@@ -76,7 +76,7 @@ export interface FocusSet {
 type SolveSpec = Extract<BlockSpec, { type: "solves" }>;
 
 /** The coach measures a wait over the turn allowance; here it is the whole gap between two turns. */
-const GAP_MARKS: readonly SolveMark[] = ["first_pair", "f2l_flow", "last_layer"];
+const GAP_MARKS: readonly SolveMark[] = ["first_pair", "f2l_flow", "f2l_stops", "last_layer"];
 const shownMs = (spec: Pick<SolveSpec, "mark">, ms: number) => ms + (GAP_MARKS.includes(spec.mark) ? TURN_ALLOWANCE_MS : 0);
 /** Where a mark stops tightening, as the plan stores it (over the allowance). */
 export const markTarget = (goal: FocusGoal, level: Level): number => goal.target(level) - shownMs({ mark: goal.id as SolveMark }, 0);

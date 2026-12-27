@@ -30,5 +30,11 @@ export const GAP_TARGETS: Record<Level, GapTargets> = {
   10: { first: 300, pair: 300, oll: 450, pll: 600 },
 };
 
+/**
+ * Inside a pair no gap under this is a stop, however fast the rest went: the
+ * turns of a pair have gaps of their own (coach/rows, lookahead/free).
+ */
+export const INSIDE_STOP_MS = 600;
+
 /** A gap inside the cross up to this long is turning; longer and the plan had ended. */
 export const CROSS_GAP_MS = 400;

@@ -28,7 +28,9 @@ import type { CostId } from "../../logic/insights/takeaway";
 import { setOf } from "../../services/focusSet";
 import { feedbackOf } from "../../services/solveFeedback";
 import { insideStopOf } from "../../services/f2lPatterns";
+import { rowOfSolve } from "../../services/coachData";
 import { say } from "../../services/voice";
+import { longestStop } from "../../logic/coach/progress";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
 import { stagesOf } from "../../logic/insights/solveStages";
@@ -39,13 +41,19 @@ import { shadesOf, stageGroupLabel } from "../stageGroups";
 import { Named } from "../practice/Named";
 
 const MISTAKE: CostId[] = ["mistake"];
+const STOP: CostId[] = ["pair_stop"];
 
 export const SolveResult = memo(function SolveResult({ record, moveCountOnly, slow, onOpen, bare = false }: { record: SolveRecord; moveCountOnly: boolean; /** On purpose. */ slow: boolean; onOpen: (focus?: FocusTarget) => void; bare?: boolean }) {
   useFocusSet();
   // the next set may have begun with this one's last solve
   const set = setOf(record.id);
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
-  const costs = judged ? goalById(set!.goal)?.costs : undefined;
+  const measure = judged?.pass === false && !judged.missedGuard ? set!.rules[0].measure : null;
+  const where = useMemo(() => {
+    const row = measure === "f2l_stop" ? rowOfSolve(record) : null;
+    return row && longestStop(row);
+  }, [measure, record]);
+  const costs = where?.inside ? STOP : judged ? goalById(set!.goal)?.costs : undefined;
   const feedback = moveCountOnly ? null : feedbackOf(record.id);
   const about = judged ? costs : feedback?.exception === null ? feedback.costs : feedback?.exception === "mistake" ? MISTAKE : undefined;
   const { facts, takeaway, level } = useTakeaway(moveCountOnly ? null : record, { about });
@@ -56,10 +64,10 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   const parts = useMemo(() => (facts ? solveLineParts(record, facts, shadesOf, span, { goalMs, scaleMs }) : []), [record, facts, span, goalMs, scaleMs]);
   const stages = useMemo(() => (facts ? stagesOf(facts.units) : []), [facts]);
 
-  const inside = judged?.pass === false && set!.rules[0].measure === "f2l_inside";
+  const inside = measure === "f2l_inside" || !!where?.inside;
   const stop = useMemo(() => (inside ? insideStopOf(record) : null), [inside, record]);
   const words = judged
-    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null, stop)
+    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null, stop, where)
     : feedback?.exception === null
       ? feedback
       : feedback?.exception === "mistake"

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { howTo } from "../practice/howTo";
 import type { FocusResult, FocusSet } from "./focusSet";
 import { nextWords, progressWords, solveWords, summaryWords } from "./words";
 
@@ -20,6 +21,15 @@ describe("focus set words", () => {
     const stop = { ms: 800, pair: 3, slot: "FR" as const, colours: "green-red", why: "start" as const, next: "You had only just started it: decide its whole way before the first turn." };
     expect(solveWords(s, r(false, 800), null, stop)).toEqual({ what: "Missed. You stopped 0.8\u00a0s in the third pair, green-red.", next: stop.next });
     expect(solveWords(s, r(false, 800))).toEqual({ what: "Missed. You stopped 0.8 s inside a pair.", next: "Go through it to its end before its first turn." });
+  });
+  it("the longest stop in F2L: where it was, and what answers it there", () => {
+    const s = set([], { cue: "Look for the next corner.", rules: [{ measure: "f2l_stop", max: 900 }] });
+    expect(solveWords(s, r(true, 800)).what).toBe("Passed. Longest stop in F2L 0.8 s.");
+    expect(solveWords(s, r(false, 1100), null, null, { pair: 2, inside: true })).toEqual({ what: "Missed. You stopped 1.1 s in the second pair. The mark is 0.9 s.", next: "Go through it to its end before its first turn." });
+    const before = solveWords(s, r(false, 1100), null, null, { pair: 3, inside: false });
+    expect(before.what).toBe("Missed. You waited 1.1 s before the third pair. The mark is 0.9 s.");
+    expect(before.next).toBe(howTo({ id: "f2l-pauses" }).cue);
+    expect(solveWords(s, r(false, 1100), null, null, { pair: 1, inside: false }).next).toBe(howTo({ id: "first-pair" }).cue);
   });
   it("on the way and at the end", () => {
     expect(progressWords(set([]))).toBe("8 solves to go");
