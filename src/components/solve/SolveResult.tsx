@@ -24,6 +24,7 @@ import { useFocusSet } from "../../hooks/useFocusSet";
 import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
+import { setOf } from "../../services/focusSet";
 import { feedbackOf } from "../../services/solveFeedback";
 import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
@@ -37,7 +38,9 @@ import { shadesOf, stageGroupLabel } from "../stageGroups";
 const MISTAKE: CostId[] = ["mistake"];
 
 export const SolveResult = memo(function SolveResult({ record, moveCountOnly, slow, onOpen, bare = false }: { record: SolveRecord; moveCountOnly: boolean; /** On purpose. */ slow: boolean; onOpen: (focus?: FocusTarget) => void; bare?: boolean }) {
-  const set = useFocusSet();
+  useFocusSet();
+  // the next set may have begun with this one's last solve
+  const set = setOf(record.id);
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
   const costs = judged ? goalById(set!.goal)?.costs : undefined;
   const feedback = moveCountOnly ? null : feedbackOf(record.id);
