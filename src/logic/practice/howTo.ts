@@ -839,11 +839,21 @@ export const NEXT = {
   /** Turned the top, then stopped. */
   peek: "You keep turning the top to look: hands still until you have the pair, only then turn.",
   inside: "You keep stopping inside a pair: go through it to its end before its first turn.",
+  /** Another pair taken than the one shown, or looked for again. */
+  next: "You keep turning without the next pair: show one only when you see its corner and its edge.",
   asked: "You keep losing the next pair: follow only its corner, and look for the edge in the last three turns.",
   change: "You keep stopping between the two: go through the second one to its end as well before you start.",
   stop: "You keep stopping between pairs: do not watch the last three turns of a pair, find a corner in them.",
   slow: "You keep falling behind the beat: turn on every beat, also in pairs you know by heart.",
   turns: "Your F2Ls keep taking too many turns: take the pair that needs the fewest first.",
+};
+/** After a stop inside a pair: about that pair, by what its turns show (lookahead/insideStop). */
+export const INSIDE = {
+  case: (id: string) => `${id} often stops you: learn one way for it by heart, on its own first.`,
+  way: (used: number, enough: number, alg: string) => `It took ${used} turns, ${enough} are enough. With the pair at the front right: ${alg}.`,
+  start: "You had only just started it: decide its whole way before the first turn.",
+  end: "Once a pair is joined, put it in without a stop.",
+  whole: "Go through it to its end before its first turn.",
 };
 /** What to do, without what keeps happening. */
 export const instruction = (next: string): string => next.replace(/^[^:]*: (.)/, (_, c: string) => c.toUpperCase());

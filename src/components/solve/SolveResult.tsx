@@ -25,6 +25,7 @@ import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
 import type { CostId } from "../../logic/insights/takeaway";
 import { feedbackOf } from "../../services/solveFeedback";
+import { insideStopOf } from "../../services/f2lPatterns";
 import { say } from "../../services/voice";
 import { solveWords } from "../../logic/focusSet/words";
 import { lineScale, solveLineParts } from "../../logic/insights/solveLineParts";
@@ -50,8 +51,10 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   const parts = useMemo(() => (facts ? solveLineParts(record, facts, shadesOf, span, { goalMs, scaleMs }) : []), [record, facts, span, goalMs, scaleMs]);
   const stages = useMemo(() => (facts ? stagesOf(facts.units) : []), [facts]);
 
+  const inside = judged?.pass === false && set!.rules[0].measure === "f2l_inside";
+  const stop = useMemo(() => (inside ? insideStopOf(record) : null), [inside, record]);
   const words = judged
-    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null)
+    ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null, stop)
     : feedback?.exception === null
       ? feedback
       : feedback?.exception === "mistake"

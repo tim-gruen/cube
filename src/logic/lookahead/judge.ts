@@ -96,7 +96,7 @@ export interface Verdict {
   frame: Frame;
   passed: boolean;
   /** What it failed on. */
-  why: "asked" | "stop" | "lost" | "inside" | "slow" | "turns" | null;
+  why: "asked" | "next" | "stop" | "lost" | "inside" | "slow" | "turns" | null;
   /** Without `looks`. */
   timeMs: number;
   /** Null: this step has no clock. */

@@ -102,6 +102,7 @@ import { topicOf } from "./review";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
 import type { ClimbStep } from "../crossTraining/climbNow";
+import { askedOf } from "../lookahead/words";
 import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
@@ -170,6 +171,8 @@ export interface PlanInput {
   attempts?: readonly CoachAttempt[];
   /** The step the lookahead drill is at; absent: to the beat. */
   step?: Step;
+  /** In its first step the next pair is shown with the cube. */
+  show?: boolean;
   /** The step before the first pair the solver is at (crossTraining/climbNow); absent: the whole pair. */
   climb?: ClimbStep;
   /** What the last check-up named (services/checkup), while it holds. */
@@ -505,7 +508,7 @@ export function tuned(b: Pick<StoredBlock, "spec" | "need" | "target">, tries: r
 
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
-type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step" | "climb">;
+type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step" | "show" | "climb">;
 
 /** Pauses in F2L and the first pair are trained by the step of the drill the solver is at, and that says how. */
 export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat", climb?: ClimbStep): T | PracticeRef =>
@@ -594,7 +597,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     if (step !== "beat") {
       // without a clock an F2L takes a minute; as many, and as many passed, as a day of the drill is judged by (lookahead/steps)
       const x = { target: TRIES, need: GOOD, minutes: step === "find" ? 10 : 9 };
-      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${step === "find" ? "No stop inside a pair" : "No stop from the first pair to the second and from the third to the last"} and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
+      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${askedOf(step, !!input.show)}, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
     }
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
     const x = n([8, 9], [12, 13], 0.6);

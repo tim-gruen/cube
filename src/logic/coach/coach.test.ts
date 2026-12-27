@@ -191,7 +191,8 @@ describe("the plan", () => {
       expect(first({ step: "two" })).toMatchObject({ how: { id: "two-in-one" }, spec: { type: "lookahead", step: "two" }, title: "8 F2Ls two pairs at a time" });
       expect(first({ step: "beat" }).spec).toEqual({ type: "lookahead" });
       expect(first({ step: "beat" })).toEqual(first({}));
-      expect(first({ step: "find" }).goal).toMatch(/in 6 of 8$/);
+      expect(first({ step: "find" }).goal).toBe("No stop inside a pair and no turns for nothing, in 6 of 8");
+      expect(first({ step: "find", show: true }).goal).toBe("The next pair found, and no stop inside this one, in 6 of 8");
       // looking is free while finding is new: the solves are slow and ask for no wait
       const after = (step: "find" | "two" | "beat") => makePlan({ ...input(rs, { minutes: 15 }), step }).blocks[1];
       for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "8 slow solves", goal: "No stop inside a pair, in 5 of 8", why: "While a pair goes in, look for the next corner.", spec: { mark: "f2l_inside" } });
