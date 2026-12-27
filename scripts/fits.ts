@@ -14,8 +14,9 @@ import { done, p, rows } from "./fits/drive";
 import { exercisePhases } from "./fits/exercises";
 import { pagePhases } from "./fits/pages";
 import { solvePhases } from "./fits/solve";
+import { switchPhases } from "./fits/switch";
 
-const all: Record<string, () => Promise<void>> = { ...solvePhases, ...exercisePhases, ...pagePhases };
+const all: Record<string, () => Promise<void>> = { ...solvePhases, ...exercisePhases, ...pagePhases, ...switchPhases };
 const value = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const only = value("only")?.split(",");
 let failed = 0;

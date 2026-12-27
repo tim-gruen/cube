@@ -34,9 +34,10 @@ import { useTurnArrows } from "../../hooks/useTurnArrows";
 import { createRetryGesture } from "../../logic/crossTraining/retryGesture";
 import { type FollowCase, type FollowState, followAgain, followPlanned, followStart, followTurn, followView, knownWay } from "../../logic/followCube";
 import { type SolutionStep, chunkAt, chunksOf } from "../../logic/stepPlayer";
-import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
+import { HoldLabel } from "../crossTraining/HoldLabel";
+import { sideName } from "../practice/NextButton";
 import { OverlayModal } from "../OverlayModal";
 import { HELD_CAMERA } from "./StepPlayer";
 import { TokenChunks } from "./TokenChunks";
@@ -63,8 +64,6 @@ export interface FollowOnCubeProps {
   next?: { what: string | null; go: () => void };
 }
 
-const COLOUR: Record<string, { name: string; css: string }> = Object.fromEntries(BOTTOM_COLOURS.map(([face, name, css]) => [face, { name: name.toLowerCase(), css }]));
-
 /** Between the last turn and the next one of several: time to see that it is done. */
 const NEXT_MS = 1200;
 
@@ -75,15 +74,6 @@ const findWay = async (from: State, to: State) => {
   const solver = cubecoreSolver();
   return (await solver.solveBetween(from, to)) ?? solver.solveBetween(from, to, { maxLength: 25 });
 };
-
-function Swatch({ face }: { face: string }) {
-  return (
-    <span className="whitespace-nowrap font-semibold text-gray-100">
-      <span className="mr-1.5 inline-block size-4 rounded-[3px] align-[-2px] ring-1 ring-black/40" style={{ background: COLOUR[face].css }} />
-      {COLOUR[face].name}
-    </span>
-  );
-}
 
 export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose, mask = null, camera = HELD_CAMERA, turnsSinceCase, onTurned, about, next }: FollowOnCubeProps) {
   const cube = useSmartCubeConnection();
@@ -234,10 +224,11 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
       className="w-[min(97vw,72rem)] h-full sm:h-auto"
       bodyClassName="overflow-y-auto px-5 pb-5"
       header={
-        <p className="text-[18px] leading-snug text-gray-300">
-          {about?.count && <span className="mr-5 tabular-nums text-gray-400">{about.count}</span>}
-          Hold <Swatch face={frame.face.U} /> on top, <Swatch face={frame.face.F} /> in front
-        </p>
+        <div className="flex flex-wrap items-center gap-x-5 text-[18px] leading-snug">
+          {about?.count && <span className="tabular-nums text-gray-400">{about.count}</span>}
+          {/* every solve was held its own way: another front stops here too, before the first turn */}
+          <HoldLabel key={frame.id} frame={frame} />
+        </div>
       }
     >
       <div role="dialog" aria-modal="true" aria-label="Follow on my cube" data-follow-phase={state.phase} className="grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
@@ -277,7 +268,7 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
           )}
           {next && session && (
             <p className="text-[15px] leading-snug text-gray-400">
-              Turn the {COLOUR[bottom].name} side four times {next.what ? `to go on to ${next.what}` : "to close this"}.
+              Turn the {sideName(bottom)} side four times {next.what ? `to go on to ${next.what}` : "to close this"}.
             </p>
           )}
           {session ? (

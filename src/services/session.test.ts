@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, isHeld, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
+import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, justBegun, isHeld, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { deleteSolve, saveSolve } from "./solveStore";
 import type { SolveRecord } from "../types/solve";
@@ -60,7 +60,10 @@ test("one start: warm-up first, then the drill, and the solves, without a questi
   expect(opened.at(-1)).toMatchObject({ type: "act-open-trainer", detail: { type: "cross", level: 5, block: { id: "x" } } });
   for (let i = 0; i < 20; i++) await tryCross(i % 3 > 0);
   const m = sessionMoment()!;
-  expect(m).toMatchObject({ kind: "round", text: "Now 15 timed solves.", think: "The cue of the plan." });
+  expect(m).toMatchObject({ kind: "round", block: "y", last: "x", text: "Now 15 timed solves.", think: "The cue of the plan." });
+  // of a round too: what counts is news until its first try
+  expect(justBegun({ id: "y", done: 0 })).toBe(true);
+  expect(justBegun({ id: "y", done: 1 })).toBe(false);
   // a reload here loses nothing but the screen
   reloadCoach();
   resetSession();

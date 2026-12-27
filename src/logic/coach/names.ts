@@ -19,6 +19,15 @@ export function exerciseName(b: Pick<StoredBlock, "skill">): string {
   if (/^(drill|learn|fix|turns):/.test(skill)) return "One algorithm";
   return "Seeing the last layer";
 }
+/** What it is practised on: one picture each, the same wherever the exercise is named (components/practice/KindSymbol). */
+export type ExerciseKind = "cross" | "pairs" | "last-layer" | "algorithm" | "turning" | "solve";
+export function exerciseKind({ skill }: Pick<StoredBlock, "skill">): ExerciseKind {
+  if (isSolves(skill) || skill === "clean") return "solve";
+  if (skill === "cross" || skill.startsWith("first-") || skill === "two-pairs") return "cross";
+  if (skill === "lookahead" || skill.startsWith("slots:") || skill === "f2l-cases") return "pairs";
+  if (skill.startsWith("turns:")) return "turning";
+  return /^(drill|learn|fix):/.test(skill) ? "algorithm" : "last-layer";
+}
 /** For the middle of a sentence. */
 export const midSentence = (name: string) => name[0].toLowerCase() + name.slice(1);
 /** Of several blocks, each name once. */

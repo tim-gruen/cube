@@ -32,7 +32,7 @@ import { lostTurn } from "../logic/lostTurn";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
 import { parseMove } from "../logic/moveParser";
 import { sessionMethodsForInput } from "../logic/inputMethod";
-import { useSmartCube } from "../hooks/useSmartCube";
+import { useSmartCube, useSmartCubeConnection } from "../hooks/useSmartCube";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { gripRecorder } from "../services/gyroOrientation";
 import { useOrientationTrack } from "../hooks/useOrientationTrack";
@@ -43,7 +43,7 @@ import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
 import { useSolveScramble } from "../hooks/useSolveScramble";
-import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
+import { IDENTITY_FRAME, applyMoves, solvedState } from "@wodzik/cubecore/core";
 import { scrambleTo } from "../logic/scrambleTo";
 import { useMethodProgress } from "../hooks/useMethodProgress";
 import { ConnectionPanel } from "../components/ConnectionPanel";
@@ -59,6 +59,8 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
+import { gripChoice, setGripChoice, solveHold } from "../services/holdColour";
+import { gripMatters, holdText, scrambleFrame } from "../logic/crossTraining/grip";
 import { useOpened } from "../hooks/usePractising";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { SessionLine, useBlockDone } from "../components/practice/SessionLine";
@@ -66,7 +68,7 @@ import { useGoalLevel } from "../hooks/useGoalLevel";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
 import { focusSolvesChanged, forgetFocusSolve, recordFocusSolve } from "../services/focusSet";
-import { type Calm, calmNow as calmAt, useCalm } from "../services/session";
+import { type Calm, calmNow as calmAt, justBegun, useCalm } from "../services/session";
 import { blockSpec, currentBlock, onCoachPlanChange } from "../services/coachPlan";
 import { loadSolveSession, saveSolveSession, sessionForCoach } from "../services/lastView";
 import { addSolveInsights, primeInsights, setBackfillPaused, stopBackfill } from "../hooks/useSolveInsights";
@@ -248,7 +250,13 @@ function SolvePageInner({
   onSessionsChanged,
 }: SolvePageInnerProps) {
   const { state, submitCubeMove, startInspection, setTarget, confirmManualSetup } = useSession();
-  const { cubeRef, flatCubeRef, view } = useCubeViewRefs();
+  // Scrambled in the hold it is solved in, as in every exercise: the cube is never turned over between two of them.
+  // Chosen otherwise (Options), without a smart cube, or typed in: white on top, as scrambles are written.
+  const [grip, setGrip] = useState(gripChoice);
+  const [custom, setCustom] = useState(false);
+  const smart = useSmartCubeConnection()?.session ?? null;
+  const hold = useMemo(() => (smart && !custom ? scrambleFrame(grip, solveHold()) : IDENTITY_FRAME), [smart, custom, grip]);
+  const { cubeRef, flatCubeRef, view } = useCubeViewRefs(hold);
   const viewPrefs = useCaseViewPrefs(false, "solve");
   const { generate, use: armScramble, rearm, isScrambled, settle, begun, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
 
@@ -337,6 +345,7 @@ function SolvePageInner({
   const startNextAttempt = useCallback(() => {
     // Another scramble instead of a pasted one: a normal solve again.
     isCustomScrambleRef.current = false;
+    setCustom(false);
     if (session.startingStage === "scratch") {
       void generate();
     } else {
@@ -427,6 +436,14 @@ function SolvePageInner({
   useEffect(() => {
     view.setState(targetStart ?? solvedState());
   }, [targetStart, view]);
+  // The flat one is drawn as held: again when the hold is another one.
+  const drawnIn = useRef(hold);
+  useEffect(() => {
+    if (drawnIn.current === hold) return;
+    drawnIn.current = hold;
+    view.setState(applyMoves(targetStart ?? solvedState(), state.moveLog.map((m) => m.move).join(" ")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold]);
 
   useEffect(() => {
     if (isPasteOpen) {
@@ -456,6 +473,7 @@ function SolvePageInner({
       return;
     }
     isCustomScrambleRef.current = true;
+    setCustom(true);
     void armScramble(tokens.join(" "));
     setIsPasteOpen(false);
     setPasteInput("");
@@ -480,6 +498,12 @@ function SolvePageInner({
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
   const block = useOpened();
   const blockDone = useBlockDone(block);
+  // another set of solves on the same page (the timed ones after the slow ones): it begins without a result
+  const shownBlock = useRef(block);
+  useEffect(() => {
+    if (block && shownBlock.current && shownBlock.current !== block) setSummaryRecord(null);
+    shownBlock.current = block;
+  }, [block]);
 
   // The finished solve stays up until the next one is begun: the first turn
   // of its scramble, or a start by spacebar / timer. (`phase` guards the
@@ -711,6 +735,8 @@ function SolvePageInner({
   );
 
   const scratch = session.startingStage === "scratch";
+  // scrambled another way than solved: after every solve the cube goes back over
+  const turnsBack = hold.id !== solveHold().id && holdingLastResult && !state.moveLog.length;
   // how many cubes stand beside each other
   const twice = viewPrefs.backView === "side-by-side" ? 2 : 1;
   const side = cubeSide(twice + (viewPrefs.flatView ? 1 : 0));
@@ -783,6 +809,19 @@ function SolvePageInner({
                       Use my own scramble
                     </OptionButton>
                   )}
+                  {cube.session && gripMatters(solveHold()) && (
+                    <OptionButton
+                      hint={grip === "solve" ? "As in competition. You turn it over before you solve." : "As you solve. You never turn it over."}
+                      onClick={() => {
+                        const other = grip === "solve" ? "standard" : "solve";
+                        setGripChoice(other);
+                        setGrip(other);
+                        close();
+                      }}
+                    >
+                      Scramble with {holdText(scrambleFrame(grip === "solve" ? "standard" : "solve", solveHold())).toLowerCase()}
+                    </OptionButton>
+                  )}
                   {!cube.session && (
                     <OptionButton
                       onClick={() => {
@@ -803,7 +842,7 @@ function SolvePageInner({
         )}
 
         <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className={block ? SETUP : "min-h-20"}>
-          {block && cube.session && <HoldLabel frame={IDENTITY_FRAME} title={holdingLastResult && !blockDone ? "Next scramble" : undefined} known={!!todaysBlock(block)?.done} />}
+          {block && cube.session && <HoldLabel key={block} frame={hold} title={holdingLastResult && !blockDone ? "Next scramble" : undefined} turn={turnsBack} known={!justBegun(todaysBlock(block) ?? { id: block, done: 0 })} />}
           {isPasteOpen ? (
             <form
               onSubmit={(e) => {
@@ -855,12 +894,14 @@ function SolvePageInner({
                   <button onClick={startNextAttempt} aria-label="Another scramble" title="Another scramble" className="grid size-10 place-items-center rounded-lg hover:bg-white/[0.06] hover:text-white">
                     <RefreshCw size={16} aria-hidden />
                   </button>
+                  {cube.session && <HoldLabel frame={hold} turn={turnsBack} small />}
                 </div>
               )}
               {/* the row reads from the left, like everything else on the page */}
               <div data-now="scramble" className={SCRAMBLE}>
                 <MoveSequenceDisplay
                   moves={targetTokens}
+                  displayFrame={hold}
                   progress={progress}
                   tracking={selectTracking(state)}
                   arrowTarget={() => cubeRef.current?.arrowTarget()}
@@ -892,6 +933,7 @@ function SolvePageInner({
                 <div data-now="cube" className="shrink-0" style={{ height: side, width: `calc(${side} * ${twice})` }}>
                   <CubeVisualisation
                     ref={cubeRef}
+                    orientation={hold}
                     followGyro
                     background="none"
                     controlPanel="none"
@@ -955,6 +997,7 @@ function SolvePageInner({
         onUseScramble={(scramble) => {
           setAnalysisRecord(null);
           isCustomScrambleRef.current = true;
+          setCustom(true);
           void armScramble(scramble);
         }}
         moveTargets={sessions.filter((x) => x.id !== analysisRecord.sessionId).map((x) => ({ id: x.id, name: x.name }))}
