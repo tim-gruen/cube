@@ -30,7 +30,7 @@
 
 import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ListChecks, Play, SlidersHorizontal } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -41,8 +41,8 @@ import { type Part, type TurnTrace, isRealPart, partAround, partText, readTurns,
 import { slowTurn, toPractise } from "../logic/algDrill/slowTurn";
 import { whoseTurn } from "../logic/algDrill/compare";
 import { weakTurn } from "../logic/algDrill/weakTurn";
-import { createRetryGesture } from "../logic/crossTraining/retryGesture";
-import { BOTTOM_COLOURS, type Family, frameForBottom } from "../logic/trainerCatalog";
+import { GESTURE_TURNS, createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { type Family, frameForBottom } from "../logic/trainerCatalog";
 import type { Orientation } from "../types/cube";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { attemptsForSource } from "../logic/statistics";
@@ -55,6 +55,7 @@ import { blockSpec, blockTries, coachProgressChanged, drillBlockOf, drillPace } 
 import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
+import { leave } from "../services/session";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
 import { saveTrainerAttempt } from "../services/trainerStore";
 import { useSmartCube } from "../hooks/useSmartCube";
@@ -66,12 +67,12 @@ import { PaintedFor } from "../hooks/useCubeLook";
 import { useGyro } from "../hooks/useGyro";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { AlgPlaybackModal } from "../components/AlgPlaybackModal";
-import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
 import { SolveClock, StillClock } from "../components/crossTraining/Clocks";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { NoCube } from "../components/crossTraining/NoCube";
-import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
-import { BlockSteps } from "../components/practice/HowTo";
+import { QUIET, SELECT } from "../components/crossTraining/ui";
+import { NextButton } from "../components/practice/NextButton";
+import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
 import { HowItLooks } from "../components/algDrill/HowItLooks";
@@ -169,6 +170,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const { maskMoves, toggleMaskMoves } = useMaskMoves();
 
   // ─── what is practised ───
+
+  /** Opened for a block of the coach: nothing around the exercise is shown. */
+  const inBlock = request?.block ?? null;
 
   // Where you were when you last left this tab (validated against what exists now).
   const [restoredView] = useState(() => (backTo ? { group: backTo, subgroup: null } : loadGroupView(PRACTICE_VIEW_KEY)));
@@ -358,7 +362,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (setup) view.setSetupAlgorithm(setup, "");
     }
   };
-  /** Asked for with the cube, the bottom face four times: only the turns named, and back to the whole. */
+  /** The bottom four times does what the button says: at rest only the turns named, or back to the whole. */
   const asked = useRef({ gesture: createRetryGesture(), hold }).current;
   const changePart = () => {
     changeHold(asked.hold);
@@ -371,7 +375,13 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   /** One turn of the cube into the attempt. True: it was the last one. */
   const feed = (move: string, at: number): boolean => {
     if (asked.gesture.push(move, at)) {
-      changePart();
+      if (inBlock && blockDone) leave();
+      else if (turns.current.length < GESTURE_TURNS) changePart();
+      else {
+        // begun already: once more from the start
+        changeHold(asked.hold);
+        again();
+      }
       return true;
     }
     turns.current.push({ move, at });
@@ -410,7 +420,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   // ─── learning a case ───
 
-  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
+  const coachBlock = inBlock ?? (focusCase ? drillBlockOf(group, focusCase) : null);
   const blockDone = useBlockDone(coachBlock);
   const spec = coachBlock ? blockSpec(coachBlock) : null;
   const learn = spec?.type === "drill" && !blockDone ? spec.learn : undefined;
@@ -603,15 +613,18 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   const active = state.phase === "active";
   const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
-  const bottomName = BOTTOM_COLOURS.find(([f]) => f === holdWithin(hold, orientation).face.D)![1].toLowerCase();
+  const bottomSide = cube.connected ? holdWithin(hold, orientation).face.D : null;
   const partName = part && `turns ${turnNumber(fullTokens, part.from)} to ${turnNumber(fullTokens, part.to)}`;
-  // its time stays until the next first turn; with one case only when it is this one's
   // slowly, or learning it: a clock would only ask for hurry
   const noClock = !!learn || (pace !== null && (active ? pace === "slow" : pace === "fast"));
+  // its time stays until the next first turn; with one case only when it is this one's
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="algorithm-drill">
+    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
+      {inBlock ? (
+        <SessionLine block={inBlock} turning={active && !blockDone} bottom={bottomSide} />
+      ) : (
       <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
         <GroupSelect group={group} onPick={(g) => goTo(g, null)} />
         {groupMeta?.hasSubgroups && (
@@ -633,10 +646,11 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           </button>
         </div>
       </header>
+      )}
 
-      {coachBlock && (
+      {!inBlock && focusCase && (
         <div className={active ? "invisible" : ""}>
-          <BlockLine running={coachBlock} />
+          <GoOnLine block={drillBlockOf(group, focusCase)} />
         </div>
       )}
 
@@ -651,13 +665,15 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
-          <button className={`${QUIET} -mx-3`} onClick={() => {
+          {!inBlock && (
+            <button className={`${QUIET} -mx-3`} onClick={() => {
               setShowPlayback(true);
               setPeeked(round);
             }}>
-            <Play size={16} /> Show me how
-          </button>
-          {focusCase && !coachBlock && ticked > 0 && (
+              <Play size={16} /> Show me how
+            </button>
+          )}
+          {focusCase && !inBlock && ticked > 0 && (
             <button
               className={QUIET}
               onClick={() => {
@@ -678,7 +694,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             tracking={selectTracking(state)}
             arrowTarget={() => cubeRef.current?.arrowTarget()}
             onTooFarOff={again}
-            showMaskToggle={!learn || hidden}
+            showMaskToggle={learn ? hidden : !inBlock}
             maskMoves={masked}
             onToggleMask={learn ? () => setPeeked(hidden && peeked !== round ? round : null) : toggleMaskMoves}
             completeText=""
@@ -686,13 +702,13 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         </div>
         {cube.connected && (
           <div className={active ? "invisible" : ""}>
-            <HoldLabel frame={holdWithin(hold, orientation)} />
+            <HoldLabel frame={holdWithin(hold, orientation)} known={!!inBlock && !!last} />
           </div>
         )}
       </div>
 
       <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={state.phase}>
+        <div className={`min-w-0 ${inBlock ? "" : "lg:min-h-[27rem]"} flex flex-col gap-8`} data-testid="panel" data-phase={state.phase}>
           <div>
             {!cube.connected ? (
               <NoCube lost={null} virtual error={cube.error} onConnect={() => void cube.connect()} />
@@ -711,9 +727,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               </p>
             )}
             {active && (
-              <button className={`${QUIET} mt-3 -ml-3`} onClick={again}>
-                <RotateCcw size={16} /> Start again
-              </button>
+              <div className="mt-6">
+                <NextButton label="Again" onClick={again} bottom={inBlock && blockDone ? null : bottomSide} />
+              </div>
             )}
           </div>
           {learn && !active && cube.connected && (
@@ -734,22 +750,19 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               <p className="text-[22px] max-w-[40ch] text-pretty text-gray-200">
                 {part.clean === 0 ? `${PART_TIMES} times without a wrong turn, then the whole algorithm.` : `${part.clean} of ${PART_TIMES} without a wrong turn. Then the whole algorithm.`}
               </p>
-              <button
-                className={SECONDARY}
+              <NextButton
+                label="The whole algorithm now"
                 onClick={() => {
                   moveBuffer.clear();
                   setPart(null);
                 }}
-              >
-                The whole algorithm now
-              </button>
-              {cube.connected && <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>}
+                bottom={bottomSide}
+              />
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
-              {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              {!learn && (!pace || offer) && <DrillResults key={variant.id} average={!pace} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} withCube={cube.connected ? bottomName : undefined} />}
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
+              {!learn && <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} bottom={bottomSide ?? undefined} />}
+              {(!inBlock || learn === "new") && (group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
               {(group === "oll" || group === "pll") && !coachBlock && currentCase.algList.length > 1 && (
                 <CompareChooser
                   key={`${currentCase.name}|${variant.id}`}
@@ -767,6 +780,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           )}
         </div>
         <DrillCube
+          only={!!inBlock}
           cubeRef={cubeRef}
           flatCubeRef={flatCubeRef}
           viewPrefs={viewPrefs}

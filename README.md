@@ -15,7 +15,7 @@ No backend, no accounts — everything is stored locally in your browser.
 |---|---|
 | **Solve** | Timed speedsolves: random-state scrambles (one is always ready), live scramble tracking with wrong-move repair and turn arrows, automatic start / stop, CFOP / Roux / LBL stage detection, a per-stage recognition / execution breakdown with a 3D replay — the **case** each stage started from (F2L pair, OLL, PLL, CMLL), one click from its algorithms, and your cross against the optimal one — one click from practising that exact cross. Sessions, statistics, share links. |
 | **More → Algorithms** | Algorithm sets (F2L, OLL, PLL, CMLL, COLL, ZBLL, VLS, … and your own): execute cases on the cube, times per algorithm, learning status. Built-in sets are fixed — add your own algorithms to their cases, pick the default, hide cases you don't use, or duplicate a set as your own (fully editable). |
-| **Cross** and **More → Other steps** | Step trainers with **known-optimal scrambles** (below), scrambled on your cube or shown on the screen only (*Options*; the time to your first turn is measured). |
+| **Cross** and **More → Steps** | Step trainers with **known-optimal scrambles** (below), scrambled on your cube or shown on the screen only (*Options*; the time to your first turn is measured). |
 | **More → Blindfolded** | Old Pochmann blindfolded: letter schemes (Speffz, ruwix), memo from the cube, execution followed letter by letter, letters read aloud. |
 | **More → Time attack** | Every case of a set in one timed run. |
 | **More → Versus** | Two smart cubes, one scramble, 3-2-1 and race. |
@@ -35,7 +35,7 @@ solution from where you are now) and the optimal solutions afterwards.
 
 | Family | Steps | Optimal lengths |
 |---|---|---|
-| **Cross+** | Cross · Cross + first pair · Cross + two pairs · XCross · XXCross · Pair | 1–8 · 1–8 (the cross) · 1–8 (the cross) · 2–10 · 3–10 · 1–9 |
+| **Cross** (XXCross and Pair: Steps, F2L) | Cross · Cross + first pair · Cross + two pairs · XCross · XXCross · Pair | 1–8 · 1–8 (the cross) · 1–8 (the cross) · 2–10 · 3–10 · 1–9 |
 | **F2L** | Slots (random F2L, the other slots solved or free) | — |
 | **LL** | OLL · PLL (by case group, random AUF) | — |
 | **Roux** | FS · FB · FB+DR · SS · SB last slot · CMLL · EOLR · LSE | 2–6 · 3–8 · 2–7 · 3–10 · 2–9 · — · 3–10 · 3–12 |

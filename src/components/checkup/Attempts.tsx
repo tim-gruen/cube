@@ -365,7 +365,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       <div className={`mt-auto flex flex-col gap-1 ${turning && !stuck ? "invisible" : ""}`}>
         {/* while scrambling the four turns would only be turns too many */}
         <p className={`${stuck ? "text-[22px] text-white" : "text-[15px] text-gray-400"} ${phase === "scramble" ? "invisible" : ""}`}>
-          {next.task === "ll" ? `You do not know the case? Turn the ${bottom} face four times to go on.` : next.task === "cross" ? `Cannot finish it? Turn the ${bottom} face four times to go on.` : `Something went wrong? Turn the ${bottom} face four times and do it again.`}
+          {next.task === "ll" ? `You do not know the case? Turn the ${bottom} side four times to go on.` : next.task === "cross" ? `Cannot finish it? Turn the ${bottom} side four times to go on.` : `Something went wrong? Turn the ${bottom} side four times and do it again.`}
         </p>
         <button className={`${QUIET} -ml-3 self-start font-normal`} onClick={onStop}>
           Stop here and go on later

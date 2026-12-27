@@ -42,9 +42,9 @@ import type { TrainerType } from "../types/trainer";
 export type Family = "cross" | "f2l" | "ll" | "roux" | "zz";
 
 export const FAMILIES: { id: Family; label: string }[] = [
-  { id: "cross", label: "Cross+" },
+  { id: "cross", label: "Cross" },
   { id: "f2l", label: "F2L" },
-  { id: "ll", label: "LL" },
+  { id: "ll", label: "Last layer" },
   { id: "roux", label: "Roux" },
   { id: "zz", label: "ZZ" },
 ];

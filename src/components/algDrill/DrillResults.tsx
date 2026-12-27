@@ -14,7 +14,7 @@ import { type SlowTurn, saysWrong, toPractise } from "../../logic/algDrill/slowT
 import type { WeakTurn } from "../../logic/algDrill/weakTurn";
 import { SolveLine } from "../SolveLine";
 import { StatsChart } from "../StatsChart";
-import { SECONDARY } from "../crossTraining/ui";
+import { NextButton } from "../practice/NextButton";
 
 /** The average is of this many tries, and compared with as many before. */
 const LAST = 12;
@@ -129,8 +129,6 @@ function Slow({ slow, alg }: Pick<Props, "alg"> & { slow: SlowTurn }) {
 }
 
 interface Props {
-  /** False where slow tries on purpose are among them. */
-  average?: boolean;
   /** The drill's tries, oldest first. */
   times: readonly AlgorithmAttempt[];
   alg: string;
@@ -141,29 +139,36 @@ interface Props {
   /** Tries out of solves are among those the weak turn was found in. */
   withSolves: boolean;
   onPart: (part: Part, at: number) => void;
-  /** A cube is there: the face that does the same as the button, turned four times. */
-  withCube?: string;
+  /** The face four turns of which do what the button says; none: no cube. */
+  bottom?: string;
+  /** In a block of the coach: only the turn it breaks or is slow at. */
+  bare?: boolean;
 }
 
-export function DrillResults({ times, alg, weak, slow, withSolves, onPart, withCube, average = true }: Props) {
+export function DrillResults({ times, alg, weak, slow, withSolves, onPart, bottom, bare = false }: Props) {
   const [chart, setChart] = useState(false);
   const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
   if (!times.length && weak?.state !== "slip" && weak?.state !== "stall" && slow.state !== "slow") return null;
-  const offer = toPractise(tokensOf(alg), weak, slow);
+  const tokens = tokensOf(alg);
+  const offer = toPractise(tokens, weak, slow);
+  const button = offer && <NextButton label="Practise only these turns" onClick={() => onPart(offer.part, offer.at)} bottom={bottom ?? null} />;
+  if (bare) {
+    if (!offer) return null;
+    const n = turnNumber(tokens, offer.at);
+    return (
+      <div className="flex flex-col items-start gap-4" data-testid="results">
+        <p className="text-[22px] leading-snug text-gray-100">{weak?.state === "slip" ? `Turn ${n} is where it goes wrong.` : weak?.state === "stall" && weak.at === offer.at ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[offer.at]}.`}</p>
+        {button}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6" data-testid="results">
-      {average && <Average times={times} />}
+      <Average times={times} />
       <div className="flex flex-col items-start gap-3 empty:hidden">
         {weak && (saysWrong(weak, slow) ? <Weak weak={weak} alg={alg} withSolves={withSolves} /> : <Slow slow={slow} alg={alg} />)}
-        {offer && (
-          <>
-            <button className={SECONDARY} onClick={() => onPart(offer.part, offer.at)}>
-              Practise only these turns
-            </button>
-            {withCube && <p className="text-[15px] text-gray-400">With the cube: turn the {withCube} face four times the same way.</p>}
-          </>
-        )}
+        {button}
       </div>
       {times.length > 1 && <details onToggle={(e) => setChart(e.currentTarget.open)}>
         <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">

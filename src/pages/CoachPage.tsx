@@ -13,6 +13,7 @@ import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { FindingList, besides } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
+import { RotationQuestion } from "../components/coach/RotationQuestion";
 import { Today, WhyAndHow, aboutToday } from "../components/coach/Today";
 import { LookTogether } from "../components/example/Look";
 import { useCoach } from "../hooks/useCoach";
@@ -112,6 +113,7 @@ export default function CoachPage() {
           </p>
         )
       )}
+      {c.gap && !c.reading && <RotationQuestion />}
       {c.gap && !c.reading && c.plan && (
         <>
           {drill && c.usable >= MIN_SOLVES && sessionState(c.plan) === "new" && <CheckupLine practised={c.practised} proven={c.proven.size > 0} />}

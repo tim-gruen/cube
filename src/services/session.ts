@@ -48,6 +48,7 @@ import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { stop as putSetAway } from "./focusSet";
+import { setOpened } from "./practising";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
 import { lookaheadSettings, stepAfterSet } from "./lookahead";
@@ -280,6 +281,7 @@ export function end(): void {
 }
 export function leave(): void {
   putSetAway();
+  setOpened(null);
   openTab("coach");
   show(null);
 }
