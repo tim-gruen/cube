@@ -4,7 +4,8 @@
  * from half a metre with the cube in both hands, so there is nothing else on
  * it. One gesture everywhere: the bottom four times does what the big button
  * says, so the button's text is the only explanation. Any other side does the
- * same, except where the question has a no.
+ * same, except where there is a second way: no to the question, past the
+ * opening straight to the exercise.
  *
  * One question in all, before the first session: whether to talk (services/voice).
  *
@@ -24,7 +25,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyn
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { isRound, keepRest, roundTurn } from "../../logic/coach/roundTurn";
 import { frameForBottom } from "../../logic/trainerCatalog";
-import { type Moment, answerVoice, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
+import { type Moment, answerVoice, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment, skipLesson } from "../../services/session";
 import { bottomColour } from "../../services/holdColour";
 import { solveTitle } from "../../logic/example/words";
 import { GoThrough } from "../example/Look";
@@ -69,7 +70,12 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   const go = () => (m.kind === "voice" ? answerVoice(true) : m.kind === "lesson" ? setLooking(true) : goOn());
 
   const act = useRef<(face: string) => void>(() => {});
-  act.current = (face) => (m.kind === "voice" && face !== frameForBottom(bottomColour("cross")).face.D ? answerVoice(false) : go());
+  act.current = (face) => {
+    const other = face !== frameForBottom(bottomColour("cross")).face.D;
+    if (m.kind === "voice" && other) answerVoice(false);
+    else if (m.kind === "lesson" && other) skipLesson();
+    else go();
+  };
   useEffect(() => {
     if (!capture) return;
     const round = roundTurn(performance.now());
@@ -96,10 +102,10 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   const onKey = (e: KeyboardEvent) => {
     e.nativeEvent.stopPropagation();
     if (e.key !== "Escape") return;
-    if (m.kind === "lesson") goOn();
+    if (m.kind === "lesson") skipLesson();
     else leave();
   };
-  const hint = !connected ? "" : m.kind === "voice" ? "Bottom four times is yes, any other side four times is no." : "Bottom four times does the same.";
+  const hint = !connected ? "" : m.kind === "voice" ? "Bottom four times is yes, any other side four times is no." : m.kind === "lesson" ? "Bottom four times goes through them, any other side four times goes straight to the exercise." : "Bottom four times does the same.";
   return (
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
@@ -154,7 +160,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
                 ) : (
                   <>
                     {m.kind === "lesson" && (
-                      <button className={QUIET} onClick={goOn}>
+                      <button className={QUIET} onClick={skipLesson}>
                         Straight to the exercise
                       </button>
                     )}

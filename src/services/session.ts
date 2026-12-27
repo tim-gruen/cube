@@ -44,7 +44,7 @@ import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
+import { changePlan, changedElsewhere, isAway, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, stepAway, storedPlans, todaysPlan, wasRead } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
 import { onPractising, opened, setOpened } from "./practising";
@@ -121,6 +121,7 @@ export function answerVoice(yes: boolean): void {
 }
 async function start(): Promise<void> {
   asks++;
+  reading = null;
   const plan = todaysPlan();
   if (!plan) return;
   // before there is anything to go by the plan is solves alone, and needs no warm-up
@@ -148,6 +149,7 @@ async function start(): Promise<void> {
   await open(b);
 }
 async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Promise<void> {
+  reading = null;
   // a finished set still on show belongs to the block before
   putSetAway();
   if (todaysPlan()?.session?.on !== b.id)
@@ -191,8 +193,8 @@ const lessonHeld = (b: StoredBlock) =>
 
 /** As a lesson begins. Afterwards, or skipped, what comes next as always. */
 function showLesson(p: StoredPlan, b: StoredBlock, { moments, good }: Lesson, reached: string): void {
+  // held only once it was gone through or passed over: a reload in the middle of it brings it again
   show({ kind: "lesson", better: better(p) || (good ? `One of your newest solves went well: ${good.title.replace(/^This F2L/, "its F2L")} ${good.text}` : ""), why: whyOf(b), title: `${moments.length === 2 ? "Two" : "Three"} of your newest solves show it.`, moments });
-  lessonHeld(b);
   forgetLesson();
   if (reached) say(reached, "ready", true);
   say(`${moments.length === 2 ? "Two" : "Three"} of your newest solves show today's subject.`, undefined, true);
@@ -237,7 +239,9 @@ export function goOn(): void {
   if (moment?.kind === "lesson") {
     const p = todaysPlan();
     const b = p && next(p);
-    return b ? comesNext(p, b, "") : leave();
+    if (!b) return leave();
+    lessonHeld(b);
+    return comesNext(p, b, "");
   }
   if (moment?.kind !== "next") return leave();
   hush();
@@ -252,6 +256,17 @@ function allRows(p: StoredPlan): CoachRow[] {
   const from = p.session!.startedAt;
   return [...coachSolves().filter((s) => s.endedAt >= from).flatMap((s) => rowOfSolve(s) ?? []), ...coachSnapshot().all.filter((r) => r.at < from)];
 }
+/** The opening is passed over: straight to the exercise, whose page says itself what to do. */
+export function skipLesson(): void {
+  const p = todaysPlan();
+  const b = p && next(p);
+  if (moment?.kind !== "lesson" || !b) return;
+  lessonHeld(b);
+  hush();
+  // it could not be opened: the full moment has a button to try again
+  open(b).catch(() => comesNext(p, b, ""));
+}
+
 /** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
 function numbersNow(p: StoredPlan): string {
   const drill = drillOf(p);
@@ -292,7 +307,9 @@ export function end(): void {
 export function leave(): void {
   // an opening still being looked for does not come up over the plan
   asks++;
+  reading = null;
   hush();
+  stepAway();
   putSetAway();
   setOpened(null);
   openTab("coach");
@@ -323,20 +340,37 @@ const onCalm = (fn: () => void) => {
 };
 export const useCalm = (): Calm => useSyncExternalStore(onCalm, calmNow);
 
-/** Blocks known to be done, of which day: only one that has just become done is news. */
-let known: { day: string; done: Set<string> } | null = null;
+/** A finished block whose last try was missed: its page says why, and is left only when that has been read. */
+let reading: string | null = null;
+/** The timer has nothing to go on with by the cube, a few turns in a row have nothing to read, and an F2L case is turned right before it counts. */
+const explains = (b: StoredBlock) => !["solves", "turns", "f2l-cases"].includes(b.spec.type);
+/** What a page's button says and does when its block is done. */
+export const afterWords = (): string => (reading ? "Go on" : "Back to the plan");
+export function afterBlock(): void {
+  const p = todaysPlan();
+  const b = p?.blocks.find((x) => x.id === reading);
+  reading = null;
+  if (p && b) finished(p, b);
+  else leave();
+}
+
+/** Blocks known to be done, of which day: only one that has just become done is news. `passed`: of each block. */
+let known: { day: string; done: Set<string>; passed: Map<string, number> } | null = null;
 const doneIn = (p: StoredPlan) => new Set(p.blocks.filter(isDone).map((b) => b.id));
 function look(): void {
   const p = todaysPlan();
   if (!p) return void (known = null);
   const done = doneIn(p);
   const was = known;
-  known = { day: p.day, done };
+  known = { day: p.day, done, passed: new Map(p.blocks.map((b) => [b.id, b.passed])) };
   // Practised in another tab: that one leads on. Two would both speak and open the next block, and what is said here is out of date.
   if (changedElsewhere()) return void (moment && show(null));
   if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
+  // stopped, or still at the last try of a block
+  if (isAway(p) || reading) return;
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
+  if (b && explains(b) && !wasRead() && b.passed === was.passed.get(b.id)) return void (reading = b.id);
   if (b) return finished(p, b);
   // the share of this round is done: the other one's turn, but only from the one whose turn it was
   const pair = roundsOf(p);
@@ -357,6 +391,7 @@ if (typeof window !== "undefined") queueMicrotask(look);
 /** For the tests: what a reload does. */
 export function resetSession(): void {
   asks++;
+  reading = null;
   moment = null;
   known = null;
   look();

@@ -244,6 +244,8 @@ export interface StoredPlan {
   own?: true;
   /** The Solve page has offered the session: once a day is enough. */
   offered?: true;
+  /** When its practice was left ("Stop") and gone on with, epoch ms; without `to`: it still is. Solves of that time are the user's own and count for no block. */
+  away?: { from: number; to?: number }[];
   session?: StoredSession;
   blocks: StoredBlock[];
 }

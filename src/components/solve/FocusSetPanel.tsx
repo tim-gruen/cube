@@ -39,7 +39,7 @@ import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
+import { changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, stepAway, todaysPlan } from "../../services/coachPlan";
 import { onSubject, subjectNow } from "../../services/coachSubject";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
@@ -77,13 +77,18 @@ function Dots({ set }: { set: FocusSet }) {
 }
 
 function Running({ set }: { set: FocusSet }) {
+  const giveUp = () => {
+    // the solves after it are not the block's either
+    if (set.block) stepAway();
+    stop();
+  };
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
       <p className="text-[22px] font-semibold text-white">{set.title}</p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Dots set={set} />
         <span className="text-[18px] text-gray-300 tabular-nums">{progressWords(set)}</span>
-        <button onClick={stop} className={QUIET}>
+        <button onClick={giveUp} className={QUIET}>
           Stop
         </button>
       </div>
