@@ -28,10 +28,10 @@ import { bottomColour } from "../../services/holdColour";
 import { saveTrainerAttempt } from "../../services/trainerStore";
 import { algorithmFor, useTurning } from "../../services/turning";
 import { useSmartCube } from "../../hooks/useSmartCube";
-import { BlockLine } from "../crossTraining/BlockLine";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
 import { QUIET, SELECT } from "../crossTraining/ui";
+import { SessionLine } from "../practice/SessionLine";
 import type { Rhythm } from "../../logic/turning/line";
 import { RhythmLine } from "./RhythmLine";
 import { TurnPicture } from "./TurnPicture";
@@ -219,6 +219,9 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 pt-4 pb-16 sm:px-8" data-testid="turn-drill" data-part={over ? "done" : part} data-reps={reps.length}>
+      {block ? (
+        <SessionLine block={block} noCue />
+      ) : (
       <header className="flex flex-wrap items-center gap-2">
         <select aria-label="Turns" className={SELECT} value={text} onChange={(e) => pick(e.target.value)}>
           {options.map((o) => (
@@ -232,7 +235,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
           Whole algorithms
         </button>
       </header>
-      {block && <BlockLine running={block} />}
+      )}
 
       <div className="mt-6 grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
         <div className="flex min-w-0 flex-col gap-6">

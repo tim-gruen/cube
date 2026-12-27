@@ -22,7 +22,8 @@ import { stageGroupShades } from "./stageGroups";
 import { StillClock } from "./crossTraining/Clocks";
 import { Way, useCoached } from "./crossTraining/CoachedWay";
 import { Habits } from "./crossTraining/Habits";
-import { PRIMARY, QUIET, SECONDARY } from "./crossTraining/ui";
+import { QUIET, SECONDARY } from "./crossTraining/ui";
+import { NextButton } from "./practice/NextButton";
 import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/trainer";
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
@@ -54,11 +55,15 @@ interface TrainerSummaryProps {
   /** Per-collapsed-move distance verdicts — empty while still computing. */
   analysis: CrossMoveAnalysis[];
   optimalSolutions: string[];
-  /** Its button is the page's main one (without a cube, connecting comes first; after a coach's block, the way back to the plan). */
+  /** Its button is the page's main one (without a cube, connecting comes first). */
   main: boolean;
   onRetry?: () => void;
-  /** How to do the same with the cube. */
-  retryHint?: string;
+  /** The side four turns of which do what the button says; null: not now. */
+  bottom: string | null;
+  /** Its button is shown (not after the last one of a block, whose way back is the button then). */
+  button?: boolean;
+  /** In a block of the coach: the result, one sentence, one button, and a way only where it opens by itself. */
+  bare?: boolean;
   onReplay?: (solution?: string, moveIndex?: number) => void;
   /** Look at the coach's solutions. */
   onCoached?: (solutions: CoachedSolution[]) => void;
@@ -83,7 +88,7 @@ interface TrainerSummaryProps {
   onSaid?: (text: string) => void;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, retryHint, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, bottom, button = true, bare = false, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   // Given up: then a way is what is wanted.
   const [chosen, setShowWay] = useState<boolean | null>(null);
@@ -179,27 +184,22 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         )}
       </div>
 
-      {(onRetry || way) && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
-          {repeats && onOther ? (
-            <button onClick={onOther} className={`${SECONDARY} h-12! px-6!`}>
-              Another one instead
-            </button>
-          ) : onRetry && (
-            <button onClick={onRetry} className={main && !coach ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
-              Try this case again
-            </button>
-          )}
-          {(repeats || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
-          {a.follow?.place && !v.passed && onWatch && (
-            <button onClick={onWatch} className={`${SECONDARY} h-12! px-6!`}>
-              Watch where it went
-            </button>
-          )}
-          {way && !a.isDNF && (
-            <button onClick={() => setShowWay(!showWay)} aria-expanded={showWay} className={`${SECONDARY} h-12! px-6!`}>
-              {showWay ? `Hide the ${wayName}` : `Show ${wayName === "better way" ? "a" : "an"} ${wayName}`}
-            </button>
+      {((button && onRetry) || way) && (
+        <div className="flex flex-col items-start gap-4" data-testid="actions">
+          {button && onRetry && <NextButton label={repeats && onOther ? "Next" : "Again"} onClick={repeats && onOther ? onOther : onRetry} bottom={bottom} main={main} />}
+          {!bare && ((a.follow?.place && !v.passed && onWatch) || (way && !a.isDNF)) && (
+            <div className="-ml-3 flex flex-wrap items-center gap-x-1">
+              {a.follow?.place && !v.passed && onWatch && (
+                <button onClick={onWatch} className={QUIET}>
+                  Watch where it went
+                </button>
+              )}
+              {way && !a.isDNF && (
+                <button onClick={() => setShowWay(!showWay)} aria-expanded={showWay} className={QUIET}>
+                  {showWay ? `Hide the ${wayName}` : `Show ${wayName === "better way" ? "a" : "an"} ${wayName}`}
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -225,7 +225,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
               </>
             )
           )}
-          {follow && (
+          {follow && !bare && (
             <button onClick={() => follow(way.tokens, way.frame, way.steps)} className={`${SECONDARY} mt-3`}>
               Follow the {wayName} on my cube
             </button>
@@ -238,8 +238,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         </p>
       )}
 
-      {habits.length > 0 && <Habits habits={habits} />}
+      {!bare && habits.length > 0 && <Habits habits={habits} />}
 
+      {!bare && (
       <div>
         <button className={`${QUIET} -ml-3`} aria-expanded={details} onClick={() => setDetails(!details)}>
           {details ? "Hide details" : "Details"}
@@ -305,6 +306,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

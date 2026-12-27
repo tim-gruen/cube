@@ -49,6 +49,7 @@ import { cueFor, howOf } from "../logic/practice/howTo";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import { stop as putSetAway } from "./focusSet";
+import { setOpened } from "./practising";
 import { openTab } from "./tabNav";
 import { getTrainerAttempts } from "./trainerStore";
 import { hush, say } from "./voice";
@@ -251,6 +252,7 @@ export function end(said = ""): void {
 }
 export function leave(): void {
   putSetAway();
+  setOpened(null);
   openTab("coach");
   show(null);
 }

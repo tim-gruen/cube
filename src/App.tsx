@@ -1,10 +1,12 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { type AnalyzeRequest, onOpenAnalyze } from "./services/analyzeNav";
 import { type DrillRequest, onOpenDrill } from "./services/drillNav";
+import { setOpened } from "./services/practising";
 import { onOpenTab } from "./services/tabNav";
 import { type TrainerRequest, onOpenTrainer } from "./services/trainerNav";
 import { SmartCubeProvider } from "./hooks/useSmartCube";
 import { CubeLookProvider } from "./hooks/useCubeLook";
+import { usePractising } from "./hooks/usePractising";
 import { useWakeLock } from "./hooks/useWakeLock";
 import { useSharedSolve } from "./hooks/useSharedSolve";
 import { type TrainerEntry, entryOf, setTrainerEntry } from "./services/trainerEntry";
@@ -67,6 +69,21 @@ const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead", "checkup"];
 /** Pages that are for turning a cube, and leave connecting it to the header. */
 const NEED_CUBE: readonly Tab[] = ["solve", "training", "attack", "bld", "debug"];
 
+/** The site's header; gone while a block of the coach is practised, whose own line has the way out (components/practice/SessionLine). */
+function Header({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
+  if (usePractising()) return null;
+  return (
+    <header className="sticky top-0 z-50 flex h-16 items-center gap-1 bg-gray-950/95 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
+      <AppLogo className="hidden size-10 shrink-0 md:block" />
+      {/* On a phone the pages scroll sideways. */}
+      <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
+        <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={onSelect} />
+      </div>
+      <HeaderEnd tab={tab} onSelect={onSelect} />
+    </header>
+  );
+}
+
 /** The header's right end. Its own component: what the app has to say depends on the cube, whose provider is in App. */
 function HeaderEnd({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
   const offer = useOffer();
@@ -107,6 +124,7 @@ export default function App() {
       // what it was last opened for is over
       setTrainerRequest(null);
     }
+    if (t === "training") setDrillRequest(null);
     setTab(t);
   };
   useEffect(() => onOpenTab((t) => openPage((t === "trainer" ? "cross" : t) as Tab)), []);
@@ -142,14 +160,14 @@ export default function App() {
     <SmartCubeProvider>
       <CubeLookProvider>
       <div className="app-bg min-h-screen flex flex-col">
-        <header className="sticky top-0 z-50 flex h-16 items-center gap-1 bg-gray-950/95 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
-          <AppLogo className="hidden size-10 shrink-0 md:block" />
-          {/* On a phone the pages scroll sideways. */}
-          <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
-            <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={openPage} />
-          </div>
-          <HeaderEnd tab={tab} onSelect={openPage} />
-        </header>
+        <Header
+          tab={tab}
+          onSelect={(t) => {
+            // chosen by hand: the page itself, not what the coach last opened there
+            setOpened(null);
+            openPage(t);
+          }}
+        />
         <CubeBar ownError={OWN_CONNECT.includes(tab)} />
         <PageBoundary page={tab}>
         <Suspense fallback={null}>

@@ -41,6 +41,7 @@ import { climbStep } from "./climbStep";
 import { lookaheadSettings, openLookahead } from "./lookahead";
 import { getSubgroupCases } from "./algGroupRegistry";
 import { openTab } from "./tabNav";
+import { setOpened } from "./practising";
 import { openTrainer } from "./trainerNav";
 import { getTrainerAttempts } from "./trainerStore";
 import { turningReport } from "./turning";
@@ -341,6 +342,7 @@ const CLEAN_PARTS = 10;
 /** Opens the place the block is practised in, set up for it. `again`: it is open already and its mark has changed. */
 export async function openBlock(block: StoredBlock, again = false): Promise<void> {
   const spec = block.spec;
+  setOpened(block.id);
   if (spec.type === "solves") {
     startBlockSet(block, todaysPlan()?.level ?? 12);
     return openTab("solve");

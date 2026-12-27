@@ -40,9 +40,12 @@
  * The big cube can show another position for a moment (`peek`): where the piece
  * was, or the place in a better way to look at. The next turn ends that.
  *
- * Four turns of the bottom face mean "this case, but help me": while planning
- * the first move and then a solution, while turning giving up, afterwards the
- * same case again (logic/crossTraining/retryGesture).
+ * Four turns of the bottom do what the page's button says (practice/NextButton):
+ * "Skip" while scrambling and while turning, "Help" while planning, "Again" or
+ * "Next" after a try (logic/crossTraining/retryGesture).
+ *
+ * In a block of the coach nothing is around it: no choices, no progress, only
+ * the block's line (practice/SessionLine) and the way out.
  *
  * A try is only judged with one fact. What there is to learn comes from many
  * (logic/crossTraining/habits): after every tenth, and on request.
@@ -52,7 +55,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import {
   type Frame,
   type Move,
@@ -80,7 +83,8 @@ import type { TrainerRequest } from "../services/trainerNav";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
-import { blockHow, coachProgressChanged } from "../services/coachPlan";
+import { blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
+import { leave } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
@@ -131,8 +135,8 @@ import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import type { SeenIdea } from "../logic/crossTraining/seen";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
-import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
-import { BlockSteps } from "../components/practice/HowTo";
+import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
+import { NextButton } from "../components/practice/NextButton";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
@@ -154,7 +158,7 @@ import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
-const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "knowsGesture", "repeat", "climbs"]);
+const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs"]);
 /** The last request opened: App keeps handing it over whenever this page is opened again. */
 let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
@@ -424,8 +428,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const lastTurnAt = useRef(-Infinity);
   const gesture = useMemo(createRetryGesture, []);
   const lastAttempt = useRef<TrainerAttempt | null>(null);
-  /** The gesture after an attempt: the same case again, or another one when that is coming anyway. */
-  const againRef = useRef<() => void>(() => {});
+  /** The gesture between two attempts: what the button there says. Set below, by what is on the page. */
+  const pressRef = useRef<() => void>(() => {});
   const repeating = useRef(false);
   const revealRef = useRef<() => void>(() => {});
   /** The gesture during a case, by the time of its last turn: handled below, once the turns are in the log. */
@@ -438,8 +442,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       if (turnTimes.current.length > 400) turnTimes.current.splice(0, 200);
       const again = gesture.push(move, timestamp);
       if (coveredRef.current) {
-        // Only the face of the retry gesture leaves the case covered.
-        if (again && lastAttempt.current) againRef.current();
+        // Only the face of the gesture leaves the case covered.
+        if (again) pressRef.current();
         else if (move[0] !== currentRef.current?.frame.face.D) revealRef.current();
         return;
       }
@@ -448,7 +452,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       if (!(currentRef.current?.virtual && (phaseRef.current === "done" || phaseRef.current === "idle"))) view.addMove(move);
       if (!again) return;
       if (phaseRef.current === "ready" || phaseRef.current === "active") setStuck(timestamp);
-      else if (lastAttempt.current) againRef.current();
+      else pressRef.current();
     },
     [submitCubeMove, view, gesture]
   );
@@ -471,9 +475,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** What the cube was needed for when it disconnected. */
   const [lost, setLost] = useState<Lost | null>(null);
 
-  // A case is there: from now on the gesture is about this one.
+  // A case is there, or its scramble: from now on the gesture is about this one.
   useEffect(() => {
-    if (state.phase === "ready" && !covered && currentRef.current) gesture.arm(currentRef.current.frame.face.D);
+    if ((state.phase === "ready" || state.phase === "setup") && currentRef.current) gesture.arm(currentRef.current.frame.face.D);
   }, [state.phase, covered, current, gesture]);
 
   // ─── the next case ───
@@ -767,8 +771,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setInfo(null);
     void startNextAttempt();
   };
-
-  againRef.current = () => (repeating.current ? newCase() : retryAttempt(lastAttempt.current!));
 
   // ─── done? ───
 
@@ -1125,7 +1127,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   useEffect(() => {
     const a = currentRef.current;
     if (stuck === null || !a || state.phase !== "active" || finished.current === a) return;
-    if (!settingsRef.current.knowsGesture) setSettings({ knowsGesture: true });
     // Turns that came in with the last of the four are in the log as well.
     const { turned, after } = aroundGesture(state.moveLog, stuck);
     if (turned.length) return planning || f2lMark ? recordGivenUp(a, turned) : newCase();
@@ -1133,6 +1134,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     // Started already: no more to help with.
     if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
     if (canHelp && helpShown.current < 2) void help(helpShown.current === 1);
+    else newCase();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck]);
 
@@ -1211,7 +1213,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const roux = shownDef.family === "roux";
   const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
   const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.id === "f2l" || current.def.stage(current.variant, current.slots) !== null);
-  const bottomName = BOTTOM_COLOURS.find(([f]) => f === solveFrame.face.D)![1].toLowerCase();
   const readyAt = virtual ? shownAt : Math.max(shownAt, state.phase === "ready" ? (state.moveLog.at(-1)?.timestamp ?? 0) : 0);
   // Quiet while turning; still there for a hand that wants it.
   const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
@@ -1236,11 +1237,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   const goal = current ? goalText(current.def, current.variant, current.slots) : "";
   // Help shows the way to the cross, its first move and then all of it; once that may be done there is none.
-  const helpButtons = canHelp && !revealed && !(active && pairs > 0) && (
-    <button className={`${QUIET} -ml-3`} disabled={helping} onClick={() => void help(!!hint)}>
-      {hint ? "Show all of it" : "Help"}
-    </button>
-  );
+  const helps = canHelp && !revealed && !(active && pairs > 0);
+  const helpLabel = hint ? "Show all of it" : "Help";
+  const inBlock = block?.block?.id ?? null;
+  /** Nothing about this block was tried yet: how to hold it is still news. */
+  const fresh = !inBlock || !todaysBlock(inBlock)?.done;
+  const bottomSide = connected ? solveFrame.face.D : null;
+  /** Scrambled the other way up, the side of the gesture is the top, and turning that round and round is a habit. */
+  const heard = hold.face.D === solveFrame.face.D;
+  const canRetry = !blockDone && !!summary?.attempt.caseState;
+  const press = blockDone ? leave : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
+  pressRef.current = () => press?.();
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
   const limit = planning ? planLimit(shownDef, settings) : 0;
@@ -1250,7 +1257,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   if (lesson)
     return (
       <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
-        <BlockLine running={block?.block?.id ?? null} trainer={def.id} />
+        {inBlock && <SessionLine block={inBlock} bottom={bottomSide} />}
         <div className="mt-6">
           <Lesson key={summary?.attempt.id} {...lesson} onEnd={endLesson} />
         </div>
@@ -1289,6 +1296,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         />
       )}
 
+      {!inBlock && (
       <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
         <select
           aria-label="What to practise"
@@ -1340,15 +1348,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           </button>
         </div>
       </header>
+      )}
 
-      {/* Its room stays, so that nothing moves when planning or turning begins. */}
-      <div className={active || (ready && planning && connected) ? "invisible" : ""}>
-        <BlockLine running={block?.block?.id ?? null} trainer={def.id} />
-      </div>
+      {inBlock ? (
+        <SessionLine block={inBlock} turning={active} looking={ready && planning && connected} bottom={bottomSide} />
+      ) : (
+        // Its room stays, so that nothing moves when planning or turning begins.
+        <div className={active || (ready && planning && connected) ? "invisible" : ""}>
+          <GoOnLine trainer={def.id} />
+        </div>
+      )}
 
       {/* How to hold it, and the next turn. */}
       <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
-        {connected && <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} />}
+        {connected && <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} known={!fresh} />}
         {!connected ? (
           <NoCube lost={lost} virtual={settings.virtual} error={cube.error} onConnect={() => void cube.connect()} />
         ) : genError ? (
@@ -1372,11 +1385,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               completeText=""
               loading={isGenerating}
               loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
-              extraControls={
-                <button className={`${QUIET} px-2.5!`} onClick={newCase} title="Another scramble" aria-label="Another scramble">
-                  <RefreshCw size={18} />
-                </button>
-              }
             />
           </div>
         ) : null}
@@ -1390,10 +1398,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
                 {!planning && <p className={`w-full mb-2 ${f2lMark?.mark === "moves" ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
                 {f2lMark?.mark === "moves" && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
-                {!planning && helpButtons}
-                <button className={`${QUIET} ${planning ? "-ml-3" : ""}`} onClick={giveUp}>
-                  Give up
-                </button>
+                <NextButton label="Skip" onClick={giveUp} bottom={bottomSide}>
+                  {!planning && helps && (
+                    <button className={QUIET} disabled={helping} onClick={() => void help(!!hint)}>
+                      {helpLabel}
+                    </button>
+                  )}
+                </NextButton>
               </div>
             </>
           ) : ready && !summary ? (
@@ -1412,23 +1423,29 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               ) : (
                 <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? ended(info) : goal}</p>
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-1">
-                {helpButtons}
-                {!connected && (
-                  <button className={QUIET} onClick={newCase}>
-                    Another case
-                  </button>
+              <div className="mt-6">
+                {connected && helps ? (
+                  <NextButton label={helpLabel} onClick={() => void help(!!hint)} bottom={bottomSide} disabled={helping}>
+                    <button className={QUIET} onClick={newCase}>
+                      Skip
+                    </button>
+                  </NextButton>
+                ) : (
+                  <NextButton label="Skip" onClick={newCase} bottom={bottomSide} />
                 )}
               </div>
             </>
           ) : (
             <>
               {covered && (
-                <div className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <p className="text-[22px] font-semibold">{current?.retry ? "Turn the top to see it again." : "Turn the top to see the next case."}</p>
-                  <button className={QUIET} onClick={() => revealRef.current()}>
-                    Show it
-                  </button>
+                <div className="mb-10">
+                  <NextButton label="Next" onClick={() => revealRef.current()} bottom={bottomSide} main={!!summary && !blockDone} top>
+                    {canRetry && (
+                      <button className={QUIET} onClick={summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)}>
+                        {summary!.repeats ? "Skip" : "Again"}
+                      </button>
+                    )}
+                  </NextButton>
                 </div>
               )}
               {summary && f2lResult ? (
@@ -1436,11 +1453,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   result={f2lResult}
                   fact={factText(summary.pairs ?? [], (block?.block && blockHow(block.block.id)?.id) ?? null)}
-                  main={connected && !blockDone}
+                  main={connected}
+                  bare={!!inBlock}
+                  bottom={bottomSide}
                   onPractise={worstPair && connected ? () => setLesson({ pair: worstPair, of: summary.pairs!.length, result: f2lResult }) : undefined}
+                  button={canRetry && !covered}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   onOther={summary.repeats ? newCase : undefined}
-                  retryHint={connected && (scrambling || covered) ? `Or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt }) : undefined}
                 />
               ) : summary ? (
@@ -1448,9 +1467,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   {...summary}
                   mark={settings.passMark}
-                  main={connected && !blockDone}
+                  main={connected}
+                  bare={!!inBlock}
+                  bottom={bottomSide}
+                  button={canRetry && !covered}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={connected && (scrambling || covered) ? `Or turn the ${bottomName} face four times` : undefined}
                   onOther={settings.repeat ? newCase : undefined}
                   onWatch={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt, mine: true }) : undefined}
                   onSaid={(text) => (said.current = { id: summary.attempt.id, text })}
@@ -1463,27 +1484,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                 !covered &&
                 (connected || info) && (
                   <>
-                    <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200">
+                    <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200 empty:hidden">
                       {info ? `${ended(info)} ` : ""}
-                      {connected && (planning ? `Do the scramble. Then plan ${pairs === 2 ? "the cross and your first pair, and find the second" : pairs ? "the cross and find your first pair" : follows(def.id) ? "the cross and follow the piece you are shown" : "all of it"} before you turn.${waits}` : "Do the scramble.")}
+                      {connected && !inBlock && (planning ? `Do the scramble. Then plan ${pairs === 2 ? "the cross and your first pair, and find the second" : pairs ? "the cross and find your first pair" : follows(def.id) ? "the cross and follow the piece you are shown" : "all of it"} before you turn.${waits}` : "Do the scramble.")}
                     </p>
-                    {connected && canHelp && !settings.knowsGesture && (
-                      <p className="mt-3 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
-                        Without the mouse: turn the {bottomName} face four times. {planning ? "While you plan it shows the first turn, once you have started it gives up." : `Before you start it shows the first turn, later it ${f2lMark ? "gives up" : "brings another case"}.`}
-                      </p>
-                    )}
+                    {connected && scrambling && <div className={inBlock && !info ? "" : "mt-6"}><NextButton label="Skip" onClick={newCase} bottom={heard ? bottomSide : null} /></div>}
                   </>
                 )
               )}
             </>
           )}
-          {/* on a phone the cube is below: once it is to be planned from, it comes first */}
-          {connected && !active && !summary && <BlockSteps block={block?.block?.id ?? null} className={`mt-8 ${ready && planning ? "hidden" : ready && !virtual ? "max-lg:hidden" : ""}`} />}
           {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
               {hint.front && `, with ${hint.front} in front`}
-              {connected && <span className="mt-1 block text-[15px] text-gray-400">Turning the {bottomName} face four times does the same as the button.</span>}
             </p>
           )}
           {(ready || active) && revealed && (
@@ -1521,6 +1535,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
       </div>
 
+      {!inBlock && (
       <div className={`mt-20 ${recede}`}>
         {AFTER_CROSS.includes(def.id) && <InSolves attempts={attempts} />}
         <TrainerProgress
@@ -1537,6 +1552,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           onDelete={deleteAttempt}
         />
       </div>
+      )}
     </div>
   );
 }

@@ -149,15 +149,34 @@ interface Props {
   /** Tries out of solves are among those the weak turn was found in. */
   withSolves: boolean;
   onPart: (part: Part, at: number) => void;
+  /** In a block of the coach: only the turn it breaks or is slow at. */
+  bare?: boolean;
 }
 
-export function DrillResults({ times, alg, weak, slow, withSolves, onPart }: Props) {
+export function DrillResults({ times, alg, weak, slow, withSolves, onPart, bare = false }: Props) {
   const [chart, setChart] = useState(false);
   const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
   if (!times.length && weak?.state !== "slip" && weak?.state !== "stall" && slow.state !== "slow") return null;
   // what goes wrong comes first; a stop is seen better in the line
   const wrong = weak?.state === "slip" || weak?.state === "spread" || (weak?.state === "stall" && slow.state !== "slow");
+  if (bare) {
+    const at = weak?.state === "slip" || weak?.state === "stall" ? weak.at : slow.state === "slow" ? slow.at : null;
+    if (weak === null || at === null) return null;
+    const tokens = tokensOf(alg);
+    const part = partAround(tokens, at);
+    const n = turnNumber(tokens, at);
+    return (
+      <div className="flex flex-col items-start gap-4" data-testid="results">
+        <p className="text-[22px] leading-snug text-gray-100">{weak.state === "slip" ? `Turn ${n} is where it goes wrong.` : weak.state === "stall" ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[at]}.`}</p>
+        {isRealPart(tokens, part) && (
+          <button className={SECONDARY} onClick={() => onPart(part, at)}>
+            Practise only these turns
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6" data-testid="results">
       <Average times={times} />

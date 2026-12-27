@@ -30,7 +30,7 @@
 
 import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ListChecks, Play, SlidersHorizontal } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -51,6 +51,8 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { coachProgressChanged, drillBlockOf } from "../services/coachPlan";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
+import { leave } from "../services/session";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
 import { saveTrainerAttempt } from "../services/trainerStore";
 import { useSmartCube } from "../hooks/useSmartCube";
@@ -62,12 +64,12 @@ import { PaintedFor } from "../hooks/useCubeLook";
 import { useGyro } from "../hooks/useGyro";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { AlgPlaybackModal } from "../components/AlgPlaybackModal";
-import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
 import { SolveClock, StillClock } from "../components/crossTraining/Clocks";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { NoCube } from "../components/crossTraining/NoCube";
 import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
-import { BlockSteps } from "../components/practice/HowTo";
+import { NextButton } from "../components/practice/NextButton";
+import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
 import { HowItLooks } from "../components/algDrill/HowItLooks";
@@ -164,6 +166,10 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const { maskMoves, toggleMaskMoves } = useMaskMoves();
 
   // ─── what is practised ───
+
+  /** Opened for a block of the coach: nothing around the exercise is shown. */
+  const inBlock = request?.block ?? null;
+  const blockDone = useBlockDone(inBlock);
 
   // Where you were when you last left this tab (validated against what exists now).
   const [restoredView] = useState(() => (backTo ? { group: backTo, subgroup: null } : loadGroupView(PRACTICE_VIEW_KEY)));
@@ -322,11 +328,15 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     onMove: (move, timestamp) => {
       // in the list the turns belong to it (its own "try it" listens for itself)
       if (choosingRef.current) return;
+      const asked = gesture.push(move, timestamp);
+      if (asked && blockDone) return leave();
       // an attempt has just ended and the next is not set up: kept for that one
       if (moveBuffer.capture(move, timestamp)) return;
+      if (asked) return again();
       feed(move, timestamp);
     },
   });
+  const [gesture] = useState(createRetryGesture);
   /**
    * Drawn turn by turn as the cube reports it when the gyroscope turns the
    * picture (the hands' own rotations then come from there); else written move
@@ -369,6 +379,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   useEffect(() => {
     turns.current = [];
+    gesture.arm(holdRef.current.face.D);
     if (choosing || !alg) return reset();
     arm();
     // Turns made while the attempt before was ending belong to this one. Those
@@ -494,9 +505,6 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partWanted, solveTraces, weak]);
 
-  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
-  const blockDone = useBlockDone(coachBlock);
-
   // ─── on screen ───
 
   if (choosing)
@@ -528,6 +536,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="algorithm-drill">
+      {inBlock ? (
+        <SessionLine block={inBlock} turning={active && !blockDone} bottom={cube.connected ? hold.face.D : null} />
+      ) : (
       <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
         <GroupSelect group={group} onPick={(g) => goTo(g, null)} />
         {groupMeta?.hasSubgroups && (
@@ -549,10 +560,11 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           </button>
         </div>
       </header>
+      )}
 
-      {coachBlock && (
+      {!inBlock && focusCase && (
         <div className={active ? "invisible" : ""}>
-          <BlockLine running={coachBlock} />
+          <GoOnLine block={drillBlockOf(group, focusCase)} />
         </div>
       )}
 
@@ -567,10 +579,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
-          <button className={`${QUIET} -mx-3`} onClick={() => setShowPlayback(true)}>
-            <Play size={16} /> Show me how
-          </button>
-          {focusCase && !coachBlock && ticked > 0 && (
+          {!inBlock && (
+            <button className={`${QUIET} -mx-3`} onClick={() => setShowPlayback(true)}>
+              <Play size={16} /> Show me how
+            </button>
+          )}
+          {focusCase && !inBlock && ticked > 0 && (
             <button
               className={QUIET}
               onClick={() => {
@@ -591,7 +605,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             tracking={selectTracking(state)}
             arrowTarget={() => cubeRef.current?.arrowTarget()}
             onTooFarOff={again}
-            showMaskToggle
+            showMaskToggle={!inBlock}
             maskMoves={maskMoves}
             onToggleMask={toggleMaskMoves}
             completeText=""
@@ -599,7 +613,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         </div>
         {cube.connected && (
           <div className={active ? "invisible" : ""}>
-            <HoldLabel frame={holdWithin(hold, orientation)} />
+            <HoldLabel frame={holdWithin(hold, orientation)} known={!!inBlock && !!last} />
           </div>
         )}
       </div>
@@ -622,9 +636,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               </p>
             )}
             {active && (
-              <button className={`${QUIET} mt-3 -ml-3`} onClick={again}>
-                <RotateCcw size={16} /> Start again
-              </button>
+              <div className="mt-6">
+                <NextButton label="Again" onClick={again} bottom={blockDone ? null : hold.face.D} />
+              </div>
             )}
           </div>
           {part ? (
@@ -644,9 +658,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
-              {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
+              <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
+              {!inBlock && (group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
             </div>
           )}
         </div>

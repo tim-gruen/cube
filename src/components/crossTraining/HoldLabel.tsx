@@ -51,13 +51,14 @@ export function HoldPicture({ frame, size = 40 }: { frame: Frame; size?: number 
   );
 }
 
-/** `turn`: the cube has to be turned over to get here. */
-export function HoldLabel({ frame, turn = false }: { frame: Frame; turn?: boolean }) {
+/** `turn`: the cube has to be turned over to get here. `known`: it was said before, so only what has to change is said (its room stays). */
+export function HoldLabel({ frame, turn = false, known = false }: { frame: Frame; turn?: boolean; known?: boolean }) {
   const held = useHeldTop();
   const { resetGyro } = useGyro();
   const wrong = held !== null && held !== frame.face.U;
   const now = wrong || (turn && held === null);
   const text = holdText(frame);
+  if (known && !now) return <div className="min-h-11" />;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-11" data-testid="hold">
       <HoldPicture frame={frame} />
