@@ -130,10 +130,12 @@ const some = (n: number, b: StoredBlock) => (isSolves(b.skill) ? `${n} timed ${n
 /** The other one's turn. */
 function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): void {
   const n = leftInRound(pair, b);
-  const think = thinkOf(b);
+  // made easier or harder at its last try: said now, when it is that one's turn again
+  const changed = b.changed?.done === b.done ? b.changed.said : "";
+  const think = changed || thinkOf(b);
   const text = `Now ${some(n, b)}.`;
   void open(b, { kind: "round", id: `${b.id}-${b.done}`, text, think }).then(
-    () => say(`${text}${isSolves(b.skill) && think ? ` ${think}` : ""}`, "ready", true),
+    () => say(`${text}${(changed || isSolves(b.skill)) && think ? ` ${think}` : ""}`, "ready", true),
     // it could not be opened: the full moment has a button to try again
     () => between(todaysPlan()!, pair[0].id === b.id ? pair[1] : pair[0])
   );

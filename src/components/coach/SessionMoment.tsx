@@ -112,7 +112,7 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     <div ref={box} role="dialog" aria-modal="true" aria-label="Today's session" tabIndex={-1} onKeyDown={(e) => e.nativeEvent.stopPropagation()} className="app-bg fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none">
       <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite">
         {m.kind === "end" ? (
-          <div className="flex max-w-[34ch] flex-col gap-5">
+          <div className="flex max-w-3xl flex-col gap-5">
             {m.said && <p className="text-[22px] leading-snug text-pretty text-gray-300">{m.said}</p>}
             {m.sentences.map((s, k) => (
               <p key={s} className={k === 0 ? "text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]" : "text-[22px] leading-snug text-pretty text-gray-200 sm:text-[28px]"}>
