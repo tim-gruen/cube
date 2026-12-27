@@ -14,7 +14,7 @@ Source ids (S1…) are listed in section 10.
 
 ## 0. What matters most
 
-1. **F2L pauses are the biggest lever, and cross *time* probably is not for this user.** The medians in `docs/solve-analysis/01-analysis-research.md` (only 18 solves) are cross 1.39, F2L 8.20, OLL 2.14, PLL 2.64. Against the typical 12 s solve in S1 (1.5 / 6.0 / 1.9 / 2.6), F2L holds about 2.2 s of the gap, OLL 0.2 s, and cross and PLL about nothing. Recheck with more solves before ranking training.
+1. **F2L pauses are the biggest lever, and cross *time* probably is not for this user.** The medians in `docs/solve-analysis/01-analysis-research.md` (only 18 solves) are cross 1.39, F2L 8.20, OLL 2.14, PLL 2.64. Against the typical 12 s solve in S1 (1.5 / 6.0 / 1.9 / 2.6), F2L holds about 2.2 s of the gap, OLL 0.2 s, and cross and PLL about nothing. Recheck with more solves before ranking training. *This is our reading of one user's times, not a finding of a study.* S3 does not say that pauses matter more than turning: from 15 to 12 s both are about half of the difference (section 1.2).
 2. So the cross trainer pays off mainly through what follows the cross: **planning it so well that pair 1 starts without a stop.**
 3. **Rank cross solutions by ease of turning, not by length.** If the solver may choose the front, 88 % of all crosses have an optimal solution without a B move, and 99 % have one within one extra move [A, computed].
 4. Practice science supports only modest rules (section 7). It gives no best session length, no best plan length and no exact success rate. Do not claim any.
@@ -48,7 +48,7 @@ How strong each one is:
 
 - **S1** is the best single reference and covers every level. The numbers come from a second sheet, titled "Brainstorm Reference Chart", in the spreadsheet behind the CubeSkills tool. They are a world champion's estimates, partly based on S2, not measurements. He treats deviations under **20 %** as not very significant. Adopt that tolerance.
 - **S2** averages "hundreds of solves" by sub-10 solvers. Using the same proportions at 15 s is its author's assumption.
-- **S3** has measured pauses, but only 69 solves by 16 solvers. The band averages here are my own calculation from its published raw data.
+- **S3** has measured pauses, but only in 43 of its 69 solves, by 11 of its 16 solvers. The band averages here are my own calculation from its published raw data. What it can say is in section 1.2.
 
 ### 1.2 Moves, turning speed, pauses (S3 raw data, my averages)
 
@@ -63,10 +63,49 @@ Pause columns rest on only 6–12 solves per row. F2L pauses include the stop af
 
 - Other move counts: median 59–62 for 8–10 s solves (S5). Zemdegs averaged 58 with slices counted as one move (S6). Practical range: **55–62 at 10 s, 57–67 at 12 s, 60–72 at 15 s.**
 - Speed needed is plain arithmetic: 60 moves in 15 / 12 / 10 / 8 s = 4.0 / 5.0 / 6.0 / 7.5 TPS overall, pauses included.
-- S3 found pause share strongly tied to solve time (r = 0.72), and **no link between F2L move count and solve time** (r = 0.05). Coaches still recommend efficiency (S7, S8). Honest reading: fix pauses first. Move count matters where one case is clearly wasteful.
+- S3 found **no link between F2L move count and solve time** (r = 0.05) [measured]. Coaches still recommend efficiency (S7, S8) [opinion]. Move count matters where one case is clearly wasteful [our guess].
 - **Recognition against execution.** I found no public benchmark for OLL and PLL separately at these levels. Known: LL pauses together, as above. Execution only, for solves around 8 s (S5): OLL 1.13 s, PLL 1.44 s. Splitting S3's pauses roughly evenly over OLL and PLL gives the recognition targets in section 8 [P].
 
 **Do not compare our idle seconds with S3.** S3 counts video frames with no layer moving. We count time above 300 ms between turn timestamps, which gives smaller numbers. Compare the user with their own history, and use the *ratios*: from 15 to 12 s, F2L pauses fall by about 20 %; from 15 to 10 s, by about half.
+
+#### What S3 really says about pauses, regrips and turning
+
+Read in full, with its raw data, on 27 December 2026. This replaces "fix pauses first", which stood here with S3 as its source.
+
+**What was done** [measured]. 69 solves from 16 YouTube videos, one solver each, 3 to 5 solves a video, looked at frame by frame at 30 frames a second. How the videos were chosen is not said. A **pause** is any time in which no layer moves, however short. A **regrip** is a thumb that moves to another side of the cube; every cube rotation counts as two. Other fingers, and a hand that only shifts, were not counted. The survey of 1,385 people in the same paper has nothing on pauses or regrips.
+
+| Against solve time | r in the paper | Our check: solvers drawn again, 95 % | Solves up to 20 s only | Faster and slower solves of the same person |
+|---|---|---|---|---|
+| Pause share | 0.72 (43 solves) | 0.32 to 0.86 | 0.51 | 0.43 |
+| Regrips | 0.75 (69) | 0.64 to 0.85 | 0.76 | 0.53 |
+| Turns per second, pauses included | −0.84 or −0.85 (69) | −0.91 to −0.73 | −0.80 | −0.53 |
+| Rotations | 0.48 (69) | 0.22 to 0.70 | 0.59 | 0.31 |
+
+The paper has **no partial correlations**, and its p-values treat solves of one person as independent, which they are not. Ours, on the 43 solves with pauses: regrips with the pause share held equal 0.60 (0.32 to 0.83); pause share with regrips held equal 0.49 (0.10 to 0.69). Up to 20 s: 0.77 and 0.19 (−0.16 to 0.52). So a regrip count is not just another word for pausing. It is not shown to be a cause either: whoever hesitates or takes a worse pair also regrips more.
+
+**15 to 12 s: pauses or turning?** [measured, our calculation; different people in each row]
+
+| Solves | n | Pauses | Turning | Regrips | Turns |
+|---|---|---|---|---|---|
+| 14 to 18 s (mean 16.2) | 14 solves, 5 people | 6.6 s | 9.6 s | 22 | 70 |
+| 11 to 14 s (mean 12.7) | 10 solves, 6 people | 4.9 s | 7.8 s | 16 | 66 |
+| 9 to 11 s (mean 9.8) | 9 solves, 4 people | 3.1 s | 6.7 s | 9 | 61 |
+
+- First step: pauses −1.7 s (0.6 to 3.0), turning −1.8 s (0.4 to 3.0). **About equal; which is larger cannot be said.** With slightly other limits the larger one changes. Our third critique said "turning fell more than pausing": withdrawn.
+- Second step: pauses −1.8 s (1.0 to 2.6), turning −1.1 s (0.4 to 2.0). Pauses may be ahead.
+- Over all solves up to 20 s, one second less is 0.52 s of pauses (0.37 to 0.67) and 0.48 s of turning. Inside one person's own solves: 0.58 and 0.42.
+- "Turning" here is everything that is not a pause: fewer turns, faster turns, better overlap.
+
+**For one person going from 15 to 12 s it can say:** solvers at 12 s pause less *and* turn for less time, by about the same amount, and move their thumbs less. **It cannot say:** what they practised, what came first, what a regrip costs in seconds, or that taking regrips away makes anybody faster. Nobody was followed over time.
+
+| Statement | Basis |
+|---|---|
+| Pauses and turning time are both lower at 12 s than at 15 s | measured, few people |
+| Regrips go with solve time at least as clearly as pause share does | measured, few people |
+| "Above 15 s, reduce regrips and rotations, and pauses" | opinion of the authors, drawn from the correlations |
+| "From 20 to 10 s about 6.2 s come from less pausing" | the authors' calculation between different people |
+| F2L is where most improvement is; look ahead first | expert opinion (Zemdegs, quoted in S3; S7) |
+| F2L pauses first for this user | our guess, from this user's own times against S1 |
 
 ### 1.3 Where the time goes
 
@@ -75,11 +114,13 @@ Pause columns rest on only 6–12 solves per row. F2L pauses include the stop af
 | 15 → 12 (S1) | −0.5 | **−1.5** | −0.4 | −0.6 |
 | 12 → 10 (S1) | −0.3 | **−1.0** | −0.25 | −0.45 |
 
-F2L is half of each step. In S3, about 0.7 of the 1.0 s F2L gain (15 → 12) and 1.2 of the 1.6 s gain (12 → 10) is fewer pauses. These compare different people, not one person improving.
+F2L is half of each step. In S3, about 0.7 of the 1.0 s F2L gain (15 → 12) and 1.2 of the 1.6 s gain (12 → 10) is fewer pauses [measured, our calculation]. That is F2L alone; over the whole solve, pauses and turning share the first step about equally (section 1.2). These compare different people, not one person improving.
 
 ## 2. Training that pays most
 
 ### 2.1 Order
+
+This order is our guess, from S1's stage times and what coaches advise. No study compared orders. S3 gives no reason to leave turning and regrips until 12 s: at 15 s they differ as much as pauses do.
 
 | | 15 → 12 | 12 → 10 |
 |---|---|---|
@@ -314,7 +355,7 @@ Compared with the current level table in `docs/solve-analysis/01-analysis-resear
 |---|---|---|
 | S1 | Feliks Zemdegs, [CFOP Solve Splits Tool](https://www.cubeskills.com/blog/cfop-solve-splits-tool); numbers from sheet 2 of the [linked spreadsheet](https://docs.google.com/spreadsheets/d/1jI56qznJAdqdTXqN9MyuQilijZNi7AIyLQpLjzbLqeA/copy) | C, expert estimate |
 | S2 | "speedpicker", [CFOP training that yields systematic progress](https://www.speedsolving.com/threads/a-method-of-cfop-speedcubing-training-that-yields-systematic-progress.39406/) (2012) | C |
-| S3 | Boyce & Storm, [What separates the fastest solvers from the rest?](https://emerginginvestigators.org/articles/21-189/pdf) (2022), [raw data](https://github.com/KeplerBoyce/speedcubing-analysis) | B, 69 solves, student journal |
+| S3 | Boyce & Storm, [What separates the fastest solvers from the rest?](https://emerginginvestigators.org/articles/21-189/pdf) (2022), [raw data](https://github.com/KeplerBoyce/speedcubing-analysis). Read in full | B, 69 solves of 16 people, pauses in 43 solves of 11, student journal |
 | S4 | [Collecting data to see how speedcubers improve](https://www.speedsolving.com/threads/collecting-data-to-see-how-speedcubers-improve-with-cfop.67049/) | D, single self-reports |
 | S5 | Basilio Noris, [Learning from the Pros](https://basilio.dev/cubing/recons), [full PDF](https://basilio.dev/cubing/recons/ReconStats-v0.pdf) (2021), 4,718 reconstructions, median 8.16 s | B, large but picked for good solves |
 | S6 | Zemdegs, [What are the limits?](https://www.cubeskills.com/blog/what-are-the-limits) | C |
