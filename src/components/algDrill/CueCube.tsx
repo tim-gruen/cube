@@ -69,9 +69,15 @@ export function CueCube({ kind, view, frame, marked, centres = false, className 
 /** The colour on top, for the words of a cue. */
 export const topColour = (frame: Frame) => BOTTOM_COLOURS.find(([f]) => f === frame.face.U)![1].toLowerCase();
 
-const SIDES = /\b(in|out)side\b/;
-/** What the two words mean, where a cue uses them. */
-export const InsideMeans = ({ says }: { says: Cue["says"] }) => (says.some((s) => SIDES.test(s.text)) ? <p className="text-[15px] text-gray-400">Inside is the corner between the two sides.</p> : null);
+const WORDS: readonly [word: RegExp, means: string][] = [
+  [/^Checkerboard/, "Checkerboard: two colours in turn."],
+  [/bookends/i, "Bookends: the far left and the far right sticker have the same colour."],
+];
+/** What the words mean that not everybody knows, where a cue uses them. */
+export function WordsMean({ says }: { says: Cue["says"] }) {
+  const means = WORDS.filter(([word]) => says.some((s) => word.test(s.text))).map(([, m]) => m);
+  return means.length ? <p className="text-[15px] text-gray-400">{means.join(" ")}</p> : null;
+}
 
 /** The statements as sentences. */
 export function CueSays({ says, className = "" }: { says: Cue["says"]; className?: string }) {
@@ -92,7 +98,7 @@ export function CaseCues({ kind, name, frame }: { kind: LastLayer; name: string;
   if (!sides.length) return null;
   return (
     <div className="flex flex-col gap-4 pt-2">
-      <InsideMeans says={sides.flatMap((s) => s.cue.says)} />
+      <WordsMean says={sides.flatMap((s) => s.cue.says)} />
       <ul className="grid gap-x-10 gap-y-6 sm:grid-cols-2" data-testid="case-cues" aria-label={`${name} from each side`}>
         {sides.map((s, i) => (
           <li key={`${id}${i}`} className="grid grid-cols-[6rem_1fr] items-start gap-4">

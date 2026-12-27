@@ -504,14 +504,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                 <p className="text-[22px] max-w-[36ch] text-pretty text-gray-200">
                   {phase === "scramble" ? "Do the scramble. Then " : ""}
                   {flow
-                    ? `${phase === "scramble" ? "l" : "L"}ook at the last pair as long as you like. Say what the edges on top will be when it is in: none, line, corner or all. Then the pair and the OLL without a stop.`
+                    ? `${phase === "scramble" ? "l" : "L"}ook at the last pair as long as you like. Say what the edges on top will be when it is in: dot, line, L or cross. Then the pair and the OLL without a stop.`
                     : lastTurn
                     ? `${phase === "scramble" ? "b" : "B"}ring the PLL into its starting position and say its last turn. Then start.`
                     : `${phase === "scramble" ? "s" : "S"}ay which one it is, then do its algorithm.`}
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{flow ? "The next one. Say the edges first: none, line, corner or all." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
+                <p className="text-[22px] text-gray-200">{flow ? "The next one. Say the edges first: dot, line, L or cross." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
               )}
             </>
           )}

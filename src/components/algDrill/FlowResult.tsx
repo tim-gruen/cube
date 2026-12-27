@@ -13,7 +13,7 @@ import { QUIET } from "../crossTraining/ui";
 import { CueCube } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const EDGES: Record<EdgeShape, string> = { none: "none", line: "a line", corner: "a corner", all: "all" };
+const EDGES: Record<EdgeShape, string> = { none: "a dot, no edge", line: "a line", corner: "an L", all: "a cross" };
 
 interface Props {
   t: FlowTry;

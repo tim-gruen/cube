@@ -10,7 +10,7 @@ The site knew when a case was seen late and sent the user to repeat it. A coach 
 
 | Moment | What to do | Exercise | Entry | Source |
 |---|---|---|---|---|
-| Last pair into the OLL | Say what the edges on top will be: none, line, corner or all | "From the last pair into the OLL" | `oll-before` | Zemdegs, lookahead framework [C] |
+| Last pair into the OLL | Say what the edges on top will be: dot, line, L or cross | "From the last pair into the OLL" | `oll-before` | Zemdegs, lookahead framework [C] |
 | PLL | From two sides, without turning the cube: corners first, then equal stickers | "See it from two sides" | `pll-see` | Strong, 2-side guide [C]; Cubefreak, tips [C] |
 | OLL | Edges, then corners, then the side stickers | the same, for OLL | `oll-see` | order is a rule of thumb; which stickers tell is computed [A] |
 | Last turn | One sticker, before the first turn of the PLL | "Say the last turn" | `auf-last` | McNeill, the last turn [C]; sticker computed [A] |
@@ -27,7 +27,7 @@ On the cube model, for all cases and all four positions of the top:
 
 - PLL: 284 pictures of front and right, colours included; 71 when only the pattern matters. No two cases share one, so two sides are always enough.
 - OLL: 215 pictures of top, front and right, none shared. The top alone leaves up to 6 cases open.
-- Every cue shown is checked to hold for its case from that side and for no other case. This is a test, `logic/recognition/cues.test.ts`. A cue is the shortest set of statements we found, not necessarily the one a strong cuber uses.
+- Every cue shown is checked to hold for its case from that side and for no other case. This is a test, `logic/recognition/cues.test.ts`. The words are those of two-side guides (bar, headlights, bookends, checkerboard, opposite and adjacent colours), a side described as a whole. A cue is the smallest set of such statements, the most telling first: one or two for 65 of the 71 PLL pictures, and for six of them (G and T) also "All four colours".
 - Last turn: all 21 default PLLs have a marked sticker in view. The table in 06 §4 comes out the same. It is computed for the algorithm and the starting side the user really used. Without a sticker of its side's colour, the shift is computed and included in the rule.
 
 ## How a weakness leads here

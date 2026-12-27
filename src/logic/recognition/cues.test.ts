@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyMoves, frameFor, invert, solvedState, toFaceTurns, toFaceletString, unreframe } from "@wodzik/cubecore/core";
+import { FRAMES, applyMoves, frameFor, invert, solvedState, toFaceTurns, toFaceletString, unreframe } from "@wodzik/cubecore/core";
 import { OLL_CASES, PLL_CASES, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { type Cue, notThe, recognise, sidesOf, viewOf } from "./cues";
 
@@ -8,59 +8,94 @@ import { type Cue, notThe, recognise, sidesOf, viewOf } from "./cues";
  * stickers: a cue is not right because the code that made it says so.
  */
 const OPP: Record<string, string> = { F: "B", B: "F", R: "L", L: "R" };
-function isTrue(text: string, facelets: string): boolean {
-  const front = [...facelets.slice(18, 21)];
-  const right = [...facelets.slice(9, 12)];
-  // outside, edge, inside
-  const F = front;
-  const R = [right[2], right[1], right[0]];
-  const side = /in front|front$/.test(text) ? F : R;
-  const other = side === F ? R : F;
-  const [o, e, i] = side;
-  const diff = new Set(side).size === 3;
-  const all = new Set([...F, ...R]).size;
+function isTrue(text: string, facelets: string, top = "yellow"): boolean {
+  // the row of six as one sees it, from left to right
+  const row = facelets.slice(18, 21) + facelets.slice(9, 12);
+  const colours = new Set(row).size;
   const up = (k: number) => facelets[k] === "U";
-  if (/^A bar of three/.test(text)) return o === e && e === i;
-  if (/^Headlights/.test(text)) return o === i && o !== e && (/with the opposite/.test(text) ? OPP[e] === o : /not the opposite/.test(text) ? OPP[e] !== o : true);
-  if (/^A block of two/.test(text)) {
-    const [mate, rest] = /on the inside/.test(text) ? [i, o] : [o, i];
-    return e === mate && rest !== e && (/does not have the opposite/.test(text) ? OPP[rest] !== e : /has the opposite/.test(text) ? OPP[rest] === e : true);
+  const edges = [1, 3, 5, 7].filter(up).join();
+  const corners = [0, 2, 6, 8].filter(up).join();
+  const Top = top[0].toUpperCase() + top.slice(1);
+
+  const side = /^(Front|Right side|Both sides): (.*)$/.exec(text);
+  if (side) {
+    const sides = { Front: [0], "Right side": [3], "Both sides": [0, 3] }[side[1]]!;
+    return sides.every((from) => {
+      const [l, m, r] = row.slice(from, from + 3);
+      const beside = (a: string, b: string, word: string) => (word === "opposite" ? OPP[a] === b : word === "adjacent" && a !== b && OPP[a] !== b);
+      const [what, more] = side[2].split(", ");
+      const [cl, cr] = from === 0 ? [up(18), up(20)] : [up(9), up(11)];
+      switch (what) {
+        case "3-bar":
+          return row.slice(from, from + 3) === l.repeat(3);
+        case "headlights":
+          return l === r && l !== m && (!more || beside(m, l, more.replace(" colour between", "")));
+        case "2-bar on the left":
+          return l === m && m !== r && (!more || beside(r, m, more.replace(" colour beside it", "")));
+        case "2-bar on the right":
+          return m === r && l !== m && (!more || beside(l, m, more.replace(" colour beside it", "")));
+        case "no two equal":
+          if (more && !["corners opposite", "left two opposite", "right two opposite"].includes(more)) break;
+          return l !== m && m !== r && l !== r && (!more || (more.startsWith("corners") ? OPP[l] === r : more.startsWith("left") ? OPP[l] === m : OPP[m] === r));
+        case `${top} headlights`:
+          return cl && cr;
+        case `no ${top} corner`:
+          return !cl && !cr;
+        case `${top} on the left corner`:
+          return cl && !cr;
+        case `${top} on the right corner`:
+          return cr && !cl;
+      }
+      throw new Error(`not understood: ${text}`);
+    });
   }
-  if (/^Three different/.test(text)) return diff;
-  if (/^The two corners/.test(text)) return OPP[o] === i;
-  const edge = /^The edge .* has the (opposite )?colour of the (.*)$/.exec(text);
-  if (edge) return edge[1] ? OPP[e] === (edge[2] === "outside corner" ? o : i) : e === other[/outside/.test(edge[2]) ? 0 : 2];
-  if (/^The two outside corners show the same/.test(text)) return F[0] === R[0];
-  if (/^The two outside corners show opposite/.test(text)) return OPP[F[0]] === R[0];
-  if (/^The two edges have opposite/.test(text)) return OPP[F[1]] === R[1];
-  if (/^The two edges do not/.test(text)) return OPP[F[1]] !== R[1];
-  if (/^Only two colours/.test(text)) return all === 2;
-  if (/^Only three colours/.test(text)) return all === 3;
-  if (/^All four colours/.test(text)) return all === 4;
-  // OLL
-  const [back, left, rightEdge, near] = [1, 3, 5, 7].map(up);
-  const edges = [back, left, rightEdge, near].filter(Boolean).length;
-  if (text === "No yellow edge on top") return edges === 0;
-  if (text === "All four edges on top are yellow") return edges === 4;
-  if (/line towards you/.test(text)) return edges === 2 && back && near;
-  if (/line from left/.test(text)) return edges === 2 && left && rightEdge;
-  const pair = /^Two yellow edges on top, (at the back|in front) and on the (left|right)$/.exec(text);
-  if (pair) return edges === 2 && (pair[1] === "in front" ? near : back) && (pair[2] === "left" ? left : rightEdge);
-  const corners = /^Corners on top in yellow: (.*)$/.exec(text)?.[1];
-  if (corners) {
-    const places = { "back left": 0, "back right": 2, "front left": 6, "front right": 8 };
-    const at = Object.entries(places).flatMap(([name, k]) => (up(k) ? [name] : []));
-    if (corners === "none") return at.length === 0;
-    if (corners === "all") return at.length === 4;
-    if (corners.startsWith("one, ")) return at.length === 1 && at[0] === corners.slice(5);
-    const word = /^two, (?:both (?:at the |on the |in )(\w+)|(.*) and (.*))$/.exec(corners)!;
-    return at.length === 2 && (word[1] ? at.every((x) => x.split(" ").includes(word[1])) : at.includes(word[2]) && at.includes(word[3]));
+  const turns = (from: number, to: number) => {
+    for (let i = from; i <= to; i++) if (row[i] !== row[from + ((i - from) % 2)] || (i > from && row[i] === row[i - 1])) return false;
+    return true;
+  };
+  const board = /^Checkerboard: (.*)$/.exec(text)?.[1];
+  if (board) {
+    const [from, to] = { "the four on the left": [0, 3], "the four in the middle": [1, 4], "the four on the right": [2, 5], "five, all but the far right one": [0, 4], "five, all but the far left one": [1, 5], "all six": [0, 5] }[board] ?? [-1, -1];
+    // no longer than it says
+    if (from >= 0) return turns(from, to) && !(from > 0 && turns(from - 1, to)) && !(to < 5 && turns(from, to + 1));
+    if (board === "only three, round the corner") return (turns(1, 3) || turns(2, 4)) && ![0, 1, 2].some((i) => turns(i, i + 3));
   }
-  const [a, b] = /in front/.test(text) ? [18, 20] : [9, 11];
-  if (/^Yellow headlights/.test(text)) return up(a) && up(b);
-  if (/^No yellow corner/.test(text)) return !up(a) && !up(b);
-  const one = /^Yellow (?:in front|on the right) on the (\w+) corner/.exec(text);
-  if (one) return /left|front/.test(one[1]) ? up(a) && !up(b) : up(b) && !up(a);
+  switch (text) {
+    case "Bookends":
+      return row[0] === row[5];
+    case "No bookends":
+      return row[0] !== row[5];
+    case "Only three colours":
+      return colours === 3;
+    case "All four colours":
+      return colours === 4;
+    case "The two on the far left again on the far right":
+      return row.slice(0, 2) === row.slice(4);
+    // OLL
+    case `Dot: no ${top} edge`:
+      return edges === "";
+    case `${Top} cross`:
+      return edges === "1,3,5,7";
+    case `${Top} line, front to back`:
+      return edges === "1,7";
+    case `${Top} line, left to right`:
+      return edges === "3,5";
+    case `${Top} L, back left`:
+      return edges === "1,3";
+    case `${Top} L, back right`:
+      return edges === "1,5";
+    case `${Top} L, front left`:
+      return edges === "3,7";
+    case `${Top} L, front right`:
+      return edges === "5,7";
+    case `No ${top} corner on top`:
+      return corners === "";
+    case `All four corners ${top}`:
+      return corners === "0,2,6,8";
+  }
+  const where = new RegExp(`^(One|Two) ${top} corners? on top, (.*)$`).exec(text);
+  const places: Record<string, string> = { "back left": "0", "back right": "2", "front left": "6", "front right": "8", "both at the back": "0,2", "both in front": "6,8", "both on the left": "0,6", "both on the right": "2,8", "front right and back left": "0,8", "front left and back right": "2,6" };
+  if (where && places[where[2]] && places[where[2]].split(",").length === (where[1] === "One" ? 1 : 2)) return corners === places[where[2]];
   throw new Error(`not understood: ${text}`);
 }
 
@@ -90,11 +125,18 @@ for (const kind of ["pll", "oll"] as const)
       const each = [...new Map(all.map((p) => [viewOf(p.state).stickers.replace(kind === "oll" ? /[^U]/g : /x/g, "."), p])).values()];
       for (const { name, says } of seen.values()) for (const q of each) if (q.name !== name && holds(says, q.facelets)) throw new Error(`${name} and ${q.name}: ${says.map((s) => s.text).join(" + ")}`);
     });
-    test("short enough to be looked for", () => {
+    test("short enough to be looked for: one or two things at the sides, and a third only to count the colours", () => {
       for (const c of kind === "pll" ? PLL_CASES : OLL_CASES)
         for (const s of sidesOf(kind, c.id)) {
-          expect(s.cue.says.length).toBeGreaterThan(0);
-          expect(s.cue.says.length).toBeLessThanOrEqual(4);
+          const says = s.cue.says.map((x) => x.text);
+          if (kind === "oll") {
+            expect(says.length).toBeGreaterThanOrEqual(2);
+            expect(says.length).toBeLessThanOrEqual(4);
+          } else {
+            expect(says.length).toBeGreaterThan(0);
+            if (says.length > 2) expect([says.length, says[2]]).toEqual([3, "All four colours"]);
+          }
+          for (const t of says) expect(t.length).toBeLessThanOrEqual(60);
         }
     });
     test("told apart from one other case: true here, and there from no side", () => {
@@ -122,10 +164,48 @@ test("held with white down it reads the same, with the colour on top as asked", 
   const s = unreframe(caseState("R U R' U' R' F R F'"), F);
   const r = recognise("oll", viewOf(s, F))!;
   expect(r.name).toBe("OLL 33");
-  expect(r.cue.says[0].text).toBe("The yellow edges on top are a line from left to right");
-  expect(recognise("oll", viewOf(s, F), "white")!.cue.says[0].text).toContain("white");
+  expect(r.cue.says[0].text).toBe("Yellow line, left to right");
+  expect(recognise("oll", viewOf(s, F), "white")!.cue.says[0].text).toBe("White line, left to right");
+});
+test("whatever colour is on top and in front: the cue is true of what is seen, and names that colour", () => {
+  for (const f of FRAMES)
+    for (const kind of ["pll", "oll"] as const)
+      for (const c of kind === "pll" ? PLL_CASES : OLL_CASES)
+        for (const auf of AUFS) {
+          const held = caseState(`${auf} ${c.alg}`);
+          const r = recognise(kind, viewOf(unreframe(held, f), f), "red")!;
+          expect(r.name).toBe(c.id);
+          for (const s of r.cue.says) if (!isTrue(s.text, toFaceletString(held), "red")) throw new Error(`${c.id} ${f.id}: ${s.text}`);
+        }
+});
+test("the stickers of a side cue are on that side", () => {
+  for (const kind of ["pll", "oll"] as const)
+    for (const c of kind === "pll" ? PLL_CASES : OLL_CASES)
+      for (const { cue } of sidesOf(kind, c.id))
+        for (const { text, at } of cue.says) {
+          if (text.startsWith("Front")) expect(at.every((i) => i >= 9 && i < 12)).toBe(true);
+          else if (text.startsWith("Right side")) expect(at.every((i) => i >= 12)).toBe(true);
+          else if (kind === "oll") expect(at.every((i) => i < 9)).toBe(true);
+        }
+});
+test("in the words cubers use", () => {
+  const says = (name: string, auf = "") => sidesOf("pll", name).find((s) => s.auf === auf)!.cue.says.map((s) => s.text);
+  expect(says("H")).toEqual(["Both sides: headlights, opposite colour between"]);
+  expect(says("Z")).toEqual(["Checkerboard: all six"]);
+  expect(says("F")).toEqual(["Checkerboard: the four in the middle", "Bookends"]);
+  expect(says("Ja", "U")).toEqual(["Front: 3-bar", "Right side: 2-bar on the left"]);
+  expect(says("Y")).toEqual(["Front: 2-bar on the left", "Right side: 2-bar on the right"]);
 });
 test("solved, or no last layer: nothing to say", () => {
   expect(recognise("pll", viewOf(solvedState()))).toBeNull();
   expect(notThe("pll", viewOf(caseState("M2 U' M2 U2 M2 U' M2")), "H")).toBeNull();
+});
+test("the two corners of each side sort the PLLs, as the steps say (logic/practice/howTo, pll-see)", () => {
+  const kin = (a: string, b: string) => (a === b ? "same" : OPP[a] === b ? "opposite" : "adjacent");
+  for (const p of pictures.pll) {
+    const f = toFaceletString(p.state);
+    const sides = [kin(f[18], f[20]), kin(f[9], f[11])];
+    const group = sides.every((s) => s === "same") ? "same" : sides.every((s) => s === "opposite") ? "opposite" : "else";
+    expect(group).toBe(/^[UHZ]/.test(p.name) ? "same" : /^[ENVY]/.test(p.name) ? "opposite" : "else");
+  }
 });

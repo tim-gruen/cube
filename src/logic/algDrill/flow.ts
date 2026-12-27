@@ -1,7 +1,7 @@
 /**
  * "From the last pair into the OLL": the last pair and the OLL as one stretch.
  * What it trains is in neither of the two: the eyes go to the top while the
- * pair still goes in. First only the edges, none, a line, a corner or all;
+ * pair still goes in. First only the edges: dot, line, L or cross;
  * that is half of the case, and coaches do not agree that more can be seen
  * (docs/coach/06-coaching-evidence.md, recommendation 7; 10-last-layer.md).
  *
@@ -42,7 +42,7 @@ export function flowCase(frame: Frame, random: () => number = Math.random): Stat
   }
 }
 
-/** What the edges on top show once the pair is in: two opposite, two side by side, … */
+/** What the edges on top show once the pair is in: a dot, a line, an L (`corner`), a cross (`all`) */
 export type EdgeShape = "none" | "line" | "corner" | "all";
 export function edgeShape({ stickers }: View): EdgeShape {
   const [back, left, right, front] = [1, 3, 5, 7].map((i) => stickers[i]).map((x) => x === "U");

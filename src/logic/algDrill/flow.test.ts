@@ -88,7 +88,7 @@ describe("from the last pair to the end", () => {
     const left = FRAMES.find((f) => f.face.D === "U" && f.face.F === "R")!;
     const s = unreframe(applyMoves(solvedState(), invert(parseAlg("R U R' U' R' F R F'"))), left);
     const side = sideDoneFrom("oll", "OLL 33", cube("R U R' U' R' F R F'", left), F)!;
-    expect(recognise("oll", viewOf(s, side))!.cue.says[0].text).toBe("The yellow edges on top are a line from left to right");
+    expect(recognise("oll", viewOf(s, side))!.cue.says[0].text).toBe("Yellow line, left to right");
   });
 });
 
