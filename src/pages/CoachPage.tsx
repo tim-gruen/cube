@@ -14,7 +14,7 @@ import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
-import { LookTogether } from "../components/example/Look";
+import { GoodSolve, LookTogether } from "../components/example/Look";
 import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
@@ -114,6 +114,7 @@ export default function CoachPage() {
         <div className="flex flex-col gap-3">
           <Today plan={c.plan} whys={c.whys} />
           {c.gap && !c.reading && <LookTogether weakness={weaknessOf(c.plan)} className={`${QUIET} -ml-3`} />}
+          {c.gap && !c.reading && <GoodSolve />}
         </div>
       ) : (
         c.reading && (

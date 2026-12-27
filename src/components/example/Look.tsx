@@ -2,16 +2,20 @@
  * The ways into looking at a solve together (LookDialog). Light: the dialog
  * and the cube are loaded, and anything worked out, only after the click.
  *
- *   <LookTogether weakness={block} />   the coach picks the solve
- *   <LookAtSolve record={r} />          this one
+ *   <LookTogether weakness={block} />   today's subject in up to three of the newest
+ *                                       solves; nothing where it has no moment
+ *   <LookAtSolve record={r} />          this one, beginning with its takeaway
  *   <LookAtChoices examples={…} />      pairs passed over
  *   <Moments moments={…} />             for a page that asked services/exampleSolve
  *                                       `momentsFor` itself: the list, dearest thing first
+ *   <GoodSolve />                       what went well lately and why, or nothing
  */
 
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { SolveRecord } from "../../types/solve";
 import type { ChoiceHabit } from "../../logic/example/choiceHabit";
+import { hasMoments } from "../../logic/example/wanted";
+import type { Takeaway } from "../../logic/insights/takeaway";
 import type { Look, Moment, Weakness } from "../../services/exampleSolve";
 import { QUIET } from "../coach/parts";
 
@@ -38,23 +42,31 @@ function useAsked<T>() {
 }
 
 export function LookTogether({ weakness, className = QUIET }: { weakness: Weakness | null; className?: string }) {
-  const { got, ask, close } = useAsked<Look>();
+  const { got, ask, close } = useAsked<Moment[]>();
+  if (!weakness || !hasMoments(weakness)) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3">
-      <button className={className} disabled={got.is === "busy"} onClick={() => ask(async (signal) => (await service()).solveToLookAt(weakness, signal))}>
-        {got.is === "busy" ? "Picking a solve" : "Look at one of your solves together"}
+      <button className={className} disabled={got.is === "busy"} onClick={() =>
+          ask(async (signal) => {
+            const list = await (await service()).momentsFor(weakness, { signal });
+            return list.length ? list : null;
+          })
+        }
+      >
+        {got.is === "busy" ? "Going through your solves" : "Go through it in your solves"}
       </button>
-      {got.is === "none" && <span className="text-[15px] text-gray-300">None of your newest solves has two moments worth stopping at.</span>}
+      {got.is === "none" && <span className="text-[15px] text-gray-300">Your newest solves do not show it clearly.</span>}
       {got.is === "open" && (
         <Suspense fallback={null}>
-          <LookDialog record={got.value.record} look={got.value} onClose={close} />
+          <MomentsDialog moments={got.value} onClose={close} />
         </Suspense>
       )}
     </div>
   );
 }
 
-export function LookAtSolve({ record, className = QUIET }: { record: SolveRecord; className?: string }) {
+/** `takeaway`: what the page says about the solve. It is the first moment. */
+export function LookAtSolve({ record, takeaway = null, className = QUIET }: { record: SolveRecord; takeaway?: Takeaway | null; className?: string }) {
   const [open, setOpen] = useState(false);
   const [look, setLook] = useState<Look | null>(null);
   useEffect(() => {
@@ -62,12 +74,14 @@ export function LookAtSolve({ record, className = QUIET }: { record: SolveRecord
     let on = true;
     setLook(null);
     service()
-      .then((s) => s.lookAt(record))
+      .then((s) => s.lookAt(record, takeaway))
       .catch((): Look => ({ record, stops: [] }))
       .then((l) => on && setLook(l));
     return () => {
       on = false;
     };
+  // what it opened with stays, also when the page has read more meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, record]);
   return (
     <>
@@ -97,7 +111,7 @@ export function LookAtChoices({ examples, className = QUIET }: { examples: Choic
           })
         }
       >
-        See it in your own F2Ls
+        Go through F2Ls of yours
       </button>
       {got.is === "none" && <span className="text-[15px] text-gray-300">Those F2Ls are no longer stored.</span>}
       {got.is === "open" && (
@@ -121,7 +135,7 @@ export function Moments({ moments, className = QUIET }: { moments: readonly Mome
         ))}
       </ul>
       <button className={`${className} self-start ${className === QUIET ? "-ml-3" : ""}`} onClick={() => setOpen(true)}>
-        {moments.length > 1 ? "Look at them on the cube" : "Look at it on the cube"}
+        {moments.length > 1 ? "Go through them" : "Go through it"}
       </button>
       {open && (
         <Suspense fallback={null}>
@@ -129,5 +143,38 @@ export function Moments({ moments, className = QUIET }: { moments: readonly Mome
         </Suspense>
       )}
     </div>
+  );
+}
+
+/** Now and then: what went well in one of the newest solves, and why. Looked for when it is shown; nothing found, nothing said. */
+export function GoodSolve() {
+  const [good, setGood] = useState<Moment | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const call = new AbortController();
+    service()
+      .then((s) => s.goodSolve(call.signal))
+      .then(
+        (m) => !call.signal.aborted && setGood(m),
+        () => undefined
+      );
+    return () => call.abort();
+  }, []);
+  if (!good) return null;
+  return (
+    <section className="flex flex-col gap-1" data-testid="good-solve">
+      <h2 className="text-[22px] font-semibold leading-snug text-white">This went well</h2>
+      <p className="max-w-prose text-[18px] leading-snug text-pretty text-gray-200">
+        {good.title} {good.text}
+      </p>
+      <button className={`${QUIET} -ml-3 self-start`} onClick={() => setOpen(true)}>
+        Go through it
+      </button>
+      {open && (
+        <Suspense fallback={null}>
+          <MomentsDialog moments={[good]} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </section>
   );
 }
