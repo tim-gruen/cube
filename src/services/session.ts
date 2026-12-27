@@ -39,7 +39,7 @@ import {
   warmUp,
 } from "../logic/coach/session";
 import { gapOf } from "../logic/coach/goal";
-import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
+import { MIN_SIDE, bestChange, changeText, practised, weeksText } from "../logic/coach/review";
 import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
@@ -249,17 +249,12 @@ function allRows(p: StoredPlan): CoachRow[] {
   const from = p.session!.startedAt;
   return [...coachSolves().filter((s) => s.endedAt >= from).flatMap((s) => rowOfSolve(s) ?? []), ...coachSnapshot().all.filter((r) => r.at < from)];
 }
-/** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
+/** What the solves say about the day's drill, or when they can say something. Judged as everywhere: today's average next to last week's would look like a change on any good day. */
 function numbersNow(p: StoredPlan): string {
-  const drill = drillOf(p);
-  const soFar = drill && practised([...before(p), p], allRows(p)).find((x) => x.skill === drill.skill);
-  if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
-  const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
-  if (!drill || !since) return "";
-  const rowsOf = (from: number, to: number) => coachSolves().filter((s) => s.endedAt >= from && s.endedAt < to).slice(0, 100).flatMap((s) => rowOfSolve(s) ?? []);
-  return numbersText(drill.skill, rowsOf(since, Infinity), rowsOf(p.session!.startedAt - WEEK_MS, p.session!.startedAt));
+  const skill = drillOf(p)?.skill;
+  const soFar = practised([...before(p), p], allRows(p)).find((x) => x.skill === skill);
+  return !soFar || soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
 }
-const WEEK_MS = 7 * 86_400_000;
 
 /** Passed, and still the same tomorrow: what it takes to move on (logic/lookahead/steps). */
 function stepNote(p: StoredPlan): string {

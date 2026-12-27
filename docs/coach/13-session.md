@@ -37,19 +37,33 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 ## When practice is judged
 
 - "Did it help?" is answered after 3 days and 15 solves with the exercise, not before: that is the third evening, also with 15 minutes and slow solves. Until then: "Day 1 on the cross. I compare after three evenings."
-- **How sure that is** (`bun scripts/compare-noise.ts`: made-up solvers at 15.6 s whose spread is checked against a real one in [07](07-simulated-learners.md), 100 solves before, form from day to day ±2 to 10 %, which is a guess):
+- **How sure that is.** It compares again every evening, so a comparison that is wrong in 1 of 20 does not stay at 1 of 20. `bun scripts/compare-noise.ts`: made-up solvers at 15 s ([07](07-simulated-learners.md)), 100 solves before, then 14 evenings with 7 or 15 solves, five things measured, form from day to day ±2 or ±10 % (a guess). Average, and in brackets the lowest and highest of the 40 cases:
 
-| Solves on 3 evenings | 9 | 15 | 21 | 30 | 60 |
+| Said when luck does it in | Nothing changed, heard "better" or "worse" at least once in 14 evenings | on so many evenings | 30 % less: "better" heard by evening 7 | by evening 14 | 15 % less: by evening 14 |
 |---|---|---|---|---|---|
-| Says "better" although nothing changed | 10 to 14 % | 7 to 9 % | 5 to 7 % | 6 to 9 % | 4 to 8 % |
-| Sees waits that fell by 30 % | 54 to 71 % | 58 to 81 % | 63 to 87 % | 75 to 95 % | 85 to 99 % |
-| Sees waits that fell by 15 % | 28 to 33 % | 25 to 34 % | 24 to 35 % | 31 to 45 % | 35 to 56 % |
+| 1 of 20 | 35 of 100 people (23 to 55) | 1.4 | 78 % (54 to 100) | 87 % (64 to 100) | 59 % (37 to 89) |
+| 1 of 50 | 21 (13 to 39) | 0.7 | 71 % (44 to 100) | 81 % (54 to 100) | 48 % (27 to 81) |
+| 1 of 100 | 14 (8 to 26) | 0.5 | 65 % (36 to 100) | 75 % (47 to 100) | 41 % (22 to 75) |
+| **1 of 200** | **10 (5 to 20)** | 0.3 | 60 % (29 to 99) | 70 % (37 to 100) | 34 % (16 to 68) |
+| 1 of 500 | 6 (3 to 15) | 0.2 | 53 % (21 to 98) | 63 % (28 to 100) | 27 % (12 to 59) |
 
-
-  So a wait that fell by a third is mostly seen, one that fell by a sixth mostly not, and "no clear change yet" does not mean that nothing happened. For the whole average, good or bad days alone can look like a change in up to 1 of 6 each way: the part is judged, not the average.
+  **1 of 200 is the limit to use**: about one false word in ten people over two weeks. The code still has 1 of 20 until `coach/review` is changed. The cross of the solver whose times scatter more stays above it (14 to 20 of 100). The price is paid by the short waits (first pair, seeing the OLL): a third less is heard within two weeks in only 4 to 6 of 10. The waits in F2L and the cross are hardly touched (90 % and more). Comparing only at 15, 30, 60 and 100 solves was tried too: at 1 of 100 it is as calm, and sees a little less. So "too close to tell" does not mean that nothing happened. Longer than two weeks was not measured; the share goes on rising.
 - Finding pairs and two pairs make solves slower at first. A rise in the first week is not reported as one: "It is slow at first, and meant to be."
-- The end of a session keeps to it too: in the first evenings it says when it will compare, not today against last week. It says that something works in the solves only where drill and solves were both passed, by the share of what was done.
+- The end of a session keeps to it too: in the first evenings it says when it will compare, then the same judged comparison as on the Coach page. Today's average next to last week's is not shown: on any good day it looks like a change. It says that something works in the solves only where drill and solves were both passed, by the share of what was done.
 - "Enough" is only said when the part is within 0.05 s of the goal in the chart as well.
+
+## Does the evening change?
+
+Played with a made-up solver, 15 to 20 evenings each. The simulator fills the half hour with solves that count, more than the seven or so of a real evening. "Stuck" (4 days and 60 solves) therefore comes later for a person, after up to about nine evenings if the slow solves are never passed.
+
+| Weakness | The drill works | The drill does nothing |
+|---|---|---|
+| Waits between pairs | 1 to 2 find the next pair, 3 to 5 two pairs, 6 to 14 to the beat, 15 to 16 cross, 17 to 18 last pair into the OLL, 19 to 20 cross | 1 to 6 the same, 7 to 10 made smaller, 11 to 13 cross, 14 beat, 15 to 16 fewer turns, 17 clean solves |
+| Stops in the cross | 1 to 6 cross, from 5 to 3 turns long, 7 to 12 finding pairs, 13 a test, 14 cross again because the test failed | 5 made easier, 9 another weakness, 16 the cross again |
+
+So it moves on when an evening is passed, and changes when nothing helps. The longest stretch of one exercise is the beat: nine evenings, where only the mark gets tighter (0.7 to 0.4 s).
+
+**The plan as a whole is neither better nor worse** for it, simulated with these steps and the slow solves, on solvers 1 to 72 (not tuned on them). Seconds won per solve in 56 days, against the plan before: plain 2.10 and 2.11 (difference -0.01 ± 0.02), other 2.71 and 2.71 (0.00 ± 0.03, 95 %). A random drill without fast F2Ls wins 1.95 and 2.45.
 
 ## What the user is asked
 
