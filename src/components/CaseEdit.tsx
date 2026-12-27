@@ -18,7 +18,7 @@
  * (variant test / playback) is open.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X, Star, Trash2, Plus, Check, ChevronLeft, ChevronRight, RotateCcw, ExternalLink, Play, Video, ChevronDown, Eye, EyeOff } from "lucide-react";
 import type { AlgorithmCase, AlgorithmVariant, AlgGroup, DisplayConfig } from "../types/algorithm";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
@@ -27,10 +27,13 @@ import { VariantTest } from "./VariantTest";
 import { DisplayConfigFields } from "./DisplayConfigFields";
 import { formatTime } from "../logic/statistics";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
+import { type Long, longIn, longLast, longText } from "../logic/f2lPatterns/long";
 
 interface CaseEditProps {
   case_: AlgorithmCase;
   group: AlgGroup;
+  /** The folder it lies in, for F2L the slot. */
+  subgroup?: string;
   /** The group's (or subgroup's) resolved display config — the baseline this case's Advanced section can override. */
   groupDisplayConfig: DisplayConfig;
   onSave: (updated: AlgorithmCase) => void;
@@ -66,7 +69,7 @@ const EMPTY_FORM: NewVariantForm = { name: "", alg: "", youtubeUrl: "" };
 const inputClass =
   "w-full bg-gray-950/60 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[var(--accent)] transition-colors";
 
-export function CaseEdit({ case_, group, groupDisplayConfig, onSave, onClose, onAutoSave, onDelete, onShow, onPrev, onNext, position }: CaseEditProps) {
+export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, onClose, onAutoSave, onDelete, onShow, onPrev, onNext, position }: CaseEditProps) {
   const [variants, setVariants] = useState<AlgorithmVariant[]>(() => structuredClone(case_.algList));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBuf, setEditBuf] = useState<Partial<AlgorithmVariant>>({});
@@ -75,6 +78,7 @@ export function CaseEdit({ case_, group, groupDisplayConfig, onSave, onClose, on
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmDeleteCase, setConfirmDeleteCase] = useState(false);
+  const long = useMemo(() => longIn(group, subgroup, { ...case_, algList: variants }), [group, subgroup, case_, variants]);
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(case_.displayConfigOverride));
   const [overrideEnabled, setOverrideEnabled] = useState(Boolean(case_.displayConfigOverride));
   const [overrideDraft, setOverrideDraft] = useState<DisplayConfig>(() => ({ ...groupDisplayConfig, ...case_.displayConfigOverride }));
@@ -251,10 +255,12 @@ export function CaseEdit({ case_, group, groupDisplayConfig, onSave, onClose, on
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-2">
-            {variants.map((v) => (
+            {longLast(variants, (v) => long.has(v.id)).map((v) => (
               <VariantRow
                 key={v.id}
                 variant={v}
+                long={long.get(v.id)}
+                onUseShort={(id) => setDefault(id)}
                 isEditing={editingId === v.id}
                 editBuf={editBuf}
                 isConfirmClear={confirmClearId === v.id}
@@ -418,6 +424,9 @@ export function CaseEdit({ case_, group, groupDisplayConfig, onSave, onClose, on
 
 interface VariantRowProps {
   variant: AlgorithmVariant;
+  /** A shorter one of the case is easier to turn. */
+  long?: Long;
+  onUseShort: (id: string) => void;
   isEditing: boolean;
   editBuf: Partial<AlgorithmVariant>;
   isConfirmClear: boolean;
@@ -438,6 +447,8 @@ interface VariantRowProps {
 
 function VariantRow({
   variant,
+  long,
+  onUseShort,
   isEditing,
   editBuf,
   isConfirmClear,
@@ -522,6 +533,16 @@ function VariantRow({
               )}
             </div>
             <p className="text-xs text-gray-400 font-mono mt-0.5 break-all leading-relaxed">{variant.alg}</p>
+            {long && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[15px] text-gray-200">
+                {longText(long)}.
+                {!long.instead.isDefault && (
+                  <button onClick={() => onUseShort(long.instead.id)} className="min-h-8 font-semibold text-white underline underline-offset-4">
+                    Use {long.instead.alg.replace(/[()]/g, "")}
+                  </button>
+                )}
+              </p>
+            )}
             {variant.times.length > 0 && (
               <div className="flex items-center gap-3 mt-1.5 text-[10px] text-gray-500">
                 <span>
