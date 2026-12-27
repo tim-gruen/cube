@@ -27,6 +27,7 @@ import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
 import { sessionState } from "../services/session";
 import { openLookahead } from "../services/lookahead";
+import { PAGE } from "../components/practice/layout";
 import { Fold, More, QUIET } from "../components/coach/parts";
 import { howOf, practiceKey } from "../logic/practice/howTo";
 import { openTurns } from "../services/drillNav";
@@ -82,16 +83,18 @@ export default function CoachPage() {
   const why = about && todayText(about, c.whys.get(practiceKey(about)) ?? about.why, c.rows, c.level);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-6 sm:gap-12 sm:px-6 sm:py-10">
+    <main className={`${PAGE} flex flex-col gap-8 pb-10 sm:pt-8`}>
+      {/* where you stand, and beside it what to do now: both and the button are in the window */}
+      <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
       {c.gap ? (
-        <div className="flex flex-col gap-5">
-          <h1 className="text-[28px] font-semibold leading-tight tabular-nums text-white sm:text-[40px]">{title}</h1>
+        <div className="flex min-w-0 flex-col gap-5">
+          <h1 data-now="title" className="text-[28px] font-semibold leading-tight tabular-nums text-white sm:text-[40px]">{title}</h1>
           <GoalLine gap={c.gap} />
-          {why && <p className="max-w-prose text-lg leading-snug text-pretty text-gray-200">{why}</p>}
+          {why && <p data-now="why" className="max-w-prose text-lg leading-snug text-pretty text-gray-200">{why}</p>}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <h1 className="max-w-xl text-[28px] font-semibold leading-tight text-white">{title}</h1>
+          <h1 data-now="title" className="max-w-xl text-[28px] font-semibold leading-tight text-white">{title}</h1>
           {!c.reading && (
             <>
               <p className="max-w-prose text-lg text-gray-300">
@@ -113,6 +116,7 @@ export default function CoachPage() {
           </p>
         )
       )}
+      </div>
       {c.gap && !c.reading && <RotationQuestion />}
       {c.gap && !c.reading && c.plan && (
         <>

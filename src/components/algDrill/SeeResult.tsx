@@ -41,7 +41,7 @@ export function SeeResult({ name, right, seenMs, mark, did, own, twoSteps, front
   return (
     <div data-testid="result" data-passed={passed}>
       <StillClock ms={seenMs} />
-      <p className="mt-3 max-w-[36ch] text-pretty text-[22px] text-gray-200">
+      <p className="mt-3 max-w-[46ch] text-pretty text-[22px] text-gray-200">
         <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> {why}
       </p>
     </div>
@@ -56,10 +56,9 @@ export function WhatTellsIt({ kind, view, did, frame }: { kind: LastLayer; view:
   if (!seen) return null;
   const says = seen.cue.says;
   return (
-    <div className="grid grid-cols-[7rem_1fr] items-start gap-5 sm:grid-cols-[11rem_1fr]" data-testid="what-tells-it">
+    <div className="grid grid-cols-[7rem_1fr] items-start gap-5 sm:grid-cols-[9rem_1fr]" data-testid="what-tells-it">
       <CueCube kind={kind} view={view} frame={frame} marked={says.flatMap((s) => s.at)} className="w-full" />
-      <div className="flex max-w-[34ch] flex-col gap-3 text-pretty">
-        <p className="text-[15px] text-gray-400">What tells it from here</p>
+      <div className="flex max-w-[34ch] flex-col gap-2 text-pretty">
         <CueSays says={says} never={not?.length === 1 ? { text: not[0].text, name: did! } : undefined} className="text-[18px] leading-snug text-gray-100" />
         <WordsMean says={says} />
       </div>

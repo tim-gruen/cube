@@ -19,6 +19,7 @@ import { turnsText } from "../../logic/f2lDrills/words";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { HoldLabel } from "../crossTraining/HoldLabel";
+import { CASE_MOST, CUBE_ROOM, cubeSide, REST, SIDES } from "../practice/layout";
 import { NextButton } from "../practice/NextButton";
 import { HELD_CAMERA } from "../player/StepPlayer";
 import { TokenChunks } from "../player/TokenChunks";
@@ -28,6 +29,8 @@ const findWay = async (from: State, to: State) => {
   const solver = cubecoreSolver();
   return (await solver.solveBetween(from, to)) ?? solver.solveBetween(from, to, { maxLength: 25 });
 };
+
+const SIDE = cubeSide(1, CASE_MOST);
 
 export interface PairRunProps {
   task: PairTask;
@@ -160,14 +163,14 @@ export function PairRun({ task, test = false, children, last, skip, known = fals
             : null;
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-6 items-start" data-testid="pair-run" data-run-phase={run.phase} data-right={run.right} data-frame={held.id}>
+    <div className={SIDES} data-testid="pair-run" data-run-phase={run.phase} data-right={run.right} data-frame={held.id}>
       <div className="min-w-0">
         {children}
         {/* A wide turn or a rotation on the way: said by the turn itself. */}
         <div className={`${children ? "mt-6" : ""} ${held === task.frame ? "" : "invisible"}`}>
           <HoldLabel frame={task.frame} turn={run.phase === "setup" && run.tries > 0 && turnsOver} known={known} />
         </div>
-        <div aria-live="assertive" className="mt-3 min-h-[11rem] sm:min-h-[15.5rem]">
+        <div aria-live="assertive" className="mt-3 min-h-[11rem] sm:min-h-[min(15.5rem,35.5svh)]">
           {alone ? (
             <>
               <p className="text-[28px] font-semibold leading-tight">{test && run.tries === 0 ? "Put this pair in, the short way." : "Now you. The same pair, without help."}</p>
@@ -178,7 +181,7 @@ export function PairRun({ task, test = false, children, last, skip, known = fals
               <p className="text-[22px] leading-snug text-pretty" style={undoing ? { color: "var(--insight-slow)" } : undefined}>
                 {line}
               </p>
-              <p data-turn className="mt-1 min-h-[1em] text-[104px] font-bold leading-none tracking-tight sm:text-[168px]" style={{ color: undoing ? "var(--insight-slow)" : "var(--move-current)" }}>
+              <p data-turn className="mt-1 min-h-[1em] text-[104px] font-bold leading-none tracking-tight sm:text-[min(168px,24svh)]" style={{ color: undoing ? "var(--insight-slow)" : "var(--move-current)" }}>
                 {view?.turn}
               </p>
             </>
@@ -189,20 +192,25 @@ export function PairRun({ task, test = false, children, last, skip, known = fals
         </div>
         {last}
         <div className="mt-6 flex flex-col gap-4">
-          {run.need > 1 && (
-            <p className="text-[18px] text-gray-200 tabular-nums" data-testid="right">
-              {run.right} of {run.need} right
-            </p>
-          )}
           <NextButton
             label={alone ? "Help" : skip}
             onClick={() => set(alone ? askHelp(run, at.current) : { ...run, phase: "done", leg: null, skipped: true })}
             bottom={run.phase === "planning" ? null : task.frame.face.D}
-          />
+          >
+            {run.need > 1 && (
+              <p className="text-[18px] text-gray-200 tabular-nums" data-testid="right">
+                {run.right} of {run.need} right
+              </p>
+            )}
+          </NextButton>
         </div>
       </div>
-      <div className="w-full max-w-[27rem] mx-auto aspect-square max-lg:max-w-[17rem]">
-        <CubeVisualisation ref={picture} orientation={held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
+      <div className={REST}>
+        <div className={CUBE_ROOM}>
+          <div className="mx-auto lg:mr-0" style={{ height: SIDE, width: SIDE }}>
+            <CubeVisualisation ref={picture} orientation={held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
+          </div>
+        </div>
       </div>
     </div>
   );

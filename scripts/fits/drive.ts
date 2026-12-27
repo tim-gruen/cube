@@ -54,10 +54,13 @@ const measure = (names: string[]) =>
     const out: { name: string; by: number | null }[] = [];
     for (const wanted of names) {
       const name = wanted.replace("?", "");
-      const all = [...document.querySelectorAll<HTMLElement>(`[data-now~="${name}"]`)].filter(seen);
+      // a name, or a selector for what a page tells apart anyway
+      const all = [...document.querySelectorAll<HTMLElement>(/^[\w-]+$/.test(name) ? `[data-now~="${name}"]` : name)].filter(seen);
       // a full screen layer hides what is below it
       const layers = [...document.querySelectorAll<HTMLElement>(".fixed.inset-0")].filter((e) => seen(e) && getComputedStyle(e).pointerEvents !== "none");
-      const mine = layers.length ? all.filter((e) => layers.at(-1)!.contains(e)) : all;
+      const there = layers.length ? all.filter((e) => layers.at(-1)!.contains(e)) : all;
+      // of a selector the first one, of a mark all
+      const mine = /^[\w-]+$/.test(name) ? there : there.slice(0, 1);
       if (!mine.length) {
         if (!wanted.endsWith("?")) out.push({ name, by: null });
         continue;

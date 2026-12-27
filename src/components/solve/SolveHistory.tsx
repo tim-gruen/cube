@@ -73,7 +73,7 @@ export function SolveHistory({ solves, sessions, moveCountOnly, ...actions }: Hi
   if (!n) return null;
   return (
     <section aria-label="Solves in this session">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-11 items-center gap-2 text-[15px] text-gray-300 hover:text-white">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="-ml-1.5 flex min-h-11 items-center gap-2 text-[15px] text-gray-300 hover:text-white">
         <ChevronDown size={18} aria-hidden className={open ? "" : "-rotate-90"} />
         {n === 1 ? "1 solve in this session" : `All ${n} solves in this session`}
       </button>

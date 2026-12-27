@@ -58,11 +58,13 @@ left of one. More may follow below, and its first line shows at the bottom edge.
 - The page's first part is as high as the window (`SCREEN`, or `SCREEN_AND_MORE` when more follows). One part of it is
   `REST` and gets the height the text leaves; the cube in it (`CUBE_ROOM`, `cubeSide`) is as big as fits. Scramble,
   result and instruction keep their size.
-- A laptop's window is wide and low: what there is to do stands beside the result, not under it.
+- A laptop's window is wide and low: what there is to do stands beside the result, not under it. An exercise with a cube
+  on the screen has the words left and the cube right (`SIDES`); the pictures of a case are at most `CASE_MOST`.
 - Every phase shares the same parts, so nothing moves from one to the next. No scroll box inside the page.
 
 `bun scripts/fits.ts` plays the pages through and measures it in seven sizes. A page marks what matters with
-`data-now="name"`; `scripts/fits/` says which marks a phase needs. A new page or phase gets a line there.
+`data-now="name"`; `scripts/fits/` says which marks a phase needs (or a CSS selector, of which the first match counts).
+A new page or phase gets a line there. Not played: a DNF, because Solve never records one.
 
 ## Four turns of the bottom
 

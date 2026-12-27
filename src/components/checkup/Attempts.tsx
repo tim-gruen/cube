@@ -11,6 +11,7 @@
  * plan that did not hold: it counts as lost, or only the good ones would.
  */
 
+import { CUBE_ROOM, cubeSide, PAGE, REST, SCREEN } from "../practice/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Face, IDENTITY_FRAME, type State, applyMoves, buildMask, checks, decodeState, formatAlg, invert, isSolved, parseAlg, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
 import { CFOP_MASKS } from "@wodzik/cubecore/cfop";
@@ -54,6 +55,8 @@ interface Current {
   /** null: only on the screen. */
   scramble: { text: string; from: State } | null;
 }
+
+const CASE = cubeSide();
 
 interface Props {
   run: Run;
@@ -299,7 +302,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   const scramble = current?.scramble;
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-4xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8" data-testid="attempts" data-phase={phase} data-step={step}>
+    <main className={`${PAGE} ${SCREEN} gap-6 pb-4`} data-testid="attempts" data-phase={phase} data-step={step}>
       <div className={`flex flex-col gap-3 ${turning ? "invisible" : ""}`}>
         <p className="text-[15px] tabular-nums text-gray-400">
           Part {part} of {run.ll.length ? 3 : 2}, {count}. About {minutesLeft(run)} min left.
@@ -319,12 +322,14 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       {!cube.connected ? (
         <NoCube lost={null} virtual={false} error={cube.error} onConnect={() => void cube.connect()} />
       ) : next.task === "ll" ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-1 flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
           {/* held another way round, the algorithm for the case on the screen does another one */}
           <div className={turning ? "invisible" : ""}>
             <HoldLabel frame={frame} />
           </div>
-          <div className="relative mx-auto aspect-square w-full max-w-[24rem] sm:mr-24" data-testid="case">
+          <div className={REST} data-testid="case">
+          <div className={CUBE_ROOM}>
+          <div className="relative mx-auto sm:mr-0" style={{ height: CASE, width: CASE }}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
@@ -335,6 +340,8 @@ export function Attempts({ run, onTrial, onStop }: Props) {
               hintFaceletsElevation={viewPrefs.hintElevation}
             />
             {phase !== "ready" && !turning && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+          </div>
+          </div>
           </div>
         </div>
       ) : (

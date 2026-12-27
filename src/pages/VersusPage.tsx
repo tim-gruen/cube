@@ -361,7 +361,8 @@ export default function VersusPage() {
 
   return (
     <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
-      <PageLabel className="pt-1.5">Versus</PageLabel>
+      {/* The menu above names the page; the room goes to the cubes. */}
+      <PageLabel className="sr-only">Versus</PageLabel>
       {/* Score */}
       <div className="flex flex-col items-center gap-2">
         <div className={`panel px-3 sm:px-6 py-3 flex flex-wrap items-center justify-center ${count === 2 ? "gap-3" : "gap-1"} sm:gap-6`}>
@@ -711,17 +712,17 @@ function PlayerSide({
         )}
       </div>
 
-      <div className={`w-full aspect-square ${compact ? "max-w-32 sm:max-w-44 md:max-w-60" : "max-w-40 sm:max-w-56 md:max-w-80"}`}>
+      <div className={`w-full aspect-square ${compact ? "max-w-32 sm:max-w-44 md:max-w-[min(15rem,calc(100svh-31rem))]" : "max-w-40 sm:max-w-56 md:max-w-[min(20rem,calc(100svh-31rem))]"}`}>
         <div ref={playerHost} className="size-full" />
       </div>
       {!session && (
-        <button onClick={onConnect} className="btn-secondary text-xs" style={{ color: colour, borderColor: faint(colour, 33) }} title="Connect this player's cube">
+        <button data-now="connect" onClick={onConnect} className="btn-secondary text-xs" style={{ color: colour, borderColor: faint(colour, 33) }} title="Connect this player's cube">
           <Bluetooth size={13} /> Connect cube
         </button>
       )}
 
       {session && (
-        <div className="flex flex-wrap items-center justify-center gap-1 md:gap-2">
+        <div data-now="connected" className="flex flex-wrap items-center justify-center gap-1 md:gap-2">
           <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold max-w-full truncate" style={{ color: colour, background: faint(colour, 8) }}>
             <BluetoothConnected size={12} /> {session.info.name}
             {battery !== null && <span className="text-gray-400 font-normal">· {battery}%</span>}

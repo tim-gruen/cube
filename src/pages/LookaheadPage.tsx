@@ -42,7 +42,7 @@
  * clock's (services/beat). React only learns afterwards how it went.
  */
 
-import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
+import { PAGE, SCRAMBLE, SCREEN, SETUP } from "../components/practice/layout";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Frame, type Move, type State, applyMoves, checks, encodeState, formatAlg, statesEqual, view } from "@wodzik/cubecore/core";
 import type { Face } from "@wodzik/cubecore/core";
@@ -632,13 +632,13 @@ function Lookahead() {
     // where the next pair is shown both are needed, and the offer of help waits
     const cues = [own, !own || showing ? said?.line : null].filter((c) => c);
     return (
-      <main className={`flex flex-col ${inBlock ? `${PAGE} min-h-screen gap-6 pb-4` : "mx-auto w-full max-w-4xl px-4 sm:px-6 min-h-[calc(100vh-4rem)] py-6 sm:py-10"}`}>
+      <main className={`${PAGE} ${SCREEN} gap-6 pb-4`}>
         <BeatLight beat={settings.light ? light : null} />
         {inBlock && <SessionLine block={inBlock} brief turning={!untouched} />}
         {help && heldNow && shownState ? (
           <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div data-now="say" className="flex flex-col gap-3">
             {said && <p className="text-[28px] font-semibold leading-tight text-white">{said.title}</p>}
             {said && cues.map((c) => <p key={c} className="max-w-prose text-[22px] leading-snug text-gray-300">{c}</p>)}
           </div>
@@ -665,7 +665,7 @@ function Lookahead() {
   // one sentence: of the set once it is done, else for the next try
   const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
   return (
-    <main className={`flex flex-col ${inBlock ? `${PAGE} gap-6 pb-4` : "mx-auto w-full max-w-4xl px-4 sm:px-6 gap-10 py-6 sm:py-10"}`}>
+    <main className={`flex flex-col ${PAGE} gap-6 pb-4`}>
       {inBlock && <SessionLine block={inBlock} brief={halted} bottom={cube.connected && !halted ? bottom : null} />}
       {!started ? (
         <div className="flex flex-col gap-6">
@@ -690,7 +690,7 @@ function Lookahead() {
       ) : (
         <>
           {halted ? (
-            <div className="flex flex-col gap-4">
+            <div data-now="say" className="flex flex-col gap-4">
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
               <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block || inBlock ? "find" : step, bottomName)}</p>
               <NextButton label={press.label} onClick={press.does} bottom={bottom} main>

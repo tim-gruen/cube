@@ -47,7 +47,7 @@ export function Patterns({ onBack, fromDrill }: { onBack: () => void; fromDrill:
   const found = useMemo(() => (reading ? [] : answers(report)), [reading, report]);
   const nothing = !report.statements.length && !report.weak.length;
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-12 px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-10 px-4 pt-4 pb-10 sm:px-8">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <h1 className="text-[28px] font-semibold leading-tight text-white">Your F2L patterns</h1>
