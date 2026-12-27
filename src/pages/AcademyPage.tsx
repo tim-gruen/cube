@@ -17,6 +17,7 @@
  * pieces; "last-layer" is the classic OLL look.
  */
 
+import { keep } from "../services/keep";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GraduationCap, Video, BookOpen } from "lucide-react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -116,7 +117,7 @@ function AcademyInner() {
   // (not on close) so a visit that navigates away mid-guide doesn't loop.
   useEffect(() => {
     if (localStorage.getItem(ONBOARDING_SEEN_KEY)) return;
-    localStorage.setItem(ONBOARDING_SEEN_KEY, "true");
+    keep(ONBOARDING_SEEN_KEY, "true");
     setAcademyView("guides");
   }, []);
 
@@ -137,7 +138,7 @@ function AcademyInner() {
     // Keep curriculum order within the stored list.
     next[step.id] = step.algs.map((a) => a.id).filter((id) => next[step.id].includes(id));
     setStored(next);
-    localStorage.setItem(SELECTED_STORAGE_KEY, JSON.stringify(next));
+    keep(SELECTED_STORAGE_KEY, JSON.stringify(next));
   };
 
   const switchStep = (id: string) => {

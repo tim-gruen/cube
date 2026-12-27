@@ -27,6 +27,7 @@
  * components/algDrill/LastLayerDrill.
  */
 
+import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
@@ -664,7 +665,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           centres={{
             on: trackingEnabled,
             toggle: () => {
-              localStorage.setItem(trackingStorageKey(group), String(!trackingEnabled));
+              keep(trackingStorageKey(group), String(!trackingEnabled));
               setTrackingEnabled(!trackingEnabled);
               setCentres(identityOrientation());
               again();
