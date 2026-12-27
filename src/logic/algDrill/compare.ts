@@ -10,8 +10,10 @@
  * Pure. The tries are ordinary tries of each algorithm (`versus`, `at`).
  */
 
+import { formatAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
 import type { AlgorithmAttempt, AlgorithmVariant } from "../../types/algorithm";
 import { dayOf } from "../coach/goal";
+import { algEffort } from "../crossCoach/algEffort";
 import { mean, sd, tTail } from "../coach/stats";
 
 /** Tries without a mistake in one round, both together. */
@@ -73,8 +75,12 @@ export function verdictOf(mine: Tried, other: Tried): Verdict | null {
   return { mine: side(a, am), other: side(b, bm), diffMs, state: days < 2 ? "day" : chance(am, bm) >= 0.05 ? "same" : diffMs > 0 ? "other" : "mine" };
 }
 
-/** The ones to choose from: compared before, then the best known, then as listed. */
-export function othersOf<V extends Tried>(variants: readonly V[], mine: string): V[] {
+/** The ones to choose from: compared before, then the best known, then the easiest to turn. The lists hold things nobody would turn, some of them in front. The own turns written another way are no other algorithm. */
+export function othersOf<V extends Tried & Pick<AlgorithmVariant, "alg">>(variants: readonly V[], mine: string): V[] {
   const rank = (v: V) => (against(v, mine).length ? 1e6 : 0) + v.times.length;
-  return variants.filter((v) => v.id !== mine).sort((a, b) => rank(b) - rank(a));
+  const effort = new Map(variants.map((v) => [v, algEffort(v.alg)]));
+  const turns = (alg: string) => formatAlg(simplify(toFaceTurns(alg).moves));
+  const own = variants.find((v) => v.id === mine);
+  const same = own && turns(own.alg);
+  return variants.filter((v) => v.id !== mine && turns(v.alg) !== same).sort((a, b) => rank(b) - rank(a) || effort.get(a)! - effort.get(b)!);
 }
