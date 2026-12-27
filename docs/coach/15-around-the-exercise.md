@@ -19,7 +19,7 @@ on it, and one line offers to go on with today's block (`GoOnLine`).
 | Same scramble again, Same case again | after a result: the one just done, instead of the new one |
 | Another scramble, Another case | after a result, where the same one comes by itself: a new one instead |
 | Next case | on the screen only: uncovers it, the first one as well where the look is timed |
-| Go on | after a block whose last try was missed: to the next exercise |
+| Go on | after a block, or a round of it, whose last try was missed: to what comes next |
 | Again | the running one from the start |
 | Skip | this one not, before it or in the middle of it |
 | Help | the way, or a part of it |
@@ -35,7 +35,8 @@ and the button is not the main one: the main thing is the scramble. Missed twice
 there is no button.
 
 When the last try of a block was missed, its page stays until the user goes on: the button says "Go on" and leads to the
-next exercise. An F2L with a pair to practise counts when that is over. "Stop" ends what counts: solves after it are the
+next exercise. The same after a miss at the end of a round, where drill and solves take turns; after a pass the solves
+come by themselves. An F2L with a pair to practise counts when that is over. "Stop" ends what counts: solves after it are the
 user's own until a block is opened again.
 
 The opening before the drill: the bottom four times goes through it, any other side four times goes straight to the
