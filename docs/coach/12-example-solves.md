@@ -22,6 +22,7 @@ const moments = await momentsFor({ how: howOf(block), part: block.part }, { solv
 | `goodSolve(signal?)` | Something that went well in one of the newest 5 solves, and why; null: nothing, so say nothing |
 | `lookAt(record, takeaway?)` | At most 3 stops of this solve: the sentence its analysis opens with first, then the dearest, and what went well if that was rare |
 | `sideBySide(record)` | The whole solve and an example for its scramble, step by step |
+| `demoFor(solve or drill try)` | That F2L at the user's own speed without the stops (below); null: it cannot be shown |
 | `choiceMoments(examples)` | Pairs that were passed over, from the F2L patterns |
 
 A `Moment` has `title` ("Here you took front right. Back left was ready."), `text` (the reason), `show` (the better turns) and `own` (the user's), the position (`state`, `frameId`), and `solveId`, `at`, `timeMs`. Turns are lettered as the cube was held then.
@@ -32,6 +33,7 @@ A `Moment` has `title` ("Here you took front right. Back left was ready."), `tex
 | `<LookTogether weakness />` | "Go through it in your solves": today's subject in up to three of the newest solves. No button for a subject without moments. On the Coach page |
 | `<LookAtSolve record takeaway />` | "Go through this solve". The one main button of an analysis |
 | `<LookAtChoices examples />` | "Go through F2Ls of yours". On the F2L patterns page, under the pattern about pair choice |
+| `<WithoutStops of />` (`components/example/WithoutStops`) | "See it without the stops". After a miss in the lookahead drill, under a moment about a wait, and beside the whole solve |
 | `<GoodSolve />` | "This went well", or nothing. Looks when it is shown. On the Coach page; made to be moved into a lesson |
 
 All of them open the same dialog with the same words: moment 1 of 3, next moment, the whole solve. In the analysis "Show me" is gone where "Go through this solve" is there: the replay beside it stands at the place already, and the first moment says and shows the same thing with a better way. A solve that cannot be gone through (another method, a shared one) keeps "Show me".
@@ -62,6 +64,31 @@ They are ranked by about what they cost: a turn as 0.18 s, a wait as what it was
 ## What went well
 
 `praise.ts`, by the same measures the other way round. Two things are praised: an F2L without a stop (no gap over 0.6 s, and faster than usual) and a first pair at once (within 0.5 s of a cross without a stop). Both only if at most a tenth of the 30 newest solves were as good, and only with a reason: something that was **different from usual** in it (turned slower inside the pairs, no turn of the whole cube, every pair on top since the one before it began, 5 turns fewer), or the corner that lay still for the last two turns of the cross. No reason, no praise. So it comes in about one solve of ten, and says what can be repeated. The reasons are what was different, not proof of a cause; that saying so makes anyone faster is a rule of thumb.
+
+## Without the stops
+
+What looking ahead looks like, on the F2L the user just did (14, section 4). `logic/example/demo`, `DemoDialog`.
+
+**What is shown.** The user's own turns, if no pair was a detour and they are at most 30. Else their own order, and from the first detour on the usual way for each pair; else, if that takes over 4 turns more than the example, the example's pairs. The page says which. Each turn takes what a turn inside the pairs took them (the median), and there is no stop between pairs.
+
+**When the next pair lights up.** As soon as corner and edge are joined and stay so, and at the latest three turns before the pair is in: whoever turns an insert no longer looks at it. From then the pair going in is grey. Only ever one pair is in colour, so the colour is the path of the eyes. One sentence says so.
+
+**Can it be followed?** At the own speed of somebody fast hardly. Three turns are 0.45 s at 150 ms a turn. So it begins at the fastest speed that leaves 0.7 s to see the next pair (rule of thumb), never above the own one, and says so. For 150 ms a turn that is 60 %. Six speeds from 30 % to 125 %, and step by step. It never starts by itself.
+
+**What is behind the cube.** Tried on the screen, with stills at every light and a recording at full speed:
+
+| Way | What was seen |
+|---|---|
+| Small second cube in the corner | Too small and too far away to look there and back within three turns |
+| Second cube as big beside it | Clear standing still; the eyes have to choose a cube, and the picture is mirrored |
+| Stickers floating behind the cube | Close, but every piece is there twice, and an edge in the slot at the back is a sliver |
+| **The better side** | From the front and the right only back left is hidden, from the left only back right. A pair to look for has a hidden piece in 7 of 100 cases from the right, in 1 of 100 from the better of both (60 random scrambles) |
+
+So the whole demonstration is seen from one side, chosen for it, and stands still. Only when a piece is hidden from there too do its stickers float. Faded colours for finished pairs drew the eye as well, so those are one plain grey.
+
+**Now you.** The scramble to the same F2L from wherever the cube is (17 to 21 turns; other last layers made it no shorter), then the F2L, then its stops drawn under those of the first one and of the demonstration. A sentence about a change only after three tries, and only if each of the last two had at least 30 % and 0.5 s less. It also says that an F2L one knows gets faster by itself. The tries are not stored, for that reason. The bottom face four times is always the main button; while turning, it brings the demonstration back.
+
+That watching it helps nobody has measured. It is what coaches do ([C]).
 
 ## The example solve
 
@@ -117,4 +144,4 @@ Also read, for the reasons only: J Perm, [F2L](https://jperm.net/3x3/cfop/f2l); 
 
 ## Files
 
-`logic/example/`: `choice` and `choiceHabit` (which pair), `pieces`, `ways`, `solve`, `solver` (the example), `stops`, `crossStops`, `lastStops` (moments), `wanted` (which moments show a weakness), `takeawayStop` (the analysis's sentence as the first moment), `praise` (what went well), `side` (side by side). `services/exampleSolve` with its worker. `components/example/`: `Look` (ways in), `LookDialog`, `StopView`, `WholeSolve`.
+`logic/example/`: `choice` and `choiceHabit` (which pair), `pieces`, `ways`, `solve`, `solver` (the example), `stops`, `crossStops`, `lastStops` (moments), `wanted` (which moments show a weakness), `takeawayStop` (the analysis's sentence as the first moment), `praise` (what went well), `side` (side by side), `demo` (without the stops). `services/exampleSolve` with its worker. `components/example/`: `Look` (ways in), `LookDialog`, `StopView`, `WholeSolve`, `WithoutStops`, `DemoDialog`, `useDemoPlayer`.

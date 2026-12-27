@@ -15,6 +15,10 @@
  * (logic/lookahead/next); what keeps happening is shown over many
  * (components/lookahead/Patterns).
  *
+ * After a miss that very F2L can be seen without its stops, the next pair in
+ * colour ahead (components/example/DemoDialog): by a quiet button, or the same
+ * sign with the cube.
+ *
  * Lost on the way: the bottom face turned four times (lookahead/asked) shows
  * where the next pair is, once more its way (components/lookahead/WayOut).
  *
@@ -39,6 +43,7 @@ import { BeatLight } from "../components/lookahead/BeatLight";
 import { Controls } from "../components/lookahead/Controls";
 import { Patterns } from "../components/lookahead/Patterns";
 import { Result } from "../components/lookahead/Result";
+import { WithoutStops } from "../components/example/WithoutStops";
 import { PRIMARY, QUIET } from "../components/coach/parts";
 import { StepChoice } from "../components/lookahead/StepChoice";
 import { type Help, WayOut } from "../components/lookahead/WayOut";
@@ -419,11 +424,15 @@ function Lookahead() {
   const back = block ? null : easier(step);
 
   const takeEasier = () => (back ? choose(back) : goOn());
-  easierRef.current = takeEasier;
+  /** The try just missed, shown without its stops: a button, or the cube's sign while the next scramble is there. */
+  const missed = tried && !tried.verdict.passed ? set.at(-1) : undefined;
+  const canSee = missed !== undefined && !trying;
+  const [seeIt, setSeeIt] = useState(0);
+  easierRef.current = halted ? takeEasier : () => setSeeIt((n) => n + 1);
   useEffect(() => {
-    if (halted) gesture.arm(bottom);
+    if (halted || canSee) gesture.arm(bottom);
     return () => gesture.disarm();
-  }, [halted, bottom, gesture]);
+  }, [halted, canSee, bottom, gesture]);
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
@@ -620,6 +629,12 @@ function Lookahead() {
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result verdict={tried.verdict} next={halted ? null : tried.next} />}
+          {missed && (
+            <div className="-mt-6 flex flex-wrap items-center gap-x-4">
+              <WithoutStops of={missed} asked={seeIt} className={`${QUIET} -ml-3`} />
+              {!halted && <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>}
+            </div>
+          )}
           {!tried && <BlockSteps block={blockId} />}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {(setDone || block) && (
