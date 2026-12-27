@@ -15,7 +15,7 @@ import { humanAt, humanHistory, person } from "../src/testing/human";
 import { rng } from "../src/testing/madeSolve";
 import { OTHER, otherAt } from "../src/testing/otherHuman";
 
-const ASKED = [9, 18, 21, 30, 45, 60];
+const ASKED = [9, 15, 21, 30, 45, 60];
 const TIMES = 4000;
 const DAYS = 3;
 const r = rng(5);

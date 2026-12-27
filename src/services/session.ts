@@ -42,7 +42,7 @@ import { gapOf } from "../logic/coach/goal";
 import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
 import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
-import { type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
+import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
@@ -244,10 +244,15 @@ export function goOn(): void {
   });
 }
 
+/** The solves the coach has read, with those of this session: he read them when his page was open. */
+function allRows(p: StoredPlan): CoachRow[] {
+  const from = p.session!.startedAt;
+  return [...coachSolves().filter((s) => s.endedAt >= from).flatMap((s) => rowOfSolve(s) ?? []), ...coachSnapshot().all.filter((r) => r.at < from)];
+}
 /** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
 function numbersNow(p: StoredPlan): string {
   const drill = drillOf(p);
-  const soFar = drill && practised([...before(p), p], coachSnapshot().all).find((x) => x.skill === drill.skill);
+  const soFar = drill && practised([...before(p), p], allRows(p)).find((x) => x.skill === drill.skill);
   if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
   const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
   if (!drill || !since) return "";

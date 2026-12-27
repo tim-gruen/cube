@@ -108,7 +108,7 @@ test("two weeks in one sentence, and whether it held", () => {
   expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. No clear change yet.");
 });
 
-test("no comparison before three evenings and eighteen solves, and no rise while finding pairs is new", () => {
+test("no comparison before three evenings and fifteen solves, and no rise while finding pairs is new", () => {
   const now = Date.parse(TODAY);
   const solve = (daysAgo: number, k: number, wait: number) => ({ id: `${daysAgo}-${k}`, at: now - daysAgo * DAY + k * 60_000, ms: 15_000, parts: { f2l_wait: wait + 80 * Math.sin(k * 7 + daysAgo) }, pairs: [] }) as unknown as CoachRow;
   const rowsOf = (from: number, to: number, each: number, wait: number) => Array.from({ length: from - to + 1 }, (_, i) => Array.from({ length: each }, (_, k) => solve(from - i, k + 1, wait))).flat();
@@ -117,7 +117,7 @@ test("no comparison before three evenings and eighteen solves, and no rise while
     return practised(plans, [...rowsOf(days + 10, days + 1, 10, 1700), ...rowsOf(days, 1, each, wait)].sort((a, b) => b.at - a.at), now)[0];
   };
   expect(at(1, 80, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
-  expect(at(3, 5, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
+  expect(at(3, 4, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
   expect(at(3, 20, 600, "beat").verdict).toBe("faster");
   expect(at(4, 20, 3400, "find")).toMatchObject({ verdict: "wait", early: true, change: null });
   expect(weeksText(at(4, 20, 3400, "find"))).toBe("Day 4 on finding the next pair. It is slow at first, and meant to be. I compare after a week.");

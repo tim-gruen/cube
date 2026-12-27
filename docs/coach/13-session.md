@@ -36,14 +36,14 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 
 ## When practice is judged
 
-- "Did it help?" is answered after 3 days and 18 solves with the exercise, not before: with the warm-up that is the third evening. Until then: "Day 1 on the cross. I compare after three evenings."
+- "Did it help?" is answered after 3 days and 15 solves with the exercise, not before: that is the third evening, also with 15 minutes and slow solves. Until then: "Day 1 on the cross. I compare after three evenings."
 - **How sure that is** (`bun scripts/compare-noise.ts`: made-up solvers at 15.6 s whose spread is checked against a real one in [07](07-simulated-learners.md), 100 solves before, form from day to day ±2 to 10 %, which is a guess):
 
-| Solves on 3 evenings | 9 | 18 | 21 | 30 | 60 |
+| Solves on 3 evenings | 9 | 15 | 21 | 30 | 60 |
 |---|---|---|---|---|---|
-| Says "better" although nothing changed | 10 to 16 % | 6 to 8 % | 6 to 8 % | 6 to 9 % | 4 to 8 % |
-| Sees waits that fell by 30 % | 55 to 72 % | 61 to 84 % | 63 to 86 % | 75 to 95 % | 85 to 99 % |
-| Sees waits that fell by 15 % | 29 to 33 % | 24 to 36 % | 25 to 36 % | 31 to 45 % | 35 to 56 % |
+| Says "better" although nothing changed | 10 to 14 % | 7 to 9 % | 5 to 7 % | 6 to 9 % | 4 to 8 % |
+| Sees waits that fell by 30 % | 54 to 71 % | 58 to 81 % | 63 to 87 % | 75 to 95 % | 85 to 99 % |
+| Sees waits that fell by 15 % | 28 to 33 % | 25 to 34 % | 24 to 35 % | 31 to 45 % | 35 to 56 % |
 
 
   So a wait that fell by a third is mostly seen, one that fell by a sixth mostly not, and "no clear change yet" does not mean that nothing happened. For the whole average, good or bad days alone can look like a change in up to 1 of 6 each way: the part is judged, not the average.

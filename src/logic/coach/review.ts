@@ -24,14 +24,13 @@ import { type CoachRow, type PairRow, PARTS, isSolves, type PartId, type SkillId
 /** Solves needed on each side that say something about it: a case comes up in few of them. */
 export const MIN_SIDE = 15;
 /**
- * And before anything is compared: evenings with it, and solves since. One
- * evening is one mood. 18 solves are what three of the shortest evenings with
- * slow solves leave. About 20 on three evenings find a wait that fell by
- * 30 % in 6 to 8 of 10 cases, and see one that is not there in about 1 of 14;
- * 60 would find it in 9 of 10 and take three times as long
- * (scripts/compare-noise.ts, docs/coach/13-session.md).
+ * And before anything is compared: evenings with it. One evening is one mood.
+ * MIN_SIDE solves on three evenings find a wait that fell by 30 % in 6 to 8
+ * of 10 cases, and see one that is not there in about 1 of 12; 60 would find
+ * it in 9 of 10 and take four times as long (scripts/compare-noise.ts,
+ * docs/coach/13-session.md).
  */
-export const COMPARE = { days: 3, solves: 18 };
+export const COMPARE_DAYS = 3;
 /** Finding pairs without a clock is slow on purpose: a rise in its first days is the exercise, not a result. */
 const NEW_DAYS = 7;
 const SIDE = 100;
@@ -194,7 +193,7 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const a = winsor(before.map((y) => y.v));
       const b = winsor(after.map((y) => y.v));
       const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
-      const enough = a.length >= MIN_SIDE && x.days.size >= COMPARE.days && since.length >= COMPARE.solves && b.length >= MIN_SIDE && !early;
+      const enough = a.length >= MIN_SIDE && x.days.size >= COMPARE_DAYS && b.length >= MIN_SIDE && !early;
       const c = enough ? change(a, b) : null;
       const from = x.last + CHECK_DAYS * DAY;
       const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
@@ -268,7 +267,7 @@ function weeks(p: Practised): string {
     if (p.nBefore < MIN_SIDE) return `${head}there are not enough solves from before to compare with.`;
     const day = `Day ${p.days} on ${topic}. `;
     if (p.early) return `${day}It is slow at first, and meant to be. I compare after a week.`;
-    return p.days < COMPARE.days ? `${day}I compare after three evenings.` : `${day}There are too few timed solves to compare yet.`;
+    return p.days < COMPARE_DAYS ? `${day}I compare after three evenings.` : `${day}There are too few timed solves to compare yet.`;
   }
   const [a, b] = pairOf(asGap(p.skill, p.before!), asGap(p.skill, p.after!));
   const main = p.verdict === "noise" ? `${what} was ${a} s and is ${b} s. No clear change yet.` : `${what} went from ${a} to ${b} s.`;

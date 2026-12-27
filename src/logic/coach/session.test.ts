@@ -165,7 +165,7 @@ test("the end says only what happened, whichever of drill and solves passed", ()
   // stopped early: by the share of what was done, not as failed
   expect(say(8, 8, { done: 8 })).toStartWith("In the drill it works, and in your solves too: 8 of 8");
   // made easier in the middle
-  expect(endText(plan([{ ...did(drill, 6), changed: { at: 1, done: 4, passed: 0, harder: false, said: "" } }, did(solves, 5)]), 28 * MIN, null)[1]).toStartWith("One step easier the drill works, in a solve not yet");
+  expect(endText(plan([{ ...did(drill, 8), changed: { at: 1, done: 4, passed: 0, harder: false, said: "" } }, did(solves, 5)]), 28 * MIN, null)[1]).toStartWith("One step easier the drill works, in a solve not yet");
   // slow ones first: those at full speed are what counts
   const inside = { type: "solves", mark: "f2l_inside", maxMs: 0 } as const;
   const slow = { ...solves, title: "4 slow solves", target: 4, need: 3, spec: inside };
