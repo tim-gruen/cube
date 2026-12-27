@@ -367,6 +367,16 @@ export function SolveAnalysis({
   const [method, setMethod] = useState<DisplayMethod>(ownMethod);
   const cubeRef = useRef<SolveReplayRef>(null);
   const replayBoxRef = useRef<HTMLDivElement>(null);
+  // The cube comes a moment after the words: building it takes most of half a second, and nothing would be seen till then.
+  const [cubeThere, setCubeThere] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setCubeThere(true), 0)));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
 
   // Self-heal solves recorded by older builds: no `lbl` field at all (which
   // used to white-screen this modal — undefined.map in computeStageTimings),
@@ -534,7 +544,7 @@ export function SolveAnalysis({
     []
   );
   useEffect(() => {
-    if (parked.current || !facts) return;
+    if (parked.current || !facts || !cubeThere) return;
     if (initialFocus?.unit) {
       parked.current = true;
       setOpenUnit(initialFocus.unit);
@@ -546,7 +556,7 @@ export function SolveAnalysis({
       cubeRef.current?.seekTo(span.fromMs);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facts, span]);
+  }, [facts, span, cubeThere]);
 
   // "Practise": the cross — that exact cross in Steps (no algorithm to it); a case (F2L, OLL, PLL,
   // CMLL) — its algorithms in Practice → Algorithms, where the one to use is.
@@ -763,7 +773,7 @@ export function SolveAnalysis({
   // z-[80]: above OverlayModal (z-[70]) — this opens FROM the recent-solves
   // popup, so it must stack on top of it.
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-0 sm:p-4">
+    <div data-dialog className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-0 sm:p-4">
       <div role="dialog" aria-label="Solve analysis" className={`flex h-full max-h-full w-full flex-col overflow-hidden bg-gray-900 sm:h-auto sm:rounded-2xl ${comparing ? "max-w-7xl" : "max-w-6xl"} sm:transition-[max-width] sm:duration-300 sm:ease-out`}>
         <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-6 sm:pt-5">
           <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-4 text-[28px] leading-tight font-semibold text-white tabular-nums">
@@ -794,7 +804,7 @@ export function SolveAnalysis({
             {/* Compare (desktop): the replay and the step's alternative side by side, on one grid (analysis/StepCompare). */}
             <div className={`w-full ${comparing ? COMPARE_GRID : "grid grid-cols-1"}`}>
               <div ref={replayBoxRef} className={`w-full overflow-hidden ${comparing ? `sm:aspect-square ${COMPARE_REPLAY_CELL}` : "h-40 sm:h-[clamp(14rem,40vh,22rem)]"}`}>
-                <SolveReplay
+                {cubeThere && <SolveReplay
                   ref={cubeRef}
                   record={record}
                   timings={moveCountOnly ? NO_TIMINGS : timings}
@@ -805,7 +815,7 @@ export function SolveAnalysis({
                   gyroTrack={gyroOn ? track : null}
                   compareView={compareView}
                   className="size-full"
-                />
+                />}
               </div>
               {comparing && yoursCompare && (
                 <StepCompare
