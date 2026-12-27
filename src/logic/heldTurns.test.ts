@@ -24,7 +24,7 @@ function before({ moves, track }: Made): string {
   return displayItems(tokens, 0, moves.length).map((d) => d.move).join(" ");
 }
 function now({ moves, track }: Made, algs?: readonly string[]): string {
-  const known = algs && heldByAlgorithm(algs, moves.map((m) => m.move), 0, "U");
+  const known = algs && heldByAlgorithm(algs, moves.map((m) => m.move), 0, "U")[0]?.known;
   const read = heldTurns({ track, moves, cross: "U", ...(known && { known }) })!;
   return displayItems(heldTokens({ moves: moves as never, ...recordOf(read, moves) })!, 0, moves.length).map((d) => d.move).join(" ");
 }
@@ -144,13 +144,16 @@ describe("what an algorithm says of the hold", () => {
     const algs = ["F R U R' U' F'", "f R U R' U' f'"];
     for (const begin of ALL_GRIPS.filter((g) => g.face.D === "U")) {
       const { moves } = turnedByHand(tokensOf(`U2 ${algs[1]}`), begin, { random: seeded(8), tps: 6 });
-      const known = heldByAlgorithm(algs, moves.map((m) => m.move), 0, "U")!;
+      const known = heldByAlgorithm(algs, moves.map((m) => m.move), 0, "U")[0]?.known;
       expect(known.get(2)!.grip).toBe(begin.id);
       expect(known.get(3)!.grip).not.toBe(begin.id);
     }
   });
+  test("two that are the same turns for the cube are both named", () => {
+    expect(heldByAlgorithm(["L' U' L U L F' L' F", "r' F' r U r U' r' F"], moves("r' F' r U r U' r' F"), 0, "U")).toHaveLength(2);
+  });
   test("another algorithm, or one not turned to its end, says nothing", () => {
-    expect(heldByAlgorithm(["R U R' U R U2 R'"], moves("F R U R' U' F'"), 0, "U")).toBeNull();
-    expect(heldByAlgorithm(["R U R' U R U2 R'"], moves("R U R' U R"), 0, "U")).toBeNull();
+    expect(heldByAlgorithm(["R U R' U R U2 R'"], moves("F R U R' U' F'"), 0, "U")).toEqual([]);
+    expect(heldByAlgorithm(["R U R' U R U2 R'"], moves("R U R' U R"), 0, "U")).toEqual([]);
   });
 });

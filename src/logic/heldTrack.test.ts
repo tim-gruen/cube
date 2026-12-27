@@ -77,4 +77,15 @@ describe("a solve read as it was held", () => {
     const read = readTry({ track: made.track, moves: made.moves, cross: "U", inside: 0, steps: [{ from: 0, algs: FAT }] })!;
     expect(heldTokens({ moves: made.moves as never, ...read })!.map((t) => t.move).join(" ")).toBe(`U ${FAT[0]}`);
   });
+  test("of two algorithms that are the same turns for the cube, the one that was held so", () => {
+    const algs = ["L' U' L U L F' L' F", "r' F' r U r U' r' F"];
+    let right = 0;
+    for (let seed = 1; seed <= 20; seed++)
+      for (const alg of algs) {
+        const made = turnedByHand(tokensOf(alg), gripOf("D", "F"), { random: seeded(seed * 97), tps: 6, yaw: 10 });
+        const read = readTry({ track: made.track, moves: made.moves, cross: "U", inside: 0, steps: [{ from: 0, algs }] })!;
+        if (heldTokens({ moves: made.moves as never, ...read })!.map((t) => t.move).join(" ") === alg) right++;
+      }
+    expect(right).toBeGreaterThanOrEqual(35);
+  });
 });

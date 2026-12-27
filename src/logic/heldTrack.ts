@@ -20,7 +20,7 @@ import { type Face, FACE_NORMAL } from "@wodzik/cubecore/core";
 import type { RotationRecord } from "../types/solve";
 import { type Vec, aroundUp, between, swing, unit, yawOf } from "./gyroHold";
 import { type TimedTurn, type Told, heldByAlgorithm, heldTurns, recordOf } from "./heldTurns";
-import type { TrackSample } from "./orientationTrack";
+import { type TrackSample, angleBetween } from "./orientationTrack";
 
 const DOWN: Vec = [0, -1, 0];
 /** Fewer readings than this say nothing. */
@@ -34,6 +34,17 @@ const SAME_UP = 0.75;
 const SAME_SIDES = 0.3;
 /** So many times more turns of one pair of sides than of the other leave no doubt which are the right and left one. */
 const MOSTLY = 2;
+/** In heldTurns' costs, where a reading that fits no hold is 4.5: another front than the one read, an algorithm far down the list of its case, one that does not fit at all. */
+const OTHER_FRONT = [0, 6, 10, 6];
+/** The gyroscope of a try just done is set right all the time (logic/gyroHold). */
+const OTHER_FRONT_NOW = [0, 14, 18, 14];
+/** … a turn held in another way than was read without knowing the algorithm. */
+const OTHERWISE = 2;
+const UNUSUAL = 12;
+const FAR_DOWN = 10;
+const UNFIT = 60;
+/** Readings this long before and after an algorithm say something about it. */
+const BESIDE_MS = 400;
 /** Readings that fit no hold this badly (heldTurns' cost, 4.5 at most) say nothing. */
 const NO_HOLD = 2.2;
 
@@ -133,18 +144,44 @@ export function readHeld({ track, moves, cross, from, to, inside, steps }: HeldR
  */
 export const readTry = (reading: Omit<HeldReading, "from" | "to">): Held | null => weighed(reading, { x: 0, y: 0, z: 0, w: 1 }, null);
 
+/** What an algorithm costs, by the quarter turns the front has to be off for it. */
+function fitting({ known, place }: { known: Map<number, Told>; place: number }, track: readonly TrackSample[], moves: readonly TimedTurn[], cross: Face, grips: readonly Grip[]): { known: Map<number, Told>; costs: number[] } {
+  const turns = [...known.keys()].sort((a, b) => a - b);
+  const [first, last] = [turns[0], Math.min(moves.length - 1, turns.at(-1)! + 1)];
+  const here = track.filter((s) => s.t >= moves[first].relativeMs - BESIDE_MS && s.t <= moves[last].relativeMs + BESIDE_MS);
+  const own = new Map([...known].map(([i, was]) => [i - first, was]));
+  // the front as it was read, for most of the turns, and as the gyroscope had it
+  const votes = [0, 1, 2, 3].map((q) => [...known].filter(([i, { grip }]) => angleBetween(multiply(aroundUp(90 * q), gripQuaternion(grips[i])), gripQuaternion(ALL_GRIPS[grip])) < 1).length);
+  const likely = votes.indexOf(Math.max(...votes));
+  const costs = [0, 1, 2, 3].map((q) => {
+    const read = q === 0 || q === likely ? heldTurns({ track: q ? turned(here, aroundUp(90 * q)) : here, moves: moves.slice(first, last + 1), cross, known: own }) : null;
+    return (read?.cost ?? UNFIT) + UNUSUAL * Math.min(1, place / FAR_DOWN) + OTHERWISE * (known.size - votes[q]);
+  });
+  return { known, costs };
+}
+
 function weighed({ track, moves, cross, inside, steps }: Omit<HeldReading, "from" | "to">, turn: Quat, up: Upright | null): Held | null {
   const written = moves.map((m) => m.move);
+  /** By step, what it may have been. */
+  const told = steps.map((s) => heldByAlgorithm(s.algs, written, s.from, cross)).filter((x) => x.length);
   const known = new Map<number, Told>();
-  for (const s of steps) for (const [i, g] of heldByAlgorithm(s.algs, written, s.from, cross) ?? []) known.set(i, g);
   const reading = { moves, cross, inside };
   let read = heldTurns({ ...reading, track: turned(track, turn) });
   if (!read) return null;
   let quarter = 0;
-  if (known.size) {
-    const votes = [0, 0, 0, 0];
-    for (const [i, { grip }] of known) votes[Math.round(yawOf(multiply(gripQuaternion(ALL_GRIPS[grip]), conjugate(gripQuaternion(read.grips[i])))) / 90) & 3]++;
-    quarter = votes.indexOf(Math.max(...votes));
+  if (told.length) {
+    // the front, and for each step the algorithm, that fit the readings best
+    let least = Infinity;
+    const ways = told.map((step) => step.map((way) => fitting(way, turned(track, turn), moves, cross, read!.grips)));
+    for (let q = 0; q < 4; q++) {
+      const best = ways.map((step) => step.map((way) => ({ known: way.known, cost: way.costs[q] })).reduce((a, b) => (b.cost < a.cost ? b : a)));
+      const cost = best.reduce((n, b) => n + b.cost, (up ? OTHER_FRONT : OTHER_FRONT_NOW)[q]);
+      if (cost >= least) continue;
+      least = cost;
+      quarter = q;
+      known.clear();
+      for (const b of best) for (const [i, was] of b.known) known.set(i, was);
+    }
   } else if (up) {
     // pairs and last layers are turned with the right and left side: from front and back only if the front is another one
     const beside = besideFront(read.grips, written, inside);

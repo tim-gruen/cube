@@ -288,8 +288,8 @@ function algorithmsOf(c: StageCase): AlgorithmCase | undefined {
   return setAt(group, subgroup).get(c.name);
 }
 
-/** Every algorithm a case has (yours included). */
-export const algsOf = (c: StageCase): string[] => (isRealCase(c) ? (algorithmsOf(c)?.algList.map((v) => v.alg) ?? []) : []);
+/** Every algorithm a case has (those you added included), the one you have chosen first. */
+export const algsOf = (c: StageCase): string[] => (isRealCase(c) ? [...(algorithmsOf(c)?.algList ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((v) => v.alg) : []);
 
 /** A face as the cube was held in `frame` (canonical letter for a physical face). */
 const heldLetter = (frame: Frame, move: string) => {

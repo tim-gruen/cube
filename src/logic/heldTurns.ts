@@ -54,6 +54,8 @@ export interface HeldTurns {
   regrips: Regrip[];
   /** The mean cost of a reading: 0 fits exactly, `CAP` not at all. */
   off: number;
+  /** All of it: of two ways to read the same turns the one that costs less is likelier. */
+  cost: number;
 }
 
 const FACES: readonly Face[] = ["U", "R", "F", "D", "L", "B"];
@@ -132,6 +134,8 @@ const LEAN_MOST = 28;
 export interface Told {
   grip: number;
   turned: boolean;
+  /** The hold right after it. (Of a slice after both its turns: nobody knows with which of them the core went.) */
+  after?: number;
   /** A slice: the cube reports two turns for it. */
   slice?: true;
 }
@@ -163,6 +167,7 @@ interface Path {
   after: number[];
   core: boolean[];
   cost: number;
+  off: number;
 }
 
 function decode({ moves, cross, inside = 0, known }: Reading, track: readonly TrackSample[]): Path {
@@ -182,11 +187,18 @@ function decode({ moves, cross, inside = 0, known }: Reading, track: readonly Tr
       const { move } = moves[i];
       next.fill(Infinity);
       const told = known?.get(i)?.grip;
+      const now = known?.get(i);
+      const begun = known?.get(i - 1);
+      // the second half of a slice, one turn of any other
+      const after = now?.slice ? undefined : (begun?.slice ? begun.after : now?.after);
+      const free = (s: number, to: number) => (now?.slice ? now.grip === s && now.after === to : begun?.slice ? begun.grip === s && begun.after === to : told === s && after === to);
       for (let s = 0; s < N; s++) {
         const here = v[s] + (told !== undefined && told !== s ? COST.known : 0);
-        if (here < next[s]) [next[s], from[s]] = [here, s];
+        const stay = here + (after !== undefined && after !== s && (begun?.slice || told === s) ? COST.known : 0);
+        if (stay < next[s]) [next[s], from[s]] = [stay, s];
         const to = along(s, move);
-        const c = here + (level(move, s) ? COST.wideTop : COST.wide);
+        // written so in the algorithm: nothing has to speak for it
+        const c = here + (free(s, to) ? 0 : level(move, s) ? COST.wideTop : COST.wide);
         if (c < next[to]) [next[to], from[to]] = [c, s];
       }
       kinds.push(i++);
@@ -218,7 +230,7 @@ function decode({ moves, cross, inside = 0, known }: Reading, track: readonly Tr
   }
   let s = 0;
   for (let j = 1; j < N; j++) if (v[j] < v[s]) s = j;
-  const path: Path = { track, at: [], before: [], after: [], core: [], cost: v[s] / Math.max(1, readings) };
+  const path: Path = { track, at: [], before: [], after: [], core: [], cost: v[s], off: v[s] / Math.max(1, readings) };
   path.before[moves.length] = s;
   for (let e = back.length - 1; e >= 0; e--) {
     const p = back[e][s];
@@ -365,7 +377,7 @@ function finish({ moves, known }: Reading, path: Path): HeldTurns {
     regrips.push({ after: i, fromMs: Math.max(0, Math.round(Math.min(begun, when))), toMs: Math.max(0, Math.round(Math.max(done, when))), move: rotationBetween(ALL_GRIPS[start], ALL_GRIPS[hold]) });
   }
   regrips.sort((a, b) => a.after - b.after || a.fromMs - b.fromMs);
-  return { grips: grips.map((g) => ALL_GRIPS[g]), core, slices, regrips, off: path.cost };
+  return { grips: grips.map((g) => ALL_GRIPS[g]), core, slices, regrips, off: path.off, cost: path.cost };
 }
 
 /**
@@ -470,6 +482,7 @@ interface Step {
   grip: Grip;
   /** The whole cube is turned before it. */
   turned: boolean;
+  after?: number;
   slice?: true;
 }
 /** An algorithm as a cube reports it, begun in `grip`, and the hold it ends in. Null: something in it is no turn. */
@@ -503,25 +516,33 @@ function stepsOf(alg: string, begin: Grip): { steps: Step[]; end: Told } | null 
       // (a slice's two halves: which way round, both the same)
       steps.push({ turns: once, grip, turned, ...is });
       if (core) grip = rotateGrip(grip, core);
+      steps.at(-1)!.after = grip.id;
       steps.push({ turns: once, grip, turned: false, ...is });
       if (core) grip = rotateGrip(grip, core);
+      steps.at(-1)!.after = grip.id;
       turned = false;
       continue;
     }
     steps.push({ turns: once, grip, turned, ...is });
     turned = false;
     if (core) grip = rotateGrip(grip, back ? inverse(core) : core);
+    steps.at(-1)!.after = grip.id;
   }
   return { steps, end: { grip: grip.id, turned } };
 }
 
 /**
  * How the cube was held while the turns from `from` on were made, if they are
- * one of these algorithms, with `down` down: the hold at each of its turns. The top may have been turned before it. Null: none of them.
+ * one of these algorithms, with `down` down: the hold at each of its turns. The
+ * top may have been turned before it. More than one where the cube reports the
+ * same for two of them: "r' F' r U" and "L' U' L U" are the same turns. The
+ * readings have to say then. `place`: of the algorithm in the list, the usual
+ * ones come first there. Empty: none of them.
  */
-export function heldByAlgorithm(algs: readonly string[], moves: readonly string[], from: number, down: Face): Map<number, Told> | null {
+export function heldByAlgorithm(algs: readonly string[], moves: readonly string[], from: number, down: Face): { known: Map<number, Told>; place: number }[] {
+  const found = new Map<string, { known: Map<number, Told>; place: number }>();
   const top = OPPOSITE[down];
-  for (const alg of algs)
+  for (const [place, alg] of algs.entries())
     for (const begin of ALL_GRIPS) {
       if (begin.face.D !== down) continue;
       const { steps, end } = stepsOf(alg, begin) ?? { steps: [], end: null };
@@ -532,7 +553,7 @@ export function heldByAlgorithm(algs: readonly string[], moves: readonly string[
         let i = at;
         const fits = steps.every((s) => {
           const made = moves.slice(i, i + s.turns.length);
-          known.set(i, { grip: s.grip.id, turned: s.turned, ...(s.slice && { slice: true }) });
+          known.set(i, { grip: s.grip.id, turned: s.turned, ...(s.after !== undefined && { after: s.after }), ...(s.slice && { slice: true }) });
           i += s.turns.length;
           const want = [...s.turns];
           return made.every((m) => {
@@ -544,10 +565,12 @@ export function heldByAlgorithm(algs: readonly string[], moves: readonly string[
         });
         if (fits) {
           if (end?.turned && i < moves.length && ALL_GRIPS[end.grip].face.D === down) known.set(i, end);
-          return known;
+          const key = [...known].map(([i, t]) => `${i}:${t.grip}`).join();
+          if (!found.has(key)) found.set(key, { known, place });
+          break;
         }
         if (moves[at][0] !== top) break;
       }
     }
-  return null;
+  return [...found.values()];
 }
