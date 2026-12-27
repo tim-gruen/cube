@@ -34,7 +34,7 @@ describe("two algorithms by the clock", () => {
     const mine = tries("b", 1900, [0, 4]);
     expect(verdictOf(v("a", [{ ...mine[0], time: 9 }, ...mine.slice(1)]), v("b", tries("a", 1500, [0, 4])))!.state).toBe("other");
     const random = rng(5);
-    const noisy = (versus: string) => tries(versus, 0, [0, 4]).map((t) => ({ ...t, time: 1.6 + 0.3 * (random() + random() + random()) }));
+    const noisy = (versus: string) => tries(versus, 0, [0, 4]).map((t) => ({ ...t, time: 1.6 + 0.3 * (random.next() + random.next() + random.next()) }));
     const called = Array.from({ length: 400 }, () => verdictOf(v("a", noisy("b")), v("b", noisy("a")))!.state).filter((s) => s !== "same").length;
     expect(called / 400).toBeLessThan(0.09);
   });

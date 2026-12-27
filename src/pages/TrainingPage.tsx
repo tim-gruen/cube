@@ -333,7 +333,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (choosingRef.current) return;
       // an attempt has just ended and the next is not set up: kept for that one
       if (moveBuffer.capture(move, timestamp)) return;
-      feed(move, timestamp);
+      if (feed(move, timestamp)) moveBuffer.ended();
     },
   });
   /**
