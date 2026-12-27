@@ -35,6 +35,8 @@ import { AUFS, CROSS_FACES, DETOUR, SLOTS, type Rng, joined, physical, recordOf,
  * Stops in a pair of one kind, ms a pair over the 300, none by itself:
  *   inside:early (after its first two or three turns), inside:late (before its
  *   last two or three), stop:F2L 5 … (somewhere, whenever that case comes up).
+ * Nobody's by themselves either: late:2 … (extra wait before the second pair
+ *   solved …), slow:BL … (extra ms turning a pair into that slot).
  */
 export type HumanSkills = Record<string, number>;
 
@@ -105,6 +107,7 @@ export function weightOf(skill: string, s: HumanSkills): number {
   if (skill === "cross-stop" || skill === "first-pair" || skill === "see:oll" || skill === "see:pll") return 1;
   if (skill === "cross-moves") return s["turn:cross"] * 1.25;
   if (a === "look") return 0.75;
+  if (a === "late" || a === "slow") return 1;
   if (skill === "inside" || a === "inside") return 4;
   if (a === "stop") return 4 / F2L_CASES.length;
   if (skill === "choice") return 4 * s["turn:f2l"] * 1.1;
@@ -312,14 +315,14 @@ export function humanSolve(s: HumanSkills, r: Rng, at: HumanSolve, nature: Natur
       if (its.length < moves.length) [c, moves] = [other, its];
     }
     if (r.next() < s.choice / 4) moves = joined([...DETOUR[slot], ...moves]);
-    const per = s["turn:f2l"] * PLACE[k] * turning + (s[`f2l:${c.id}`] ?? 0) / moves.length;
+    const per = s["turn:f2l"] * PLACE[k] * turning + ((s[`f2l:${c.id}`] ?? 0) + (s[`slow:${slot}`] ?? 0)) / moves.length;
     const more: { mean: number; at: number }[] = [];
     // a stop in every other pair, twice as long
     const now = (key: string, at: () => number) => s[key] && r.next() < 0.5 && more.push({ mean: s[key] * 2, at: at() });
     now("inside:early", () => 2 + Math.floor(r.next() * 2));
     now("inside:late", () => moves.length - 2 - Math.floor(r.next() * 2));
     if (s[`stop:${c.id}`]) more.push({ mean: s[`stop:${c.id}`], at: nature.stopAt(r, moves.length) });
-    step(k + 1, moves, k ? s[`look:${slot}`] : s["first-pair"], per, { mean: s.inside }, false, more);
+    step(k + 1, moves, k ? s[`look:${slot}`] + (s[`late:${k + 1}`] ?? 0) : s["first-pair"], per, { mean: s.inside }, false, more);
   });
 
   (["oll", "pll"] as const).forEach((kind, k) => {

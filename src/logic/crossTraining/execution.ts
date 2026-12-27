@@ -7,6 +7,7 @@
  * flowing), so it is a pause, never pure thinking: a regrip looks the same.
  */
 
+import { judgedTime } from "../algDrill/judged";
 import type { MoveRecord } from "../../types/session";
 import { writtenMoves } from "../moveReduction";
 
@@ -85,7 +86,7 @@ export function lineParts(moves: readonly Turn[], labelFromMs: number): LinePart
       parts.at(-1)!.to = to;
       continue;
     }
-    const label = longest?.raw === i && longest.ms >= labelFromMs ? `${(longest.ms / 1000).toFixed(1)} s` : undefined;
+    const label = longest?.raw === i && longest.ms >= labelFromMs ? judgedTime(longest.ms, Math.round(labelFromMs)) : undefined;
     parts.push({ from, to: to - TURN_MS, turning: false, ...(label ? { label } : {}) }, { from: to - TURN_MS, to, turning: true });
   }
   return parts;

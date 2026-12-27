@@ -7,6 +7,7 @@
  * Pure.
  */
 
+import { clearly } from "../coach/stats";
 import { choiceText } from "../example/choiceHabit";
 import type { Step } from "../lookahead/steps";
 import type { PracticeRef } from "../practice/howTo";
@@ -237,8 +238,8 @@ export const efficiencyText = (e: Efficiency): string => {
 };
 export function trendText(e: Efficiency): string | null {
   if (!e.trend) return null;
-  const { diff, p } = e.trend;
-  if (p >= 0.05 || Math.abs(diff) < 1) return "No clear change lately.";
+  const { diff } = e.trend;
+  if (!clearly(e.trend) || Math.abs(diff) < 1) return "No clear change lately.";
   return diff < 0 ? `${n1(-diff)} fewer too many than before.` : `${n1(diff)} more too many than before.`;
 }
 

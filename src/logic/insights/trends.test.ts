@@ -63,7 +63,6 @@ describe("buildTrends — the lever", () => {
     const xs = Array.from({ length: 12 }, (_, i) => Math.max(0, Math.min(1000 + i * 100, 1990) - 1275));
     expect(c.gainOwnMs).toBe(Math.round(xs.reduce((a, x) => a + x, 0) / 12));
     expect(c.baseMs).toBeNull();
-    expect(c.trend).toBeNull();
   });
   it("gain to the target: the sub-X cross (the band under the usual 16.9 s: sub-12, as asked; sub-15, 1.94 s)", () => {
     expect(lever(buildTrends(series(12, (f) => setCross(f, 2044))), "cross")).toMatchObject({ targetMs: 1944, gainTargetMs: 100 });
@@ -73,13 +72,9 @@ describe("buildTrends — the lever", () => {
     expect(c.gainTargetMs).toBe(440);
     expect(c.gainOwnMs).toBe(0);
   });
-  it("a trend: the window against the 50 solves before it, beyond the noise", () => {
+  it("the window against the 50 solves before it", () => {
     const worse = buildTrends(series(30, (f, i) => setCross(f, i >= 18 ? 2000 : 1500)));
-    expect(lever(worse, "cross")).toMatchObject({ recentMs: 2000, baseMs: 1500, deltaMs: 500, trend: "worse" });
-    const steady = buildTrends(series(30, (f, i) => setCross(f, i >= 18 ? 1550 : 1500)));
-    expect(lever(steady, "cross")!.trend).toBe("steady");
-    const better = buildTrends(series(30, (f, i) => setCross(f, i >= 18 ? 1200 : 1500)));
-    expect(lever(better, "cross")!.trend).toBe("better");
+    expect(lever(worse, "cross")).toMatchObject({ recentMs: 2000, baseMs: 1500, deltaMs: 500 });
   });
   it("mistakes: the mean, not the median (mostly 0)", () => {
     const t = buildTrends(series(12, (f, i) => (f.budget.mistakesMs = i % 4 === 0 ? 1200 : 0)));

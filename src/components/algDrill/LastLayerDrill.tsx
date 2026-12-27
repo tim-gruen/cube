@@ -48,9 +48,10 @@ import { GESTURE_TURNS, createRetryGesture } from "../../logic/crossTraining/ret
 import { howTo } from "../../logic/practice/howTo";
 import { frameForBottom } from "../../logic/trainerCatalog";
 import { alikeData, alikeResults } from "../../services/alikeData";
+import { isWakingTurn } from "../../services/wakingTurns";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
 import { blockSpec, coachProgressChanged, practiceDraft, todaysBlock } from "../../services/coachPlan";
-import { leave } from "../../services/session";
+import { afterBlock } from "../../services/session";
 import { setAttemptRunning } from "../../services/attemptState";
 import { activeCubeId } from "../../services/cubeRegistry";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
@@ -272,7 +273,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
     const whole = flow ? (kind === "oll" ? readFlow : readPllFlow)(c.state, timed, frame) : null;
     const twoSteps = see && outcome === "solved" && inTwoSteps(kind, c.name, statesOf(c.state, timed.map((m) => m.move), frame), timed, frame);
-    const seenMs = see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current);
+    // whole milliseconds, as they are shown: what is judged is what is read
+    const seenMs = Math.round(see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current));
     const passed = flow ? whole !== null && flowPasses(whole, mark) : outcome === "solved" && !twoSteps && (!lastTurn || (turn !== null && inOneGo(turn)));
     const shown = lastTurn && outcome === "solved" ? shownOf(c, timed.map((m) => m.move)) : null;
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
@@ -354,7 +356,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   /** What the button says and does now, and four turns of the bottom with it. */
   const press = (): { label: string; act: () => void } | null => {
     const p = phaseRef.current;
-    if (blockDone && p !== "turning") return { label: "", act: leave };
+    if (blockDone && p !== "turning") return { label: "", act: afterBlock };
     if (p === "covered") return currentRef.current && { label: !result ? "Show the case" : currentRef.current.retry ? SAME_CASE : "Next case", act: reveal };
     if (p === "turning") return { label: "Again", act: again };
     if (p === "scramble" && result) return currentRef.current?.retry ? { label: ANOTHER_CASE, act: skip } : { label: SAME_CASE, act: () => void next({ state: result.state, name: result.name }) };
@@ -368,6 +370,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       const c = currentRef.current;
       const p = phaseRef.current;
       if (!c || !move) return;
+      if (isWakingTurn() && (p === "covered" || (p === "case" && !c.scramble))) return;
       if (p === "covered") {
         const { at, rested } = ended.current;
         if (move[0] === frame.face.U && isLeftOver(performance.now() - at, rested)) return void (ended.current = { at: performance.now(), rested: false });
@@ -397,7 +400,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         setPhase("turning");
       }
       // nothing but the four turns: the case was not begun
-      if (gesture.push(move, timestamp)) return blockDone ? leave() : list.length <= GESTURE_TURNS ? skip() : again();
+      if (gesture.push(move, timestamp)) return blockDone ? afterBlock() : list.length <= GESTURE_TURNS ? skip() : again();
       setStuck(false);
       clearTimeout(rest.current);
       const s = viewOf(stateRef.current!, frame);
@@ -410,7 +413,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   useEffect(() => {
     setResult(null);
     gone.current = [];
-    void next(undefined, true);
+    // what is judged is the look: it begins with a sign of the user, not with the page
+    void next(undefined, !see);
     return () => {
       clearTimeout(rest.current);
       asking.current++;

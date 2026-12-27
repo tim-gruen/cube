@@ -15,17 +15,23 @@ describe("focus set words", () => {
     expect(solveWords(s, { ...r(false), missedGuard: { measure: "f2l_time", value: 8004, max: 8000 } }, null).what).toContain("F2L took 8.01 s. The limit is 8.0 s.");
     expect(solveWords(s, r(null, null), null).what).toBe("This one does not count for the set.");
   });
+  it("a stop inside a pair: which one, and what answers it, never the next corner", () => {
+    const s = set([], { cue: "While a pair goes in, look for the next corner.", rules: [{ measure: "f2l_inside", max: 0 }] });
+    const stop = { ms: 800, pair: 3, slot: "FR" as const, colours: "green-red", why: "start" as const, next: "You had only just started it: decide its whole way before the first turn." };
+    expect(solveWords(s, r(false, 800), null, stop)).toEqual({ what: "Missed. You stopped 0.8\u00a0s in the third pair, green-red.", next: stop.next });
+    expect(solveWords(s, r(false, 800))).toEqual({ what: "Missed. You stopped 0.8 s inside a pair.", next: "Go through it to its end before its first turn." });
+  });
   it("on the way and at the end", () => {
     expect(progressWords(set([]))).toBe("8 solves to go");
     expect(progressWords(set([r(true), r(false), r(null)]))).toBe("1 of 2 passed, 6 to go");
     const done = set([...Array(6).fill(0).map(() => r(true)), r(false), r(false)], { endedAt: 1 });
-    expect(summaryWords(done)).toBe("6 of 8 passed. Average 14.00, 0.4 s faster than usual.");
+    expect(summaryWords(done)).toBe("6 of 8 passed. Average 14.00, usually 14.40.");
     expect(summaryWords(done, true)).toBe("6 of 8 passed. They were slow on purpose and stay out of your averages.");
     expect(nextWords(done)).toBe("Next set: no wait over 0.7 s before a pair.");
     expect(nextWords({ ...done, results: done.results.map((x, i) => ({ ...x, pass: i < 4 })) })).toBe("Next set the same: no wait over 0.9 s before a pair, until three in four pass.");
     // a block of the plan: the coach sets the next mark
     const block = { id: "b", spec: { type: "solves" as const, mark: "f2l_flow" as const, maxMs: 600 }, need: 6 };
-    expect([summaryWords({ ...done, block }), nextWords({ ...done, block })]).toEqual(["Passed: 6 of 8. Average 14.00, 0.4 s faster than usual.", ""]);
+    expect([summaryWords({ ...done, block }), nextWords({ ...done, block })]).toEqual(["Passed: 6 of 8. Average 14.00, usually 14.40.", ""]);
     expect(nextWords({ ...done, block: { ...block, need: 7 } })).toBe("The plan asked for 7. The coach sets the next mark from this.");
     expect(nextWords({ ...done, target: 900 })).toContain("at the target");
   });

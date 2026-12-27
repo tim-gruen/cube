@@ -161,7 +161,8 @@ function tried(b: StoredBlock): string {
     case "f2l":
       return x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
-      return `F2Ls without ${x.step === "find" ? "a stop inside a pair" : x.step === "two" ? "a stop inside two pairs" : "a stop between pairs"} and without turns for nothing`;
+      // in the words of its goal, which the drill sets (lookahead/words askedOf)
+      return `F2Ls with ${lower(goalOf(b))}`;
     case "recog":
       return `${x.kind.toUpperCase()}s started within ${s1(x.maxMs)}`;
     case "f2l-cases":
@@ -228,8 +229,11 @@ const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.
 /** "20 crosses"; without the subordinate part of a title. */
 export const shortTitle = (b: Pick<StoredBlock, "title">) => b.title.split(",")[0];
 
+/** The same once it is done: how it was meant to be is no more than asked for, what came of it is said after it. */
+const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
+
 function doneText(plan: StoredPlan, ms: number): string {
-  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? shortTitle(b) : `${b.done} of ${shortTitle(b)}`));
+  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? didTitle(b) : `${b.done} of ${didTitle(b)}`));
   if (!did.length) return "That was only the warm-up.";
   const min = Math.round(ms / MINUTE);
   return `You did ${list(did)}${min >= 5 ? ` in ${min} minutes` : ""}.`;
@@ -256,6 +260,8 @@ function learnedText(plan: StoredPlan): string {
   const [a, b] = works ? [`${drillSays}, and in your solves too`, `${drillSays}, in a solve not yet`] : ["The drill is still hard, your solves were fine", "Neither the drill nor the solves are there yet"];
   return `${part(solves).well ? a : b}: ${lower(reachedText(solves))}`;
 }
+/** What a block asked for, without the count. */
+const goalOf = (b: StoredBlock) => b.goal.split(IN_OF)[0].replace(/, $/, "");
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const NEXT_STEP: Record<Step, string> = { find: "finding the next pair first, as before", two: "two pairs in one go", beat: "F2Ls to the beat" };
 function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string): string {
@@ -266,11 +272,12 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string):
     const [a, b] = [now.spec, main.spec];
     if (a.type === "lookahead" && b.type === "lookahead" && a.step !== b.step) return `Next time: ${NEXT_STEP[b.step ?? "beat"]}.`;
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
-    const asked = (x: StoredBlock) => x.goal.split(IN_OF)[0].replace(/, $/, "");
-    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
+    // from the pair to the corner before it, or back up: another exercise, so by its title
+    if (a.type !== b.type) return `Next time, one step ${isPassed(now) ? "harder" : "easier"}: ${shortTitle(main)}.`;
+    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${goalOf(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
   return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
 }
-/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText; `step`: what it takes to move on. */
+/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review weeksText; `step`: what it takes to move on. */
 export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = "", step = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan, step)].filter(Boolean);

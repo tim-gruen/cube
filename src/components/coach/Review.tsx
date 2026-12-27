@@ -14,6 +14,7 @@
 
 import type { Progress } from "../../logic/coach/goal";
 import { type Practised, type Week as WeekData, weeksText } from "../../logic/coach/review";
+import { type Change, clearly } from "../../logic/coach/stats";
 import { PART_PHRASE } from "../../logic/coach/types";
 import { AverageChart } from "./AverageChart";
 import { More, Section } from "./parts";
@@ -27,13 +28,19 @@ function weekText(w: WeekData): string {
     if (w.solves >= 20) return `${w.solves} solves. In a week there is something to compare them with.`;
     return `${w.solves} ${w.solves === 1 ? "solve" : "solves"}. From 20 a week on, this says what got better.`;
   }
-  const { diff, lo, hi } = w.total;
+  const { diff } = w.total;
   const than = "than in the four weeks before";
-  const head = hi < 0 ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : lo > 0 ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, no clear change against the four weeks before.`;
-  if (lo <= 0 && hi >= 0) return head;
+  const head = w.way === "better" ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : w.way === "worse" ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, no clear change against the four weeks before.`;
+  if (!w.way) return head;
   const better = w.better.length ? ` Better: ${list(w.better.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   const worse = w.worse.length ? ` Slower: ${list(w.worse.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   return head + better + worse;
+}
+
+/** Nearly the whole solve, so it moves with the day like one. */
+function restText(rest: Change): string {
+  const way = clearly(rest, "whole");
+  return way ? `The rest of the solve got ${s1(rest.diff)} ${way === "better" ? "faster" : "slower"} meanwhile.` : "No clear change in the rest of the solve.";
 }
 
 function paceText(progress: Progress): string {
@@ -78,9 +85,9 @@ export function LookBack({ week, practised, progress, times, level, overMs }: { 
               <li key={p.skill} className="flex flex-col gap-0.5">
                 <span className="text-[15px] tabular-nums text-gray-200">{weeksText(p)}</span>
                 {p.verdict !== "wait" && <span className="text-[15px] tabular-nums text-gray-400">{p.nBefore} timed solves before, {p.nAfter} since.</span>}
-                {p.restMs !== null && p.verdict !== "noise" && (
+                {p.rest && p.verdict !== "noise" && (
                   <span className="text-[15px] tabular-nums text-gray-400">
-                    {Math.abs(p.restMs) < 50 ? "The rest of the solve stayed the same." : `The rest of the solve got ${s1(p.restMs)} ${p.restMs < 0 ? "faster" : "slower"} meanwhile.`}
+                    {restText(p.rest)}
                   </span>
                 )}
               </li>

@@ -102,6 +102,7 @@ import { topicOf } from "./review";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
 import type { ClimbStep } from "../crossTraining/climbNow";
+import { askedOf } from "../lookahead/words";
 import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
@@ -171,6 +172,8 @@ export interface PlanInput {
   attempts?: readonly CoachAttempt[];
   /** The step the lookahead drill is at; absent: to the beat. */
   step?: Step;
+  /** In its first step the next pair is shown with the cube. */
+  show?: boolean;
   /** The step before the first pair the solver is at (crossTraining/climbNow); absent: the whole pair. */
   climb?: ClimbStep;
   /** What the last check-up named (services/checkup), while it holds. */
@@ -506,7 +509,7 @@ export function tuned(b: Pick<StoredBlock, "spec" | "need" | "target">, tries: r
 
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
-type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step" | "climb">;
+type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step" | "show" | "climb">;
 
 /** Pauses in F2L and the first pair are trained by the step of the drill the solver is at, and that says how. */
 export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat", climb?: ClimbStep): T | PracticeRef =>
@@ -595,7 +598,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     if (step !== "beat") {
       // without a clock an F2L takes a minute; as many, and as many passed, as a day of the drill is judged by (lookahead/steps)
       const x = { target: TRIES, need: GOOD, minutes: step === "find" ? 10 : 9 };
-      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${step === "find" ? "No stop inside a pair" : "No stop from the first pair to the second and from the third to the last"} and no turns for nothing, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
+      return { title: `${x.target} F2Ls${drillText(how, step)}`, goal: `${askedOf(step, !!input.show)}, ${inOf(x)}`, ...x, spec: { type: "lookahead", step } };
     }
     // the drill moves its own beat so that about 7 in 10 pass; a set asks for a little less
     const x = n([8, 9], [12, 13], 0.6);
@@ -692,7 +695,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const cases = [...(defaultSets(kind).find((s) => asked.length > 1 && asked.every((c) => s.includes(c))) ?? asked)];
     const x = n([20, 6], [30, 9], 0.8);
     const names = cases.length > 2 && cases.every((c) => c[0] === "G") ? "the four G perms" : cases.length ? `${cases.join(" or ")}${kind === "pll" ? " perm" : ""}` : `${kind.toUpperCase()}s that look alike`;
-    return { title: `${x.target} times ${names}, mixed`, goal: `The right algorithm at the first go, ${inOf(x)}`, ...x, spec: { type: "alike", kind, cases } };
+    return { title: `${x.target}${cases.length ? " times" : ""} ${names}, mixed`, goal: `The right algorithm at the first go, ${inOf(x)}`, ...x, spec: { type: "alike", kind, cases } };
   }
   if (skill === "last-turn") {
     const x = { target: 15, need: 9, minutes: SMALL_MINUTES };
@@ -742,7 +745,7 @@ function solvesAfter(focus: { skill: SkillId; part: PartId | null; how: Practice
   // whatever drill it was for a mistake, what is wanted in the solves is that nothing goes wrong
   const what = focus.part === "mistakes" ? "clean" : markFor(focus.skill, step, focus.how);
   const slow = what === "f2l_inside" && focus.skill === "lookahead";
-  const cue = slow ? "While a pair goes in, look for the next corner." : focus.how ? howTo(focus.how).cue : "";
+  const cue = slow ? "Do not stop inside a pair, and look for the next corner while it goes in." : focus.how ? howTo(focus.how).cue : "";
   const draft = (spec: SolveSpec, x = { target: count, need: Math.ceil(count * NEED - 1e-9), minutes: Math.round(count * SOLVE_MINUTES) }) => ({
     skill: `solves:${what}` as SkillId,
     title: `${x.target} timed solves`,
@@ -927,7 +930,7 @@ export function replan(old: StoredPlan, next: StoredPlan): StoredPlan {
   const open = next.blocks.filter((b) => !begun.has(keyOf(b)));
   const blocks = [...started, ...open];
   // ids stay unique whatever was merged
-  return { ...next, ...(old.session && { session: old.session }), ...(old.offered && { offered: old.offered }), blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
+  return { ...next, ...(old.session && { session: old.session }), ...(old.offered && { offered: old.offered }), ...(old.away && { away: old.away }), blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
 }
 
 export { dayOf };

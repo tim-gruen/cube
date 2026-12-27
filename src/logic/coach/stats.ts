@@ -95,6 +95,36 @@ export function change(a: readonly number[], b: readonly number[]): Change | nul
   return { diff, lo: diff - w, hi: diff + w, p: Math.min(1, 2 * tTail(Math.abs(diff) / se, df)) };
 }
 
+export interface Compared {
+  /** Means, without the outliers. */
+  before: number;
+  after: number;
+  /** Null: too few on a side. */
+  change: Change | null;
+}
+/**
+ * The one comparison of solves before with solves since, read again every
+ * evening (coach/review). Outliers are cut at the SAME limits on both sides:
+ * each side at its own, a few dozen solves with two disasters among them lost
+ * both, while a hundred kept some, and "better" came out of nothing.
+ */
+export function compare(before: readonly number[], after: readonly number[]): Compared {
+  const all = winsor([...before, ...after]);
+  const [a, b] = [all.slice(0, before.length), all.slice(before.length)];
+  return { before: mean(a), after: mean(b), change: change(a, b) };
+}
+/**
+ * Whether it may be said. Somebody who reads it for four weeks hears a false
+ * one far more often than the p of a single look says. With this, 7 to 8 of
+ * 100 made-up people who do not change hear one about their exercise in 28
+ * evenings; judging only at certain numbers of solves was no better at the
+ * same calm (docs/coach/07-simulated-learners.md, "Read every evening").
+ * "whole": the time of whole solves. A good or bad day moves all of an
+ * evening's at once, so it has to be surer still.
+ */
+const SAID = { part: 0.01, whole: 0.001 };
+export const clearly = (c: Pick<Change, "p" | "diff"> | null, of: keyof typeof SAID = "part"): "better" | "worse" | null => (!c || c.p >= SAID[of] ? null : c.diff < 0 ? "better" : "worse");
+
 /** Holm's step-down correction: each p as if it had been the only question asked. */
 export function holm(ps: readonly number[]): number[] {
   const order = ps.map((p, i) => [p, i] as const).sort((x, y) => x[0] - y[0]);

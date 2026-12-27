@@ -75,7 +75,13 @@ export function loadSolveSession(sessions: readonly StoredSession[], counted: bo
   const own = sessions.filter((s) => s.name !== CUSTOM_SCRAMBLES_SESSION_NAME);
   const raw = readJson(SOLVE_VIEW_KEY);
   const last = own.find((s) => s.id === raw) ?? own[0] ?? sessions[0];
-  return (counted && !isCounted(last) ? (own.find(isCounted) ?? last) : last).id;
+  return counted ? sessionForCoach(sessions, last.id) : last.id;
+}
+
+/** Where the coach's solves go when `current` is on show: there, unless none of them would count. */
+export function sessionForCoach(sessions: readonly StoredSession[], current: string): string {
+  const fits = sessions.filter((s) => s.name !== CUSTOM_SCRAMBLES_SESSION_NAME && isCounted(s));
+  return fits.some((s) => s.id === current) ? current : (fits[0]?.id ?? current);
 }
 
 export function saveSolveSession(id: string): void {

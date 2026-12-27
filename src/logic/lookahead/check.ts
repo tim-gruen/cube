@@ -6,7 +6,9 @@
  *
  * Solves of the WEEKS before the first try against the newest ones since.
  * It says something only from MIN_SOLVES on each side and DAYS after the
- * start; what is not clearly different is called that. What else changed in
+ * start; what is not clearly different is called that, by the one rule for
+ * everything that is read again each evening (coach/stats, `clearly`). The F2L
+ * is half the solve and moves with the day like it. What else changed in
  * those weeks (other practice, simply solving more) nobody can take out, so
  * the text says "since", never "because".
  *
@@ -14,7 +16,7 @@
  */
 
 import type { CoachRow } from "../coach/types";
-import { change, mean, winsor } from "../coach/stats";
+import { clearly, compare } from "../coach/stats";
 
 export const MIN_SOLVES = 30;
 /** Newer ones are another solver than the one of the first days. */
@@ -24,7 +26,6 @@ const WEEKS = 8;
 export const DAYS = 14;
 /** ms an F2L: less is no difference to speak of. */
 const MATTERS = 150;
-const ALPHA = 0.05;
 
 export interface Check {
   /** ms, before and since. */
@@ -41,18 +42,17 @@ export function drillCheck(rows: readonly CoachRow[], began: number, now: number
   const before = rows.filter((r) => r.at < began && r.at >= began - WEEKS * 7 * DAY);
   const since = rows.filter((r) => r.at >= began).sort((a, b) => b.at - a.at).slice(0, NEWEST);
   if (before.length < MIN_SOLVES || since.length < MIN_SOLVES) return null;
-  const compare = (of: (r: CoachRow) => number) => {
-    const [a, b] = [winsor(before.map(of)), winsor(since.map(of))];
-    const c = change(a, b)!;
-    return { before: mean(a), since: mean(b), way: c.p < ALPHA && Math.abs(c.diff) >= MATTERS ? Math.sign(c.diff) : 0 };
+  const judge = (of: (r: CoachRow) => number, kind: "part" | "whole") => {
+    const c = compare(before.map(of), since.map(of));
+    return { before: c.before, since: c.after, way: Math.abs(c.after - c.before) >= MATTERS ? clearly(c.change, kind) : null };
   };
-  const f2l = compare(f2lMs);
-  const wait = compare((r) => r.parts.f2l_wait);
+  const f2l = judge(f2lMs, "whole");
+  const wait = judge((r) => r.parts.f2l_wait, "part");
   return {
     f2l: { before: f2l.before, since: f2l.since },
     wait: { before: wait.before, since: wait.since },
     solves: { before: before.length, since: since.length },
-    verdict: f2l.way < 0 ? "faster" : f2l.way > 0 ? "slower" : wait.way < 0 ? "waits" : "none",
+    verdict: f2l.way === "better" ? "faster" : f2l.way === "worse" ? "slower" : wait.way === "better" ? "waits" : "none",
   };
 }
 
@@ -63,7 +63,7 @@ export function checkText(c: Check): { title: string; line: string } {
     case "faster":
       return { title: "Your F2L got faster in your solves.", line: numbers };
     case "waits":
-      return { title: "You wait less in your solves, but your F2L is no faster yet: turn at your usual speed there.", line: numbers };
+      return { title: "You wait less in your solves, but your F2L is not clearly faster yet: turn at your usual speed there.", line: numbers };
     case "slower":
       return { title: "Your F2L got slower in your solves. Turn slowly only in the drill, not when the clock runs.", line: numbers };
     default:

@@ -60,6 +60,7 @@ import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
 import { applyAxes, gripRecorder } from "../services/gyroOrientation";
 import { awaitReport, guardTurns, stateReported } from "../services/turnGuard";
+import { cubeConnected, noteWaking } from "../services/wakingTurns";
 import { attemptRunning, noteTurn } from "../services/attemptState";
 import { GIVE_UP_MS, GREET_MS, connectError, lastDevice, pickDevice, rememberDevice, retryWait, withDevice } from "../services/cubeLink";
 import { INITIAL_DEVICE_CONNECTION } from "../types/hardware";
@@ -295,6 +296,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     setLink("on");
     setLetGoByUser(false);
     connectionRef.current = conn;
+    cubeConnected();
     setSession(conn);
     // Remember this cube (the list in Settings; records are stamped with its id).
     const { cubeId: knownId, off: keepBase } = trackKnownCube(conn);
@@ -334,6 +336,7 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
         if (historyRef.current.length > HISTORY) historyRef.current.shift();
         before = e.state;
         noteTurn(performance.now());
+        noteWaking();
         deliver(formatMove(e.move), e.time);
       }),
       // "Mark solved" / a resync from the cube: the next move starts from here.

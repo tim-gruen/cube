@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, test } from "bun:test";
 import "../testSetup";
-import { ACADEMY_VIEW_KEY, ATTACK_VIEW_KEY, PRACTICE_VIEW_KEY, loadAcademyView, loadGroupView, loadSolveSession, saveAcademyView, saveGroupView, saveSolveSession } from "./lastView";
+import { ACADEMY_VIEW_KEY, ATTACK_VIEW_KEY, PRACTICE_VIEW_KEY, loadAcademyView, loadGroupView, loadSolveSession, saveAcademyView, saveGroupView, saveSolveSession, sessionForCoach } from "./lastView";
 import type { StoredSession } from "../types/solve";
 import { CUSTOM_SCRAMBLES_SESSION_NAME } from "./solveStore";
 
@@ -90,5 +90,8 @@ describe("the session solves go to", () => {
     saveSolveSession("roux");
     expect(loadSolveSession(all, true)).toBe("main");
     expect(loadSolveSession([all[2]], true)).toBe("roux");
+    // also with the page open already; one of several that count is left as it is
+    const more = [...all, session("turns", { moveCountOnly: true }), session("second")];
+    expect(["pasted", "roux", "turns", "main", "second"].map((id) => sessionForCoach(more, id))).toEqual(["main", "main", "main", "main", "second"]);
   });
 });

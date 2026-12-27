@@ -39,11 +39,11 @@ import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
+import { changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, stepAway, todaysPlan } from "../../services/coachPlan";
 import { onSubject, subjectNow } from "../../services/coachSubject";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
-import { startSession, useCalm } from "../../services/session";
+import { nextUp, startSession, useCalm } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { PracticeButton } from "../practice/HowTo";
@@ -77,17 +77,23 @@ function Dots({ set }: { set: FocusSet }) {
 }
 
 function Running({ set }: { set: FocusSet }) {
+  const giveUp = () => {
+    // the solves after it are not the block's either
+    if (set.block) stepAway();
+    stop();
+  };
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
       <p className="text-[22px] font-semibold text-white">{set.title}</p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Dots set={set} />
         <span className="text-[18px] text-gray-300 tabular-nums">{progressWords(set)}</span>
-        <button onClick={stop} className={QUIET}>
+        <button onClick={giveUp} className={QUIET}>
           Stop
         </button>
       </div>
-      <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>
+      {/* after a miss what to do stands with the solve, and it may be something else */}
+      {judged(set).at(-1)?.pass !== false && <p className="max-w-prose text-[18px] text-gray-300">{set.cue}</p>}
     </section>
   );
 }
@@ -269,7 +275,7 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSo
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
   if (!cube || starter) return null;
-  const next = running ?? plan.blocks.find((b) => !isDone(b));
+  const next = nextUp(plan);
   if (next && !plan.offered && plan.session?.endedAt === undefined) return <SessionOffer plan={plan} next={next} lastSolveAt={lastSolveAt} />;
   return <Offer trains={trains} quiet closed />;
 }

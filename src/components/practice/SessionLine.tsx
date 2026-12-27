@@ -14,7 +14,7 @@ import type { TrainerType } from "../../types/trainer";
 import { cueFor } from "../../logic/practice/howTo";
 import { blockHow, coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
 import { practise } from "../../services/practising";
-import { leave } from "../../services/session";
+import { afterBlock, afterWords, leave } from "../../services/session";
 import { QUIET } from "../crossTraining/ui";
 import { NextButton } from "./NextButton";
 
@@ -69,7 +69,7 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
       {done && (
         <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-3">
           <p className="py-2 text-[22px] text-gray-100 tabular-nums">Done, {block.passed} passed.</p>
-          <NextButton label="Back to the plan" onClick={leave} bottom={bottom} main />
+          <NextButton label={afterWords()} onClick={afterBlock} bottom={bottom} main />
         </div>
       )}
     </div>

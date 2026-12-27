@@ -39,15 +39,15 @@ import {
   warmUp,
 } from "../logic/coach/session";
 import { gapOf } from "../logic/coach/goal";
-import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
+import { MIN_SIDE, bestChange, changeText, practised, weeksText } from "../logic/coach/review";
 import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
+import { changePlan, changedElsewhere, isAway, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, stepAway, storedPlans, todaysPlan, wasRead } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
-import { stop as putSetAway } from "./focusSet";
-import { setOpened } from "./practising";
+import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
+import { onPractising, opened, setOpened } from "./practising";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
 import { lookaheadSettings, stepAfterSet } from "./lookahead";
@@ -87,6 +87,8 @@ function show(next: Moment | null): void {
 const lastDone = (p: StoredPlan) => Math.max(p.session?.startedAt ?? 0, ...p.blocks.map((b) => Math.max(b.startedAt ?? 0, b.lastAt ?? 0)));
 const spent = (p: StoredPlan, now = Date.now()) => spentMs(p, p.session?.startedAt ?? now, now);
 const next = (p: StoredPlan) => nextBlock(p, spent(p));
+/** What the button opens; null: today's session is done. */
+export const nextUp = next;
 
 /** For the button: not begun, under way, or done for today. */
 export function sessionState(p: StoredPlan): "new" | "open" | "done" {
@@ -119,6 +121,7 @@ export function answerVoice(yes: boolean): void {
 }
 async function start(): Promise<void> {
   asks++;
+  reading = null;
   const plan = todaysPlan();
   if (!plan) return;
   // before there is anything to go by the plan is solves alone, and needs no warm-up
@@ -133,6 +136,7 @@ async function start(): Promise<void> {
   const now = todaysPlan()!;
   const b = next(now);
   if (!b) return end();
+  hush();
   const drill = drillOf(now);
   if (drill && isDue(now, drill)) {
     // looked for behind the warm-up; without one, now
@@ -145,7 +149,7 @@ async function start(): Promise<void> {
   await open(b);
 }
 async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Promise<void> {
-  hush();
+  reading = null;
   // a finished set still on show belongs to the block before
   putSetAway();
   if (todaysPlan()?.session?.on !== b.id)
@@ -189,8 +193,8 @@ const lessonHeld = (b: StoredBlock) =>
 
 /** As a lesson begins. Afterwards, or skipped, what comes next as always. */
 function showLesson(p: StoredPlan, b: StoredBlock, { moments, good }: Lesson, reached: string): void {
-  show({ kind: "lesson", better: better(p) || (good ? `This went well: ${good.title} ${good.text}` : ""), why: whyOf(b), title: `${moments.length === 2 ? "Two" : "Three"} of your newest solves show it.`, moments });
-  lessonHeld(b);
+  // held only once it was gone through or passed over: a reload in the middle of it brings it again
+  show({ kind: "lesson", better: better(p) || (good ? `One of your newest solves went well: ${good.title.replace(/^This F2L/, "its F2L")} ${good.text}` : ""), why: whyOf(b), title: `${moments.length === 2 ? "Two" : "Three"} of your newest solves show it.`, moments });
   forgetLesson();
   if (reached) say(reached, "ready", true);
   say(`${moments.length === 2 ? "Two" : "Three"} of your newest solves show today's subject.`, undefined, true);
@@ -235,9 +239,12 @@ export function goOn(): void {
   if (moment?.kind === "lesson") {
     const p = todaysPlan();
     const b = p && next(p);
-    return b ? comesNext(p, b, "") : leave();
+    if (!b) return leave();
+    lessonHeld(b);
+    return comesNext(p, b, "");
   }
   if (moment?.kind !== "next") return leave();
+  hush();
   open(moment).catch(() => {
     failed = true;
     for (const l of [...listeners]) l();
@@ -249,17 +256,23 @@ function allRows(p: StoredPlan): CoachRow[] {
   const from = p.session!.startedAt;
   return [...coachSolves().filter((s) => s.endedAt >= from).flatMap((s) => rowOfSolve(s) ?? []), ...coachSnapshot().all.filter((r) => r.at < from)];
 }
-/** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
-function numbersNow(p: StoredPlan): string {
-  const drill = drillOf(p);
-  const soFar = drill && practised([...before(p), p], allRows(p)).find((x) => x.skill === drill.skill);
-  if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
-  const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
-  if (!drill || !since) return "";
-  const rowsOf = (from: number, to: number) => coachSolves().filter((s) => s.endedAt >= from && s.endedAt < to).slice(0, 100).flatMap((s) => rowOfSolve(s) ?? []);
-  return numbersText(drill.skill, rowsOf(since, Infinity), rowsOf(p.session!.startedAt - WEEK_MS, p.session!.startedAt));
+/** The opening is passed over: straight to the exercise, whose page says itself what to do. */
+export function skipLesson(): void {
+  const p = todaysPlan();
+  const b = p && next(p);
+  if (moment?.kind !== "lesson" || !b) return;
+  lessonHeld(b);
+  hush();
+  // it could not be opened: the full moment has a button to try again
+  open(b).catch(() => comesNext(p, b, ""));
 }
-const WEEK_MS = 7 * 86_400_000;
+
+/** What the solves say about the day's drill, or when they can say something. Judged as everywhere: today's average next to last week's would look like a change on any good day. */
+function numbersNow(p: StoredPlan): string {
+  const skill = drillOf(p)?.skill;
+  const soFar = practised([...before(p), p], allRows(p)).find((x) => x.skill === skill);
+  return !soFar || soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
+}
 
 /** Passed, and still the same tomorrow: what it takes to move on (logic/lookahead/steps). */
 function stepNote(p: StoredPlan): string {
@@ -277,6 +290,8 @@ export function end(): void {
   // stopped before the first try: there is nothing to sum up
   if (!p.blocks.some((b) => b.done > 0)) return leave();
   const ms = spent(p);
+  // stopped here: what comes next is not said any more
+  if (moment?.kind === "next") hush();
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
@@ -285,6 +300,11 @@ export function end(): void {
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
 export function leave(): void {
+  // an opening still being looked for does not come up over the plan
+  asks++;
+  reading = null;
+  hush();
+  stepAway();
   putSetAway();
   setOpened(null);
   openTab("coach");
@@ -296,32 +316,56 @@ const onNow = (): StoredBlock | undefined => {
   const p = todaysPlan();
   return p?.session?.endedAt === undefined ? p?.blocks.find((b) => b.id === p.session?.on) : undefined;
 };
-/** The solves are to warm up: nothing about their times is said. */
+/** The solves are to warm up: nothing about their times is said. Not once they are done, or whoever stopped solves on their own. */
 export const warmingUp = (): boolean => {
   const b = onNow();
-  return !!b && isWarmUp(b);
+  return !!b && isWarmUp(b) && !isDone(b) && opened() === b.id;
 };
-/** …or slow on purpose, in a session or not: they have a mark, but no time. */
-export const slowSolves = (): boolean => !!todaysPlan()?.blocks.some((b) => isSlowSet(b) && b.startedAt !== null && !isDone(b));
+/** …or slow on purpose, in a session or not: they have a mark, but no time. Whoever stopped for today, or solves in between, has put their set away and solves as always: those count. */
+export const slowSolves = (): boolean => {
+  const p = todaysPlan();
+  return !!p?.blocks.some((b) => isSlowSet(b) && b.startedAt !== null && !isDone(b) && (!p.session || setOnShow()?.block?.id === b.id));
+};
 /** What the solves are for now, where a time says the wrong thing: to get warm, or slow on purpose. */
 export type Calm = "warm" | "slow" | null;
 export const calmNow = (): Calm => (warmingUp() ? "warm" : slowSolves() ? "slow" : null);
-export const useCalm = (): Calm => useSyncExternalStore(onCoachPlanChange, calmNow);
+const onCalm = (fn: () => void) => {
+  const offs = [onCoachPlanChange(fn), onSet(fn), onPractising(fn)];
+  return () => offs.forEach((off) => off());
+};
+export const useCalm = (): Calm => useSyncExternalStore(onCalm, calmNow);
 
-/** Blocks known to be done, of which day: only one that has just become done is news. */
-let known: { day: string; done: Set<string> } | null = null;
+/** A finished block whose last try was missed: its page says why, and is left only when that has been read. */
+let reading: string | null = null;
+/** The timer has nothing to go on with by the cube, a few turns in a row have nothing to read, and an F2L case is turned right before it counts. */
+const explains = (b: StoredBlock) => !["solves", "turns", "f2l-cases"].includes(b.spec.type);
+/** What a page's button says and does when its block is done. */
+export const afterWords = (): string => (reading ? "Go on" : "Back to the plan");
+export function afterBlock(): void {
+  const p = todaysPlan();
+  const b = p?.blocks.find((x) => x.id === reading);
+  reading = null;
+  if (p && b) finished(p, b);
+  else leave();
+}
+
+/** Blocks known to be done, of which day: only one that has just become done is news. `passed`: of each block. */
+let known: { day: string; done: Set<string>; passed: Map<string, number> } | null = null;
 const doneIn = (p: StoredPlan) => new Set(p.blocks.filter(isDone).map((b) => b.id));
 function look(): void {
   const p = todaysPlan();
   if (!p) return void (known = null);
   const done = doneIn(p);
   const was = known;
-  known = { day: p.day, done };
+  known = { day: p.day, done, passed: new Map(p.blocks.map((b) => [b.id, b.passed])) };
   // Practised in another tab: that one leads on. Two would both speak and open the next block, and what is said here is out of date.
   if (changedElsewhere()) return void (moment && show(null));
   if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
+  // stopped, or still at the last try of a block
+  if (isAway(p) || reading) return;
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
+  if (b && explains(b) && !wasRead() && b.passed === was.passed.get(b.id)) return void (reading = b.id);
   if (b) return finished(p, b);
   // the share of this round is done: the other one's turn, but only from the one whose turn it was
   const pair = roundsOf(p);
@@ -342,6 +386,7 @@ if (typeof window !== "undefined") queueMicrotask(look);
 /** For the tests: what a reload does. */
 export function resetSession(): void {
   asks++;
+  reading = null;
   moment = null;
   known = null;
   look();
