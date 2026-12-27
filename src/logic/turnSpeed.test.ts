@@ -3,7 +3,8 @@ import type { SolveRecord } from "../types/solve";
 import type { TrainerAttempt } from "../types/trainer";
 import { syntheticHistory } from "../testing/syntheticHistory";
 import { type Habits, withHabits } from "../testing/turningHabits";
-import { sequenceTimes, turnSpeed } from "./turnSpeed";
+import { frameForBottom } from "./trainerCatalog";
+import { analyse, evenGaps, readSolve, sequenceTimes, turnSpeed } from "./turnSpeed";
 
 setDefaultTimeout(60_000);
 
@@ -104,6 +105,53 @@ describe("turnSpeed: finds what is slow", () => {
   });
 });
 
+describe("turnSpeed: one finger, a half turn in two goes, a longer sequence", () => {
+  it("a turn that is late whatever comes before it", () => {
+    for (const t of ["D'", "F"]) {
+      const [first, ...rest] = turnSpeed(turned(200, 5, { model: true, slowTurn: { [t]: 1.7 } })).slow;
+      expect(rest).toEqual([]);
+      expect([first.kind, ...first.sequence]).toEqual(["turn", t]);
+      expect(first.within.length).toBeGreaterThanOrEqual(3);
+      expect(first.within.slice(1)).toContain(t);
+    }
+  });
+  it("a half turn in two goes: the second quarter against the usual turn, however slow the half turns are to the model", () => {
+    const { slow } = turnSpeed(turned(200, 6, { model: true, second: { U2: 230 } }));
+    expect(slow.map((s) => [s.kind, ...s.sequence])).toEqual([["double", "U2"]]);
+    expect(slow[0].measuredMs).toBeGreaterThan(200);
+    expect(slow[0].within).toContain("U2");
+    // one sweep of two fingers
+    expect(turnSpeed(turned(200, 6, { model: true, second: { U2: 90 } })).slow).toEqual([]);
+  });
+  it("is practised in turns that come up around it, and can follow themselves", () => {
+    const [s] = turnSpeed(turned(200, 3, { model: true, slow: { "U' R": 1.8 } })).slow;
+    expect(` ${s.within.join(" ")} `).toContain(" U' R ");
+    expect(s.within[0]).not.toBe(s.within.at(-1));
+  });
+  it("the user's own speed: about what a turn takes in their algorithms", () => {
+    const solves = turned(200, 3, { model: true });
+    const { profile } = turnSpeed(solves);
+    const half = turnSpeed(solves.map((s) => ({ ...s, moves: s.moves.map((m) => ({ ...m, relativeMs: m.relativeMs * 2 })) }))).profile!;
+    expect(half.middleMs / profile!.middleMs).toBeCloseTo(2, 1);
+    const gaps = evenGaps(profile!, ["R", "U'", "R'"]);
+    expect(gaps.length).toBe(2);
+    for (const g of gaps) expect(g / profile!.middleMs).toBeWithin(0.6, 1.5);
+  });
+  it("without rotations: only where an algorithm says how it was held", () => {
+    const solves = turned(200, 5, { model: true, slowTurn: { F: 1.8 } });
+    const bare = solves.map((s) => ({ ...s, startRotation: undefined, rotations: undefined }));
+    expect(turnSpeed(bare).used).toBe(0);
+    const frame = frameForBottom("U").id;
+    const read = bare.flatMap((s) => {
+      const at = (stage: string) => s.cfop.find((b) => b.stage === stage)!.moveIndex;
+      return readSolve(s, [{ from: at("f2l-4") + 1, to: at("pll"), frame }]) ?? [];
+    });
+    const held = analyse(read);
+    expect(held.used).toBeGreaterThan(190);
+    expect(held.slow.map((s) => s.sequence.join(" "))).toEqual(["F"]);
+  });
+});
+
 describe("turnSpeed: leaves out what cannot be read", () => {
   const slow = () => turned(200, 3, { slow: { "U R'": 1.8 } });
   const used = (change: (s: SolveRecord) => SolveRecord) => turnSpeed(slow().map(change)).used;
@@ -127,7 +175,7 @@ describe("turnSpeed: leaves out what cannot be read", () => {
     expect(found(y)).not.toContain("U R'");
     expect(sequenceTimes(y).map((s) => s.sequence.join(" "))).toContain("U F'");
   });
-  it("nothing at all", () => expect(turnSpeed([])).toEqual({ slow: [], used: 0, given: 0 }));
+  it("nothing at all", () => expect(turnSpeed([])).toEqual({ slow: [], profile: null, used: 0, given: 0 }));
 });
 
 it("sequenceTimes: every sequence, the furthest from the model first", () => {
