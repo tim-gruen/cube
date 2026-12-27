@@ -216,7 +216,7 @@ export interface Subject {
   overMs?: number;
 }
 
-const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const s1 = (ms: number) => `${(Math.round(ms / 100) / 10).toFixed(1)} s`;
 /** Waiting is stored over the turn allowance; a cuber counts the whole gap between two turns, and so does every sentence. */
 const gapOfWait = (ms: number) => ms + TURN_ALLOWANCE_MS;
 const quantile = (xs: readonly number[], q: number) => {

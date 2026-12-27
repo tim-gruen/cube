@@ -20,7 +20,7 @@ import { mean } from "./stats";
 import type { CoachRow, StoredBlock } from "./types";
 
 /** The unit never stands alone on the next line. */
-const s1 = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
+const s1 = (ms: number) => `${(Math.round(ms / 100) / 10).toFixed(1)}\u00a0s`;
 /** So much over it is worth comparing; closer, both numbers would look the same. */
 const CLOSE = 1.15;
 

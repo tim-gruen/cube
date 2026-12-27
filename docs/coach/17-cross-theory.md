@@ -288,6 +288,15 @@ For a solver who often plans badly and repeats only the scramble, even three tim
 
 How sure: that one stop tells nothing, **high**: it follows from what the cube reports. That three stops at one turn in known turns are the hands, **fair**: the logic is sound, the 88 % is not a measurement. After some weeks of real repeats, check how often a stop comes back at the same turn; if it is hardly more than by chance (one in five on a 6), drop rule 2.
 
+## The long crosses in the coach
+
+An average hides where a cross is lost: somebody good at crosses of 5 who loses two turns on every 6 has an average cross near the goal, and two crosses in three need 6 turns or more. So the coach asks it by shortest length (`findings.ts longCrosses`, id `cross-long`):
+
+- Each cross is taken over its own shortest way: its time, mistakes included, less that many turns at one's own speed. The crosses of 6 and more against one's own shorter ones, Welch's test, with Holm's correction over all questions about habits as for every finding, at least 10 of each kind, at least 0.1 s a solve. Zero is "as well as the short ones", so nobody hears it for the length alone. That one's own speed is in it only turns lost turns into time; no solution is chosen by it.
+- **Which exercise:** the crosses that need an idea (every shortest way has it, `needsIdea`) against the other long ones. Half a turn more names it: "Turn the bottom first" or "One in, one along". Otherwise the one that is taught first. With its exercise passed, the other; with both passed, crosses of 6 as they come.
+- Solves are read with where the four edges began (`CoachRow.cross.from`); the table of all 190 080 is made in slices of 12 ms while the coach reads, never during a solve.
+- **False ones:** see [07](07-simulated-learners.md), "Long crosses".
+
 ## What this does not show
 
 - Nobody has tested whether teaching these ideas makes crosses shorter. The counts say what an idea is worth to somebody who uses it perfectly.

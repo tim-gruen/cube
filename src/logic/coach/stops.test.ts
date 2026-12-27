@@ -75,7 +75,7 @@ test("more over the aim inside the pairs than before them: the whole pair is dec
   const rows = solvesOf(80, 1, () => ({ before: 1100, inside: 800 }));
   const p = makePlan(input(rows));
   expect(drillOf(p)).toMatchObject({ skill: "slots:moves", part: "f2l_wait", how: { id: "pair-stop" } });
-  expect(drillOf(p)!.why).toMatch(/^You stop for 0\.\d s inside your pairs, and sub-12 has about 0\.3 s\./);
+  expect(drillOf(p)!.why).toMatch(/^You stop for 0\.\d s inside your pairs, and sub-12 has about 0\.4 s\./);
   expect(p.blocks[1].spec).toMatchObject({ type: "solves", mark: "f2l_stops" });
   // a mark half of the solver's own solves reach already
   const { maxMs } = p.blocks[1].spec as { maxMs: number };
