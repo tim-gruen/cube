@@ -101,6 +101,7 @@ import { canMix } from "../logic/crossTraining/mixed";
 import { passes, rushed } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
+import { AFTER_CROSS } from "../logic/crossTraining/inSolves";
 import { type ShortOptions, shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { GESTURE_GAP_MS, aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
@@ -137,6 +138,7 @@ import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
+import { InSolves } from "../components/crossTraining/InSolves";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
 import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
 import { CasesDrill } from "../components/f2lDrills/CasesDrill";
@@ -1509,6 +1511,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </div>
 
       <div className={`mt-20 ${recede}`}>
+        {AFTER_CROSS.includes(def.id) && <InSolves attempts={attempts} />}
         <TrainerProgress
           key={`${choiceKey}|${trainMode}`}
           attempts={scope}
