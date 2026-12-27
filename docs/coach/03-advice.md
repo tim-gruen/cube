@@ -94,7 +94,7 @@ The second pair has its own drill, the cross with two pairs (`second-pair`, skil
 
 Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
 
-Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence).
+Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence, the turns it is practised in, whether it is one turn or a half turn). The first step depends on the kind of fingertrick (`logic/turning/fingers`); sources in `09-turning.md`.
 
 ## Where it comes from
 

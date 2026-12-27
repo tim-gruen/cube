@@ -30,6 +30,8 @@ import { typicalAt } from "../insights/levels";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
+import type { TurnSpeed } from "../turnSpeed";
+import { turningFindings } from "../turning/words";
 import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
@@ -561,8 +563,8 @@ export function candidates(rows: readonly CoachRow[], level: Level): Candidate[]
   return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
-/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, once they are read. */
-export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null): Finding[] {
+/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, `turning`: the slow sequences, once they are read. */
+export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null, turning: TurnSpeed | null = null): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
   const asked = candidates(rows, level);
   const family = (cs: Candidate[], alpha: number) => {
@@ -611,5 +613,5 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  return withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW));
+  return [...withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW)), ...turningFindings(turning)].sort((a, b) => b.effectMs - a.effectMs);
 }

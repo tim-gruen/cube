@@ -129,6 +129,8 @@ export type SkillId =
   | `alike:${string}`
   /** Any PLL with the U turn after it. */
   | "last-turn"
+  /** A few turns again and again: "turns:R U' R'". */
+  | `turns:${string}`
   | "clean"
   /** Normal solves, or ("solves:first_pair") timed ones that try what was drilled just before. */
   | "solves"
@@ -158,6 +160,8 @@ export type BlockSpec =
   /** `cases` empty: the ones the drill finds in the user's solves. */
   | { type: "alike"; kind: "oll" | "pll"; cases: string[] }
   | { type: "last-turn" }
+  /** As held: slowly, faster, inside an algorithm (logic/turning/judge). */
+  | { type: "turns"; sequence: string[] }
   | { type: "solves"; mark: SolveMark; maxMs: number };
 
 export interface StoredBlock {

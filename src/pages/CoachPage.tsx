@@ -14,6 +14,7 @@ import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
+import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import type { StoredPlan } from "../logic/coach/types";
@@ -117,7 +118,8 @@ export default function CoachPage() {
           {c.week && <Week week={c.week} practised={c.practised} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">
-            <Findings findings={c.findings} plan={c.plan} whys={c.whys} />
+            <Findings findings={c.findings.filter((f) => !isTurning(f))} plan={c.plan} whys={c.whys} />
+            <Turning findings={c.findings.filter(isTurning)} />
             <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
             <EveryPart gap={c.gap} />
           </div>
