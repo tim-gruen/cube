@@ -10,11 +10,13 @@
  * Thin: hooks/useCoach works it out, services/coachPlan keeps the plan.
  */
 
+import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
 import { useCoach } from "../hooks/useCoach";
+import { MIN_SOLVES } from "../logic/checkup/measure";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
@@ -114,6 +116,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
+          {c.usable >= MIN_SOLVES && <CheckupLine />}
           {c.week && <Week week={c.week} practised={c.practised} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">
