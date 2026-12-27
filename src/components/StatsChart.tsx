@@ -8,16 +8,18 @@
  * closer look.
  */
 
-import { useEffect, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { LineChart, Maximize2 } from "lucide-react";
 import { ComposedChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { ao5, ao12, ao100, best, mean, formatTimeMs } from "../logic/statistics";
+import { ao5, ao12, ao100, averagesOf, best, mean, formatTimeMs } from "../logic/statistics";
 import { OverlayModal } from "./OverlayModal";
 import { useChartShown } from "../hooks/useChartShown";
 
 interface StatsChartProps {
   /** Values in chronological order (oldest first) — solve times in ms by default; anything where lower is better works (e.g. move counts) given a matching `formatValue`. */
   values: number[];
+  /** The same with a DNF as Infinity, for the averages under the chart: they count one as everywhere else, the line cannot draw it. */
+  withDnf?: number[];
   /** How a value is rendered on the axis, tooltip, and stat cards. Defaults to formatTimeMs. */
   formatValue?: (value: number) => string;
   showAo5?: boolean;
@@ -45,18 +47,29 @@ interface ChartPoint {
   ao100: number | undefined;
 }
 
-function buildChartData(values: number[]): ChartPoint[] {
-  return values.map((t, i) => {
-    const slice = values.slice(0, i + 1);
-    return {
-      index: i + 1,
-      single: t,
-      ao5: ao5(slice) ?? undefined,
-      ao12: ao12(slice) ?? undefined,
-      ao100: ao100(slice) ?? undefined,
-    };
-  });
+/** Only the averages shown are worked out: over thousands of times they take longer than the rest of the page. */
+function buildChartData(values: number[], ao5: boolean, ao12: boolean, ao100: boolean): ChartPoint[] {
+  const five = ao5 ? averagesOf(values, 5) : [];
+  const twelve = ao12 ? averagesOf(values, 12) : [];
+  const hundred = ao100 ? averagesOf(values, 100) : [];
+  return values.map((t, i) => ({ index: i + 1, single: t, ao5: five[i], ao12: twelve[i], ao100: hundred[i] }));
 }
+
+/**
+ * The numbers under the chart, at most nine round ones. Left to itself the
+ * chart library measures the text of every single number to see which fit: half
+ * a second with 5,000 solves, at the moment the next scramble is due.
+ */
+export function chartTicks(count: number): number[] {
+  const steps = [1, 2, 5].flatMap((n) => [n, n * 10, n * 100, n * 1000, n * 10000]).sort((a, b) => a - b);
+  const step = steps.find((n) => count / n < 9) ?? count;
+  const ticks = step > 1 && count > 0 ? [1] : [];
+  for (let at = step; at <= count; at += step) ticks.push(at);
+  return ticks;
+}
+
+/** With more times than this their dots only cover each other, and each is a drawing of its own. */
+const MAX_DOTS = 300;
 
 function StatCard({ label, value, accent }: { label: string; value: string | null; accent?: string }) {
   return (
@@ -119,8 +132,10 @@ interface ChartBodyProps {
   showGraph?: boolean;
 }
 
-function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12, currentAo100, pb, avg, formatValue, showGraph = true }: ChartBodyProps) {
+/** `memo`: thousands of points, and the list below is sorted, a row pressed, a turn made without any of them changing. */
+const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12, currentAo100, pb, avg, formatValue, showGraph = true }: ChartBodyProps) {
   const fill = height === "fill" && showGraph;
+  const average = (v: number | null) => (v === Infinity ? "DNF" : v ? formatValue(v) : null);
   return (
     <div className={`flex flex-col gap-4 ${fill ? "h-full" : ""}`}>
       {showGraph && (
@@ -128,7 +143,7 @@ function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12,
         <ResponsiveContainer width="100%" height={height === "fill" ? "100%" : height}>
           <ComposedChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--color-gray-700)" strokeDasharray="3 3" />
-            <XAxis dataKey="index" tick={{ fill: "var(--color-gray-500)", fontSize: 10 }} tickLine={false} axisLine={false} />
+            <XAxis dataKey="index" type="number" domain={data.length > 1 ? [1, data.length] : [0, 2]} ticks={chartTicks(data.length)} tick={{ fill: "var(--color-gray-500)", fontSize: 10 }} tickLine={false} axisLine={false} />
             <YAxis
               domain={[yMin, yMax]}
               tickFormatter={formatValue}
@@ -144,7 +159,7 @@ function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12,
                 dataKey="single"
                 stroke={METRIC_COLOR.single}
                 strokeWidth={1}
-                dot={{ r: 2, fill: METRIC_COLOR.single }}
+                dot={data.length <= MAX_DOTS && { r: 2, fill: METRIC_COLOR.single }}
                 name="Single"
                 isAnimationActive={false}
               />
@@ -191,17 +206,20 @@ function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12,
       )}
 
       <div className={showGraph ? "flex flex-row flex-wrap justify-center sm:justify-start gap-x-8 gap-y-3 shrink-0" : "flex flex-col gap-3 shrink-0"}>
-        <StatCard label="Ao5" value={currentAo5 ? formatValue(currentAo5) : null} accent={METRIC_COLOR.ao5} />
-        <StatCard label="Ao12" value={currentAo12 ? formatValue(currentAo12) : null} accent={METRIC_COLOR.ao12} />
-        <StatCard label="Ao100" value={currentAo100 ? formatValue(currentAo100) : null} accent={METRIC_COLOR.ao100} />
+        <StatCard label="Ao5" value={average(currentAo5)} accent={METRIC_COLOR.ao5} />
+        <StatCard label="Ao12" value={average(currentAo12)} accent={METRIC_COLOR.ao12} />
+        <StatCard label="Ao100" value={average(currentAo100)} accent={METRIC_COLOR.ao100} />
         <StatCard label="Mean" value={avg ? formatValue(avg) : null} />
         <StatCard label="PB" value={pb ? formatValue(pb) : null} accent="#34d399" />
       </div>
     </div>
   );
-}
+});
 
-export function StatsChart({ values, formatValue = formatTimeMs, showAo5 = true, showAo12 = true, showAo100 = false, height = 200 }: StatsChartProps) {
+export function StatsChart({ values: latest, withDnf, formatValue = formatTimeMs, showAo5 = true, showAo12 = true, showAo100 = false, height = 200 }: StatsChartProps) {
+  // A step behind the page: after a solve the next scramble comes first, then the chart.
+  const values = useDeferredValue(latest);
+  const counted = useDeferredValue(withDnf ?? latest);
   const [visible, setVisible] = useState<Record<Metric, boolean>>({
     single: true,
     ao5: showAo5,
@@ -231,10 +249,10 @@ export function StatsChart({ values, formatValue = formatTimeMs, showAo5 = true,
   // cards) with a "No data yet" overlay — so the page shows WHERE the times
   // will land instead of a blank gap that looks like a missing feature.
   const empty = values.length === 0;
-  const data = buildChartData(values);
-  const currentAo5 = ao5(values);
-  const currentAo12 = ao12(values);
-  const currentAo100 = ao100(values);
+  const data = useMemo(() => buildChartData(values, visible.ao5, visible.ao12, visible.ao100), [values, visible.ao5, visible.ao12, visible.ao100]);
+  const currentAo5 = ao5(counted);
+  const currentAo12 = ao12(counted);
+  const currentAo100 = ao100(counted);
   const pb = best(values);
   const avg = mean(values);
 

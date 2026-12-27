@@ -58,6 +58,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
+import type { Limit } from "../checkup/types";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
@@ -110,6 +111,8 @@ export interface PlanInput {
   attempts?: readonly CoachAttempt[];
   /** The step the lookahead drill is at; absent: to the beat. */
   step?: Step;
+  /** What the last check-up named (services/checkup), while it holds. */
+  limit?: Limit;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -140,9 +143,20 @@ const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
 /** Seeing the OLL or the PLL. */
 const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
+/** A check-up named it: a second, separate reason. It settles close calls and no more. A rule of thumb. */
+const TESTED = 1.25;
+/** Whether practising this works on what the check-up named. */
+function isLimit({ skill, part }: Pick<Subject, "skill" | "part">, limit: Limit): boolean {
+  const plan = part === "cross" || skill === "first-pair";
+  const pairs = part === "f2l_wait" && !plan;
+  const last = part === "auf" || part.endsWith("_recog");
+  if (limit === "eyes") return plan || pairs || last;
+  if (limit === "hands") return part.endsWith("_exec") || (part === "f2l_turn" && skill !== "slots:moves");
+  return limit === "plan" ? plan : limit === "pairs" ? pairs : limit === "last" && last;
+}
 
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level">): Subject[] {
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit">): Subject[] {
   const { gap, findings, rows, level } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
@@ -222,8 +236,13 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
   const ft = findings.find((f) => f.id.startsWith("fingers:") && f.skill);
   if (ft) add({ skill: ft.skill!, part: ft.part ?? "f2l_turn", stage: "fingers", reachMs: lift(0, ft), why: ft.title }, ft);
+  // the tier goes by what the solves show; what a check-up named only sorts within it
   const tier = (s: Subject) => (s.proven && s.reachMs >= PROVEN_MS ? 2 : s.stage === "f2l" && !s.proven ? 1 : 0);
-  return out.filter((s) => s.reachMs >= 30).sort((a, b) => tier(b) - tier(a) || b.reachMs - a.reachMs);
+  return out
+    .filter((s) => s.reachMs >= 30)
+    .map((s) => ({ tier: tier(s), s: isLimit(s, input.limit ?? null) ? { ...s, reachMs: s.reachMs * TESTED } : s }))
+    .sort((a, b) => b.tier - a.tier || b.s.reachMs - a.s.reachMs)
+    .map((x) => x.s);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
 const caseWhy = (c: CaseItem) => `${caseName(c.kind, c.name)} takes you ${s1(c.meanMs)}. No other ${c.kind.toUpperCase()} costs you more, for how often it comes up.`;

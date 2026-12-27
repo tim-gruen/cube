@@ -568,3 +568,15 @@ describe("the review", () => {
     SLOW
   );
 });
+
+test("what a check-up named counts for more in the plan, and changes nothing else", () => {
+  const i = input(rows({ seed: 1 }));
+  const plain = subjectsOf(i);
+  const with_ = subjectsOf({ ...i, limit: "last" });
+  expect(subjectsOf({ ...i, limit: null })).toEqual(plain);
+  expect(with_.length).toBe(plain.length);
+  for (const s of with_) {
+    const was = plain.find((p) => p.skill === s.skill)!;
+    expect(s.reachMs / was.reachMs).toBeCloseTo(s.part === "auf" || s.part.endsWith("_recog") ? 1.25 : 1, 5);
+  }
+}, SLOW);

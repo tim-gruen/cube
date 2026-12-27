@@ -6,6 +6,7 @@
  * PURE FUNCTIONS — no React hooks.
  */
 
+import { keep } from "./keep";
 import type { SolveRecord, StoredSession } from "../types/solve";
 import { solveRecords } from "./db";
 import { encodeSolve } from "./dbKinds";
@@ -33,7 +34,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
-  localStorage.setItem(key, JSON.stringify(value));
+  keep(key, JSON.stringify(value));
 }
 
 // ─── Solves ───
