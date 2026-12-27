@@ -25,24 +25,39 @@ const quad = (i: number, inset: number): P2[] => {
   return corners.map(([u, v]) => at(3, i - 12 + u, -v));
 };
 const path = (ps: readonly P2[]) => `M${ps.map((p) => p.map((n) => n.toFixed(3)).join(" ")).join("L")}Z`;
-const BODY = [
-  [at(0, 0, 0), at(3, 0, 0), at(3, 3, 0), at(0, 3, 0)],
-  [at(0, 0, 0), at(3, 0, 0), at(3, 0, -1), at(0, 0, -1)],
-  [at(3, 0, 0), at(3, 3, 0), at(3, 3, -1), at(3, 0, -1)],
+const path3 = (ps: readonly (readonly [number, number, number])[]) => ps.map((p) => at(...p));
+/** The top, and so many rows of the two sides. */
+const body = (rows: number) => [
+  path3([[0, 0, 0], [3, 0, 0], [3, 3, 0], [0, 3, 0]]),
+  path3([[0, 0, 0], [3, 0, 0], [3, 0, -rows], [0, 0, -rows]]),
+  path3([[3, 0, 0], [3, 3, 0], [3, 3, -rows], [3, 0, -rows]]),
 ];
-const all = BODY.flat();
-const [minX, maxX, minY, maxY] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
-const BOX = `${minX - 0.1} ${minY - 0.1} ${maxX - minX + 0.2} ${maxY - minY + 0.2}`;
+const boxOf = (parts: readonly P2[][]) => {
+  const all = parts.flat();
+  const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return `${x - 0.1} ${y - 0.1} ${Math.max(...xs) - x + 0.2} ${Math.max(...ys) - y + 0.2}`;
+};
+const ONE = body(1);
+const TWO = body(2);
+const [ONE_BOX, TWO_BOX] = [boxOf(ONE), boxOf(TWO)];
+/** The centres of the front and of the right side, a row further down. */
+const CENTRES = (["F", "R"] as const).map((face) => {
+  const [a, b] = [1.06, 1.94];
+  const side = (u: number, z: number) => (face === "F" ? at(u, 0, z) : at(3, u, z));
+  return { face, shape: [side(a, -a), side(b, -a), side(b, -b), side(a, -b)] };
+});
 
-/** `marked`: the stickers to look at; left out: all alike. */
-export function CueCube({ kind, view, frame, marked, className = "" }: { kind: LastLayer; view: View; frame: Frame; marked?: readonly number[]; className?: string }) {
+/** `marked`: the stickers to look at; left out: all alike. `centres`: the two centres in sight as well, to compare with. */
+export function CueCube({ kind, view, frame, marked, centres = false, className = "" }: { kind: LastLayer; view: View; frame: Frame; marked?: readonly number[]; centres?: boolean; className?: string }) {
   const { skin } = useCubeLook();
   const colour = (letter: string) => (kind === "oll" && letter !== "U" ? "#4b4f57" : skin.stickers.colors[FACES.indexOf(frame.face[letter as Face])]);
   return (
-    <svg viewBox={BOX} className={className} aria-hidden>
-      {BODY.map((b, i) => (
+    <svg viewBox={centres ? TWO_BOX : ONE_BOX} className={className} aria-hidden>
+      {(centres ? TWO : ONE).map((b, i) => (
         <path key={i} d={path(b)} fill="#0b0c0e" stroke="#0b0c0e" strokeWidth={0.12} strokeLinejoin="round" />
       ))}
+      {centres && CENTRES.map((c) => <path key={c.face} d={path(c.shape)} fill={colour(c.face)} />)}
       {[...view.stickers].map((letter, i) => {
         const on = !marked || marked.includes(i);
         return <path key={i} d={path(quad(i, on ? 0.06 : 0.24))} fill={colour(letter)} opacity={on ? 1 : 0.5} />;

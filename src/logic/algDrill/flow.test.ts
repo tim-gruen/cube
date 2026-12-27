@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import "../../testSetup";
 import { FRAMES, applyMoves, checks, formatMove, frameFor, invert, parseAlg, solvedState, toFaceTurns, transformMoves, unreframe, view } from "@wodzik/cubecore/core";
-import { OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
+import { OLL_CASES, PLL_CASES, recognizePll } from "@wodzik/cubecore/cfop";
 import { loadAlgGroup } from "../../services/algorithmStore";
 import { recognise, viewOf } from "../recognition/cues";
-import { flowCase, flowParts, inTwoSteps, longestStop, readFlow, sideDoneFrom, statesOf } from "./flow";
+import { edgeShape, flowCase, flowParts, flowPasses, inTwoSteps, readFlow, sideDoneFrom, statesOf } from "./flow";
 import { BACK_AFTER, nextToSee, seeWeights, seenAfter } from "./see";
 
 const F = frameFor("U", "F");
@@ -27,41 +27,46 @@ describe("from the last pair to the end", () => {
       expect(checks.solvedPairs(s)).toHaveLength(3);
     }
   });
-  test("reads the stop before each algorithm", () => {
-    const t = readFlow(solvedBy(`U R U' R' ${SUNE} ${T}`), played([["U R U' R'", 0], [SUNE, 900], [T, 400]]), F)!;
-    expect(t.oll).toEqual({ name: "OLL 27", waitMs: 900 });
-    expect(t.pll).toEqual({ name: "T", waitMs: 400 });
-    expect(longestStop(t)).toEqual({ kind: "oll", ms: 900 });
-    expect([t.pairTurns, t.ollTurns, t.pllTurns]).toEqual([4, 11, 25]);
+  test("reads the stop before the OLL", () => {
+    const t = readFlow(solvedBy(`U R U' R' ${SUNE} ${T}`), played([["U R U' R'", 0], [SUNE, 900]]), F)!;
+    expect(t).toEqual({ pairTurns: 4, ollTurns: 11, oll: "OLL 27", edges: "all", waitMs: 900 });
+    expect([flowPasses(t, 900), flowPasses(t, 899)]).toEqual([true, false]);
   });
   test("a stop after turning the top counts, and is told apart", () => {
-    const t = readFlow(solvedBy(`R U R' U ${SUNE} ${T} U2`), played([["R U R'", 0], ["U", 200], [SUNE, 800], [T, 300], ["U2", 300]]), F)!;
-    expect(t.oll).toEqual({ name: "OLL 27", waitMs: 800, afterTop: true });
-    expect(t.pll.afterTop).toBeUndefined();
+    const t = readFlow(solvedBy(`R U R' U ${SUNE} ${T}`), played([["R U R'", 0], ["U", 200], [SUNE, 800]]), F)!;
+    expect(t).toMatchObject({ oll: "OLL 27", waitMs: 800, afterTop: true });
   });
-  test("drawn as time: nothing is lost, and the named stops are where they were", () => {
-    const moves = played([["U R U' R'", 0], [SUNE, 900], [T, 700], ["U2", 500]]);
-    const t = readFlow(solvedBy(`U R U' R' ${SUNE} ${T} U2`), moves, F)!;
-    const parts = flowParts(t, moves);
-    expect(parts.map((p) => p.stage)).toEqual(["f2l", null, "oll", null, "pll", null, "auf"]);
-    expect(parts.flatMap((p) => p.before ?? [])).toEqual(["oll", "pll"]);
+  test("the edges on top: none, a line, a corner or all", () => {
+    const shape = (alg: string) => edgeShape(viewOf(solvedBy(alg), F));
+    expect(shape(SUNE)).toBe("all");
+    expect(shape(EDGES)).toBe("line");
+    expect(shape("F U R U' R' F'")).toBe("corner");
+    expect(shape("R U2 R2 F R F' U2 R' F R F'")).toBe("none");
+    // for every case the same as the case table says, whichever side is in front
+    for (const c of OLL_CASES) expect(new Set(["", "U", "U2", "U'"].map((u) => shape(`${u} ${c.alg}`))).size).toBe(1);
+  });
+  test("nothing to do is no stop, and no failure", () => {
+    const t = readFlow(solvedBy(`R U R' ${T}`), played([["R U R'", 0]]), F)!;
+    expect(t).toMatchObject({ oll: null, waitMs: null });
+    expect(flowPasses(t, 100)).toBe(true);
+  });
+  test("not there yet: nothing to say", () => expect(readFlow(solvedBy(`R U R' ${SUNE}`), played([["R U R'", 0]]), F)).toBeNull());
+  test("drawn as time: nothing is lost, and the stop is where it was", () => {
+    const moves = played([["U R U' R'", 0], [SUNE, 900]]);
+    const parts = flowParts(readFlow(solvedBy(`U R U' R' ${SUNE}`), moves, F)!, moves);
+    expect(parts.map((p) => [p.stage, !!p.theStop])).toEqual([["f2l", false], [null, true], ["oll", false]]);
     parts.slice(1).forEach((p, i) => expect(p.from).toBe(parts[i].to));
     expect(parts.at(-1)!.to).toBe(moves.at(-1)!.at - moves[0].at + 150);
   });
-  test("nothing to do is no stop", () => {
-    const t = readFlow(solvedBy(`R U R' ${SUNE}`), played([["R U R'", 0], [SUNE, 500]]), F)!;
-    expect(t.pll).toEqual({ name: null, waitMs: null });
-  });
-  test("not solved: nothing to say", () => expect(readFlow(solvedBy(`R U R' ${SUNE}`), played([["R U R'", 0]]), F)).toBeNull());
   test("two algorithms for one OLL are seen", () => {
-    const t = readFlow(solvedBy(`R U R' ${EDGES} ${SUNE} ${T}`), played([["R U R'", 0], [EDGES, 500], [SUNE, 700], [T, 500]]), F)!;
-    expect(t.oll.twoSteps).toBe(true);
-    expect(t.oll.waitMs).toBe(500);
-    expect(t.pll.twoSteps).toBeUndefined();
+    const t = readFlow(solvedBy(`R U R' ${EDGES} ${SUNE} ${T}`), played([["R U R'", 0], [EDGES, 500], [SUNE, 700]]), F)!;
+    expect(t).toMatchObject({ twoSteps: true, waitMs: 500 });
   });
   test("two algorithms for one PLL as well", () => {
     const two = `${T} U M2 U' M U2 M' U' M2`;
-    expect(readFlow(solvedBy(`R U R' ${SUNE} ${two}`), played([["R U R'", 0], [SUNE, 300], [two, 300]]), F)!.pll.twoSteps).toBe(true);
+    const start = solvedBy(two);
+    const moves = played([[two, 0]]);
+    expect(inTwoSteps("pll", recognizePll(view(start, F))!.id, statesOf(start, moves.map((m) => m.move), F), moves, F)).toBe(true);
   });
   test("no bundled algorithm is taken for two", () => {
     const wrong: string[] = [];

@@ -8,7 +8,7 @@
  */
 
 import type { TrainerAttempt } from "../../types/trainer";
-import { longestStop } from "../algDrill/flow";
+import { flowPasses } from "../algDrill/flow";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
 import { caseLocation } from "../solveCases";
@@ -107,7 +107,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);
-    if (spec.type === "ll-flow") return !!a.flow && !a.flow.oll.twoSteps && !a.flow.pll.twoSteps && (longestStop(a.flow)?.ms ?? 0) <= spec.maxMs;
+    if (spec.type === "ll-flow") return !!a.flow && flowPasses(a.flow, spec.maxMs);
     // the older trainer says nothing about which algorithm it was
     if (spec.type === "recog" && a.type === "ll-see" && !a.passed) return false;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;

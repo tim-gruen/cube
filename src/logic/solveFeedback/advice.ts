@@ -19,7 +19,7 @@ export const ADVICE = {
   first_pair: { how: { id: "first-pair" }, set: "first_pair" },
   f2l_wait: { how: { id: "f2l-pauses" }, set: "f2l_flow" },
   f2l_turn: { how: { id: "f2l-moves" }, set: null },
-  oll_look: { how: { id: "oll-flow" }, set: "last_layer" },
+  oll_look: { how: { id: "oll-before" }, set: "last_layer" },
   pll_look: { how: { id: "pll-see" }, set: "last_layer" },
   alg_stop: { how: { id: "case-slow" }, set: null },
   ll_turn: { how: { id: "case-slow" }, set: null },

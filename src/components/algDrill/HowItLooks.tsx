@@ -5,8 +5,11 @@ import { ChevronRight } from "lucide-react";
 import { frameForBottom } from "../../logic/trainerCatalog";
 import { bottomColour } from "../../services/holdColour";
 import { CaseCues } from "./CueCube";
+import { LastTurnRule } from "./LastTurnShown";
 
-export function HowItLooks({ kind, name }: { kind: "oll" | "pll"; name: string }) {
+/** `alg`: the algorithm it is done with; a PLL shows its last turn in it before it starts. */
+export function HowItLooks({ kind, name, alg }: { kind: "oll" | "pll"; name: string; alg?: string }) {
+  const frame = frameForBottom(bottomColour("ll"));
   const [shown, setShown] = useState(false);
   return (
     <details onToggle={(e) => setShown(e.currentTarget.open)}>
@@ -14,7 +17,12 @@ export function HowItLooks({ kind, name }: { kind: "oll" | "pll"; name: string }
         <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
         How to recognise {kind === "pll" ? `the ${name} perm` : name} from each side
       </summary>
-      {shown && <CaseCues kind={kind} name={name} frame={frameForBottom(bottomColour("ll"))} />}
+      {shown && (
+        <div className="flex flex-col gap-8 pb-2">
+          <CaseCues kind={kind} name={name} frame={frame} />
+          {kind === "pll" && alg && <LastTurnRule alg={alg} frame={frame} />}
+        </div>
+      )}
     </details>
   );
 }

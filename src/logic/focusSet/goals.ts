@@ -141,7 +141,7 @@ export const GOALS: readonly FocusGoal[] = [
     button: "with OLL and PLL seen early",
     title: "OLL and PLL each seen within {mark}",
     next: "OLL and PLL each seen within {mark}",
-    cue: cue("oll-see"),
+    cue: cue("oll-before"),
     measure: "last_layer_look",
     guards: [],
     costs: ["oll_look", "pll_look"],

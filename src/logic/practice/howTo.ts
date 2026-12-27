@@ -64,7 +64,7 @@ export const PRACTICE_IDS = [
   "alg-wrong",
   "misread",
   // the last layer
-  "oll-flow",
+  "oll-before",
   "oll-see",
   "pll-see",
   "auf-before",
@@ -489,26 +489,26 @@ const ENTRIES: Record<PracticeId, Entry> = {
       basis: "thumb",
     };
   },
-  "oll-flow": () => ({
+  "oll-before": () => ({
     kind: "drill",
     how: [
-      "Look at the last pair until you can put it in without watching. Take your time.",
-      "While its last three turns go in, look at the top: which edges show the top colour? That is enough at first. Later, the corners as well.",
-      "Do not turn the top to look. Go straight into the OLL, and look at the front and the right side as it ends.",
+      "Before the last pair goes in, look at the edges on top. Work out which of them will show the top colour when the pair is in.",
+      "Say it: none, line, corner or all. Then put the pair in.",
+      "Do not turn the top to look. Go straight into the OLL.",
     ],
-    cue: "Look at the edges on top while the last pair goes in.",
+    cue: "Before the last pair goes in, say what the edges on top will be: none, line, corner or all.",
     exercise: { skill: "ll-flow" },
-    check: "The wait before your OLL gets shorter.",
+    check: "The wait before your OLL gets shorter, and the last pair no slower.",
     basis: "source",
   }),
   "oll-see": () => ({
     kind: "drill",
     how: [
-      "Look at the four edges on top first: none, a line, a corner shape or all of them in the top colour.",
+      "Look at the four edges on top first: none, a line, a corner or all of them in the top colour.",
       "Then see where the top colour of the corners points: up, to the front, or to a side.",
       "Several OLLs still fit? The stickers on the front and the right side tell. The exercise shows which ones after a miss.",
     ],
-    cue: "Look at the edges on top while the last pair goes in.",
+    cue: "Look at the edges on top first, then at the corners.",
     exercise: { skill: "recog:oll" },
     check: "The wait before your OLL gets shorter.",
     basis: "thumb",
@@ -516,11 +516,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "pll-see": () => ({
     kind: "drill",
     how: [
-      "Look at the front and the right side only, and do not turn the cube.",
-      "First look for two corners of one colour on a side, then for equal stickers next to each other.",
-      "Say the name of the PLL before you turn. Wrong? Look at the two sides again and find what you missed.",
+      "Do not turn the cube. Compare the two corner stickers on the front, then the two on the right.",
+      "Same colour on both sides: the corners are right. Opposite colours on both: diagonal. Anything else: two neighbours change places.",
+      "Then look for equal stickers next to each other.",
     ],
-    cue: "Look at the front and the right side as soon as the OLL ends.",
+    cue: "As the OLL ends, compare the two corners on the front, then the two on the right.",
     exercise: { skill: "recog:pll" },
     check: "The wait before your PLL gets shorter.",
     basis: "source",
@@ -536,14 +536,14 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "auf-last": () => ({
     kind: "drill",
     how: [
-      "Before you start the PLL, pick one corner on top.",
-      "Turn slowly and watch where that corner ends. Compare it with the centre below: that is your last turn.",
-      "Say the last turn before the PLL ends, then do it without a stop.",
+      "Bring the PLL into its starting position and look at its marked sticker. The exercise shows it for your algorithm.",
+      "Its colour belongs to this side: no last turn. To the side on its right: U'. On its left: U. Opposite: U2.",
+      "Say the last turn, then start.",
     ],
-    cue: "Watch one corner during the PLL, and know the last turn before it ends.",
+    cue: "Know the last turn before the PLL starts: its marked sticker shows it.",
     exercise: { skill: "last-turn" },
-    check: "The wait before the last turn gets shorter.",
-    basis: "thumb",
+    check: "The wait before the last turn gets shorter, and the one before the PLL no longer.",
+    basis: "source",
   }),
   "undo-start": () => ({
     kind: "drill",
@@ -667,7 +667,7 @@ export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
   cross: { id: "cross-stops" },
   f2l_wait: { id: "f2l-pauses" },
   f2l_turn: { id: "f2l-speed" },
-  oll_recog: { id: "oll-flow" },
+  oll_recog: { id: "oll-before" },
   oll_exec: { id: "case-slow", kind: "oll" },
   pll_recog: { id: "pll-see" },
   pll_exec: { id: "case-slow", kind: "pll" },
@@ -685,7 +685,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
-  if (skill === "ll-flow") return { id: "oll-flow" };
+  if (skill === "ll-flow") return { id: "oll-before" };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
   if (skill === "clean") return { id: "mistakes-mixed" };

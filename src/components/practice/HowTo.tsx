@@ -17,6 +17,7 @@ import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
 import { HowItLooks } from "../algDrill/HowItLooks";
 import { F2lWay } from "./F2lWay";
+import { drillCase } from "../../logic/caseStats";
 import type { PartId } from "../../logic/coach/types";
 import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, practiceTitle, startPractice, todaysBlock } from "../../services/coachPlan";
 
@@ -47,6 +48,12 @@ export function PracticeButton({ how, why, part, className = PRACTICE_BUTTON }: 
 
 /** For the middle of a sentence; "F2L 4" and "PLL" stay as they are. */
 const inner = (s: string) => (/^[A-Z][a-z ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** The algorithm the user has chosen for a PLL. */
+const usedAlg = (name: string) => {
+  const algs = drillCase("pll", name)?.algList;
+  return (algs?.find((a) => a.isDefault) ?? algs?.[0])?.alg;
+};
 
 function Steps({ how }: { how: readonly string[] }) {
   if (how.length === 1) return <p>{how[0]}</p>;
@@ -97,7 +104,7 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
   if ((how.id === "oll-see" || how.id === "pll-see") && how.name)
     return (
       <div className="flex flex-col">
-        <HowItLooks kind={how.id === "oll-see" ? "oll" : "pll"} name={how.name} />
+        <HowItLooks kind={how.id === "oll-see" ? "oll" : "pll"} name={how.name} alg={how.id === "pll-see" ? usedAlg(how.name) : undefined} />
         {steps}
       </div>
     );

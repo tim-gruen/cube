@@ -182,11 +182,13 @@ describe("the plan", () => {
     SLOW
   );
   const seenLate = Object.fromEntries((["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c) => [`${k}:${c.name}`, { ms: 700, see: true }])));
+  const lateOnly = (k: string) => Object.fromEntries(Object.entries(seenLate).filter(([id]) => id.startsWith(`${k}:`)).map(([id, v]) => [id, { ...v, ms: 2600 }]));
   const weak: [string, HistoryOptions["plants"], string[]][] = [
     ["first pair", { firstPairMs: 1200 }, ["cross-pair", "first_pair"]],
     ["pauses", { pairWaitMs: 450 }, ["lookahead", "f2l_flow"]],
-    ["last layer", { cases: seenLate }, ["ll-flow", "last_layer"]],
-    ["PLL alone", { cases: Object.fromEntries(Object.entries(seenLate).filter(([k]) => k.startsWith("pll:")).map(([k, v]) => [k, { ...v, ms: 1400 }])) }, ["recog", "last_layer"]],
+    ["last layer", { cases: seenLate }, ["recog", "last_layer"]],
+    ["OLL alone", { cases: lateOnly("oll") }, ["ll-flow", "last_layer"]],
+    ["PLL alone", { cases: lateOnly("pll") }, ["recog", "last_layer"]],
     ["cross", { crossPauseMs: 900 }, ["cross", "cross_flow"]],
   ];
   for (const [name, plant, [drill, solveMark]] of weak)
@@ -207,6 +209,19 @@ describe("the plan", () => {
       },
       SLOW
     );
+  test(
+    "a few OLLs seen late: those, from every side; what tells them stands with it",
+    () => {
+      const names = ["OLL 33", "OLL 45", "OLL 27", "OLL 21"];
+      const rs = rows({ seed: 3, solves: 400, plants: { cases: Object.fromEntries(names.map((n) => [`oll:${n}`, { ms: 1800, see: true }])) } });
+      const f = findingsOf(rs, 12).find((x) => x.id === "cases:oll")!;
+      expect(f.how).toMatchObject({ id: "oll-see", kind: "oll" });
+      expect(names).toContain(f.how!.name!);
+      expect(f.skill).toBe("recog:oll");
+      expect(draftBlock("recog:oll", { rows: rs, level: 12, history: [] }).spec).toMatchObject({ type: "recog", kind: "oll" });
+    },
+    SLOW
+  );
   test(
     "a mark everybody passes is none: normal solves; few solves to go by: half as much again as the goal",
     () => {
@@ -355,8 +370,8 @@ describe("progress", () => {
     const recog = block({ spec: { type: "recog", kind: "oll", bottom: "U", maxMs: 1000 } });
     // whatever colour is down; too late, the wrong algorithm, two of them, the other set, once more
     expect(countBlock(recog, { attempts: [see({}), see({ recognitionMs: 1300 }), see({ passed: false }), see({ slot: "pll" }), see({ retry: true })], solves: [] })).toEqual({ done: 3, passed: 1 });
-    const flow = (oll: object, pll: object = {}) => attempt({ type: "ll-flow", flow: { pairTurns: 4, ollTurns: 11, pllTurns: 25, oll: { name: "OLL 27", waitMs: 600, ...oll }, pll: { name: "T", waitMs: 700, ...pll } } });
-    expect(countBlock(block({ spec: { type: "ll-flow", maxMs: 800 } }), { attempts: [flow({}), flow({ waitMs: 900 }), flow({}, { waitMs: 900 }), flow({ twoSteps: true }), flow({}, { name: null, waitMs: null }), see({})], solves: [] })).toEqual({ done: 5, passed: 2 });
+    const flow = (over: object) => attempt({ type: "ll-flow", flow: { pairTurns: 4, ollTurns: 11, oll: "OLL 27", edges: "all", waitMs: 600, ...over } });
+    expect(countBlock(block({ target: 9, spec: { type: "ll-flow", maxMs: 800 } }), { attempts: [flow({}), flow({ waitMs: 900 }), flow({ oll: null, waitMs: null }), see({})], solves: [] })).toEqual({ done: 3, passed: 2 });
   });
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });

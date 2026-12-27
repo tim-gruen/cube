@@ -45,7 +45,7 @@ export type TrainerType =
   | "sb-ls"
   /** The lookahead drill (pages/LookaheadPage): a whole F2L to a beat. A page of its own, not one of the Steps. */
   | "lookahead"
-  /** The exercises of the algorithm page (pages/TrainingPage), none of them one of the Steps: a few turns out of an algorithm; the U turn after a PLL; cases that look alike; any case from two sides; the last pair to the end without a stop. */
+  /** The exercises of the algorithm page (pages/TrainingPage), none of them one of the Steps: a few turns out of an algorithm; the U turn after a PLL; cases that look alike; any case from two sides; the last pair into the OLL without a stop. */
   | "alg-part"
   | "last-turn"
   | "ll-alike"
@@ -140,7 +140,7 @@ export interface TrainerAttempt {
   did?: string;
   /** ll-see: solved, but with two algorithms where one does it. */
   twoSteps?: true;
-  /** ll-flow: the stops on the way (logic/algDrill/flow). */
+  /** ll-flow: the stop before the OLL (logic/algDrill/flow). */
   flow?: FlowTry;
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */

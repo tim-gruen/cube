@@ -278,7 +278,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
   if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
-  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-flow" }, ["cases:oll"]);
+  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-before" }, ["cases:oll"]);
   slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
   // where the top goes before an algorithm, or the last turn of the solve
   const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));

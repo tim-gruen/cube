@@ -125,7 +125,7 @@ export type SkillId =
   | `fix:${string}`
   | "recog:oll"
   | "recog:pll"
-  /** The last pair, OLL and PLL in one go: seeing the next while the one before goes in. */
+  /** The last pair and the OLL in one go: seeing the OLL while the pair goes in. */
   | "ll-flow"
   /** Cases taken for one another, mixed: "alike:pll:Ja+Jb"; without names the ones the drill finds. */
   | `alike:${string}`
@@ -155,7 +155,7 @@ export type BlockSpec =
   /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */
   | { type: "lookahead" }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
-  /** Before OLL and before PLL no stop over `maxMs` (a gap between two turns, not a look). */
+  /** From the last pair into the OLL no stop over `maxMs` (a gap between two turns, not a look). */
   | { type: "ll-flow"; maxMs: number }
   /** `parts`: begins with the turns it goes wrong at, and those tries count as well. */
   | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true }

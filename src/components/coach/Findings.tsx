@@ -41,7 +41,7 @@ export function Findings({ findings, plan, whys }: { findings: readonly Finding[
   // what the plan already works on is not said twice on one page. Seeing the OLL and
   // seeing the PLL are one thing to it: the solves after either ask for both.
   const said = new Set(plan?.blocks.map((b) => whys.get(practiceKey(b)) ?? b.why));
-  const one = (id: string | undefined) => (id === "oll-see" || id === "pll-see" || id === "oll-flow" ? "see" : id);
+  const one = (id: string | undefined) => (id === "oll-see" || id === "pll-see" || id === "oll-before" ? "see" : id);
   const trained = new Set(plan?.blocks.map((b) => one(howOf(b)?.id)));
   const others = findings.filter((f) => !said.has(f.title) && !(f.how && (!f.how.name || one(f.how.id) === "see") && trained.has(one(f.how.id))));
   if (!others.length) return null;

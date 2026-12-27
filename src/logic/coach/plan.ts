@@ -55,7 +55,6 @@ import { drillText, efficiencyText } from "../f2lPatterns/words";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
-import { longestStop } from "../algDrill/flow";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -110,7 +109,7 @@ const quantile = (xs: readonly number[], q: number) => {
 /** Up to a tenth of a second. */
 const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
-/** Seeing the OLL or the PLL, or both on the way from the last pair. */
+/** Seeing the OLL or the PLL. */
 const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
 
 /** What could be trained, the most reachable first. */
@@ -173,9 +172,8 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
   }
 
-  const seen = out.filter((s) => isSeeing(s.skill)).sort((a, b) => (a.skill === "ll-flow" ? -1 : b.skill === "ll-flow" ? 1 : b.reachMs - a.reachMs));
-  // (from the last pair on, both are in it)
-  if (seen.length === 2 && seen.every((s) => s.reachMs > 0)) seen[0].reachMs += seen[1].reachMs;
+  const seen = out.filter((s) => isSeeing(s.skill)).sort((a, b) => b.reachMs - a.reachMs);
+  if (seen.length === 2) seen[0].reachMs += seen[1].reachMs;
 
   // only where the solves show it: the typical value alone is too small to give a day to
   const fa = found("part:auf");
@@ -321,13 +319,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   }
   if (skill === "ll-flow") {
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
-    const goal = GAP_TARGETS[level].pll;
-    const here = attempts.flatMap((a) => (a.type === "ll-flow" && a.flow ? (longestStop(a.flow)?.ms ?? []) : [])).slice(0, 30);
-    // the longer of the two in a solve, as a gap between turns
-    const solves = rows.flatMap((r) => (r.oll.ok && r.pll.ok ? [Math.max(r.oll.look, r.pll.look) + TURN_ALLOWANCE_MS] : []));
+    const goal = GAP_TARGETS[level].oll;
+    const here = attempts.flatMap((a) => (a.type === "ll-flow" ? (a.flow?.waitMs ?? []) : [])).slice(0, 30);
+    // in a solve, as a gap between turns
+    const solves = rows.flatMap((r) => (r.oll.ok ? [r.oll.look + TURN_ALLOWANCE_MS] : []));
     const maxMs = mark(last, prev, Math.min(2500, own(here.length >= FEWEST ? here : solves, goal)), goal);
-    const x = n([10, 7], [15, 11]);
-    return { title: `${x.target} times from the last pair to the end`, goal: `No stop over ${s1(maxMs)} before OLL and PLL, ${inOf(x)}`, ...x, spec: { type: "ll-flow", maxMs } };
+    const x = n([12, 7], [18, 11]);
+    return { title: `${x.target} last pairs into the OLL`, goal: `No stop over ${s1(maxMs)} between the pair and the OLL, ${inOf(x)}`, ...x, spec: { type: "ll-flow", maxMs } };
   }
   if (skill.startsWith("drill:")) {
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
