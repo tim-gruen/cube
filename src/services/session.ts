@@ -47,7 +47,7 @@ import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
-import { setOpened } from "./practising";
+import { onPractising, opened, setOpened } from "./practising";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -274,6 +274,8 @@ export function end(): void {
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
 export function leave(): void {
+  // an opening still being looked for does not come up over the plan
+  asks++;
   hush();
   putSetAway();
   setOpened(null);
@@ -286,10 +288,10 @@ const onNow = (): StoredBlock | undefined => {
   const p = todaysPlan();
   return p?.session?.endedAt === undefined ? p?.blocks.find((b) => b.id === p.session?.on) : undefined;
 };
-/** The solves are to warm up: nothing about their times is said. */
+/** The solves are to warm up: nothing about their times is said. Not once they are done, or whoever stopped solves on their own. */
 export const warmingUp = (): boolean => {
   const b = onNow();
-  return !!b && isWarmUp(b);
+  return !!b && isWarmUp(b) && !isDone(b) && opened() === b.id;
 };
 /** …or slow on purpose, in a session or not: they have a mark, but no time. Whoever stopped for today, or solves in between, has put their set away and solves as always: those count. */
 export const slowSolves = (): boolean => {
@@ -300,7 +302,7 @@ export const slowSolves = (): boolean => {
 export type Calm = "warm" | "slow" | null;
 export const calmNow = (): Calm => (warmingUp() ? "warm" : slowSolves() ? "slow" : null);
 const onCalm = (fn: () => void) => {
-  const offs = [onCoachPlanChange(fn), onSet(fn)];
+  const offs = [onCoachPlanChange(fn), onSet(fn), onPractising(fn)];
   return () => offs.forEach((off) => off());
 };
 export const useCalm = (): Calm => useSyncExternalStore(onCalm, calmNow);

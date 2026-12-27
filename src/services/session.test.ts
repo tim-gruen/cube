@@ -5,6 +5,8 @@ import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, readOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
 import { answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
+import { deleteSolve, saveSolve } from "./solveStore";
+import type { SolveRecord } from "../types/solve";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
 import { syntheticHistory } from "../testing/syntheticHistory";
@@ -156,6 +158,36 @@ test("stopped in the middle of the slow solves: the ones after that are solves a
   await startSession();
   expect(calmNow()).toBe("slow");
 });
+
+test("stopped in the middle of the warm-up: the solves after that show their times", async () => {
+  store([{ ...warm, startedAt: null, done: 0, passed: 0 }, cross, solves], { session: { startedAt: Date.now() } });
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  Object.assign(todaysPlan()!.blocks[0], { done: 3, passed: 3 });
+  expect(calmNow()).toBeNull();
+});
+
+test("stopped while the opening is looked for: it does not come up over the plan", async () => {
+  withSolves();
+  forgetLesson();
+  store([{ ...warm, startedAt: Date.now() - 1000, done: 0, passed: 0 }, pauses, solves], { session: { startedAt: Date.now() - 1000, on: "w" } });
+  // the warm-up's last solve
+  const ids = ["new-0", "new-1", "new-2"];
+  const some = Object.values(JSON.parse(localStorage.getItem("nact_solves")!) as Record<string, SolveRecord>)[0];
+  ids.forEach((id, k) => saveSolve({ ...some, id, endedAt: Date.now() - 3 + k }));
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0].done).toBe(3);
+  expect(sessionMoment()).toBeNull();
+  leave();
+  await new Promise((r) => setTimeout(r, 1500));
+  ids.forEach(deleteSolve);
+  expect(sessionMoment()).toBeNull();
+  forgetLesson();
+}, 120_000);
 
 test("done in another tab: that one leads on, this one keeps still", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 4 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
