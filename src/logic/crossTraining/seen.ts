@@ -19,7 +19,12 @@ export interface SeenIdea {
   /** The sides whose bottom edges it is about. */
   sides: string[];
   caption: string;
+  /** It can be seen before the first turn. Otherwise the position itself tells the first turns of the way. */
+  atStart: boolean;
 }
+
+/** What to look for when the same cross is to be planned once more; null: saying it would give the beginning of the way away. */
+export const lookFor = (idea: SeenIdea | null): string | null => (idea?.atStart ? `${idea.see} Find a shorter way from there.` : null);
 
 /** `way`: a solution of the attempt's cross, lettered for its own hold where it has one. `first`: the kind of cross that costs this user moves. */
 export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId">, way: { tokens: readonly string[]; frame?: Frame }, first?: IdeaKind | null): SeenIdea | null {
@@ -39,5 +44,6 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId">, way: 
     frame,
     sides: idea.edges.map((e) => CROSS_SIDES[e]),
     caption: before ? `Your scramble after ${before}` : "Your scramble",
+    atStart: !before,
   };
 }
