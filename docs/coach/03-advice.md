@@ -178,10 +178,11 @@ Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair
 | Bottom to the side and back, once for front, twice for back | Top and slots stay where they are | A code to learn, up to four turns, depends on how the cube is held, one turn away from the sign for help |
 | Tilt the cube to the slot | No turn at all | The same movement as peeking into a back slot; needs a gyroscope |
 
-What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1 s more than an own turn, a rule of thumb) where only turning was left: after the pair behind it was shown too, or before the last pair.
+What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1.5 s more than an own turn, a rule of thumb: reading the page and seeing the algorithm is no search) where only turning was left: after the pair behind it was shown too, or before the last pair.
 
 - Proven: another pair was taken, help was asked, the last pair was looked for.
-- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is sure.
+- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is meant to be sure. So nothing is said when two were shown and the first of them went in, and showing the pair that is turned now is no end of looking.
+- A slot that is done lifted by mistake is no showing and no turn. A lift slower than 1.5 s is a turn taken back; the next one counts again.
 - The step up needs it: a good day in "Find first" is 6 of 8 passed and, from 8 answers on, the shown pair had 4 times in 5. Made-up solvers who have it 9 times in 10 are up within four evenings; who has it every second time gets there in 14 evenings hardly ever, or 1 in 6 when the searching again is partly hidden. Who never shows is judged by the passing alone.
 - How it is done is said until it has been done once; Options keeps it. Asked for in two sets and never done, it turns itself off (`neverShows`); turned on by hand, it asks for two sets again.
 - Up to three answers in an F2L. They go before the waits in "Your F2L patterns", as a group of their own: a slot is named by the same test as before.

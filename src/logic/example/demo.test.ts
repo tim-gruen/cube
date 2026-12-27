@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { FRAMES, MASK_STATES, type State, applyMove, applyMoves, checks, invert, parseAlg, solvedState, view } from "@wodzik/cubecore/core";
 import { seededRandom } from "@wodzik/cubecore/solve";
 import { physicalLetter } from "../insights/held";
+import { piecesOf } from "../f2lPatterns/read";
 import type { RawF2l } from "../f2lPatterns/rows";
 import { frameForBottom } from "../trainerCatalog";
 import { type Waits, aheadMs, changed, demoMask, demoOf, followable, freeAfter, lineOf, together, waitsOf, waitsOfDemo, watchedAt } from "./demo";
@@ -55,6 +56,14 @@ describe("the demonstration", () => {
     const d = demoOf(raw(start, lost), example)!;
     expect(d.from).not.toBe("own");
     expect(d.tokens.length).toBeLessThanOrEqual(example.flatMap((p) => p.tokens).length + 4);
+    expect(checks.f2lSolved(applyMoves(view(d.start, FRAMES[d.frameId]), d.tokens.join(" ")))).toBe(true);
+  });
+
+  test("the top turned on in two goes is one turn without the stop", () => {
+    const start = starts.find((s) => orders.get(s)!.some((p) => p.tokens[0] === "U2"))!;
+    const example = orders.get(start)!;
+    const d = demoOf(raw(start, example.map((p) => (p.tokens[0] === "U2" ? { tokens: ["U'", "U'", ...p.tokens.slice(1)] } : p))), example)!;
+    d.pairs.forEach((p) => d.tokens.slice(p.from + 1, p.to).forEach((t, i) => expect(t[0]).not.toBe(d.tokens[p.from + i][0])));
     expect(checks.f2lSolved(applyMoves(view(d.start, FRAMES[d.frameId]), d.tokens.join(" ")))).toBe(true);
   });
 
@@ -117,6 +126,15 @@ describe("the waits", () => {
     line.slice(1).forEach((p, i) => expect(p.from).toBe(line[i].to));
     expect(lineOf(waitsOfDemo(demoOf(raw(start, example), example)!)).map((p) => p.pair)).toEqual([0, 1, 2, 3]);
   });
+  test("a pair that was in with the cross is no pair that went in together with another", () => {
+    const start = starts.find((s) => orders.get(s)!.length === 4)!;
+    const example = orders.get(start)!;
+    const later = applyMoves(start, example[0].tokens.map((t) => physicalLetter(frame, t)).join(" "));
+    const w = waitsOf(raw(later, example.slice(1), 1000), BEAT)!;
+    expect(w.before).toHaveLength(2);
+    expect(Math.min(...w.before)).toBeGreaterThan(900);
+    expect(lineOf(w).filter((p) => p.pair === null)).toHaveLength(2);
+  });
   test("say nothing before three tries, and nothing from one good one", () => {
     const w = (ms: number): Waits => ({ before: [ms, ms, ms], at: [], ends: [] });
     expect(changed(w(1000), [w(0), w(0)])).toBeNull();
@@ -129,9 +147,17 @@ describe("the waits", () => {
 
 test("seen from the side where the pieces to look for are in sight", () => {
   let behind = 0;
+  let pairs = 0;
   for (const start of starts) {
     const d = demoOf(raw(start, orders.get(start)!), orders.get(start)!)!;
-    if (d.behind) behind++;
+    const v0 = view(d.start, FRAMES[d.frameId]);
+    const unseen = d.side === "left" ? "BR" : "BL";
+    d.pairs.forEach((p, i) => {
+      const at = Array.from({ length: p.from - (i ? d.pairs[i - 1].free : 0) + 1 }, (_, n) => piecesOf(applyMoves(v0, d.tokens.slice(0, p.from - n).join(" ")), p.slot));
+      expect(p.behind).toBe(at.some((x) => x.corner === unseen || x.edge === unseen));
+      pairs++;
+      if (p.behind) behind++;
+    });
   }
-  expect(behind).toBeLessThan(starts.length / 2);
+  expect(behind).toBeLessThan(pairs / 4);
 });
