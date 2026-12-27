@@ -1406,7 +1406,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
                 {!planning && <p className={`w-full mb-2 ${f2lMark?.mark === "moves" ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
                 {f2lMark?.mark === "moves" && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
-                <NextButton label="Skip" onClick={giveUp} bottom={bottomSide}>
+                {/* asked for the piece, a turn of the bottom is an answer */}
+                <NextButton label="Skip" onClick={giveUp} bottom={asking ? null : bottomSide}>
                   {!planning && helps && (
                     <button className={QUIET} disabled={helping} onClick={() => void help(!!hint)}>
                       {helpLabel}
