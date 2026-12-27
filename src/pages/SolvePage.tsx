@@ -5,8 +5,9 @@
  * turn, the cube, the session below. From the finished scramble to the
  * solved cube: SolveStage, the time and nothing else. Then the result
  * (SolveResult) in the cube's place, with the next scramble already above
- * it; its first turn brings the cube back. The averages stand beside either
- * on a wide window; only the history may fall below the edge.
+ * it; its first turn brings the cube back. What there is to do and the
+ * averages stand beside either on a wide window, so all of it is in a
+ * MacBook's window (practice/layout); only the history is below the edge.
  *
  * A controller over the shared session reducer: it wires the cube, the
  * spacebar and solved detection to the session, builds the SolveRecord when
@@ -21,7 +22,7 @@
  * valid while solving.
  */
 
-import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
+import { CUBE_ROOM, cubeSide, PAGE, REST, SCRAMBLE, SCREEN, SCREEN_AND_MORE, SETUP } from "../components/practice/layout";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -709,8 +710,9 @@ function SolvePageInner({
   );
 
   const scratch = session.startingStage === "scratch";
-  // two cubes and the flat one take the whole width
-  const averagesBeside = !block && calm === null && averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
+  // how many cubes stand beside each other
+  const twice = viewPrefs.backView === "side-by-side" ? 2 : 1;
+  const side = cubeSide(twice + (viewPrefs.flatView ? 1 : 0));
   const staged = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active";
   const useOwnScramble = () => {
     manualSetupRef.current = true;
@@ -738,7 +740,8 @@ function SolvePageInner({
           onCancel={startNextAttempt}
         />
       )}
-      <div className={`flex flex-col ${block ? `${PAGE} gap-6 pb-4` : "mx-auto w-full max-w-[72rem] gap-5 px-4 pt-3 pb-16 sm:px-8"} ${staged ? "invisible" : ""}`}>
+      <div className={staged ? "invisible" : ""}>
+      <div className={block ? `${PAGE} ${SCREEN} gap-6 pb-4` : `mx-auto w-full max-w-[1280px] px-4 pt-3 sm:px-8 ${SCREEN_AND_MORE} gap-4`}>
         {block ? (
           <SessionLine block={block} />
         ) : (
@@ -798,7 +801,7 @@ function SolvePageInner({
         </header>
         )}
 
-        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className={block ? SETUP : "min-h-14"}>
+        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className={block ? SETUP : "min-h-20"}>
           {block && cube.session && <HoldLabel frame={IDENTITY_FRAME} title={holdingLastResult && !blockDone ? "Next scramble" : undefined} known={!!todaysBlock(block)?.done} />}
           {isPasteOpen ? (
             <form
@@ -832,7 +835,7 @@ function SolvePageInner({
               {pasteError && <p className="w-full text-[15px] text-red-400">{pasteError}</p>}
             </form>
           ) : lostCube && lostCube !== "let go" && state.phase === "idle" ? (
-            <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div role="status" data-now="scramble" className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <p className="text-[22px] text-gray-200">The cube disconnected.{lostCube === "solve" && " That solve was not saved."}</p>
               <button onClick={cube.connect} className="min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
                 Connect cube
@@ -846,7 +849,7 @@ function SolvePageInner({
               {/* always there: the row must not move at the first turn, while it is being read */}
               {!block && <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>}
               {/* the row reads from the left, like everything else on the page */}
-              <div className={block ? SCRAMBLE : "[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!"}>
+              <div data-now="scramble" className={block ? SCRAMBLE : "[&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!"}>
                 <MoveSequenceDisplay
                   moves={targetTokens}
                   progress={progress}
@@ -872,63 +875,68 @@ function SolvePageInner({
           )}
         </section>
 
-        {/* The cube and the last result share one place, as high for both: nothing below may move at the first turn.
-            The cube stays mounted (it follows every turn), only hidden. */}
-        <div className="relative grid min-h-[min(24rem,44vh)]">
-          <div className={`col-start-1 row-start-1 flex flex-col items-start gap-6 sm:flex-row ${holdingLastResult ? "invisible absolute" : ""}`} aria-hidden={holdingLastResult}>
-            <div className={viewPrefs.backView === "side-by-side" ? "aspect-[2/1] w-[min(100%,44rem)]" : "aspect-square w-72 sm:w-[min(24rem,44vh)]"}>
-              <CubeVisualisation
-                ref={cubeRef}
-                followGyro
-                background="none"
-                controlPanel="none"
-                dragInput="auto"
-                hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
-                hintFaceletsElevation={viewPrefs.hintElevation}
-                backView={viewPrefs.backView}
-                setupAlg=""
-                className="size-full"
-              />
+        <div className={`flex flex-1 flex-col gap-x-12 gap-y-5 ${block ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"}`}>
+          {/* The cube and the last result share one place, as high for both: nothing may move at the first turn.
+              The cube stays mounted (it follows every turn), only hidden. */}
+          <div className={`${REST} grid`}>
+            <div className={`${CUBE_ROOM} ${holdingLastResult ? "invisible" : ""}`} aria-hidden={holdingLastResult}>
+              <div className="flex gap-6">
+                <div data-now="cube" className="shrink-0" style={{ height: side, width: `calc(${side} * ${twice})` }}>
+                  <CubeVisualisation
+                    ref={cubeRef}
+                    followGyro
+                    background="none"
+                    controlPanel="none"
+                    dragInput="auto"
+                    hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+                    hintFaceletsElevation={viewPrefs.hintElevation}
+                    backView={viewPrefs.backView}
+                    setupAlg=""
+                    className="size-full"
+                  />
+                </div>
+                <div className={`shrink-0 ${viewPrefs.flatView ? "" : "hidden"}`} style={{ height: side, width: side }}>
+                  <CubeVisualisation ref={flatCubeRef} visualization="2D" background="none" controlPanel="none" dragInput="none" setupAlg="" className="size-full" />
+                </div>
+              </div>
             </div>
-            <div className={`aspect-square w-72 sm:w-[min(24rem,44vh)] ${viewPrefs.flatView ? "" : "hidden"}`}>
-              <CubeVisualisation ref={flatCubeRef} visualization="2D" background="none" controlPanel="none" dragInput="none" setupAlg="" className="size-full" />
-            </div>
+            {holdingLastResult && summaryRecord && (
+              <div className="flex min-w-0 self-start sm:min-h-[min(24rem,44vh)]">
+                <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
+              </div>
+            )}
           </div>
-          {holdingLastResult && summaryRecord && (
-            <div className="col-start-1 row-start-1 flex min-w-0">
-              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
-            </div>
-          )}
-          {averagesBeside && (
-            <div className="absolute top-4 right-0 hidden w-68 xl:block">
-              <SessionAverages values={averages} level={level} />
-            </div>
+          {/* what there is to do stands beside it, the averages at the foot */}
+          {!block && (
+            <aside className="flex flex-col gap-5 lg:max-h-[26rem] lg:pt-2">
+              {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
+              {calm === null && (
+                // before the first solve it says how to begin
+                <div data-now="averages" className={averages.length ? "mt-auto" : "order-first"}>
+                  <SessionAverages values={averages} level={level} />
+                </div>
+              )}
+            </aside>
           )}
         </div>
-
-        {!block && (
-        <>
-        {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
-        {calm === null && (
-          <div className={averagesBeside ? "xl:hidden" : ""}>
-            <SessionAverages values={averages} level={level} />
-          </div>
-        )}
-        {calm === null && <SolveHistory
-          solves={solves}
-          sessions={sessions}
-          moveCountOnly={session.moveCountOnly}
-          onOpen={(s) => {
-            setAnalysisFocus(undefined);
-            setAnalysisRecord(s);
-          }}
-          onDelete={handleDeleteSolve}
-          onMove={handleMoveSolve}
-          onMoveToNew={setCreateSessionForSolve}
-          onToggleCount={handleToggleCount}
-         />}
-        </>
-        )}
+      </div>
+      {!block && calm === null && (
+        <div className="mx-auto w-full max-w-[1280px] px-4 pt-3 pb-16 sm:px-8">
+          <SolveHistory
+            solves={solves}
+            sessions={sessions}
+            moveCountOnly={session.moveCountOnly}
+            onOpen={(s) => {
+              setAnalysisFocus(undefined);
+              setAnalysisRecord(s);
+            }}
+            onDelete={handleDeleteSolve}
+            onMove={handleMoveSolve}
+            onMoveToNew={setCreateSessionForSolve}
+            onToggleCount={handleToggleCount}
+          />
+        </div>
+      )}
       </div>
 
     {analysisRecord && (

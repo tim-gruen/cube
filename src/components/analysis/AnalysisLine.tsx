@@ -64,7 +64,7 @@ export function AnalysisLine({ record, facts, level, span, turns, playheadMs, on
   };
 
   return (
-    <div>
+    <div data-now="line">
       <div className="relative">
         <SolveLine parts={parts} goalMs={goalMs} scaleMs={scaleMs} height={HEIGHT} description={`${formatTime(record.timeMs / 1000)} s against a goal of ${level} s`} />
         <div

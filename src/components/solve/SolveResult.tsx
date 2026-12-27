@@ -77,7 +77,7 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
 
   if (slow)
     return (
-      <div className="flex w-full max-w-[50rem] flex-col items-start gap-3">
+      <div data-now="words" className="flex w-full max-w-[50rem] flex-col items-start gap-3">
         <p className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{words?.what ?? "This one could not be read."}</p>
         {words?.next && <p className="text-[22px] leading-snug text-pretty text-gray-300">{words.next}</p>}
       </div>
@@ -85,20 +85,24 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
   if (bare)
     return (
       <div className="flex w-full flex-col items-start justify-between gap-4">
-        <p className={`${HERO} text-white`}>{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
+        <p data-now="result" className={`${HERO} text-white`}>{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
         {words && (
-          <div className="max-w-[50rem]">
+          <div data-now="words" className="max-w-[50rem]">
             <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
             {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
           </div>
         )}
-        {facts && <SolveLine parts={parts} goalMs={goalMs} scaleMs={scaleMs} height={36} description={`${formatTime(record.timeMs / 1000)} s against a goal of ${level} s${words ? `. ${words.what}` : ""}`} />}
+        {facts && (
+          <div data-now="line" className="w-full">
+            <SolveLine parts={parts} goalMs={goalMs} scaleMs={scaleMs} height={36} description={`${formatTime(record.timeMs / 1000)} s against a goal of ${level} s${words ? `. ${words.what}` : ""}`} />
+          </div>
+        )}
       </div>
     );
   return (
     <div onClick={() => onOpen()} className="flex w-full cursor-pointer flex-col items-start justify-between gap-4 text-left">
       <div className="flex flex-wrap items-end gap-x-6">
-        <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">
+        <p data-now="result" className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">
           {moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}
           {moveCountOnly && <span className="ml-4 text-[28px] tracking-normal text-gray-400">turns</span>}
         </p>
@@ -114,13 +118,13 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
         </button>
       </div>
       {words && (
-        <div className="max-w-[50rem]">
+        <div data-now="words" className="max-w-[50rem]">
           <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
           {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
         </div>
       )}
       {facts && (
-        <div className="w-full">
+        <div data-now="line" className="w-full">
           <SolveLine
             parts={parts}
             goalMs={goalMs}

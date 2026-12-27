@@ -83,7 +83,7 @@ function Running({ set }: { set: FocusSet }) {
     stop();
   };
   return (
-    <section aria-label="Focus set" className="flex flex-col items-start gap-3">
+    <section aria-label="Focus set" data-now="step" className="flex flex-col items-start gap-3">
       <p className="text-[22px] font-semibold text-white">{set.title}</p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Dots set={set} />
@@ -115,7 +115,7 @@ function Ended({ set }: { set: FocusSet }) {
   const x = summarise(set);
   const goal = goalById(set.goal);
   return (
-    <section aria-label="Focus set finished" className="flex flex-col items-start gap-3">
+    <section aria-label="Focus set finished" data-now="step" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <p className="text-[22px] font-semibold text-white">{summaryWords(set, !!set.block && !!todaysPlan()?.blocks.some((b) => b.id === set.block!.id && isSlowSet(b)))}</p>
         <Dots set={set} />
@@ -146,15 +146,20 @@ function because(goal: FocusGoal, usual: number | null): string {
   return `Your ${name[0].toLowerCase()}${name.slice(1)} is usually ${markText(usual)}.`;
 }
 
+/** The goals to choose from are shown: they take the place of the summary above. */
+interface Goals {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}
+
 /** `trains`: what trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. `closed`: nothing is offered, the goals are there on request. */
-function Offer({ trains, quiet, closed = false }: { trains: Trains; quiet: boolean; closed?: boolean }) {
+function Offer({ trains, quiet, closed = false, open, setOpen }: { trains: Trains; quiet: boolean; closed?: boolean } & Goals) {
   const about = trains.goal;
   // no set trains it: its own exercise is the step, the sets are the other goals
   const drill = !closed && !about && trains.how && skillOf(trains.how) ? trains.how : null;
   const v = useInsightsVersion();
   const level = useGoalLevel();
   const { trends } = useTrends({ population: null });
-  const [open, setOpen] = useState(false);
   const { goals, usual } = useMemo(() => {
     const recent = recentFacts();
     const ranked = rankGoals(GOALS, level, recent, pickFocus(trends)?.id ?? null);
@@ -167,7 +172,7 @@ function Offer({ trains, quiet, closed = false }: { trains: Trains; quiet: boole
   const [first, ...others] = goals;
   const rest = drill || closed ? goals : others;
   return (
-    <section aria-label="Focus set" className="flex flex-col items-start gap-3">
+    <section aria-label="Focus set" data-now="step" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {!closed &&
           (drill ? (
@@ -177,16 +182,16 @@ function Offer({ trains, quiet, closed = false }: { trains: Trains; quiet: boole
               {startLabel(first, SET_SIZE)}
             </button>
           ))}
-        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={QUIET}>
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className={QUIET}>
           {closed ? "Solve with a goal" : "Another goal"}
         </button>
       </div>
       {usual !== null && !open && !quiet && !drill && !closed && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
       {open && (
-        <ul className="flex flex-col items-start">
+        <ul data-now="goals" className="flex flex-col items-start">
           {rest.map((g) => (
             <li key={g.id}>
-              <button onClick={() => start({ goal: g, level })} className="min-h-11 text-left text-[18px] text-gray-200 hover:text-white hover:underline">
+              <button onClick={() => start({ goal: g, level })} className="min-h-10 text-left text-[18px] text-gray-200 hover:text-white hover:underline">
                 {startLabel(g, SET_SIZE)}
               </button>
             </li>
@@ -218,7 +223,7 @@ function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: Sto
   const drill = drillOf(plan) ?? next;
   const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then solves with one task" : "";
   return (
-    <section aria-label="Today's session" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <section aria-label="Today's session" data-now="step" className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <p className="text-[18px] text-gray-300">
         {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${exerciseName(next)}.` : `Today's session, ${plan.minutes} minutes: ${exerciseName(drill)}${then}.`}
       </p>
@@ -235,12 +240,12 @@ function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: Sto
 }
 
 /** What the plan has for this page now; null: nothing. */
-function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSolveAt: number) {
+function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSolveAt: number, goals: Goals) {
   if (!plan) return null;
   const last = latest(plan.blocks.filter((b) => b.startedAt !== null));
   if (last && isPlain(last) && justFinished(last))
     return (
-      <section aria-label="Today's plan" className="flex flex-col items-start gap-3">
+      <section aria-label="Today's plan" data-now="step" className="flex flex-col items-start gap-3">
         <p className="text-[22px] font-semibold text-white">{last.title} done.</p>
         {timed(last) && (
           <p className="text-[18px] text-gray-300 tabular-nums">
@@ -254,14 +259,14 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSo
   // getting warm: how many are left, and nothing to think of or to beat
   if (running && isWarmUp(running))
     return (
-      <section aria-label="Warm up" className="flex flex-col gap-1">
+      <section aria-label="Warm up" data-now="step" className="flex flex-col gap-1">
         <p className="text-[28px] font-semibold leading-tight text-white sm:text-[40px]">Loose and easy.</p>
         <p className="text-[22px] text-gray-300 tabular-nums">{running.target - running.done} to go</p>
       </section>
     );
   if (running && isPlain(running))
     return (
-      <section aria-label="Today's plan" className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+      <section aria-label="Today's plan" data-now="step" className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p className="text-[22px] font-semibold text-white">{running.title}</p>
         <span className="text-[18px] text-gray-300 tabular-nums">
           {running.done === 0
@@ -277,7 +282,7 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSo
   if (!cube || starter) return null;
   const next = nextUp(plan);
   if (next && !plan.offered && plan.session?.endedAt === undefined) return <SessionOffer plan={plan} next={next} lastSolveAt={lastSolveAt} />;
-  return <Offer trains={trains} quiet closed />;
+  return <Offer trains={trains} quiet closed {...goals} />;
 }
 
 /** `cube`: one is connected. Sets and most blocks are judged by the turns, so nothing is offered without; what is under way stays visible. `lastSolveAt`: end of the newest solve of the session on show. */
@@ -289,6 +294,8 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   const calm = useCalm();
   const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
   const trains = useSyncExternalStore(onSessionSummary, saidTrains, saidTrains);
+  const [open, setOpen] = useState(false);
+  const goals = { open, setOpen };
   const f2lRead = useSyncExternalStore(onF2lPatterns, f2lPatternsRead);
   useSyncExternalStore(onSubject, subjectNow, subjectNow);
   useEffect(() => openF2lPatterns(), []);
@@ -300,12 +307,12 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
     if (f2lRead && backfillPending() === 0) noteOpened();
   }, [v, f2lRead]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
-  const step = planStep(todaysPlan(), cube, trains, lastSolveAt) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
+  const step = planStep(todaysPlan(), cube, trains, lastSolveAt, goals) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} {...goals} /> : null);
   // no averages while getting warm, nor with solves that are slow on purpose
-  if (!summary || calm) return step;
+  if (!summary || calm || open) return step;
   return (
     <div className="flex flex-col items-start gap-5">
-      <section aria-label="Your last solves" className="max-w-[60rem]">
+      <section aria-label="Your last solves" data-now="summary" className="max-w-[60rem]">
         <p className="text-[18px] leading-snug text-gray-300 tabular-nums">{summary.lead}</p>
         {summary.what && <p className="mt-1 text-[22px] leading-snug font-semibold text-pretty text-white tabular-nums">{summary.what}</p>}
         {summary.next && <p className="mt-1 text-[18px] leading-snug text-pretty text-gray-300 tabular-nums">{summary.next}</p>}

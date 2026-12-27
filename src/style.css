@@ -253,6 +253,15 @@ html:has(.session-line) {
   scrollbar-gutter: stable;
 }
 
+/* What of the window a page has: all of it while a block is practised, else what the header leaves.
+   components/practice/layout builds on it. */
+:root {
+  --room: calc(100svh - 4rem);
+}
+html:has(.session-line) {
+  --room: 100svh;
+}
+
 .scramble-card {
   @apply relative px-2 py-2;
 }

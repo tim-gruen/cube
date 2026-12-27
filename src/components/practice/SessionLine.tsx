@@ -81,7 +81,7 @@ function Row({ count = "", goal = "", onStop }: { count?: string; goal?: string;
   return (
     // on a phone what counts takes one to three lines: the same room for all
     <div className={`session-line flex min-h-10 items-start gap-x-4 sm:gap-x-6 ${goal ? "max-sm:min-h-[4.625rem]" : ""}`}>
-      <p className="shrink-0 whitespace-nowrap py-1.5 text-[18px] leading-7 font-semibold text-gray-100 tabular-nums">{count}</p>
+      <p data-now="count" className="shrink-0 whitespace-nowrap py-1.5 text-[18px] leading-7 font-semibold text-gray-100 tabular-nums">{count}</p>
       <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-7 text-gray-400 max-sm:leading-snug">{goal}</p>
       {onStop && (
         <button className={`${QUIET} -mr-3 shrink-0`} onClick={onStop}>

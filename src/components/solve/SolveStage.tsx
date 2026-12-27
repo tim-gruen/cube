@@ -33,7 +33,7 @@ function RunningTime({ startTime }: { startTime: number }) {
     tick();
     return () => cancelAnimationFrame(raf);
   }, [startTime]);
-  return <div ref={ref} role="timer" className={`${HERO} text-white`} />;
+  return <div ref={ref} role="timer" data-now="clock" className={`${HERO} text-white`} />;
 }
 
 /** Whole seconds left, counted down; 0 and then negative once it is over. */
@@ -88,7 +88,7 @@ export function SolveStage({ phase, startTime, inspection, press, startHint, foc
   const solving = phase === "active" && startTime !== null;
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-gray-950">
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
+      <div data-now="ready" className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
         {solving ? (
           calm !== null ? (
             <p className={CALM}>{calm}</p>

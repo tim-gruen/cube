@@ -48,6 +48,22 @@ The same place in every exercise (`components/practice/layout`): the session's l
 scramble, always in one size, and the result. A page that joins a session takes `PAGE`, `SETUP` and `SCRAMBLE` from there.
 Two are different on purpose: F2L cases show one large turn at a time, and Lookahead has no large number.
 
+## In one window
+
+What matters now is in the window without scrolling, on a MacBook too: with the dock, tabs and bookmarks 1440 x 700 is
+left of one. More may follow below, and its first line shows at the bottom edge. How a page does that:
+
+- Say first what matters in this phase. That is little: the scramble and the cube; or the result, what to do about it
+  and the next scramble. What does not matter goes below, or away. It is not made smaller.
+- The page's first part is as high as the window (`SCREEN`, or `SCREEN_AND_MORE` when more follows). One part of it is
+  `REST` and gets the height the text leaves; the cube in it (`CUBE_ROOM`, `cubeSide`) is as big as fits. Scramble,
+  result and instruction keep their size.
+- A laptop's window is wide and low: what there is to do stands beside the result, not under it.
+- Every phase shares the same parts, so nothing moves from one to the next. No scroll box inside the page.
+
+`bun scripts/fits.ts` plays the pages through and measures it in seven sizes. A page marks what matters with
+`data-now="name"`; `scripts/fits/` says which marks a phase needs. A new page or phase gets a line there.
+
 ## Four turns of the bottom
 
 They do what the page's one button says (`components/practice/NextButton`), and the line at that button is the only place
