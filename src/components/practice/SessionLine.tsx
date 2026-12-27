@@ -31,20 +31,22 @@ interface Props {
   turning?: boolean;
   /** Something is to be looked at on the cube: what counts was read before that. */
   looking?: boolean;
+  /** Only the count, what counts and "Stop": the page says something large itself now. */
+  brief?: boolean;
   /** The page says itself what to think of. */
   noCue?: boolean;
   /** The side at the bottom, where four turns of it go back to the plan once the block is done. */
   bottom?: Face | string | null;
 }
 
-export function SessionLine({ block: id, turning = false, looking = false, noCue = false, bottom = null }: Props) {
+export function SessionLine({ block: id, turning = false, looking = false, brief = false, noCue = false, bottom = null }: Props) {
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion);
   useLayoutEffect(practise, []);
   const block = todaysBlock(id);
   // the day's plan was made anew meanwhile
   if (!block) return <Row onStop={leave} />;
-  const done = block.done >= block.target;
-  const first = block.done === 0;
+  const done = block.done >= block.target && !brief;
+  const first = block.done === 0 && !brief;
   const how = blockHow(id);
   const cue = noCue ? "" : how ? cueFor(how) : block.why;
   const goal = block.goal && `${block.goal}.`;
@@ -57,7 +59,7 @@ export function SessionLine({ block: id, turning = false, looking = false, noCue
           {cue && cue !== block.goal && <p className="text-gray-300">{cue}</p>}
         </div>
       )}
-      {block.note && !done && (
+      {block.note && !done && !brief && (
         <p className={`mt-2 max-w-[46ch] text-[22px] leading-snug text-gray-100 ${looking ? "max-lg:hidden lg:invisible" : ""}`} role="status">
           {block.note}
         </p>

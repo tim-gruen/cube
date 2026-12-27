@@ -27,6 +27,10 @@
  * the one catalogue. There is one count, the block's, and one pass, the
  * drill's; a set without a block is SET tries.
  *
+ * Opened for a block of the coach there is nothing to choose or to read around
+ * the exercise (components/practice/SessionLine). Four turns of the bottom do
+ * what the page's one button says (components/practice/NextButton).
+ *
  * The hands stay on the cube: the scramble starts from wherever the cube is,
  * the beat sets in when it is done, the first turn starts the try, the last
  * pair ends it, and the next scramble is there. While something is turned the
@@ -43,10 +47,11 @@ import { BeatLight } from "../components/lookahead/BeatLight";
 import { Controls } from "../components/lookahead/Controls";
 import { Patterns } from "../components/lookahead/Patterns";
 import { Result } from "../components/lookahead/Result";
-import { PRIMARY, QUIET } from "../components/coach/parts";
+import { QUIET } from "../components/coach/parts";
 import { StepChoice } from "../components/lookahead/StepChoice";
 import { type Help, WayOut } from "../components/lookahead/WayOut";
-import { BlockSteps } from "../components/practice/HowTo";
+import { NextButton } from "../components/practice/NextButton";
+import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { howTo } from "../logic/practice/howTo";
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { useOrientationTrack } from "../hooks/useOrientationTrack";
@@ -67,7 +72,7 @@ import { type Move as StepMove, STEP_HOW, STEP_NAME, type Step, TRIES, easier, l
 import { type Evidence, evidence, hadOf, withoutShowing } from "../logic/lookahead/shown";
 import { readF2l } from "../logic/f2lPatterns/read";
 import { advance, crossTurns, standing, wayOut } from "../logic/lookahead/wayOut";
-import { WHAT, hadLine, hadText, shownPrompt, askAgainText, askText, haltText, moveText, prompt } from "../logic/lookahead/words";
+import { WHAT, hadLine, hadText, shownPrompt, haltText, moveText, prompt } from "../logic/lookahead/words";
 import { DEFAULT_PACE, DEFAULT_TURNS, type PaceState, clampPace, nextPace } from "../logic/lookahead/pace";
 import { collapseIdenticalMoves } from "../logic/moveReduction";
 import { tiltsAndRotations } from "../logic/orientationTrack";
@@ -79,7 +84,7 @@ import { cubecoreSolver } from "../services/cubecoreSolver";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
-import { openTab } from "../services/tabNav";
+import { leave } from "../services/session";
 import { say } from "../services/voice";
 import { fact } from "../logic/lookahead/words";
 import { getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
@@ -91,8 +96,6 @@ import type { TrainerAttempt } from "../types/trainer";
 const CONFIG: SessionConfig = { mode: "solve", startMethod: ["cube-move"], stopMethod: ["stage-solved"], useInspection: false, inspectionSeconds: 15 };
 /** Scrambled and put aside: the beat stops. The first turn brings it back. */
 const PATIENCE_MS = 60_000;
-/** No turn for this long on the way: help is offered. */
-const OFFER_MS = 4000;
 /** The way out has grown by so many turns: another one from here. */
 const ASTRAY = 2;
 /** The cube has to lie still this long before another scramble is tried. */
@@ -122,19 +125,20 @@ const isFull = (set: readonly TrainerAttempt[]) => set.length > 0 && set.length 
 /** Tries with a pair shown after which the example is left out. */
 const LEARNT = 3;
 
-/** The turns that solve: without the asking for help and, where it is wanted, without the showing of the next pair. */
-function ownTurns(all: readonly MoveRecord[], t: Try, showing: boolean) {
+/** The turns that solve: without the asking for help and, where it is wanted, without the showing of the next pair. `clicks`: all turns so far, each time help was asked for by the button. */
+function ownTurns(all: readonly MoveRecord[], t: Try, showing: boolean, clicks: readonly number[]) {
   const a = withoutAsking(all, t.bottom);
   const s = showing ? withoutShowing(a.moves, t.start, t.frame) : { moves: a.moves, kept: a.moves.map((_, i) => i), shown: [] };
   const raws = s.kept.map(a.raw);
+  const upTo = (raw: number) => raws.filter((i) => i < raw).length;
   return {
     moves: s.moves,
     shown: s.shown,
-    askedAt: a.askedAt.map((n) => s.kept.filter((i) => i < n).length),
+    askedAt: [...a.askedAt.map((n) => s.kept.filter((i) => i < n).length), ...clicks.map(upTo)].sort((x, y) => x - y),
     /** Where the kept turn (or their end) stood among all of them. */
     raw: (n: number) => (n < raws.length ? raws[n] : n > 0 ? raws[n - 1] + 1 : 0),
     /** Turns kept of the first so many. */
-    upTo: (raw: number) => raws.filter((i) => i < raw).length,
+    upTo,
   };
 }
 const colour = (f: Face) => BOTTOM_COLOURS.find(([x]) => x === f)![1];
@@ -146,8 +150,10 @@ function Lookahead() {
     const kept = lookaheadSettings();
     return asked?.pace ? { ...kept, pace: clampPace(asked.pace), streak: 0 } : kept;
   });
-  /** The coach's block these tries count for; null: none. */
-  const [blockId, setBlockId] = useState<string | null>(() => asked?.block ?? openLookaheadBlock());
+  /** The block of the coach the page stands for: only the exercise then. */
+  const [inBlock] = useState<string | null>(() => asked?.block ?? null);
+  /** The coach's block these tries count for; null: none, or it is done. */
+  const [blockId, setBlockId] = useState<string | null>(inBlock);
   const block = blockId === null ? null : todaysBlock(blockId);
   /** The block's own step while it is open, else where the drill is. */
   const step = (block && !isDone(block) && blockStep(blockId!)) || settings.step;
@@ -166,6 +172,8 @@ function Lookahead() {
   /** The tries of this sitting at this step. */
   const sitting = useRef<{ passed: boolean }[]>([]);
   const [help, setHelp] = useState<Help & { from: number } | null>(null);
+  /** Help asked for with the button in this try: how many turns there were. */
+  const [clicks, setClicks] = useState<number[]>([]);
   /** The tries of this set. */
   const [set, setSet] = useState<TrainerAttempt[]>([]);
 
@@ -184,14 +192,14 @@ function Lookahead() {
   // ─── the cube ───
 
   const lastMoveAt = useRef(0);
-  /** After four missed the hands are still on the cube: the sign for help takes what is easier. */
+  /** Between two tries: what the page's button says. During one the turns ask for help (lookahead/asked). */
   const [gesture] = useState(createRetryGesture);
-  const easierRef = useRef(() => {});
+  const pressRef = useRef<(() => void) | null>(null);
   const cube = useSmartCube({
     onMove: (move, t) => {
       lastMoveAt.current = performance.now();
       submitCubeMove(move, t);
-      if (gesture.push(move, t)) easierRef.current();
+      if (gesture.push(move, t)) pressRef.current?.();
     },
   });
   const sessionRef = useRef(cube.session);
@@ -246,6 +254,7 @@ function Lookahead() {
     const mine = ++seq.current;
     const frame = frameForBottom(face);
     setCurrent(null);
+    setClicks([]);
     while (performance.now() - lastMoveAt.current < stillMs && seq.current === mine) await new Promise((ok) => setTimeout(ok, 100));
     for (;;) {
       const session = sessionRef.current;
@@ -368,7 +377,7 @@ function Lookahead() {
 
   /** The turns of the F2L, without those that only asked for help. */
   const showing = step === "find" && settings.show;
-  const kept = useMemo(() => (current && state.phase === "active" ? ownTurns(state.moveLog, current, showing) : null), [current, state.phase, state.moveLog, showing]);
+  const kept = useMemo(() => (current && state.phase === "active" ? ownTurns(state.moveLog, current, showing, clicks) : null), [current, state.phase, state.moveLog, showing, clicks]);
   const at = useMemo(() => (current ? standing(current.start, current.frame, kept?.moves ?? []) : null), [current, kept]);
   const pairsIn = at?.justIn ? at.had.length : null;
   useEffect(() => {
@@ -386,8 +395,7 @@ function Lookahead() {
   /** With an example until it has been done a few times. */
   const learn = useMemo(() => getTrainerAttempts().filter((a) => a.shown?.length).length < LEARNT, [current]);
 
-  const asks = kept?.askedAt.length ?? 0;
-  const turned = state.moveLog.length;
+  const asks = kept?.askedAt.length ?? clicks.length;
   const atRef = useRef(at);
   atRef.current = at;
   // asked: where the pair is; asked again: the way for it
@@ -419,14 +427,6 @@ function Lookahead() {
   })();
   const shownState = useMemo(() => (help && current ? applyMoves(current.start, state.moveLog.map((m) => m.move).join(" ")) : null), [help, current, state.moveLog]);
 
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    setStill(false);
-    if (state.phase !== "active") return;
-    const t = setTimeout(() => setStill(true), OFFER_MS);
-    return () => clearTimeout(t);
-  }, [state.phase, turned]);
-
   // the patterns are read between tries, never while one is on
   useEffect(() => openF2lPatterns(), []);
   useEffect(() => {
@@ -451,21 +451,20 @@ function Lookahead() {
     void nextTry(bottom);
   };
   // in a block of the plan the step is the plan's: changing it here would leave the block
-  const back = block ? null : easier(step);
+  const back = block || inBlock ? null : easier(step);
 
   const takeEasier = () => (back ? choose(back) : goOn());
-  easierRef.current = takeEasier;
   useEffect(() => {
-    if (halted) gesture.arm(bottom);
-    return () => gesture.disarm();
-  }, [halted, bottom, gesture]);
+    if (trying || patterns) gesture.disarm();
+    else gesture.arm(bottom);
+  }, [trying, patterns, started, halted, current, bottom, gesture]);
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
     if (state.phase !== "done" || !current || judged.current === current || state.startTime === null) return;
     judged.current = current;
     const all = state.moveLog;
-    const { moves: own, askedAt, shown: lifts, raw, upTo } = ownTurns(all, current, showing);
+    const { moves: own, askedAt, shown: lifts, raw, upTo } = ownTurns(all, current, showing, clicks);
     /** From the first turn that was none of the asking. */
     const off = own[0].relativeMs;
     const shown = lifts.map((s) => ({ ...s, ms: s.ms - off }));
@@ -585,6 +584,11 @@ function Lookahead() {
   }, [setDone, set, size]);
   const bottomName = colour(bottom).toLowerCase();
   const next = moved ? moveText(moved.from, moved.move) : null;
+  const blockDone = useBlockDone(inBlock);
+  const skip = () => void nextTry(bottom);
+  /** What the page's button says between two tries, and so what four turns of the bottom do. */
+  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: "Back to the plan", does: leave } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : { label: "Skip", does: skip };
+  pressRef.current = cube.connected && !trying && !patterns && (!started || halted || current) ? press.does : null;
   if (trying) {
     // (a pair shown before the first turn: the clock runs, but nothing is turned yet)
     const untouched = state.phase === "ready" || kept?.moves.length === 0;
@@ -594,100 +598,98 @@ function Lookahead() {
     // where the next pair is shown both are needed, and the offer of help waits
     const cues = [own, !own || showing ? said?.line : null].filter((c) => c);
     return (
-      <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-4xl flex-col px-4 py-6 sm:px-6 sm:py-10">
+      <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "min-h-screen gap-6 py-4" : "min-h-[calc(100vh-4rem)] py-6 sm:py-10"}`}>
         <BeatLight beat={settings.light ? light : null} />
-        {help && current && heldNow && shownState ? (
-          <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} askAgain={askAgainText(bottomName)} />
+        {inBlock && <SessionLine block={inBlock} brief />}
+        {help && heldNow && shownState ? (
+          <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} />
         ) : (
           <div className="flex flex-col gap-3">
             {said && <p className="text-[28px] font-semibold leading-tight text-white">{said.title}</p>}
             {said && cues.map((c) => <p key={c} className="max-w-prose text-[22px] leading-snug text-gray-300">{c}</p>)}
-            {((said && cues.length < 2) || still) && <p className="max-w-prose text-[22px] leading-snug text-gray-400">{askText(bottomName)}</p>}
           </div>
         )}
-        <button className={`${QUIET} -ml-3 mt-auto self-start font-normal text-gray-500`} onClick={() => void nextTry(bottom)}>
-          Another scramble
-        </button>
+        <div className="mt-auto pt-6">
+          {help?.shown ? (
+            <button className={`${QUIET} -ml-3`} onClick={skip}>
+              Skip
+            </button>
+          ) : (
+            <NextButton label={help ? "Show the way" : "Help"} onClick={() => setClicks((c) => [...c, state.moveLog.length])} bottom={bottom}>
+              <button className={QUIET} onClick={skip}>
+                Skip
+              </button>
+            </NextButton>
+          )}
+        </div>
       </main>
     );
   }
 
   if (patterns) return <Patterns onBack={() => (setPatterns(false), cube.connected && start())} />;
 
+  // one sentence: of the set once it is done, else for the next try
+  const ofSet = !setDone ? null : block ? (reached ?? hadSet ?? next) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-10">
+    <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "gap-8 py-4" : "gap-10 py-6 sm:py-10"}`}>
+      {inBlock && <SessionLine block={inBlock} brief={halted} bottom={cube.connected && !halted ? bottom : null} />}
       {!started ? (
         <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-[28px] font-semibold leading-tight text-white">Lookahead</h1>
-            <p className="max-w-prose text-[22px] leading-snug text-gray-200">{WHAT}</p>
-          </div>
+          {!inBlock && (
+            <div className="flex flex-col gap-2">
+              <h1 className="text-[28px] font-semibold leading-tight text-white">Lookahead</h1>
+              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{WHAT}</p>
+              <GoOnLine block={openLookaheadBlock()} />
+            </div>
+          )}
           {lost && <p className="text-[22px] leading-snug text-gray-100">The cube disconnected. That try does not count.</p>}
-          <StepChoice step={step} onStep={choose} />
-          <BlockSteps block={blockId} />
+          {!inBlock && <StepChoice step={step} onStep={choose} />}
           {cube.error && !cube.connected && <p className="text-[15px] text-gray-200">{cube.error}</p>}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button className={PRIMARY} onClick={cube.connected ? start : connect}>
-              {cube.connected ? "Start" : "Connect cube"}
-            </button>
-            <button className={`${QUIET} max-sm:-ml-3`} onClick={openPatterns}>
-              Your F2L patterns
-            </button>
-          </div>
+          <NextButton label={cube.connected ? "Start" : "Connect cube"} onClick={cube.connected ? start : connect} bottom={cube.connected ? bottom : null} main>
+            {!inBlock && (
+              <button className={QUIET} onClick={openPatterns}>
+                Your F2L patterns
+              </button>
+            )}
+          </NextButton>
         </div>
       ) : (
         <>
           {halted ? (
             <div className="flex flex-col gap-4">
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
-              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block ? "find" : step, bottomName)}</p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button className={PRIMARY} onClick={takeEasier}>
-                  {back ? `Go to "${STEP_NAME[back]}"` : "Go on"}
-                </button>
+              <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(block || inBlock ? "find" : step, bottomName)}</p>
+              <NextButton label={press.label} onClick={press.does} bottom={bottom} main>
                 {back && (
                   <button className={QUIET} onClick={goOn}>
                     Stay with this step
                   </button>
                 )}
-              </div>
-              <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>
+              </NextButton>
             </div>
           ) : (
           <div className="flex min-h-28 flex-col gap-4 sm:min-h-32">
             <p className="text-[22px] leading-snug text-gray-200">
               {colour(frame.face.U)} on top, {colour(frame.face.F).toLowerCase()} in front
             </p>
-            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={() => void nextTry(bottom)} shorterAnew={scramble.length} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
+            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={skip} shorterAnew={scramble.length} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
           </div>
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
-          {tried && <Result verdict={tried.verdict} next={halted ? null : tried.next} had={tried.had} />}
-          {!tried && <BlockSteps block={blockId} />}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            {(setDone || block) && (
-              <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">
-                {!block
-                  ? `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`
-                  : setDone
-                    ? `That was the set: ${block.passed} of ${block.target} passed. ${reached ?? hadSet ?? next ?? ""}`
-                    : `${block.title}: ${block.done} done${block.done ? `, ${block.passed} passed` : ""}.`}
-              </p>
-            )}
-            {setDone && !halted && (
-              <button className={PRIMARY} onClick={block ? () => openTab("coach") : openPatterns}>
-                {block ? "Back to the plan" : "See your F2L patterns"}
-              </button>
-            )}
-            {!(setDone && !block) && (
-              <button className={`${QUIET} max-sm:-ml-3 ${block ? "" : "-ml-3"}`} onClick={openPatterns}>
-                Your F2L patterns
-              </button>
-            )}
-          </div>
+          {tried && <Result verdict={tried.verdict} next={halted || ofSet ? null : tried.next} had={tried.had} />}
+          {ofSet && !halted && <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">{ofSet}</p>}
+          {!halted && !blockDone && (
+            <NextButton label={press.label} onClick={press.does} bottom={bottom} main={setDone} disabled={!current && !setDone}>
+              {!inBlock && !setDone && (
+                <button className={QUIET} onClick={openPatterns}>
+                  Your F2L patterns
+                </button>
+              )}
+            </NextButton>
+          )}
         </>
       )}
-      <Controls step={step} onStep={started ? choose : undefined} settings={settings} pace={settings.pace === null && !usual ? null : pace} bottom={bottom} onPace={setPace} onChange={change} />
+      {!inBlock && <Controls step={step} onStep={started ? choose : undefined} settings={settings} pace={settings.pace === null && !usual ? null : pace} bottom={bottom} onPace={setPace} onChange={change} />}
     </main>
   );
 }

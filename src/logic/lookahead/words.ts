@@ -183,13 +183,11 @@ export function haltText(step: Step, bottom: string): string {
   const other = easier(step);
   if (other === "two") return "Leave the beat for a while: take two pairs in one go, and look as long as you like before them.";
   if (other === "find") return "Go one step back: look before every pair, not only before every second one.";
-  return `Do not guess your way on: turn the ${bottom} face four times when you do not see the next pair. It shows you where it is.`;
+  return `Do not guess your way on: turn the ${bottom} side four times when you do not see the next pair. It shows you where it is.`;
 }
 
 // ─── help ───
 
-export const askText = (bottom: string) => `Lost? Turn the ${bottom} face four times the same way.`;
-export const askAgainText = (bottom: string) => `Find it on your cube. The ${bottom} face four times again shows the way.`;
 const named = (slot: PairSlot, frame: Frame) => slotColours(slot, frame).join("-");
 export const helpTitle = (slot: PairSlot, frame: Frame) => `Take ${named(slot, frame)}`;
 /** `name`: a slot as the cube is held. */

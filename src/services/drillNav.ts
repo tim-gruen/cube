@@ -21,7 +21,7 @@ export interface DrillRequest {
   cases?: string[];
   /** "turns": the fingertrick drill with these turns, else with what is slowest. `group` and `caseName` stay "". */
   sequence?: string[];
-  /** Id of the coach's block it is opened for: its line is shown (BlockLine). */
+  /** Id of the coach's block it is opened for: its line is shown (SessionLine). */
   block?: string;
 }
 

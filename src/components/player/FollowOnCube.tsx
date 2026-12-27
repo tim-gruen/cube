@@ -277,7 +277,7 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
           )}
           {next && session && (
             <p className="text-[15px] leading-snug text-gray-400">
-              Turn the {COLOUR[bottom].name} face four times the same way {next.what ? `to go on to ${next.what}` : "to close this"}.
+              Turn the {COLOUR[bottom].name} side four times {next.what ? `to go on to ${next.what}` : "to close this"}.
             </p>
           )}
           {session ? (
