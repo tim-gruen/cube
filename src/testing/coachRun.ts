@@ -150,7 +150,9 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
         saved.attempts = [...saved.attempts, ...attempts].slice(-2000);
         // the first tries of an algorithm set its mark (services/coachPlan recount)
         Object.assign(b, tuned(b, drill));
-        Object.assign(b, countBlock(b, { attempts, solves: [], drill: () => drill }));
+        // a drill of solves (none with a mistake): ordinary ones, that count for the coach as well
+        const rows = b.spec.type === "solves" ? sit(d, b.target, at, null, false) : [];
+        Object.assign(b, countBlock(b, { attempts, solves: rows.map((row) => ({ at: row.at, row })), drill: () => drill }));
         drillFor(l, b.skill, b.minutes);
         minutes += b.minutes;
         at += b.minutes * 60_000;
