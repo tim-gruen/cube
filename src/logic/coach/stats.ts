@@ -95,6 +95,19 @@ export function change(a: readonly number[], b: readonly number[]): Change | nul
   return { diff, lo: diff - w, hi: diff + w, p: Math.min(1, 2 * tTail(Math.abs(diff) / se, df)) };
 }
 
+/**
+ * Whether a change may be said, for every comparison that is looked at again
+ * each evening: somebody who reads it for four weeks hears a false one far more
+ * often than the p of a single look says. With nobody changing, 28 evenings
+ * told 27 of 100 made-up people "better" or "worse" at least once at 1 in 50,
+ * 9 at 3 in 1000. Judging only at certain numbers of solves was no better at
+ * the same calm (docs/coach/07-simulated-learners.md, "Every evening").
+ * "whole": the time of whole solves. A good or bad day moves all of an
+ * evening's at once, so it has to be surer still.
+ */
+const SAID = { part: 0.003, whole: 0.0005 };
+export const clearly = (c: Change | null, of: keyof typeof SAID = "part"): "better" | "worse" | null => (!c || c.p >= SAID[of] ? null : c.diff < 0 ? "better" : "worse");
+
 /** Holm's step-down correction: each p as if it had been the only question asked. */
 export function holm(ps: readonly number[]): number[] {
   const order = ps.map((p, i) => [p, i] as const).sort((x, y) => x[0] - y[0]);

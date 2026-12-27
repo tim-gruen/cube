@@ -5,7 +5,7 @@ import { computeFacts } from "../insights/facts";
 import { findingsOf } from "./findings";
 import { type Gap, gapOf } from "./goal";
 import { type PlanInput, draftBlock, makePlan } from "./plan";
-import { type Practised, bestChange, changeText, holds, numbersText, practised, weeksText } from "./review";
+import { type Practised, bestChange, changeText, holds, practised, weeksText } from "./review";
 import { mainRows, rowOf } from "./rows";
 import { drillOf } from "./session";
 import type { CoachRow, SkillId, StoredPlan } from "./types";
@@ -70,7 +70,7 @@ test(
   SLOW
 );
 
-test("a success leads, and says when it is enough; today's solves are only numbers", () => {
+test("a success leads, and says when it is enough", () => {
   const now = Date.parse(TODAY);
   const p = { skill: "first-pair", name: "Wait before the first pair", since: now - 9 * DAY, last: now - DAY, later: null, days: 6, passed: 4, before: 1480, after: 480, nBefore: 60, nAfter: 60, change: { diff: -1000, lo: -1100, hi: -900, p: 0 }, verdict: "faster", restMs: 0 } as Practised;
   const chart = (f2l: number) => ({ stages: [{ id: "f2l", overMs: f2l }] }) as unknown as Gap;
@@ -81,9 +81,6 @@ test("a success leads, and says when it is enough; today's solves are only numbe
   const noise = { ...p, skill: "slots:all", last: now, verdict: "noise" } as Practised;
   expect(bestChange([noise, p], now)).toBe(p);
   expect(bestChange([noise], now)).toBeNull();
-  const solve = (look: number) => ({ pairs: [{ ok: true, look }] }) as unknown as CoachRow;
-  expect(numbersText("first-pair", Array(10).fill(solve(1400)), Array(30).fill(solve(1500)))).toBe("In today's solves the wait before the first pair was 1.7 s on average, in the week before 1.8 s.");
-  expect(numbersText("first-pair", Array(5).fill(solve(1400)), Array(30).fill(solve(1500)))).toBe("");
 });
 
 const around = (ms: number, n: number) => Array.from({ length: n }, (_, i) => ms + 60 * Math.sin(i * 12.9898));

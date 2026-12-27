@@ -27,10 +27,10 @@ function weekText(w: WeekData): string {
     if (w.solves >= 20) return `${w.solves} solves. In a week there is something to compare them with.`;
     return `${w.solves} ${w.solves === 1 ? "solve" : "solves"}. From 20 a week on, this says what got better.`;
   }
-  const { diff, lo, hi } = w.total;
+  const { diff } = w.total;
   const than = "than in the four weeks before";
-  const head = hi < 0 ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : lo > 0 ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, no clear change against the four weeks before.`;
-  if (lo <= 0 && hi >= 0) return head;
+  const head = w.way === "better" ? `You were ${s1(diff)} faster ${than}, over ${w.solves} solves.` : w.way === "worse" ? `You were ${s1(diff)} slower ${than}, over ${w.solves} solves.` : `${w.solves} solves, no clear change against the four weeks before.`;
+  if (!w.way) return head;
   const better = w.better.length ? ` Better: ${list(w.better.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   const worse = w.worse.length ? ` Slower: ${list(w.worse.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   return head + better + worse;

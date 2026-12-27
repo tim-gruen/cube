@@ -12,7 +12,7 @@
  * Pure.
  */
 
-import { type Change, change, holm, mean, winsor } from "./stats";
+import { type Change, change, clearly, holm, mean, winsor } from "./stats";
 import { pastOf } from "./kept";
 import { isPassed } from "./progress";
 import { type Measure, type What, WORTH, WORTH_HAVING, isCase, measureOf } from "./measure";
@@ -34,17 +34,13 @@ const leastOf = (skill: SkillId) => (isCase(skill) ? MIN_CASE : MIN_SIDE);
  * MIN_SIDE solves on three evenings can already show a wait that fell by a
  * third; 60 would show it more often and take four times as long
  * (scripts/compare-noise.ts, docs/coach/13-session.md; both at 1 in 20, the
- * review asks for more, see CLAIM).
+ * review asks for more, see stats clearly).
  */
 export const COMPARE_DAYS = 3;
 /** Finding pairs without a clock is slow on purpose: a rise in its first days is the exercise, not a result. */
 const NEW_DAYS = 7;
 const SIDE = 100;
 const DAY = 86_400_000;
-
-/** Better or worse is said only when luck does that once in fifty: made-up solvers whose fault stayed were told "faster" by 5 of 100 at 0.05, solves of one evening being alike (docs/coach/07-simulated-learners.md, "Third round"). */
-const CLAIM = 0.02;
-const better = (c: Change | null): boolean => !!c && c.diff < 0 && c.p < CLAIM;
 
 const SKILL_NAME: Record<string, string> = {
   cross: "Cross",
@@ -121,7 +117,7 @@ export function holds(before: readonly number[], during: readonly number[], late
   if (later.length < least) return "open";
   const lost = change(during, later);
   const gain = mean(before) - mean(during);
-  if (lost && lost.lo > 0 && lost.diff > gain / 2) return "slipped";
+  if (lost && clearly(lost) === "worse" && lost.diff > gain / 2) return "slipped";
   const kept = change(before, later);
   return kept && kept.hi < 0 ? "held" : "open";
 }
@@ -182,10 +178,11 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
       const early = x.untimed && now - x.since < NEW_DAYS * DAY && a.length > 0 && b.length > 0 && mean(b) > mean(a);
       const enough = a.length >= least && x.days.size >= COMPARE_DAYS && b.length >= least && !early;
       const c = enough ? change(a, b) : null;
+      const way = clearly(c);
       const from = x.last + CHECK_DAYS * DAY;
       const part = (rs: readonly CoachRow[]) => winsor(take(rs).map((y) => y.v));
       const during = part(rows.filter((r) => r.at >= x.since && r.at < from));
-      const gained = enough && during.length >= least && better(change(a, during));
+      const gained = enough && during.length >= least && clearly(change(a, during)) === "better";
       const after3 = now >= from && gained ? part(rows.filter((r) => r.at >= from)) : null;
       return {
         skill,
@@ -203,10 +200,10 @@ export function practised(plans: readonly StoredPlan[], rows: readonly CoachRow[
         change: c,
         ...(early && { early }),
         ...(comes > 0 && { comes }),
-        verdict: !c ? "wait" : better(c) ? "faster" : c.diff > 0 && c.p < CLAIM ? "slower" : "noise",
+        verdict: !c ? "wait" : way === "better" ? "faster" : way === "worse" ? "slower" : "noise",
         ...(p?.test && { test: { done: p.test.b.done, passed: p.test.b.passed, ok: isPassed(p.test.b), days: Math.round((Date.parse(p.test.day) - Date.parse(p.practice.day)) / DAY) } }),
-        ...(better(c) && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
-        ...(c && !better(c) && c.lo > -WORTH_HAVING[unit] && x.days.size >= STUCK.days && since.length >= STUCK.solves && { stuck: true }),
+        ...(way === "better" && since.length >= FLAT && (change(whole(rows.filter((r) => r.at < x.since)), whole(since))?.hi ?? 0) >= 0 && { flat: true }),
+        ...(c && c.hi >= 0 && c.lo > -WORTH_HAVING[unit] && x.days.size >= STUCK.days && since.length >= STUCK.solves && { stuck: true }),
         restMs: enough && inMs ? mean(winsor(after.map((y) => y.rest))) - mean(winsor(before.map((y) => y.rest))) : null,
       };
     });
@@ -339,19 +336,6 @@ const NUMBER: Partial<Record<string, string>> = {
   "last-turn": "the wait before the last turn",
 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-/** Today's solves next to the week before, as numbers only: a dozen solves prove nothing. "": too few, or nothing to measure. */
-export function numbersText(skill: SkillId, today: readonly CoachRow[], before: readonly CoachRow[]): string {
-  const m = measureOf(skill);
-  const avg = (rs: readonly CoachRow[], least: number) => {
-    const xs = rs.flatMap((r) => m.of(r) ?? []);
-    return xs.length >= least ? s1(asGap(m, mean(winsor(xs)))) : null;
-  };
-  const now = avg(today, 8);
-  const was = avg(before, 20);
-  if (!NUMBER[skill] || now === null) return "";
-  return `In today's solves ${NUMBER[skill]} was ${now} s on average${was === null ? "" : `, in the week before ${was} s`}.`;
-}
-
 export interface WeekPart {
   id: PartId;
   diffMs: number;
@@ -362,6 +346,8 @@ export interface Week {
   earlier: number;
   /** ms, week against the weeks before; null: not enough solves on a side. */
   total: Change | null;
+  /** What may be said of it. */
+  way: "better" | "worse" | null;
   /** Beyond the noise, after the correction for asking about every part. */
   better: WeekPart[];
   worse: WeekPart[];
@@ -389,10 +375,12 @@ export function weekOf(rows: readonly CoachRow[], plans: readonly StoredPlan[], 
   const parts = all.enough && read.enough ? PARTS.map((id) => ({ id, c: cmp(read, (r) => r.parts[id])! })) : [];
   const p = holm(parts.map((x) => x.c.p));
   const real = parts.filter((x, i) => p[i] < 0.05 && Math.abs(x.c.diff) >= 50).map((x) => ({ id: x.id, diffMs: x.c.diff }));
+  const total = all.enough ? cmp(all, (r) => r.ms) : null;
   return {
     solves: all.week.length,
     earlier: all.before.length,
-    total: all.enough ? cmp(all, (r) => r.ms) : null,
+    total,
+    way: clearly(total, "whole"),
     better: real.filter((x) => x.diffMs < 0).sort((a, b) => a.diffMs - b.diffMs),
     worse: real.filter((x) => x.diffMs > 0).sort((a, b) => b.diffMs - a.diffMs),
     days: plans.filter((q) => q.blocks.some((b) => b.startedAt !== null && b.startedAt > now - 7 * DAY)).length,
