@@ -43,7 +43,7 @@ import { blockHow, changePlan, coachPlanVersion, justFinished, onCoachPlanChange
 import { onSubject, subjectNow } from "../../services/coachSubject";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
-import { startSession } from "../../services/session";
+import { startSession, useCalm } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
@@ -282,6 +282,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
   // "just finished" depends on the solves
   const v = useInsightsVersion();
+  const calm = useCalm();
   const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
   const trains = useSyncExternalStore(onSessionSummary, saidTrains, saidTrains);
   const f2lRead = useSyncExternalStore(onF2lPatterns, f2lPatternsRead);
@@ -296,7 +297,8 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: 
   }, [v, f2lRead]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
   const step = planStep(todaysPlan(), cube, trains, lastSolveAt) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
-  if (!summary) return step;
+  // no averages while getting warm, nor with solves that are slow on purpose
+  if (!summary || calm) return step;
   return (
     <div className="flex flex-col items-start gap-5">
       <section aria-label="Your last solves" className="max-w-[60rem]">

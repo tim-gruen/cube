@@ -40,7 +40,7 @@ import {
   warmUp,
 } from "../logic/coach/session";
 import { gapOf } from "../logic/coach/goal";
-import { bestChange, changeText, numbersText, practised } from "../logic/coach/review";
+import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type StoredBlock, type StoredPlan, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
@@ -240,9 +240,11 @@ export function goOn(): void {
   });
 }
 
-/** What the day was about, in today's solves and in those of the week before. */
+/** What the day was about, in today's solves and in those of the week before; until that can be compared, when it will be. */
 function numbersNow(p: StoredPlan): string {
   const drill = drillOf(p);
+  const soFar = drill && practised([...before(p), p], coachSnapshot().all).find((x) => x.skill === drill.skill);
+  if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
   const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
   // solves that were slow on purpose are no measure
   if (!drill || !since || p.blocks.some(isSlowSet)) return "";

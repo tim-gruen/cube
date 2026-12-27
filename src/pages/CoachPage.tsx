@@ -23,6 +23,7 @@ import { drillOf } from "../logic/coach/session";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
+import { sessionState } from "../services/session";
 import { openLookahead } from "../services/lookahead";
 import { Fold, More, QUIET } from "../components/coach/parts";
 import { howOf, practiceKey } from "../logic/practice/howTo";
@@ -74,9 +75,10 @@ export default function CoachPage() {
     </label>
   );
   const others = besides(c.findings, c.plan, c.whys);
-  const about = c.plan && aboutToday(c.plan);
-  const why = about && [about.intro, c.whys.get(practiceKey(about)) ?? about.why].filter(Boolean).join(" ");
   const drill = c.plan && drillOf(c.plan);
+  // what the day is about, also when only the solves after it are left
+  const about = c.plan && (drill ?? aboutToday(c.plan));
+  const why = about && [about.intro, c.whys.get(practiceKey(about)) ?? about.why].filter(Boolean).join(" ");
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-6 sm:gap-12 sm:px-6 sm:py-10">
@@ -112,7 +114,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && c.plan && (
         <>
-          {drill && c.usable >= MIN_SOLVES && <CheckupLine subject={c.practised.find((p) => p.skill === drill.skill) ?? null} proven={c.proven.has(practiceKey(drill))} />}
+          {drill && c.usable >= MIN_SOLVES && sessionState(c.plan) === "new" && <CheckupLine subject={c.practised.find((p) => p.skill === drill.skill) ?? null} proven={c.proven.size > 0} />}
           <div className="flex flex-col border-b border-white/10">
             <WhyAndHow plan={c.plan} />
             <Fold title="More about your solves">

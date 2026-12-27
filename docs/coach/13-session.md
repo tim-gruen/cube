@@ -38,6 +38,7 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 
 - "Did it help?" is answered after 3 days and 60 solves with the exercise, not before. Until then: "Day 1 on the cross. I compare after three evenings."
 - Finding pairs and two pairs make solves slower at first. A rise in the first week is not reported as one: "It is slow at first, and meant to be."
+- The end of a session keeps to it too: in the first evenings it says when it will compare, not today against last week.
 - "Enough" is only said when the part is within 0.05 s of the goal in the chart as well.
 
 ## What the user is asked
@@ -46,14 +47,20 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 **Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
+## One gesture
+
+The bottom turned four times does what the big button says, in every moment of the session. Any other side does the same, except where the question has a no. The hint under the button is the only explanation. Coloured sides for answers went with the questions.
+
 ## Where the session is offered
 
-- **Coach page**: the session, its reason and one button. Under it one row each for progress, patterns, fingertricks and the check-up, with the answer in a line and the rest folded. The goal is under progress; what each block asks for, starting only one, and the voice are under "More about today".
+- **Coach page**: the average and its distance to the goal, the line, the one gap, today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
+- **The check-up** is offered there in one line before a session when: one is begun, two weeks of the day's exercise brought no clear change, or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
+- **Six names** for all exercises (`logic/coach/names.ts`): Cross and first pair, Finding pairs, Shorter pairs, Seeing the last layer, One algorithm, Solves with one task.
 - **Solve page**: one line, once a day (`StoredPlan.offered`). The next solve or "Not today" puts it away until tomorrow, and "Stop for today" means today as well. Sets with a goal stay there on request.
 
 ## Feedback and voice
 
-A result after every try. Whether less is better is open: a [2022 meta-analysis](https://www.aminer.org/pub/623008115aee126c0fa6459b/meta-analysis-of-the-reduced-relative-feedback-frequency-effect-on-motor-learning) found no reliable gain, [an older one of 2007](https://orbilu.uni.lu/bitstream/10993/4589/1/Publikation_Marschall_Bund_Wiemeyer_2007_EJournal%20Bewegung%20und%20Training.PDF) favoured less. So: one sentence, one cue. Spoken only when switched on, only by a voice of the computer itself, never during a solve or the last seconds of inspection, and no times in the warm-up.
+A result after every try. Whether less is better is open: a [2022 meta-analysis](https://www.aminer.org/pub/623008115aee126c0fa6459b/meta-analysis-of-the-reduced-relative-feedback-frequency-effect-on-motor-learning) found no reliable gain, [an older one of 2007](https://orbilu.uni.lu/bitstream/10993/4589/1/Publikation_Marschall_Bund_Wiemeyer_2007_EJournal%20Bewegung%20und%20Training.PDF) favoured less. So: one sentence with one cue after a miss, nothing after a pass. The first session asks once whether to talk, where this computer has a voice of its own. Spoken only when switched on, only by a voice of the computer itself, never during a solve or the last seconds of inspection, and no times in the warm-up.
 
 ## Not done, and why
 
