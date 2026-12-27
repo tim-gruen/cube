@@ -23,6 +23,8 @@ export interface TrainerRequest {
   caseState?: State;
   /** Opened for a block of the coach's plan (services/coachPlan): it runs with the block's own pass mark. */
   block?: { id: string; cross?: { maxPauseMs: number; maxMoves?: number; maxWaitMs?: number; maxSecondWaitMs?: number }; /** What an F2L block judges, and up to where (ms, or turns). */ f2l?: { mark: "time" | "moves"; max: number } };
+  /** type "f2l-case": the case the drill begins with. */
+  first?: { caseId: string; slot: "FR" | "FL" | "BR" | "BL" };
 }
 
 const EVENT = "act-open-trainer";

@@ -48,7 +48,7 @@ function said(run: Run): string | null {
   if (o.how === "right") return o.shown ? "That was it." : `Right, ${turnsText(o.turns)}.`;
   const n = run.task.way.tokens.length;
   if (o.how === "long") return `That took ${turnsText(o.turns)}. It goes in ${n}.`;
-  return "Here is the way.";
+  return "The way comes next.";
 }
 
 export function PairRun({ task, test = false, children, skip, onTry, onEnd }: PairRunProps) {
@@ -153,7 +153,7 @@ export function PairRun({ task, test = false, children, skip, onTry, onEnd }: Pa
         : run.phase === "setup"
           ? `${said(run) ?? (test ? "Turn this first." : "Set it up again.")} ${run.last ? "Set it up once more, " : ""}${turnsText(left)}${run.last ? ":" : " to go:"}`
           : run.phase === "shown"
-            ? `${run.last && run.last.how !== "right" ? `${said(run)} ` : ""}The short way, ${turnsText(left)}:`
+            ? `${run.last?.how === "long" ? `${said(run)} ` : ""}The short way, ${turnsText(left)}:`
             : null;
 
   return (

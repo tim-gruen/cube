@@ -299,6 +299,10 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     if (whole) return { title: `${x.target} fast F2Ls`, goal: `Cross to last pair in less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
     return { title: `${x.target} times ${SLOTS_IN_WORDS[what] ?? what}`, goal: `In less than ${s1(max)}, ${inOf(x)}`, ...x, spec: { type: "f2l", slots, bottom, mark: "time", max } };
   }
+  if (skill === "f2l-cases") {
+    const x = n([8, 5], [16, 9]);
+    return { title: `${x.target} F2L cases, mixed`, goal: `The short way without help, ${inOf(x)}`, ...x, spec: { type: "f2l-cases", bottom } };
+  }
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";
     const prev = last?.spec.type === "recog" ? last.spec.maxMs : undefined;

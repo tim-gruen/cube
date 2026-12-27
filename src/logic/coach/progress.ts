@@ -77,6 +77,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
   if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
   if (spec.type === "lookahead") return a.type === "lookahead";
+  if (spec.type === "f2l-cases") return a.type === "f2l-case";
   if (a.face !== spec.bottom) return false;
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
   if (spec.type === "cross-pair" || spec.type === "cross-pairs") return a.type === spec.type && a.targetLength === spec.level;
@@ -99,7 +100,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   const good = (a: CoachAttempt): boolean => {
     if (a.hintUsed || a.isDNF) return false;
     // these drills have one judgement, their own
-    if (spec.type === "lookahead" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn") return a.passed === true;
+    if (spec.type === "lookahead" || spec.type === "f2l-cases" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);

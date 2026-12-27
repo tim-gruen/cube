@@ -71,8 +71,11 @@ export function pairTask(frame: Frame, slot: PairSlot, way: GoodWay): PairTask {
     }
     return [];
   });
-  return { frame, slot, way, setups: setups.length ? setups : [own] };
+  // the short ones: getting there is no part of it
+  const least = Math.min(...setups.map(turnsIn));
+  return { frame, slot, way, setups: setups.length ? setups.filter((s) => turnsIn(s) <= least + 1) : [own] };
 }
+const turnsIn = (alg: string) => alg.split(" ").length;
 const facesOf = (alg: string) => formatAlg(simplify(toFaceTurns(alg).moves)).split(" ").filter(Boolean);
 
 /** A case by itself in a slot, the top turned as chance has it. */

@@ -10,6 +10,7 @@
 import type { TrainerAttempt } from "../../types/trainer";
 import { SLOT_WORDS } from "../f2lPatterns/held";
 import type { PairSlot } from "../lookahead/turns";
+import { type CaseItem, type Schedule, itemKey } from "./schedule";
 import { type PairRead, mostWasteful, pairName } from "./read";
 
 /** What the block judges. `max`: ms, or turns. */
@@ -79,4 +80,13 @@ export function factText(pairs: readonly PairRead[], how: string | null): string
 export function lessonHead(p: PairRead, of: number): string {
   const n = p.way!.tokens.length;
   return `${pairName(p.n, of)}: ${turnsText(p.used)}. ${p.used === n ? "This takes no more, without turning the whole cube." : `This does it in ${n}.`}`;
+}
+
+const inDays = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+/** When a case is asked again: "It comes back in 3 days." Empty: one of the others, it does not. */
+export function comingText(s: Schedule, item: CaseItem): string {
+  const is = (x: CaseItem) => itemKey(x) === itemKey(item);
+  if (s.kept.some(is)) return "You have this one now.";
+  const c = s.coming.find(is);
+  return c ? `It comes back ${inDays(c.inDays)}.` : "";
 }

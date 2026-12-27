@@ -124,10 +124,12 @@ import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
 import { QUIET, SECONDARY, SELECT, choice } from "../components/crossTraining/ui";
+import { CasesDrill } from "../components/f2lDrills/CasesDrill";
 import { F2lResult } from "../components/f2lDrills/F2lResult";
 import { Lesson, type LessonRequest } from "../components/f2lDrills/Lesson";
 import { type PairRead, easiestPair, mostWasteful, rawOfDrill, readPairs as readF2lPairs } from "../logic/f2lDrills/read";
 import { factText, markText, resultText, taskText } from "../logic/f2lDrills/words";
+import { saveCaseTry } from "../services/f2lCases";
 import { goodWay, knownWays } from "../services/f2lPatterns";
 import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
@@ -233,6 +235,7 @@ interface Summary {
 }
 
 export default function TrainersPage({ request }: { request?: TrainerRequest | null }) {
+  if (request?.type === "f2l-case") return <CasesDrill key={request.block?.id} block={request.block?.id ?? null} bottom={request.bottom} first={request.first ?? null} />;
   return (
     <SessionProvider config={TRAINER_CONFIG}>
       <TrainersInner request={request ?? null} />
@@ -792,6 +795,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (found) {
       setSummary((was) => was && { ...was, pairs: found.pairs });
       setLesson(found.lesson);
+      const p = found.lesson?.pair;
+      if (p?.way?.caseId) saveCaseTry({ caseId: p.way.caseId, slot: p.slot }, p.hold, p.way, null, true);
     }
     // The next case first (after a lesson, when that is over): nothing below may keep it from coming.
     if (!found?.lesson) void startNextAttempt(undefined, true);

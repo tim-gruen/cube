@@ -437,7 +437,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} takes no longer than your other cases of that length.`,
     basis: "source",
   }),
-  "case-long": (r) => ({
+  "case-long": (r) => (r.kind === "f2l" ? {
+    kind: "drill",
+    how: [
+      "The cases are set up on your cube, with others in between. Put each pair in the shortest way you know.",
+      "Took too many turns, or stuck? You see the short way and do it three times.",
+      "What did not go well comes back tomorrow, what did in 3 and then 7 days.",
+    ],
+    cue: r.name ? `When ${caseOf(r)} comes up, use the way you practised, even if it is slower today.` : "Use the ways you practised, even if they are slower today.",
+    exercise: { skill: "f2l-cases" },
+    check: r.name ? `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} takes you fewer turns.` : "The F2L cases you practise take you fewer turns.",
+    basis: "source",
+  } : {
     kind: "drill",
     how: [
       `Do ${caseOf(r)} the way shown, always that one.`,
@@ -671,6 +682,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "lookahead") return { id: "f2l-pauses" };
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
+  if (skill === "f2l-cases") return { id: "case-long", kind: "f2l" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
