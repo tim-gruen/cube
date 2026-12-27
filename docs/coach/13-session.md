@@ -73,7 +73,7 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 ## A stop is a stop
 
-The first real session showed what the mark "no wait over 0.9 s before a pair" pays for: the waits before the pairs got shorter, the stops inside them longer, and solves with a stop of over a second inside a pair were "goal met". So, since 27 December 2026:
+The first real session showed what the mark "no wait over 0.9 s before a pair" pays for: moving a stop counts as removing it. Solves with a stop of over a second inside a pair were "goal met". (Whether the stops did move that evening, one evening cannot show.) So, since 27 December 2026:
 
 - **The solves count the longest stop in the F2L, wherever it is** (`f2l_stops`, `progress.ts longestStop`), in the plan, the dots and the sentence, and in the set the Solve page offers. Inside a pair a gap counts as a stop from 0.6 s on and from twice the usual gap, as in the drill; so no mark goes under 0.6 s. After a miss the sentence says where it was, and what to do goes by that: against a stop inside a pair, decide the whole pair first; against a wait, look for the next corner.
 - **The first mark is the middle of one's own last 50 solves**, rounded up to a tenth, then as before. The longest of up to eight stops scatters widely, so a mark under the average would be passed by one solve in three, and 6 in 10 are asked.
