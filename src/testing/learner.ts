@@ -59,6 +59,7 @@ export function reaches(skill: SkillId): Record<string, number> {
   const pairs = (by: number) => Object.fromEntries(F2L_CASES.map((x) => [`f2l:${x.id}`, by]));
   if (skill === "cross") return { "cross-stop": 1, "cross-moves": 0.5, "turn:cross": 0.15 };
   if (skill === "first-pair") return { "first-pair": 1, "cross-stop": 0.3 };
+  if (skill === "first-corner" || skill === "first-edge") return { "first-pair": skill === "first-edge" ? 0.8 : 0.6, "cross-stop": 0.3 };
   if (skill === "two-pairs") return { ...looks(0.5), "first-pair": 0.4, "cross-stop": 0.2 };
   if (skill === "lookahead") return { ...looks(0.8), inside: 0.4 };
   if (skill === "slots:moves") return { choice: 1, inside: 0.4, ...pairs(0.15) };
@@ -150,6 +151,7 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     if (spec.type === "cross") attempts.push({ ...base, type: "cross", targetLength: spec.level, moveCount: spec.level + Math.max(0, Math.round((s["cross-moves"] - 6) * 0.6 + r.normal() * 1.3)), longestPauseMs: crossStop(spec.level) });
     else if (spec.type === "cross-pair" || spec.type === "cross-pairs")
       attempts.push({ ...base, type: spec.type, targetLength: spec.level, longestPauseMs: crossStop(spec.level), firstPair: { waitMs: wait(s["first-pair"]) } as CoachAttempt["firstPair"], ...(spec.type === "cross-pairs" ? { secondPair: { waitMs: wait(looks) } as CoachAttempt["secondPair"] } : {}) });
+    else if (spec.type === "cross-corner" || spec.type === "cross-edge") attempts.push({ ...base, type: spec.type, targetLength: spec.level, passed: r.next() < (spec.type === "cross-corner" ? 0.85 : 0.75) - (spec.level - 3) * 0.07 });
     else if (spec.type === "lookahead") attempts.push({ ...base, type: "lookahead", passed: r.next() < 0.7 });
     else if (spec.type === "f2l") {
       const ps = spec.slots.map((x, k) => ({ ...pair(), look: k ? wait(s[`look:${x}`]) : 0 }));

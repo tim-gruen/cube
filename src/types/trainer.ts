@@ -21,6 +21,9 @@ export type RouxSsSide = "front" | "back";
 export type TrainerType =
   | "cross"
   | "cross-case"
+  /** The cross, and saying where one corner is afterwards; the same with its edge (logic/crossTraining/follow). */
+  | "cross-corner"
+  | "cross-edge"
   /** The cross and any one pair (logic/crossTraining/firstPair). */
   | "cross-pair"
   /** The cross and any two pairs. */
@@ -155,6 +158,8 @@ export interface TrainerAttempt {
   firstPair?: FirstPair;
   /** Cross + two pairs: the same for the second pair, counted from the end of the first. */
   secondPair?: SecondPair;
+  /** Cross + one corner (and its edge): which piece was followed, and the answer. `timeMs`, `moveCount` and `overhead` are the cross's. */
+  follow?: Followed;
 
   /** Plan mode: given up after the first turn (`passed` false; `timeMs` is until the last turn, no result). */
   isDNF: boolean;
@@ -172,6 +177,20 @@ export interface FirstPair {
   waitMs: number | null;
   /** Plan mode: the wait allowed at the time. */
   maxWaitMs?: number;
+}
+
+export interface Followed {
+  /** The pair the piece belongs to, as the cube is held in the attempt's frame ("FR"). */
+  slot: string;
+  asked: "corner" | "edge";
+  right: boolean;
+  /** Where it was when the cross was done ("UFR", "UF"; "FR": in that slot), and where the user said ("low": not on top). Absent: given up. */
+  place?: string;
+  said?: string;
+  /** The cross's part of the attempt: raw turns, written moves, time. */
+  crossTurns?: number;
+  crossMoves?: number;
+  crossMs?: number;
 }
 
 export interface SecondPair {

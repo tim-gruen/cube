@@ -1,15 +1,16 @@
 /**
  * TrainerSummary — the attempt that just ended: passed or not, and the one fact
- * that decided it. A single try teaches little, so nothing more is said unasked.
- * One press away: the same case again, and a better way when there was one.
- * Under "Details": the attempt drawn as time (a pause is a gap), what to do
- * differently, and its moves. After every tenth try comes what stands out in
+ * that decided it. After a miss one instruction as well, as large, for the same
+ * case, which is up next (`repeats`); after a pass nothing more. One press away:
+ * a better way when there was one. Where this kind of cross keeps costing moves
+ * it is open at once, with the idea in it and the place to look at.
+ * Under "Details": the attempt drawn as time (a pause is a gap) and its moves. After every tenth try comes what stands out in
  * all of them (crossTraining/Habits).
  *
  * It stays while the next scramble is turned, and goes when that case starts.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Play, X } from "lucide-react";
 import { type Frame, buildMask } from "@wodzik/cubecore/core";
 import { pairsOf } from "../logic/trainerCatalog";
@@ -26,8 +27,10 @@ import type { TrainerAttempt, TrainerMoveAnalysis, TrainerType } from "../types/
 import { lineParts } from "../logic/crossTraining/execution";
 import { type PassMark, advice, misses, pauseText, verdict } from "../logic/crossTraining/passMark";
 import { coachSays } from "../logic/crossTraining/coachSays";
-import { crossPart, isXCross, pairLine, whereWasThePair } from "../logic/crossTraining/firstPair";
+import { crossPart, isXCross, pairLine } from "../logic/crossTraining/firstPair";
 import type { Habit } from "../logic/crossTraining/habits";
+import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
+import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
 
@@ -64,12 +67,26 @@ interface TrainerSummaryProps {
   /** Said at the end: a new level, a failed save. */
   note?: string | null;
   habits?: readonly Habit[];
+  /** The kind of cross this was, when that kind keeps costing moves. */
+  costly?: SituationId | null;
+  /** One of several planned too briefly. */
+  short?: boolean;
+  /** The same case comes next by itself: what to do about it is said for that. */
+  repeats?: boolean;
+  /** Another case instead of that. */
+  onOther?: () => void;
+  /** This attempt on the cube on screen, turn by turn (after following a piece: where it went). */
+  onWatch?: () => void;
+  /** The place in a better way that is spoken of; null: no longer. */
+  onPeek?: (idea: SeenIdea | null) => void;
+  /** What was said to do differently. */
+  onSaid?: (text: string) => void;
 }
 
-export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, retryHint, onReplay, onCoached, onFollow, note, habits = [] }: TrainerSummaryProps) {
+export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, main, onRetry, retryHint, onReplay, onCoached, onFollow, note, habits = [], costly = null, short = false, repeats = false, onOther, onWatch, onPeek, onSaid }: TrainerSummaryProps) {
   const [details, setDetails] = useState(false);
   // Given up: then a way is what is wanted.
-  const [showWay, setShowWay] = useState(a.isDNF);
+  const [chosen, setShowWay] = useState<boolean | null>(null);
   const plan = a.trainMode === "plan";
   const v = verdict(a, mark);
   // The coach and the solver only speak about the cross.
@@ -77,10 +94,11 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const coach = canCoach(cross.type);
   const missed = plan ? misses(a, mark) : [];
   // The cross was not what went wrong (or it was looked up): no other way to do it.
-  const quiet = isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "wait" || missed[0] === "second" || missed[0] === "hint";
+  const quiet = !!a.follow || isXCross(a) || (a.isDNF && !cross.isDNF) || missed[0] === "wait" || missed[0] === "second" || missed[0] === "hint";
   const coached = useCoached(cross, coach && !quiet);
-  // Too many moves and nothing else: the coach's sentence says what to change, so no general one.
-  const tip = coach && missed[0] === "moves" ? null : advice(a, mark);
+  // Too many moves and nothing else: what to change is read from the better way.
+  const long = coach && missed[0] === "moves";
+  const tip = long ? null : advice(a, mark, short);
   const wait = pauseText(a);
   const parts = useMemo(() => {
     const colour = stageGroupShades(STAGE[a.type] ?? "Cross")[0];
@@ -89,8 +107,8 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
       const pairColour = stageGroupShades("F2L")[0];
       return pairLine(a, a.firstPair, from).map(({ turning, pair, ...p }) => (turning ? { ...p, colour: pair ? pairColour : colour } : p));
     }
-    return lineParts(a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
-  }, [a, plan, mark.maxPauseMs]);
+    return lineParts(a.follow ? cross.moves : a.moves, from).map(({ turning, ...p }) => (turning ? { ...p, colour } : p));
+  }, [a, cross, plan, mark.maxPauseMs]);
   // Only when there was a better way.
   const better = useMemo(() => (!quiet && (a.isDNF || a.overhead > 0) && a.optimalLength > 0 ? suggest(analysis.map((x) => x.move), optimalSolutions) : null), [a, quiet, analysis, optimalSolutions]);
   const facts = [
@@ -114,30 +132,63 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   // What the coach adds, or the solver's nearest way when he has nothing.
   const says = coached && coached !== "none" ? coachSays(coached.comparison, coached.all, { missed: v.passed === false, long: a.overhead > mark.maxOver, told: !!tip }) : null;
   const shortest = coached === "none" ? better : null;
+  const idea = useMemo(() => (says?.solution ? seenIdea(cross, says.solution, costly) : null), [cross, says?.solution, costly]);
+  const showWay = chosen ?? (a.isDNF || (!!costly && v.passed === false));
+  // Said for this very case. The second time it was missed as well it is enough of it.
+  const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
+  const seen = idea && `${idea.see} Find a shorter way from there.`;
+  const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (seen ?? says?.text ?? advice(a, mark))) : tip;
+  const spoken = todo !== null && !enough ? todo : null;
+  useEffect(() => {
+    if (spoken) onSaid?.(spoken);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spoken]);
+  // Beside the sentence that speaks of it, or the open way.
+  const looking = idea && (showWay || todo === seen) ? idea : null;
+  useEffect(() => {
+    if (!looking) return;
+    onPeek?.(looking);
+    return () => onPeek?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looking]);
   const way = says?.solution ?? (shortest && { tokens: shortest.tokens, frame: undefined, steps: undefined });
   // Yours was as short as it gets: another one can only be easier to turn.
   const wayName = !a.isDNF && a.overhead <= 0 ? "easier way" : "better way";
-  const where = missed.includes("wait") ? whereWasThePair(a) : missed.includes("second") ? whereWasThePair(a, "second") : null;
   const Mark = v.passed ? Check : X;
 
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        <StillClock ms={a.timeMs} />
-        <h2 className="flex items-center gap-2 text-[28px] font-semibold text-white mt-5 leading-tight" data-testid="verdict">
+        {!a.follow && <StillClock ms={a.timeMs} />}
+        <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow ? "" : "mt-5"}`} data-testid="verdict">
           {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
           {v.head}
         </h2>
         <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
           {v.why}
         </p>
+        {(todo || (long && coached === null)) && (
+          <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
+            {todo && `${repeats ? "Same scramble again. " : ""}${todo}`}
+          </p>
+        )}
       </div>
 
       {(onRetry || way) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
-          {onRetry && (
-            <button onClick={onRetry} className={main ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
+          {repeats && onOther ? (
+            <button onClick={onOther} className={`${SECONDARY} h-12! px-6!`}>
+              Another one instead
+            </button>
+          ) : onRetry && (
+            <button onClick={onRetry} className={main && !coach ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
               Try this case again
+            </button>
+          )}
+          {(repeats || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
+          {a.follow?.place && !v.passed && onWatch && (
+            <button onClick={onWatch} className={`${SECONDARY} h-12! px-6!`}>
+              Watch where it went
             </button>
           )}
           {way && !a.isDNF && (
@@ -145,16 +196,21 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
               {showWay ? `Hide the ${wayName}` : `Show ${wayName === "better way" ? "a" : "an"} ${wayName}`}
             </button>
           )}
-          {onRetry && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
         </div>
       )}
       {showWay && way && (
         <div data-testid="coach">
           {says?.solution ? (
             <>
-              {says.text && <p className="text-[18px] leading-snug text-gray-200 max-w-[46ch]">{says.text}</p>}
               {says.caption && <p className="text-[15px] text-gray-400">{says.caption}</p>}
               <Way tokens={says.solution.tokens} frame={says.solution.frame} front={says.solution.front} onStep={onCoached && coached && coached !== "none" ? () => onCoached(coached.all) : undefined} />
+              {idea ? (
+                <p className="text-[22px] leading-snug text-gray-200 mt-2 max-w-[40ch]" data-testid="idea">
+                  {todo === seen ? idea.text : `${idea.see} ${idea.text}`}
+                </p>
+              ) : (
+                says.text && says.text !== todo && <p className="text-[18px] leading-snug text-gray-200 max-w-[46ch]">{says.text}</p>
+              )}
             </>
           ) : (
             shortest && (
@@ -193,9 +249,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
                 description={`Turned for ${(a.timeMs / 1000).toFixed(1)} s. ${wait ?? "No pause"}.${a.firstPair ? ` ${v.why}` : ""}`}
               />
             )}
-            {(where || tip || (says?.text && !says.solution)) && (
+            {says?.text && !says.solution && says.text !== todo && (
               <p className="text-[18px] leading-snug text-gray-200 max-w-[50ch]" data-testid="advice">
-                {[where, tip, says && !says.solution ? says.text : null].filter(Boolean).join(" ")}
+                {says.text}
               </p>
             )}
             {facts.length > 0 && <p className="text-[18px] text-gray-300 max-w-[50ch]">{facts.join(" ")}</p>}
@@ -224,7 +280,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
                 </div>
               </div>
             )}
-            {optimalSolutions.length > 0 && (
+            {!coach && optimalSolutions.length > 0 && (
               <div>
                 <p className="text-[15px] text-gray-400">{a.optimalLength ? `Ways in ${a.optimalLength} ${a.optimalLength === 1 ? "move" : "moves"}` : "The algorithm"}</p>
                 <ul>

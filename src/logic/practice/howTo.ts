@@ -42,6 +42,8 @@ export const PRACTICE_IDS = [
   "cross-bottom-turn",
   "plan-longer",
   "short-plan",
+  "first-corner",
+  "first-edge",
   "first-pair",
   // F2L
   "find-first",
@@ -160,10 +162,10 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Before you turn, look for two cross edges that one or two turns bring into place together. Start with those.",
-      "Count the moves of your plan. More than 8? Look for another start.",
+      "Count the moves of your plan. More than 7? Look once for another start.",
       "Afterwards, turn the shorter way the trainer shows once as well.",
     ],
-    cue: "Count the cross moves before you start. Over 8, look for another start.",
+    cue: "Count the cross moves before you start. Over 7, look once for another start.",
     exercise: { skill: "cross" },
     check: "The number of moves in your cross goes down.",
     basis: "thumb",
@@ -203,11 +205,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "cross-swapped": () => ({
     kind: "drill",
     how: [
-      "Turning the bottom never parts two edges that have changed places. One of them has to go up, so plan these two first.",
+      "Two edges side by side have changed places? No turn of the bottom puts that right. One of them has to go up, so plan these two first.",
       "Take one up with a half turn and turn the top until it is over its own place. Another half turn swaps it with the other edge.",
       "Now the other one is on top: turn it over its place and bring it down.",
     ],
-    cue: "Have two edges at the bottom changed places? Plan those two first.",
+    cue: "Have two edges beside each other at the bottom changed places? Plan those two first.",
     exercise: { skill: "cross" },
     check: "These crosses take you no more extra moves than the others.",
     basis: "thumb",
@@ -241,6 +243,30 @@ const ENTRIES: Record<PracticeId, Entry> = {
     how: ["Do not start when you have the cross. Start when you also know one piece of the first pair."],
     cue: "Do not start when you have the cross. Start when you also know one piece of the first pair.",
     exercise: null,
+    check: "The wait between the cross and the first pair gets shorter.",
+    basis: "source",
+  }),
+  "first-corner": () => ({
+    kind: "drill",
+    how: [
+      "Plan the cross. Then follow one corner in your head to where the last cross turn leaves it.",
+      "Turn the cross with closed eyes, as slowly as you like.",
+      "Say where the corner is, then look. Wrong? Do the same scramble once more and watch it on the way.",
+    ],
+    cue: "Before you start, know where one corner of the first pair will be after the cross.",
+    exercise: { skill: "first-corner" },
+    check: "The wait between the cross and the first pair gets shorter.",
+    basis: "source",
+  }),
+  "first-edge": () => ({
+    kind: "drill",
+    how: [
+      "Follow the corner first, as before. Then go through the same cross turns once more with its edge.",
+      "Turn the cross with closed eyes. Either piece can be asked for.",
+      "Is a piece in a place that no cross turn moves? It stays there: follow only the other one.",
+    ],
+    cue: "Before you start, know where a corner and its edge will be after the cross.",
+    exercise: { skill: "first-edge" },
     check: "The wait between the cross and the first pair gets shorter.",
     basis: "source",
   }),
@@ -706,7 +732,12 @@ export const NOW = {
   stillFirst: "In inspection, choose a first pair you can solve without that turn.",
   backSlots: "Before a pair goes in, check what is in the back slots.",
   planAgain: "Plan it once more without looking.",
-  knowAfter: (move: number) => `Before you start, know what comes after move ${move}.`,
+  toTheEnd: "Go through it in your head to the last turn before you start.",
+  goThrough: (move: number, last: number) => (move < last ? `Go through moves ${move} and ${move + 1} in your head first.` : `Go through move ${move} in your head first.`),
+  // 10 s, and 5 as the limit for saying it (crossTraining/passMark), are rules of thumb
+  lookLonger: (s: number) => `You looked for ${s.toFixed(1)} s. Take 10 s. Do not turn before you can say the last turn.`,
+  followCorner: "Follow that corner in your head through one cross turn after the other.",
+  followEdge: "Follow that edge in your head through one cross turn after the other.",
   halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
@@ -757,7 +788,7 @@ export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
 /** The entry a skill of the coach stands for; null: solving is all there is to it. */
 export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "cross") return { id: "cross-stops" };
-  if (skill === "first-pair") return { id: "first-pair" };
+  if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return { id: skill };
   if (skill === "two-pairs") return { id: "second-pair" };
   if (skill === "lookahead") return { id: "f2l-pauses" };
   if (skill === "slots:moves") return { id: "f2l-moves" };

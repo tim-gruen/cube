@@ -283,6 +283,20 @@ function cleanNeed(rows: readonly CoachRow[], count: number): number {
 
 const SLOTS_IN_WORDS: Record<string, string> = { "BR+BL": "both back slots", FR: "the front right slot", FL: "the front left slot", BR: "the back right slot", BL: "the back left slot" };
 
+/**
+ * The first pair one step at a time: when the shortest crosses with a whole
+ * pair went badly, a corner and its edge come first, and one corner before
+ * that; passed, it goes back up (logic/crossTraining/climb does the same in the
+ * trainer itself). Null: the whole pair.
+ */
+function easierFirst(history: readonly StoredPlan[]): "first-corner" | "first-edge" | null {
+  const last = lastMark((b) => ["first-pair", "first-edge", "first-corner"].includes(b.skill), history);
+  if (last?.spec.type === "cross-pair") return last.move === "back" && last.spec.level <= 2 ? "first-edge" : null;
+  if (last?.spec.type === "cross-edge") return last.move === "on" ? null : last.move === "back" && last.spec.level <= 3 ? "first-corner" : "first-edge";
+  if (last?.spec.type === "cross-corner") return last.move === "on" ? "first-edge" : "first-corner";
+  return null;
+}
+
 type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "done" | "passed">;
 
 /** Tries that set the mark of an algorithm. */
@@ -315,7 +329,12 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   /** By the exercise's own tries where there are enough, but never easier than what the shown average asks for. */
   const underShown = (here: readonly number[], goal: number, solves: number) => (here.length >= FEWEST ? Math.min(own(here, goal), solves) : solves);
   const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed && !a.isDNF).sort((a, b) => b.endedAt - a.endedAt);
-  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
+  if (skill === "first-pair") {
+    const before = easierFirst(history);
+    if (before) return draftBlock(before, input, long, how);
+  }
+  const followed = skill === "first-corner" ? "cross-corner" : skill === "first-edge" ? "cross-edge" : null;
+  const last = lastMark((b) => followed ? b.spec.type === followed : b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
   /** So many tries in so many minutes: short, long. */
@@ -332,7 +351,17 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const stops = rows.flatMap((r) => (r.cross.ok ? [gapOfWait(r.cross.pause)] : []));
     const { max, level: moves } = ladder(last, prev, Math.min(800, own(stops, 400)), 400, { first: 5, min: 3, max: 7 });
     const x = n([15, 8], [20, 11]);
-    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most 8 moves, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 } };
+    // like the cross trainer's own mark: a fixed number judges nothing where the shortest way is much shorter
+    const maxMoves = moves + 1;
+    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one move more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
+  }
+  if (skill === "first-corner" || skill === "first-edge") {
+    const type = followed!;
+    // passed on two days: longer crosses; not half of it: shorter ones
+    const prev = last?.spec.type === type ? last.spec.level : null;
+    const level = Math.min(6, Math.max(3, (prev ?? 3) + (last?.move === "on" ? 1 : last?.move === "back" ? -1 : 0)));
+    const x = n([10, 7], [15, 10]);
+    return { title: `${x.target} crosses with one ${skill === "first-corner" ? "corner" : "corner and its edge"}`, goal: `You know where ${skill === "first-corner" ? "the corner" : "it"} is after the cross, ${inOf(x)}`, ...x, spec: { type, level, bottom } };
   }
   if (skill === "first-pair") {
     const prev = last?.spec.type === "cross-pair" ? { max: last.spec.maxWaitMs, level: last.spec.level } : null;
@@ -458,7 +487,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
 /** The mark that asks a timed solve for what a skill is about; null: there is none. */
 export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "clean"> | null {
   if (skill === "cross") return "cross_flow";
-  if (skill === "first-pair") return "first_pair";
+  if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return "first_pair";
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
   return isSeeing(skill) ? "last_layer" : null;
 }

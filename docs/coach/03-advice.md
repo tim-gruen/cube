@@ -18,15 +18,15 @@ The texts as they were. "How" = says what to do with hands or eyes. "Drill" = th
 | findings: mistakes | Do sets where the only goal is a solve without a mistake, a little slower | no | clean solves only | split by cause, see below |
 | findings: disasters | After a mistake, stop for a moment and look | half | clean solves | `bad-solves`, or the part most time was lost in |
 | findings: fast-or-slow | Speed elsewhere will not make you steadier; this will | no | no | the entry of that part |
-| findings: first-pair | Find the first pair during inspection, keep your eyes on it | half | yes | `first-pair` |
+| findings: first-pair | Find the first pair during inspection, keep your eyes on it | half | yes | `first-pair`; when that is too hard yet `first-edge`, and before it `first-corner` |
 | findings: F2L pauses | Turn slower and never stop: look for the next pair | no | yes | the step of the lookahead drill you are at (`find-first`, `two-in-one`, `f2l-pauses`) between pairs, `pair-stop` inside one |
 | findings: a late pair | Slow down a little on the pair before it | half | yes | `late-pair` |
 | findings: back slots, one slot | Practise the two back slots alone | no | yes | `slot-slow` |
 | findings: F2L moves | Look up your longest pair cases | half | wrong one (beat drill) | `f2l-moves`, F2Ls that count moves |
 | findings: F2L speed | Repeat your most common cases until they run | no | wrong one (beat drill) | `f2l-speed`, fast F2Ls |
 | findings: cross stop | Plan the cross to its last move, turn it in one go | half | yes | `cross-stops` |
-| findings: cross moves | Look for one shorter way; 8 or fewer is always possible | half | yes | `cross-moves` |
 | findings: OLL, PLL seen late | Practise recognising, all cases mixed | no | yes | OLL as a whole: `oll-before`; a few late OLLs: `oll-see`; `pll-see` |
+| findings: cross moves | Look for one shorter way when it is over 7, or one over the shortest | half | yes | `cross-moves` |
 | findings: U turns | Decide the U turn while the algorithm before it runs | half | wrong one for the last turn | `auf-before`, or `auf-last` when most of it is at the end |
 | findings: a slow case | Drill it until it runs without a stop, or find a better algorithm | half | yes | `case-slow`; `case-long` when a pair takes a detour |
 | findings: warm-up, long sittings | three solves that do not count; a break after twenty | yes | not needed | `warm-up`, `tired`, one sentence each |
@@ -96,6 +96,24 @@ The second pair has its own drill, the cross with two pairs (`second-pair`, skil
 Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
 
 Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence, the turns it is practised in, whether it is one turn or a half turn). The first step depends on the kind of fingertrick (`logic/turning/fingers`); sources in `09-turning.md`.
+Opposite edges that have changed places are left out of `cross-swapped`: they match each other, and a half turn of the bottom takes both home. Only two side by side cost something. (Until December 2026 the entry said so of both.)
+
+## Cross trainer: one fact, one instruction
+
+After a miss in plan mode the page says what happened and one thing to do, and the same scramble comes once more. After a pass only the fact. The turns, times and places in these sentences are read from the try.
+
+| Missed by | Said | Basis |
+|---|---|---|
+| a stop | "Go through moves 4 and 5 in your head first." | step 3 of `cross-stops` |
+| a stop, the third in ten tries planned for under 5 s | "You looked for 1.4 s. Take 10 s. Do not turn before you can say the last turn." | **rule of thumb**, both numbers |
+| the wait before a pair | "After your cross the white-blue-orange corner is on top between green and red. Watch it while the cross goes in." | `first-pair` |
+| too many moves | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
+| the followed piece | "Follow that corner in your head through one cross turn after the other." | `first-corner` |
+
+`crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a miss of that kind opens the better way at once.
+
+Steps to the first pair (`crossTraining/climb`): one corner, a corner and its edge, the pair, two pairs. 7 of the last 10 leads on, 6 misses lead back. Length first (from 4 moves to 6, then mixed), then the time to plan (30, 20, 15 s with pairs) and the wait before the pair. The order is from coaches (06, recommendation 5). The numbers are rules of thumb. A guess is right about once in five.
+
 
 ## Where it comes from
 
@@ -106,6 +124,7 @@ Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence, the turns it is prac
 - The last pair into the OLL, edges first: none, line, corner or all (`oll-before`; [Zemdegs, lookahead framework](https://www.cubeskills.com/blog/lookahead-progression-framework)). Cubefreak finds an OLL very hard to foresee, see 10-last-layer.md.
 - PLL from two sides, corners first (`pll-see`; [Sarah Strong](https://sarah.cubing.net/3x3x3/pll-recognition-guide)). The cue for each picture is computed.
 - The last turn from one sticker before the PLL starts (`auf-last`; [McNeill](https://www.jaydenmcneillcubing.com/blog/blog-post-five-7llsk)). Which sticker is computed for the algorithm in use.
+- One corner first, then its edge, then the pair, with closed eyes (`first-corner`, `first-edge`): T1, T10 and T16 in 06-coaching-evidence.md.
 - First pair in inspection, fewer rotations and moves ([J Perm, F2L](https://jperm.net/3x3/cfop/f2l)).
 - Repeating algorithms, regrips, several fingerings ([Zemdegs, turning speed](https://www.cubeskills.com/blog/improving-turning-speed)).
 - At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
