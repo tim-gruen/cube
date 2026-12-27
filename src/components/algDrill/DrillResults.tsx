@@ -129,6 +129,8 @@ function Slow({ slow, alg }: Pick<Props, "alg"> & { slow: SlowTurn }) {
 }
 
 interface Props {
+  /** False where slow tries on purpose are among them. */
+  average?: boolean;
   /** The drill's tries, oldest first. */
   times: readonly AlgorithmAttempt[];
   alg: string;
@@ -143,7 +145,7 @@ interface Props {
   withCube?: string;
 }
 
-export function DrillResults({ times, alg, weak, slow, withSolves, onPart, withCube }: Props) {
+export function DrillResults({ times, alg, weak, slow, withSolves, onPart, withCube, average = true }: Props) {
   const [chart, setChart] = useState(false);
   const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
@@ -151,7 +153,7 @@ export function DrillResults({ times, alg, weak, slow, withSolves, onPart, withC
   const offer = toPractise(tokensOf(alg), weak, slow);
   return (
     <div className="flex flex-col gap-6" data-testid="results">
-      <Average times={times} />
+      {average && <Average times={times} />}
       <div className="flex flex-col items-start gap-3 empty:hidden">
         {weak && (saysWrong(weak, slow) ? <Weak weak={weak} alg={alg} withSolves={withSolves} /> : <Slow slow={slow} alg={alg} />)}
         {offer && (

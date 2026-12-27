@@ -665,7 +665,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const title = `${caseName(kind, name)}, ${x.target} slow and ${x.target} fast`;
     // alone it goes far faster than in a solve: the first fast tries of today say how fast
     if (prev === undefined || prev >= ANY_SPEED_MS)
-      return { title, goal: `The first ${TUNE} fast ones show how fast you are. Then faster than that without a mistake, in ${x.need} of the ${x.target} fast ones`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, first: TUNE, alternate: true } };
+      return { title, goal: `Faster than your first ${TUNE} fast ones and without a mistake, in ${x.need} of the ${x.target} fast ones`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, first: TUNE, alternate: true } };
     const maxMs = mark(last, prev, prev, tenth(goal * 0.8));
     return { title, ...withGoal(x, { type: "drill", kind, name, maxMs, alternate: true }) };
   }

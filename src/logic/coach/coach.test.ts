@@ -335,7 +335,7 @@ describe("the plan", () => {
   );
   test("an algorithm alone: a slow one before each fast one; only those count, and the first three set the mark", () => {
     const d = draftBlock("drill:pll:T", { rows: [], level: 12, history: [] });
-    expect(d).toMatchObject({ title: "T perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, goal: "The first 3 fast ones show how fast you are. Then faster than that without a mistake, in 6 of the 10 fast ones" });
+    expect(d).toMatchObject({ title: "T perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, goal: "Faster than your first 3 fast ones and without a mistake, in 6 of the 10 fast ones" });
     const inTurn = (fast: number[], wrong = -1) => fast.flatMap((ms, i) => [{ ms: 6000, wrong: i === 0 }, { ms, wrong: i === wrong }]);
     const tries = inTurn([2400, 2200, 3000, 2300], 2);
     expect(tuned(d, tries.slice(0, 6))).toBeNull();
