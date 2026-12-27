@@ -6,6 +6,7 @@
 
 import { type Gap, type StageGap, shown } from "../../logic/coach/goal";
 import { PART_LABEL } from "../../logic/coach/types";
+import { TURN_ALLOWANCE_MS } from "../../logic/insights/types";
 import { SolveLine, type SolveLinePart } from "../SolveLine";
 import { stageGroupShades } from "../stageGroups";
 import { More } from "./parts";
@@ -28,7 +29,7 @@ export function GoalLine({ gap }: { gap: Gap }) {
   for (const s of gap.strip) {
     if (s.waitMs > 0) {
       parts.push({ from: at, to: at + s.waitMs });
-      // the one gap that carries its length
+      // the one gap that carries its length, counted from turn to turn as everywhere
       if (s.stage === "f2l" && (longest < 0 || s.waitMs > parts[longest].to - parts[longest].from)) longest = parts.length - 1;
       at += s.waitMs;
     }
@@ -38,7 +39,7 @@ export function GoalLine({ gap }: { gap: Gap }) {
       at += s.turnMs;
     }
   }
-  if (longest >= 0) parts[longest].label = s1(parts[longest].to - parts[longest].from);
+  if (longest >= 0) parts[longest].label = s1(parts[longest].to - parts[longest].from + TURN_ALLOWANCE_MS);
 
   // as shown: the stages add up to the average, what is over adds up to the distance in the heading
   const now = shown(gap.stages.map((s) => s.nowMs), 100);

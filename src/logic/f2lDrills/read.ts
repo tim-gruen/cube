@@ -1,5 +1,5 @@
 /**
- * An F2L of the "fewer moves" drill, looked at the way a coach does: which
+ * An F2L of the "fewer turns" drill, looked at the way a coach does: which
  * pair took the most turns too many, a way that does it in fewer from exactly
  * where the cube was and as it was held, and why that way is shorter.
  *

@@ -14,11 +14,14 @@ import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
+import { LookTogether } from "../components/example/Look";
 import { useCoach } from "../hooks/useCoach";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
+import { QUIET } from "../components/coach/parts";
+import { howOf } from "../logic/practice/howTo";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const STAGE = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
@@ -35,7 +38,7 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
     // what it is made of; which of them to train first, the plan says
     const why = [
       { ms: gap.f2l.pausesMs, t: "waiting" },
-      { ms: gap.f2l.movesMs, t: "extra moves" },
+      { ms: gap.f2l.movesMs, t: "extra turns" },
       { ms: gap.f2l.speedMs, t: "slower turning" },
     ]
       .filter((x) => x.ms >= 250)
@@ -45,6 +48,9 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   }
   return `${share} in ${STAGE[worst.id]}.`;
 }
+
+/** What today is about: the plan's first block. */
+const weaknessOf = (plan: StoredPlan) => (plan.blocks[0] ? { how: howOf(plan.blocks[0]), part: plan.blocks[0].part } : null);
 
 export default function CoachPage() {
   const c = useCoach();
@@ -104,7 +110,10 @@ export default function CoachPage() {
       </div>
 
       {c.plan ? (
-        <Today plan={c.plan} whys={c.whys} />
+        <div className="flex flex-col gap-3">
+          <Today plan={c.plan} whys={c.whys} />
+          {c.gap && !c.reading && <LookTogether weakness={weaknessOf(c.plan)} className={`${QUIET} -ml-3`} />}
+        </div>
       ) : (
         c.reading && (
           <p role="status" className="text-lg tabular-nums text-gray-300">

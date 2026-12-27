@@ -2,20 +2,24 @@
  * "Your F2L patterns": what many tries and solves show together, as answers to
  * what a cuber asks. First how many turns are too many; then which cases have
  * no good solution, which slot is not looked ahead to, when it breaks down,
- * the one that costs most first. Each answer has the button that starts
+ * and whether an easier pair is passed over; the one that costs most first. Each answer has the button that starts
  * exactly that, and its entry of the one catalogue (components/practice/HowTo).
  * How it is counted opens on request. With too little for an answer the slots
  * are counted all the same, and it says what is missing.
  */
 
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
 import { type Answer, type Question, answers } from "../../logic/f2lPatterns/answers";
 import { MIN_F2LS, type Report, type Statement } from "../../logic/f2lPatterns/patterns";
 import type { Source } from "../../logic/f2lPatterns/rows";
 import { NOT_HELD, efficiencyText, silence, statementText, trendText } from "../../logic/f2lPatterns/words";
+import { LookAtChoices } from "../example/Look";
+import { checkText, drillCheck } from "../../logic/lookahead/check";
+import { coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
+import { getTrainerAttempts } from "../../services/trainerStore";
 import { HowTo, PracticeButton } from "../practice/HowTo";
-import { More, PRIMARY, QUIET } from "../coach/parts";
+import { More, PRIMARY, QUIET, Section } from "../coach/parts";
 import { SlotPicture } from "./SlotPicture";
 import { WeakCases } from "./WeakCases";
 
@@ -30,8 +34,9 @@ const QUESTION: Record<Question, string> = {
   cases: "Which cases have no good solution yet?",
   slots: "Which slot do you not look ahead to?",
   when: "When does it break down?",
+  choice: "Do you take the easiest pair first?",
 };
-const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "stuck" ? "f2l_turn" : "f2l_wait");
+const partOf = (s: Statement) => (s.type === "waste" ? "mistakes" : s.type === "stuck" || s.type === "choice" ? "f2l_turn" : "f2l_wait");
 
 export function Patterns({ onBack }: { onBack: () => void }) {
   const { ready, done, total, report } = useF2lPatterns();
@@ -53,13 +58,14 @@ export function Patterns({ onBack }: { onBack: () => void }) {
         </p>
         {!reading && report.enough && <Turns report={report} />}
       </div>
+      {!reading && <InSolves />}
 
       {/* what is said must not change under the eyes: only when all is read */}
       {!reading && nothing && (
         <div className="flex flex-col gap-5">
           <p className="max-w-prose text-[22px] leading-snug text-gray-200">{silence(report)}</p>
           <button className={`${PRIMARY} self-start`} onClick={onBack}>
-            Start the beat
+            Start the drill
           </button>
         </div>
       )}
@@ -86,6 +92,7 @@ const NOTHING: Record<Question, string> = {
   cases: "None stands out. You solve them about as well as each other.",
   slots: "None stands out.",
   when: "At no point in particular.",
+  choice: "Yes, as far as it can be told.",
 };
 /** What was found, each with the button that starts exactly that. `first`: the page's main one. */
 function Answered({ a, first }: { a: Answer; first: boolean }) {
@@ -101,11 +108,30 @@ function Answered({ a, first }: { a: Answer; first: boolean }) {
             <h3 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h3>
             <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
             <PracticeButton how={t.how} why={t.line} part={partOf(s)} className={main ? PRIMARY : SECOND} />
+            {s.type === "choice" && <LookAtChoices examples={s.choice.examples} className={`${QUIET} -ml-3 self-start`} />}
             <HowTo how={t.how} open={main} />
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** Whether it helps where it counts; nothing until there is something to compare. */
+function InSolves() {
+  useEffect(() => openCoachData(), []);
+  const { all, allRead, done, total } = useSyncExternalStore(onCoachData, coachSnapshot);
+  const text = useMemo(() => {
+    const began = getTrainerAttempts().find((a) => a.type === "lookahead")?.endedAt;
+    const c = allRead && total > 0 && done === total && began !== undefined ? drillCheck(all, began, Date.now()) : null;
+    return c && checkText(c);
+  }, [all, allRead, done, total]);
+  if (!text) return null;
+  return (
+    <Section title="Since you began this drill">
+      <p className="max-w-prose text-[18px] leading-snug text-gray-100">{text.title}</p>
+      <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{text.line}</p>
+    </Section>
   );
 }
 
@@ -180,7 +206,7 @@ function Counted({ report }: { report: Report }) {
   return (
     <More label="How this is counted">
       <div className="flex max-w-prose flex-col gap-2 text-[15px] leading-normal text-gray-400">
-        <p>A pair was in time when you did not stop before it and made no turns for nothing: the top back and forth, moves taken back, a detour, or a pair put in wrong.</p>
+        <p>A pair was in time when you did not stop before it and made no turns for nothing: the top back and forth, turns taken back, a detour, or a pair put in wrong.</p>
         <p>A stop is a missed beat in this drill, and a wait of 0.8 s or more in a timed solve. Turning the whole cube is not a stop.</p>
         <p>A good solution is the usual algorithm for the case. When a piece is stuck in another slot, it is the shortest everyday way to take it out first.</p>
         <p>

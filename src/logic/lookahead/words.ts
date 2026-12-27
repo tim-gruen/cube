@@ -7,9 +7,12 @@
  * Pure.
  */
 
+import type { Frame } from "@wodzik/cubecore/core";
 import type { SolveLinePart } from "../../components/SolveLine";
 import { SLOT_WORDS } from "../f2lPatterns/held";
-import type { LostMoment, Verdict } from "./judge";
+import { slotColours } from "../stepFocus";
+import type { InSlot, LostMoment, PairGap, Verdict } from "./judge";
+import { type Move, STEPS, type Step, easier } from "./steps";
 import type { PairSlot } from "./turns";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
@@ -17,7 +20,7 @@ const s1 = (ms: number) => (ms / 1000).toFixed(1);
 export const sec = (ms: number) => `${s1(ms)}\u00a0s`;
 export const pairName = (pair: number) => ["first", "second", "third", "last"][pair - 1];
 
-export const headline = (v: Verdict): string => (v.passed ? "Passed" : "Not passed");
+export const headline = (v: Verdict): string => (v.passed ? "Passed" : v.asked.length ? "With help" : "Not passed");
 
 const pairWords = (held: PairSlot | null, pair: number) => `the ${held ? SLOT_WORDS[held] : pairName(pair)} pair`;
 export const worstLost = (v: Verdict): LostMoment | null => v.lost.reduce<LostMoment | null>((a, l) => (!a || l.turns > a.turns ? l : a), null);
@@ -28,7 +31,7 @@ export function lostText(l: LostMoment): string {
     case "to-and-fro":
       return `You turned the top back and forth ${l.before ? "before" : "at"} ${pair}.`;
     case "undone":
-      return `At ${pair} you turned ${l.turns > 2 ? "some moves" : "a move"} and took ${l.turns > 2 ? "them" : "it"} back.`;
+      return `At ${pair} you made ${l.turns > 2 ? "some turns" : "a turn"} and took ${l.turns > 2 ? "them" : "it"} back.`;
     case "detour":
       return l.beganHeld && l.held ? `You got ${pairWords(l.beganHeld, l.pair)} ready, then put the ${SLOT_WORDS[l.held]} one in.` : `${l.turns} turns at ${pair} brought it no closer.`;
     case "wrong":
@@ -38,18 +41,57 @@ export function lostText(l: LostMoment): string {
   }
 }
 
+/** "green-red": the pair as it can be found on the cube. */
+export const pairColours = (slot: PairSlot, v: Pick<Verdict, "frame">): string => slotColours(slot, v.frame).join("-");
+const slotName = (s: InSlot, v: Verdict) => `the ${s.held ? SLOT_WORDS[s.held] : pairColours(s.slot, v)} slot`;
+/** Where the pieces were when the looking began: "Its edge was in the back left slot." */
+export function whereText(g: PairGap, v: Verdict): string {
+  const { corner, edge } = g;
+  if (!corner && !edge) return "Both its pieces were on top.";
+  const own = (s: InSlot | null) => s?.slot === g.slot;
+  if (own(corner) && own(edge)) return "It was in its slot, the wrong way round.";
+  const at = (s: InSlot) => (own(s) ? "in its own slot" : `in ${slotName(s, v)}`);
+  if (corner && edge) return corner.slot === edge.slot ? `Both its pieces were ${at(corner)}.` : `Its corner was ${at(corner)}, its edge ${at(edge)}.`;
+  return corner ? `Its corner was ${at(corner)}.` : `Its edge was ${at(edge!)}.`;
+}
+export const worstInside = (v: Verdict) => v.inside.reduce<Verdict["inside"][number] | null>((a, g) => (!a || g.waitMs > a.waitMs ? g : a), null);
+
 /** The one fact. */
 export function fact(v: Verdict): string {
-  if (v.why === "stop") return `You stopped ${sec(v.worst!.waitMs)} before the ${pairName(v.worst!.pair)} pair.`;
+  if (v.why === "asked") return v.asked[0].slot ? `You asked for ${pairColours(v.asked[0].slot, v)}.` : "You asked for a pair.";
+  if (v.why === "stop") return `You stopped ${sec(v.worst!.waitMs)} before ${pairColours(v.worst!.slot, v)}. ${whereText(v.worst!, v)}`;
+  if (v.why === "inside") {
+    const i = worstInside(v)!;
+    const slot = v.pairs[pairIndex(v, i.pair)]?.slots[0];
+    const name = slot ? pairColours(slot, v) : `the ${pairName(i.pair)} pair`;
+    return i.before ? `You turned the top, then looked ${sec(i.waitMs)} for ${name}.` : `You stopped ${sec(i.waitMs)} in the middle of ${name}.`;
+  }
   if (v.why === "lost") return lostText(worstLost(v)!);
-  if (v.why === "slow") return `${sec(v.timeMs - v.limitMs)} slower than the beat.`;
+  if (v.why === "slow") return `${sec(v.timeMs - v.limitMs!)} slower than the beat.`;
   return v.needed === null ? `${v.turns} turns.` : `${v.turns} turns, about ${v.needed} needed.`;
 }
 
+/** Which of the drawn pairs has this number (two can go in at once). */
+const pairIndex = (v: Verdict, pair: number) => {
+  let n = 1;
+  return v.pairs.findIndex((p) => (n += p.slots.length) > pair);
+};
+
 const LOST_COLOUR = "var(--color-gray-700)";
+/** Drawn this wide where looking was free: there is a gap, its length is nobody's business. */
+const LOOK_MS = 250;
+/** The moments of a try without its free pauses. */
+function cutLooks(v: Verdict): (ms: number) => number {
+  return (ms) => ms - v.looks.reduce((a, l) => a + Math.max(0, Math.min(ms, l.toMs) - l.fromMs - LOOK_MS), 0);
+}
 /** The try as a line: pairs solid, what was waited empty, turns that achieved nothing grey. What it failed on carries a label. */
 export function lineParts(v: Verdict, shades: readonly [string, string]): SolveLinePart[] {
-  const waits = [...v.gaps.filter((g) => g.stop).map((g) => ({ ...g, label: v.why === "stop" && g === v.worst ? `${s1(g.waitMs)} before the ${pairName(g.pair)}` : undefined })), ...v.inside.map((g) => ({ ...g, label: undefined }))].sort((a, b) => a.fromMs - b.fromMs);
+  const at = cutLooks(v);
+  const looks = v.looks.map((l) => ({ fromMs: l.fromMs, waitMs: l.toMs - l.fromMs, label: undefined }));
+  return linePartsOf(v, shades, looks).map((p) => ({ ...p, from: at(p.from), to: at(p.to) }));
+}
+function linePartsOf(v: Verdict, shades: readonly [string, string], looks: readonly { fromMs: number; waitMs: number; label: undefined }[]): SolveLinePart[] {
+  const waits = [...v.gaps.filter((g) => g.stop).map((g) => ({ ...g, label: v.why === "stop" && g === v.worst ? `${s1(g.waitMs)} before the ${pairName(g.pair)}` : undefined })), ...v.inside.map((g) => ({ ...g, label: v.why === "inside" && g === worstInside(v) ? `${s1(g.waitMs)} inside` : undefined })), ...looks].sort((a, b) => a.fromMs - b.fromMs);
   const worst = v.why === "lost" ? worstLost(v) : null;
   const out: SolveLinePart[] = [];
   v.pairs.forEach((p, k) => {
@@ -76,4 +118,61 @@ function greyed(parts: readonly SolveLinePart[], l: LostMoment, label?: string):
     named = true;
     return [...(from > p.from ? [{ ...p, to: from }] : []), mine, ...(to < p.to ? [{ ...p, from: to, label: undefined }] : [])];
   });
+}
+
+// ─── the steps ───
+
+export const STEP_LINE: Record<Step, string> = {
+  find: "No beat. Find the next pair before you turn this one.",
+  two: "No beat. Look as long as you like, then two pairs without a stop.",
+  beat: "One turn on every beat. The beat follows you.",
+};
+export const STEP_PASSED: Record<Step, string> = {
+  find: "Passed means no stop inside a pair and no turns for nothing. Between pairs, look as long as you like.",
+  two: "Passed means no stop from the first pair to the second and from the third to the last, and no turns for nothing.",
+  beat: "Passed means no stop between two pairs and no turns for nothing. After two in a row the beat gets faster.",
+};
+
+/** What stands there while there is time to read; null: the hands are at it. `pairsIn`: a pair just went in; null: nothing is turned yet. */
+export function prompt(step: Step, pairsIn: number | null): { title: string; line: string | null } | null {
+  if (pairsIn === null)
+    return step === "find"
+      ? { title: "Find two pairs before you turn", line: "Then turn the first one with your eyes on the second." }
+      : step === "two"
+        ? { title: "Find two pairs, as long as you like", line: "Then turn both without a stop." }
+        : { title: "Find your first pair, then go with the beat", line: null };
+  if (step === "find") return pairsIn === 3 ? { title: "Now the last pair", line: null } : { title: "Find the pair after the next one", line: "Then turn, with your eyes on it." };
+  return step === "two" && pairsIn === 2 ? { title: "Now find the last two", line: "Then turn both without a stop." } : null;
+}
+
+const GO: Record<Step, string> = { find: "finding the next pair first", two: "two pairs in one go", beat: "turning to the beat" };
+/** After a set: what comes next on the ladder; null: more of the same. */
+export function moveText(from: Step, m: Move): string | null {
+  if (m.why === "up") return `The second good day. Next: ${GO[m.step]}.`;
+  if (m.why === "down") return `That is too early${from === "beat" ? ", for the second day" : ""}. Back to ${GO[m.step]} for now.`;
+  return m.first ? `One more day like this, then ${GO[STEPS[STEPS.indexOf(from) + 1]]}.` : null;
+}
+/** Four missed in a row: what to do differently. */
+export function haltText(step: Step, bottom: string): string {
+  const other = easier(step);
+  if (other === "two") return "Leave the beat for a while: take two pairs in one go, and look as long as you like before them.";
+  if (other === "find") return "Go one step back: look before every pair, not only before every second one.";
+  return `Do not guess your way on: turn the ${bottom} face four times when you do not see the next pair. It shows you where it is.`;
+}
+
+// ─── help ───
+
+export const askText = (bottom: string) => `Lost? Turn the ${bottom} face four times the same way.`;
+export const askAgainText = (bottom: string) => `Find it on your cube. The ${bottom} face four times again shows the way.`;
+const named = (slot: PairSlot, frame: Frame) => slotColours(slot, frame).join("-");
+export const helpTitle = (slot: PairSlot, frame: Frame) => `Take ${named(slot, frame)}`;
+/** `name`: a slot as the cube is held. */
+export function helpWhere(w: { slot: PairSlot; corner: PairSlot | null; edge: PairSlot | null }, name: (s: PairSlot) => PairSlot | null): string {
+  const at = (s: PairSlot | null) => {
+    if (!s) return "on top";
+    const held = name(s);
+    return s === w.slot ? "in its own slot" : held ? `in the ${SLOT_WORDS[held]} slot` : "in another slot";
+  };
+  const [c, e] = [at(w.corner), at(w.edge)];
+  return c === e ? `Both its pieces are ${c}.` : `Its corner is ${c}, its edge ${e}.`;
 }

@@ -9,6 +9,7 @@
 import type { Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
 import type { TrainerType } from "../../types/trainer";
+import type { Step } from "../lookahead/steps";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
@@ -154,11 +155,11 @@ export type BlockSpec =
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
   /** Single pairs, asked without the way: right in the fewest turns, without help. */
   | { type: "f2l-cases"; bottom: string }
-  /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */
-  | { type: "lookahead" }
+  /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */
+  | { type: "lookahead"; step?: Step }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
-  /** `parts`: begins with the turns it goes wrong at, and those tries count as well. */
-  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true }
+  /** `parts`: begins with the turns it goes wrong at, and those tries count as well. `first`: so many tries only had to be right, they set the mark. */
+  | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true; first?: number }
   /** `cases` empty: the ones the drill finds in the user's solves. */
   | { type: "alike"; kind: "oll" | "pll"; cases: string[] }
   | { type: "last-turn" }

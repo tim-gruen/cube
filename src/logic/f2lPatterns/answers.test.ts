@@ -17,6 +17,12 @@ test("each statement answers one question, the dearest first", () => {
 test("nothing found: all three questions, the cases first", () => {
   expect(answers(report([], [])).map((x) => x.question)).toEqual(["cases", "slots", "when"]);
 });
+test("passing over an easier pair is a question of its own, asked only when it was found", () => {
+  const a = answers(report([{ type: "choice", choice: { cost: 2 } }, { type: "pace", pace: { cost: 1 } }], []));
+  expect(a.map((x) => x.question)).toEqual(["choice", "when", "cases", "slots"]);
+  expect(a[0].statements).toHaveLength(1);
+  expect(a[1].statements.map((s) => s.type)).toEqual(["pace"]);
+});
 test("a planted slot comes up under the slots", () => {
   const rows = syntheticF2ls({ tries: 60, seed: 4, miss: 0.12, plants: { slots: { BL: 0.5 } } }).flatMap((m) => rowOf(rawOfAttempt(m.attempt)!) ?? []);
   expect(answers(patterns(rows)).find((x) => x.question === "slots")!.statements).toHaveLength(1);

@@ -25,7 +25,7 @@
  * disaster, not a habit. Read-only over the rows. Pure.
  */
 
-import { SITTING_GAP_MS } from "../insights/types";
+import { SITTING_GAP_MS, TURN_ALLOWANCE_MS } from "../insights/types";
 import { typicalAt } from "../insights/levels";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
@@ -134,14 +134,14 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
   out.push({
     id: "first-pair",
     part: "f2l_wait",
-    title: `You wait ${s1(lookNow)} after the cross before the first pair, ${s1(firstMore)} more than before the others.`,
+    title: `You wait ${s1(lookNow + TURN_ALLOWANCE_MS)} after the cross before the first pair, ${s1(firstMore)} more than before the others.`,
     how: { id: "first-pair" },
     effectMs: firstMore,
     n: first.n,
     of: "solves",
     p: first.p,
     still: first.still,
-    evidence: [`You waited longer before the first pair than before the others in ${good.filter((r) => r.pairs[0].look > mean(r.pairs.slice(1).map((p) => p.look))).length} of ${good.length} solves.`, `A sub-${level} solver usually has about ${s2(LEVEL_PARTS[level].f2lBetween / 4)} there.`],
+    evidence: [`You waited longer before the first pair than before the others in ${good.filter((r) => r.pairs[0].look > mean(r.pairs.slice(1).map((p) => p.look))).length} of ${good.length} solves.`, `A sub-${level} solver usually has about ${s1(LEVEL_PARTS[level].f2lBetween / 4 + TURN_ALLOWANCE_MS)} there.`],
   });
 
   for (let k = 0; k < 4; k++) {
@@ -235,34 +235,35 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const usualPer = per.f2l_turn / t.f2lMoves;
   add("f2l-moves", moves, t.f2lMoves, 3, {
     part: "f2l_turn",
-    title: `Your F2L takes ${mMoves.toFixed(0)} moves, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
+    title: `Your F2L takes ${mMoves.toFixed(0)} turns, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
     how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
-    evidence: [`About ${t.f2lMoves.toFixed(0)} moves are ${at}, and each one takes you ${s2(mPer)}.`],
+    evidence: [`About ${t.f2lMoves.toFixed(0)} turns are ${at}, and each one takes you ${s2(mPer)}.`],
   });
   add("f2l-speed", perMove, usualPer, usualPer * 0.15, {
     part: "f2l_turn",
-    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} moves a second.`,
+    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} turns a second.`,
     how: { id: "f2l-speed" },
     effectMs: (mPer - usualPer) * mMoves,
-    evidence: [`A move takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each move, so it does not come from making many of them.`],
+    evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${at}. This is counted for each turn, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
   const cMoves = cross.map((r) => r.cross.moves);
   const cPause = cross.map((r) => r.cross.pause);
   const usualStop = t.parts.cross * 0.16;
+  const stopNow = mean(kept.filter((r) => r.cross.ok).map((r) => r.cross.pause));
   add("cross-pause", cPause, usualStop, 150, {
     part: "cross",
-    title: `You stop inside the cross for ${s1(mean(winsor(cPause)))}.`,
+    title: `You stop inside the cross for ${s1(stopNow)}.`,
     how: { id: "cross-stops" },
-    effectMs: mean(winsor(cPause)) - usualStop,
+    effectMs: stopNow - usualStop,
     evidence: [`Stops of about ${s1(usualStop)} in all are ${at}. In ${Math.round((100 * cPause.filter((x) => x > 400).length) / Math.max(1, cPause.length))} % of your crosses the stops add up to more than 0.4 s.`],
   });
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
   add("cross-moves", cMoves, t.crossMoves, 1, {
     part: "cross",
-    title: `Your cross takes ${mean(cMoves).toFixed(1)} moves.`,
+    title: `Your cross takes ${mean(cMoves).toFixed(1)} turns.`,
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],
@@ -271,7 +272,9 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
     const ok = rows.filter((r) => (id.startsWith("oll") ? r.oll.ok : id.startsWith("pll") ? r.pll.ok : id === "auf" ? r.oll.ok && r.pll.ok : id === "f2l_wait" ? clean(r) : true));
     const xs = ok.map((r) => r.parts[id]);
     const m = mean(kept.map((r) => r.parts[id]));
-    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m)), how, unless, effectMs: m - per[id], evidence: [`About ${s1(per[id])} is ${at}, and a sub-${level} solver takes ${s1(targetParts(LEVEL_PARTS[level])[id])}.`] });
+    // one wait is said as the gap between two turns, as the drills and the solves measure it
+    const gap = id.endsWith("_recog") ? TURN_ALLOWANCE_MS : 0;
+    add(`part:${id}`, xs, per[id], Math.max(150, per[id] * 0.2), { part: id, title: title.replace("{t}", s1(m + gap)), how, unless, effectMs: m - per[id], evidence: [`About ${s1(per[id] + gap)} is ${at}, and a sub-${level} solver takes ${s1(targetParts(LEVEL_PARTS[level])[id] + gap)}.`] });
   };
   // waiting for the next pair, or stopping inside one: two things to practise
   const inside = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.pause, 0))) - t.parts.f2lInside;
