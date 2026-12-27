@@ -19,15 +19,15 @@ import { drillCase } from "../logic/caseStats";
 import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
-import { type CoachAttempt, type DrillTry, countBlock, isDone, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
+import { type CoachAttempt, type DrillTry, countBlock, isDone, isFast, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
 import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
-import { practised } from "../logic/coach/review";
-import { drillOf, stepNow } from "../logic/coach/session";
+import { lookBack } from "../logic/coach/review";
+import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { heldLimit, heldSays } from "./checkup";
@@ -134,16 +134,11 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
   return 12;
 }
 
-/** What got better with practice and worse again without it, and what got better without the solves following, what did not move. */
-const lookBack = (plans: readonly StoredPlan[], rows: readonly CoachRow[]) => {
-  const all = coachSnapshot().all;
-  const past = practised(plans, all.length >= rows.length ? all : rows);
-  return { stuck: past.flatMap((p) => (p.stuck ? [p.skill] : [])), slipped: past.flatMap((p) => (p.later?.verdict === "slipped" ? [p.skill] : [])), flat: past.flatMap((p) => (p.flat ? [p.skill] : [])) };
-};
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const history = state().plans.filter((p) => p.day < day);
+  const { all } = coachSnapshot();
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, climb: climbStep(), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */
@@ -237,7 +232,9 @@ function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number
   const mine = plan.blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null);
   if (!mine.length) return new Map();
   const since = Math.min(...mine.map((b) => b.startedAt!));
-  const solves = coachSolves()
+  // solves that were slow on purpose count for their set and nowhere else
+  const slow = mine.some(isSlowSet) ? coachSolves(true).filter((s) => isSlowSet(mine.filter((b) => b.startedAt! <= s.endedAt).sort((a, b) => b.startedAt! - a.startedAt!)[0] ?? mine[0])) : [];
+  const solves = [...coachSolves(), ...slow]
     .filter((s) => s.endedAt >= since)
     .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
   return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);
@@ -477,6 +474,13 @@ export const blockSpec = (id: string): StoredBlock["spec"] | null => todaysPlan(
 export function blockStep(id: string): Step | null {
   const spec = todaysPlan()?.blocks.find((x) => x.id === id)?.spec;
   return spec?.type === "lookahead" ? (spec.step ?? "beat") : null;
+}
+
+/** How the next try of this algorithm drill is to be turned: a slow one, then a fast one, and only the fast ones count. Null: as fast as one likes. */
+export function drillPace(id: string): "slow" | "fast" | null {
+  const b = todaysPlan()?.blocks.find((x) => x.id === id);
+  if (b?.spec.type !== "drill" || !b.spec.alternate || isDone(b)) return null;
+  return isFast(b.spec, drillTries(b).length) ? "fast" : "slow";
 }
 
 /** The trainer (TrainerDef id) a block is practised in; undefined: somewhere else. */

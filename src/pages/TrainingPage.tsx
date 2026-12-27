@@ -51,7 +51,8 @@ import { getGroupMeta, getSubgroupCases, recordSubgroupAttempt, resolveDisplayCo
 import { readSolveTraces } from "../services/algTurns";
 import { activeCubeId } from "../services/cubeRegistry";
 import { READ_FIRST, hiddenNext } from "../logic/coach/lessons";
-import { blockSpec, blockTries, coachProgressChanged, drillBlockOf } from "../services/coachPlan";
+import { blockSpec, blockTries, coachProgressChanged, drillBlockOf, drillPace } from "../services/coachPlan";
+import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
@@ -554,6 +555,12 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partWanted, solveTraces, weak]);
 
+  // the coach's drill: one slowly, one fast, and so on
+  const pace = coachBlock && !part && !learn ? drillPace(coachBlock) : null;
+  useEffect(() => {
+    if (pace) say(pace === "slow" ? "Now slowly." : "Now fast.", undefined, true);
+  }, [pace]);
+
   // ─── on screen ───
 
   if (choosing)
@@ -674,9 +681,10 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               <SolveClock startTime={state.startTime} endTime={state.endTime} running={active} />
             ) : versus ? null : shownLast ? (
               <StillClock ms={shownLast.ms} />
-            ) : learn ? null : (
+            ) : learn || pace ? null : (
               <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
+            {cube.connected && pace && !active && !versus && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
             {cube.connected && !active && !versus && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
               <p className="mt-3 text-[18px] text-gray-300" data-testid="last">
                 {selectedCases.length > 1 ? `${shownLast.name}${shownLast.wrong ? ", with a wrong turn" : ""}` : "With a wrong turn"}

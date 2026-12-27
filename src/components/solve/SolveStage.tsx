@@ -15,6 +15,8 @@ import { formatTime } from "../../logic/statistics";
 
 const HERO = "time-hero select-none text-[clamp(5.5rem,24vw,17rem)]";
 
+const CALM = "max-w-3xl text-[40px] font-semibold leading-tight text-balance text-white sm:text-[56px]";
+
 /** The time since `startTime` (performance.now()), written once a frame. */
 function RunningTime({ startTime }: { startTime: number }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,18 +77,22 @@ export interface SolveStageProps {
   startHint: string;
   /** The focus set's goal and the one thing to think of. */
   focus: { title: string; cue: string } | null;
+  /** Instead of a clock: the solve is to get warm, or slow on purpose. */
+  calm: string | null;
   /** A session that hides times: the turns so far. */
   moveCount: number | null;
   onCancel: () => void;
 }
 
-export function SolveStage({ phase, startTime, inspection, press, startHint, focus, moveCount, onCancel }: SolveStageProps) {
+export function SolveStage({ phase, startTime, inspection, press, startHint, focus, calm, moveCount, onCancel }: SolveStageProps) {
   const solving = phase === "active" && startTime !== null;
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-gray-950">
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
         {solving ? (
-          moveCount !== null ? (
+          calm !== null ? (
+            <p className={CALM}>{calm}</p>
+          ) : moveCount !== null ? (
             <div className={`${HERO} text-white`}>{moveCount}</div>
           ) : (
             <RunningTime startTime={startTime} />
@@ -98,7 +104,7 @@ export function SolveStage({ phase, startTime, inspection, press, startHint, foc
           </>
         ) : (
           <>
-            {inspection ? <Countdown startTime={inspection.startTime} seconds={inspection.seconds} wca={inspection.wca} /> : <div className={`${HERO} text-white`}>0.00</div>}
+            {inspection ? <Countdown startTime={inspection.startTime} seconds={inspection.seconds} wca={inspection.wca} /> : calm !== null ? <p className={CALM}>{calm}</p> : <div className={`${HERO} text-white`}>0.00</div>}
             <p className="text-[22px] text-gray-300">{startHint}</p>
           </>
         )}

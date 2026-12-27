@@ -155,7 +155,7 @@ function Lookahead() {
   const step = (block && !isDone(block) && blockStep(blockId!)) || settings.step;
   const how = blockId === null ? null : blockHow(blockId);
   const { focus, goal } = useMemo(() => drillSetup(blockId === null ? null : blockHow(blockId)), [blockId]);
-  const [patterns, setPatterns] = useState(false);
+  const [patterns, setPatterns] = useState(!!asked?.patterns);
   const [usual, setUsual] = useState<FromSolves | null>(null);
   const [started, setStarted] = useState(false);
   const [lost, setLost] = useState(false);
@@ -316,7 +316,7 @@ function Lookahead() {
   const begun = useRef(false);
   useEffect(() => {
     askedDone();
-    if (!asked || !cube.connected || begun.current) return;
+    if (!asked || asked.patterns || !cube.connected || begun.current) return;
     begun.current = true;
     start();
   }, [asked, start, cube.connected]);

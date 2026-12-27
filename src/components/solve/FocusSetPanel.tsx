@@ -3,15 +3,17 @@
  * the running one goes, or read how it ended (logic/focusSet).
  *
  * There is one coach: today's plan, worked out in the background when the site
- * opens (services/planAhead). What it has next is what is offered here, a
- * timer block runs as a set (services/focusSet), ten normal solves are just
- * counted, and the end of either leads back to the plan. Until it is there
- * nothing is offered, and once it is done only "Another goal". Sets of our own
- * choice are left to whoever has too few solves for a plan.
+ * opens (services/planAhead). A timer block runs as a set (services/focusSet),
+ * ten normal solves are just counted, and the end of either leads back to the
+ * plan. Whoever comes to solve is offered today's session once a day: it is
+ * gone with the next solve or "Not today", and then only the sets are left, on
+ * request. Sets of our own choice are offered to whoever has too few solves
+ * for a plan.
  *
  * After a dozen solves, or when the page is opened on another day, the
  * session's summary stands above the step (services/solveFeedback), and the
- * goal offered is the one that trains what it names. Where no set does (a
+ * goal offered is the one that trains what it names: the coach's subject
+ * (services/coachSubject), the same here and on the Coach page. Where no set does (a
  * weak F2L case, a slot), its own exercise is offered instead.
  *
  * The goal offered first is the one with the most to win for this user now
@@ -23,28 +25,30 @@
  * still to do, so the shapes say it without the colour.
  */
 
-import { type ReactNode, memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFocusSet } from "../../hooks/useFocusSet";
 import { backfillPending, useInsightsVersion } from "../../hooks/useSolveInsights";
 import { useGoalLevel } from "../../hooks/useGoalLevel";
 import { useTrends } from "../../hooks/useTrends";
 import { isDone } from "../../logic/coach/progress";
-import type { StoredBlock, StoredPlan } from "../../logic/coach/types";
+import { drillOf, isSlowSet, isWarmUp, shortTitle } from "../../logic/coach/session";
+import { type StoredBlock, type StoredPlan, isSolves } from "../../logic/coach/types";
 import { type FocusSet, judged, markText, rankGoals, room, SET_SIZE, summarise } from "../../logic/focusSet/focusSet";
 import { type FocusGoal, GOALS, goalById, MEASURES } from "../../logic/focusSet/goals";
 import { nextWords, progressWords, startLabel, summaryWords } from "../../logic/focusSet/words";
 import { pickFocus } from "../../logic/insights/trends";
 import { recentFacts, start, stop } from "../../services/focusSet";
-import { blockHow, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
-import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns, topF2lFinding } from "../../services/f2lPatterns";
+import { blockHow, changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPending, todaysPlan } from "../../services/coachPlan";
+import { onSubject, subjectNow } from "../../services/coachSubject";
+import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
 import { startSession } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { BlockSteps, PracticeButton } from "../practice/HowTo";
 
-// where F2L breaks down is for the patterns to say (services/f2lPatterns)
-standsOutFrom(topF2lFinding);
+// what matters most is for the coach's ranking to say (services/coachSubject)
+standsOutFrom(subjectNow);
 
 const PRIMARY = "min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white active:scale-[0.98]";
 const QUIET = "min-h-12 px-2 text-[15px] text-gray-400 underline decoration-gray-600 underline-offset-4 hover:text-white";
@@ -108,7 +112,7 @@ function Ended({ set }: { set: FocusSet }) {
   return (
     <section aria-label="Focus set finished" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <p className="text-[22px] font-semibold text-white">{summaryWords(set)}</p>
+        <p className="text-[22px] font-semibold text-white">{summaryWords(set, !!set.block && !!todaysPlan()?.blocks.some((b) => b.id === set.block!.id && isSlowSet(b)))}</p>
         <Dots set={set} />
       </div>
       {nextWords(set) && <p className="text-[18px] text-gray-300">{nextWords(set)}</p>}
@@ -137,11 +141,11 @@ function because(goal: FocusGoal, usual: number | null): string {
   return `Your ${name[0].toLowerCase()}${name.slice(1)} is usually ${markText(usual)}.`;
 }
 
-/** `trains`: what trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. `lead`: stands where the first goal would; the goals are all "another" then. */
-function Offer({ trains, quiet, lead }: { trains: Trains; quiet: boolean; lead?: ReactNode }) {
+/** `trains`: what trains what was said last; `quiet`: a summary stands above, so the offer gives no reason of its own. `closed`: nothing is offered, the goals are there on request. */
+function Offer({ trains, quiet, closed = false }: { trains: Trains; quiet: boolean; closed?: boolean }) {
   const about = trains.goal;
   // no set trains it: its own exercise is the step, the sets are the other goals
-  const drill = !lead && !about && trains.how && skillOf(trains.how) ? trains.how : null;
+  const drill = !closed && !about && trains.how && skillOf(trains.how) ? trains.how : null;
   const v = useInsightsVersion();
   const level = useGoalLevel();
   const { trends } = useTrends({ population: null });
@@ -156,11 +160,11 @@ function Offer({ trains, quiet, lead }: { trains: Trains; quiet: boolean; lead?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, level, trends, about]);
   const [first, ...others] = goals;
-  const rest = drill || lead ? goals : others;
+  const rest = drill || closed ? goals : others;
   return (
     <section aria-label="Focus set" className="flex flex-col items-start gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {lead ??
+        {!closed &&
           (drill ? (
             <PracticeButton how={drill} why={trains.why} className={PRIMARY} />
           ) : (
@@ -169,10 +173,10 @@ function Offer({ trains, quiet, lead }: { trains: Trains; quiet: boolean; lead?:
             </button>
           ))}
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={QUIET}>
-          Another goal
+          {closed ? "Solve with a goal" : "Another goal"}
         </button>
       </div>
-      {usual !== null && !open && !quiet && !drill && !lead && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
+      {usual !== null && !open && !quiet && !drill && !closed && <p className="text-[15px] text-gray-400">{because(first, usual)}</p>}
       {open && (
         <ul className="flex flex-col items-start">
           {rest.map((g) => (
@@ -194,32 +198,39 @@ const isPlain = (b: StoredBlock | undefined) => b?.spec.type === "solves" && goa
 /** They may have a time to stay under. */
 const timed = (b: StoredBlock) => b.spec.type === "solves" && b.spec.mark === "time";
 
-/** The plan's next block, with the words of its button on the Coach page. */
-function NextBlock({ block, begun, trains }: { block: StoredBlock; begun: boolean; trains: Trains }) {
+/** Said once a day, in one line. `lastSolveAt`: a solve after it is an answer too. */
+function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: StoredBlock; lastSolveAt: number }) {
   const [failed, setFailed] = useState(false);
+  const [since] = useState(() => Date.now());
+  const pass = () =>
+    changePlan((p) => {
+      p.offered = true;
+    });
+  useEffect(() => {
+    if (lastSolveAt > since) pass();
+  }, [lastSolveAt, since]);
+  const begun = plan.blocks.some((b) => b.startedAt !== null);
+  const drill = drillOf(plan) ?? next;
+  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then timed solves" : "";
   return (
-    <section aria-label="Today's plan" className="flex flex-col items-start gap-1">
-      <p className="mb-2 text-[18px] text-gray-300">{failed ? "That could not be opened. Try once more, or open the plan." : `Next: ${block.title}.`}</p>
-      <Offer
-        trains={trains}
-        quiet
-        lead={
-          <>
-            <button onClick={() => startSession().catch(() => setFailed(true))} className={PRIMARY}>
-              {begun ? "Go on with" : "Start"} today's session
-            </button>
-            <button onClick={() => openTab("coach")} className={QUIET}>
-              Today's plan
-            </button>
-          </>
-        }
-      />
+    <section aria-label="Today's session" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <p className="text-[18px] text-gray-300">
+        {failed ? "That could not be opened. Try once more, or open it on the Coach page." : begun ? `Today's session is open. Next: ${shortTitle(next)}.` : `Today's session, ${plan.minutes} minutes: ${shortTitle(drill)}${then}.`}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button onClick={() => startSession().catch(() => setFailed(true))} className="min-h-12 rounded-xl bg-white/[0.08] px-5 text-[18px] font-semibold text-gray-100 hover:bg-white/[0.14]">
+          {begun ? "Go on with it" : "Start it"}
+        </button>
+        <button onClick={pass} className={QUIET}>
+          Not today
+        </button>
+      </div>
     </section>
   );
 }
 
 /** What the plan has for this page now; null: nothing. */
-function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains) {
+function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSolveAt: number) {
   if (!plan) return null;
   const last = latest(plan.blocks.filter((b) => b.startedAt !== null));
   if (last && isPlain(last) && justFinished(last))
@@ -235,6 +246,14 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains) {
       </section>
     );
   const running = latest(plan.blocks.filter((b) => b.startedAt !== null && !isDone(b)));
+  // getting warm: how many are left, and nothing to think of or to beat
+  if (running && isWarmUp(running))
+    return (
+      <section aria-label="Warm up" className="flex flex-col gap-1">
+        <p className="text-[28px] font-semibold leading-tight text-white sm:text-[40px]">Loose and easy.</p>
+        <p className="text-[22px] text-gray-300 tabular-nums">{running.target - running.done} to go</p>
+      </section>
+    );
   if (running && isPlain(running))
     return (
       <section aria-label="Today's plan" className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -250,15 +269,14 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains) {
     );
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
+  if (!cube || starter) return null;
   const next = running ?? plan.blocks.find((b) => !isDone(b));
-  return next && cube && !starter
-    ? <NextBlock key={next.id} block={next} begun={plan.blocks.some((b) => b.startedAt !== null)} trains={trains} />
-    : cube && !next && !starter ? <Offer trains={trains} quiet lead={<p className="pr-2 text-[18px] text-gray-300">Today's plan is done.</p>} />
-    : null;
+  if (next && !plan.offered && plan.session?.endedAt === undefined) return <SessionOffer plan={plan} next={next} lastSolveAt={lastSolveAt} />;
+  return <Offer trains={trains} quiet closed />;
 }
 
-/** `cube`: one is connected. Sets and most blocks are judged by the turns, so nothing is offered without; what is under way stays visible. */
-export const FocusSetPanel = memo(function FocusSetPanel({ cube }: { cube: boolean }) {
+/** `cube`: one is connected. Sets and most blocks are judged by the turns, so nothing is offered without; what is under way stays visible. `lastSolveAt`: end of the newest solve of the session on show. */
+export const FocusSetPanel = memo(function FocusSetPanel({ cube, lastSolveAt }: { cube: boolean; lastSolveAt: number }) {
   const set = useFocusSet();
   useSyncExternalStore(onCoachPlanChange, coachPlanVersion, coachPlanVersion);
   // "just finished" depends on the solves
@@ -266,6 +284,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube }: { cube: boole
   const summary = useSyncExternalStore(onSessionSummary, sessionSummary, sessionSummary);
   const trains = useSyncExternalStore(onSessionSummary, saidTrains, saidTrains);
   const f2lRead = useSyncExternalStore(onF2lPatterns, f2lPatternsRead);
+  useSyncExternalStore(onSubject, subjectNow, subjectNow);
   useEffect(() => openF2lPatterns(), []);
   // a solve more, once the older ones are read
   useEffect(() => {
@@ -275,7 +294,7 @@ export const FocusSetPanel = memo(function FocusSetPanel({ cube }: { cube: boole
     if (f2lRead && backfillPending() === 0) noteOpened();
   }, [v, f2lRead]);
   if (set) return set.endedAt === null ? <Running set={set} /> : <Ended set={set} />;
-  const step = planStep(todaysPlan(), cube, trains) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
+  const step = planStep(todaysPlan(), cube, trains, lastSolveAt) ?? (cube && !planPending() ? <Offer trains={trains} quiet={summary !== null} /> : null);
   if (!summary) return step;
   return (
     <div className="flex flex-col items-start gap-5">

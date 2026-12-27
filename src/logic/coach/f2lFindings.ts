@@ -9,8 +9,10 @@
  *     (they know how the cube was held, and what a good solution takes)
  *   the wait after the cross, turning the whole cube, mistakes     the coach
  *     (it has them in seconds; a pattern about the same joins its evidence)
- *   how much all pauses add up to                                  the coach,
+ *   how much the waits before the pairs add up to                  the coach,
  *     as long as no pattern says where they are
+ *   stops inside the pairs: how much                               the coach
+ *     … and where in the pair, in which cases                      the patterns
  *
  * A pattern costs turns an F2L (a wait: the turns it had room for); here that
  * is turned into ms a solve with the solver's own time for a turn, so that it
@@ -20,9 +22,10 @@
  */
 
 import { type Report, type Statement, costOf } from "../f2lPatterns/patterns";
-import { efficiencyText, statementText, weakText } from "../f2lPatterns/words";
+import { efficiencyText, haltText, statementText, weakText } from "../f2lPatterns/words";
 import { skillOf } from "../practice/howTo";
 import type { Finding } from "./findings";
+import { currentRows } from "./goal";
 import { mean } from "./stats";
 import type { CoachRow, PartId } from "./types";
 
@@ -36,6 +39,9 @@ const turnMs = (rows: readonly CoachRow[]) => {
   const good = rows.filter((r) => r.pairs.length === 4 && r.pairs.every((p) => p.ok));
   return good.length ? mean(good.map((r) => r.parts.f2l_turn / Math.max(1, r.pairs.reduce((a, p) => a + p.moves, 0)))) : 0;
 };
+
+/** As findings.ts says it: from the solves the page's averages are made of. */
+const insideMs = (rows: readonly CoachRow[]) => mean(currentRows(rows).map((r) => r.pairs.reduce((a, p) => a + p.pause, 0)));
 
 /** `found`: what the coach's own questions gave. Dearest first, like them. */
 export function withF2l(found: readonly Finding[], report: Report | null, rows: readonly CoachRow[]): Finding[] {
@@ -62,6 +68,18 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
     drop("f2l-moves");
     const over = (e.used - e.good) * perTurn;
     if (over >= MIN_MS) out.push({ ...moves, title: efficiencyText(e), effectMs: over, evidence: [`That is your average from ${e.f2ls} solves. A good solution is the usual algorithm for each case.`], thumb: undefined });
+  }
+
+  // stops inside the pairs: where they are decides what to practise
+  const h = report.halts;
+  const inside = find("inside");
+  if (h?.where === "cases" && h.casesMs >= MIN_MS) {
+    const { counts, ...text } = haltText(h, 0);
+    const twins = drop("inside", "cases:f2l");
+    out.push({ id: "inside:cases", part: "f2l_wait", ...text, effectMs: h.casesMs, n: h.n, of: "pairs", p: h.p, sure: h.p < 0.001 ? "clear" : "likely", evidence: [counts, ...twins.map((f) => f.title)], skill: skillOf(text.how) });
+  } else if (h && inside) {
+    const { counts, ...text } = haltText(h, insideMs(rows));
+    out = out.map((f) => (f === inside ? { ...f, ...text, skill: skillOf(text.how), evidence: [counts, ...f.evidence] } : f));
   }
 
   const order: Record<Statement["type"], number> = { habit: 0, pace: 1, waste: 2, stuck: 3, choice: 3, case: 4 };
@@ -117,13 +135,16 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
   return once(out.sort((a, b) => b.effectMs - a.effectMs));
 }
 
+/** These name the part that costs most in bad or slow solves, whatever it is: a finding about that part itself says more. */
+const GENERAL = ["disasters", "fast-or-slow"];
 /** Two sentences answered by the same practice are one weakness: the dearer is said, the other is what it is based on. */
 function once(found: readonly Finding[]): Finding[] {
   const by = new Map<string, Finding>();
-  for (const f of found) {
+  const general = (f: Finding) => GENERAL.includes(f.id);
+  for (const f of [...found].sort((a, b) => Number(general(a)) - Number(general(b)))) {
     const key = f.how ? JSON.stringify(f.how) : f.id;
     const first = by.get(key);
     by.set(key, first ? { ...first, evidence: [...first.evidence, f.title] } : f);
   }
-  return [...by.values()];
+  return [...by.values()].sort((a, b) => b.effectMs - a.effectMs);
 }

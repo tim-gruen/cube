@@ -9,7 +9,7 @@
  *   <Moments moments={…} />             for a page that asked services/exampleSolve
  *                                       `momentsFor` itself: the list, dearest thing first
  *   <WithoutStops of={…} />             that F2L at the own speed, the next pair lit ahead (its own file)
- *   <GoodSolve />                       what went well lately and why, or nothing
+ *   <GoThrough moments={…} follow />    straight into them (the session's opening)
  */
 
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
@@ -132,36 +132,9 @@ export function Moments({ moments, className = QUIET }: { moments: readonly Mome
   );
 }
 
-/** Now and then: what went well in one of the newest solves, and why. Looked for when it is shown; nothing found, nothing said. */
-export function GoodSolve() {
-  const [good, setGood] = useState<Moment | null>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const call = new AbortController();
-    service()
-      .then((s) => s.goodSolve(call.signal))
-      .then(
-        (m) => !call.signal.aborted && setGood(m),
-        () => undefined
-      );
-    return () => call.abort();
-  }, []);
-  if (!good) return null;
-  return (
-    <section className="flex flex-col gap-1" data-testid="good-solve">
-      <h2 className="text-[22px] font-semibold leading-snug text-white">This went well</h2>
-      <p className="max-w-prose text-[18px] leading-snug text-pretty text-gray-200">
-        {good.title} {good.text}
-      </p>
-      {good.timeMs !== null && <p className="text-[15px] text-gray-400">{solveTitle(good.at, good.timeMs)}</p>}
-      <button className={`${QUIET} -ml-3 self-start`} onClick={() => setOpen(true)}>
-        Go through it
-      </button>
-      {open && (
-        <Suspense fallback={null}>
-          <MomentsDialog moments={[good]} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
-    </section>
-  );
-}
+/** The moments at once, without a list or a click before them (the session's opening). */
+export const GoThrough = ({ moments, follow, onClose }: { moments: readonly Moment[]; follow: boolean; onClose: () => void }) => (
+  <Suspense fallback={null}>
+    <MomentsDialog moments={moments} follow={follow} onClose={onClose} />
+  </Suspense>
+);
