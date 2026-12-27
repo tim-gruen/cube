@@ -54,6 +54,9 @@ export function resultText(a: Pick<TrainerAttempt, "timeMs" | "moveCount" | "hin
   return { big, passed: true, why: byTurns ? `Passed. At most ${m.max} counted.` : `Passed. Less than ${s1(m.max)} counted.` };
 }
 
+/** Not up to what the block asks for; given up is that too. Without a block nothing is asked for. */
+export const missedF2l = (a: Parameters<typeof resultText>[0], m: F2lMark | null): boolean => !!m && (a.isDNF || resultText(a, m).passed === false);
+
 /** A stop this long inside a pair is worth its number. */
 const STOP_WORTH_MS = 800;
 /**

@@ -159,7 +159,7 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   return (
     <section aria-label="Last attempt" data-testid="summary" className="flex flex-col gap-6">
       <div>
-        {!a.follow && <StillClock ms={a.timeMs} />}
+        {!a.follow && !(a.isDNF && !plan) && <StillClock ms={a.timeMs} />}
         <h2 className={`flex items-center gap-2 text-[28px] font-semibold text-white leading-tight ${a.follow ? "" : "mt-5"}`} data-testid="verdict">
           {v.passed !== null && <Mark size={28} strokeWidth={3} style={{ color: v.passed ? "var(--insight-fast)" : "var(--insight-slow)" }} aria-hidden />}
           {v.head}
@@ -167,9 +167,9 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
         <p className="text-[22px] leading-snug text-gray-200 mt-1 max-w-[36ch]" data-testid="why">
           {v.why}
         </p>
-        {(todo || (long && coached === null)) && (
+        {(todo || (repeats && !long) || (long && coached === null)) && (
           <p className="min-h-[3.75rem] text-[22px] leading-snug font-semibold text-white mt-3 max-w-[36ch]" data-testid="todo">
-            {todo && `${repeats ? "Same scramble again. " : ""}${todo}`}
+            {(todo || !long) && `${repeats ? "Same scramble again. " : ""}${todo ?? ""}`}
           </p>
         )}
       </div>

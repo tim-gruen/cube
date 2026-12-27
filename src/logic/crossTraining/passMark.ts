@@ -112,6 +112,8 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
   // CMLL, OLL, PLL and the big F2L drills have no shortest solution to compare with.
   const measured = a.optimalLength > 0;
   if (a.trainMode !== "plan") {
+    // only an F2L block keeps one given up: it asks for something
+    if (a.isDNF) return { head: "Not passed", why: `You gave up after ${count(a.moveCount)}.`, passed: false };
     if (a.hintUsed) return { head: "Solved with help", why: "Try it once more on your own.", passed: null };
     if (a.firstPair) return { head: isXCross(a) ? "XCross" : "Done", why: `${startedText(a)}.`, passed: null };
     if (!measured) return { head: "Done", why: `${count(a.moveCount)}.`, passed: null };

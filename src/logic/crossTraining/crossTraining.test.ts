@@ -107,6 +107,7 @@ describe("pass mark", () => {
   test("the verdict says what happened in one sentence", () => {
     const stop = { moves: at("R U F", [0, 200, 1050]), longestPauseMs: 850 };
     expect(verdict(attempt({ overhead: 1, passed: true }), DEFAULT_PASS_MARK)).toEqual({ head: "Passed", why: "No pause, 1 move longer than needed.", passed: true });
+    expect(verdict(attempt({ trainMode: "free", passed: undefined, isDNF: true, moveCount: 3 }), DEFAULT_PASS_MARK)).toMatchObject({ head: "Not passed", passed: false });
     expect(verdict(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK).why).toBe("You paused 0.8 s before move 3.");
     expect(advice(attempt({ passed: false, ...stop }), DEFAULT_PASS_MARK)).toBe("Go through moves 3 and 4 in your head first.");
     expect(advice(attempt({ passed: false, ...stop, moveCount: 3 }), DEFAULT_PASS_MARK)).toBe("Go through move 3 in your head first.");

@@ -70,6 +70,8 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     const c = nowRef.current!;
     // the first go says how well it is known, those after it are the lesson
     if (run.tries !== 1) return;
+    // "Right" about the case before has no place over one that went wrong
+    if (run.phase !== "done") setSaid("");
     session.current = [...session.current, { ...c.item, ok: o.how === "right" }];
     saveCaseTry(c.item, c.task.frame, c.task.way, o, c.again);
     coachProgressChanged();

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PairRead } from "./read";
-import { factText, lessonHead, markText, resultText, taskText } from "./words";
+import { factText, lessonHead, markText, missedF2l, resultText, taskText } from "./words";
 
 test("the task in a cuber's words", () => {
   expect(taskText(["FR", "FL", "BR", "BL"])).toBe("Solve all four pairs.");
@@ -35,4 +35,12 @@ test("a way has as many turns as it is written with: M is one, turning the whole
   expect(lessonHead(m, 4)).toBe("Second pair: 16 turns. This does it in 7.");
   expect(factText([m], "f2l-moves")).toBe("This pair took 16 turns. There is a way in 7.");
   expect(lessonHead(pair({ used: 12, way: { caseId: null, written: "y R' U' R", tokens: ["B'", "U'", "B"] } }), 1)).toBe("This pair: 12 turns. This does it in 3.");
+});
+
+test("missed: over the block's mark or given up, and only in a block", () => {
+  const a = { timeMs: 9_000, moveCount: 30, isDNF: false };
+  expect(missedF2l(a, { mark: "moves", max: 33 })).toBe(false);
+  expect(missedF2l({ ...a, moveCount: 34 }, { mark: "moves", max: 33 })).toBe(true);
+  expect(missedF2l({ ...a, moveCount: 4, isDNF: true }, { mark: "moves", max: 33 })).toBe(true);
+  expect(missedF2l({ ...a, isDNF: true }, null)).toBe(false);
 });
