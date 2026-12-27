@@ -135,6 +135,17 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
 
+test("made easier at the last try of its round: the solves are open, not the crosses again", async () => {
+  // four rounds: after 4, 8, 12 and 15 crosses it is the solves' turn
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 15, need: 9 }, { ...solves, target: 8, need: 5, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  for (let i = 0; i < 7; i++) await tryCross(i === 3);
+  opened.length = 0;
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].changed).toMatchObject({ done: 8, harder: false });
+  expect(todaysPlan()!.session!.on).toBe("y");
+  expect(opened).toEqual([{ type: "act-open-tab", detail: "solve" }]);
+}, 120_000);
+
 const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
 const warm: StoredBlock = { ...solves, id: "w", skill: "solves:warm-up", title: "3 solves to warm up", why: "", target: 3, need: 0, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 3, passed: 3 };
 const withSolves = () => {
