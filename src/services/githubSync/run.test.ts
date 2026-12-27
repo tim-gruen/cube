@@ -82,6 +82,8 @@ class Computer {
   solves!: RecordStore<SolveRecord>;
   attempts!: RecordStore<TrainerAttempt>;
   extras: Record<string, unknown>[] = [];
+  /** No room in localStorage. */
+  full = false;
   constructor(
     readonly name: string,
     session = "s1"
@@ -126,6 +128,7 @@ class Computer {
         { device: { id: this.name.toLowerCase(), name: this.name }, settings: this.settings, app: "test", bring: over.bring ?? true },
         {
           sessions: async (list) => {
+            if (this.full) throw new DOMException("full", "QuotaExceededError");
             const r = mergeSessions(this.sessions(), list);
             this.settings.nact_sessions = JSON.stringify(r.sessions);
             return Object.fromEntries(r.map);
@@ -561,4 +564,189 @@ describe("in plain words", () => {
     const q = new URL(tokenPage("me/data")).searchParams;
     expect([q.get("target_name"), q.get("contents"), q.get("expires_in")]).toEqual(["me", "write", "366"]);
   });
+});
+
+/** What a review with distrust found (27 December 2026): each of these lost or hid a solve, or stopped the saving. */
+describe("attacks", () => {
+  it("solves the other computer cleared for itself stay saved, also after a backup was restored here", async () => {
+    const [mac, win] = await two();
+    const ids = Array.from({ length: 30 }, (_, i) => `w${String(i).padStart(2, "0")}`);
+    await win.add(...ids.map((id, i) => solve(id, T + i)));
+    for (const c of [win, mac]) await c.sync();
+    await win.at(() => win.solves.clear());
+    for (const c of [win, mac]) await c.sync();
+    expect(Object.keys(saved())).toHaveLength(30);
+    await mac.at(() => mac.db.importRecords({ solves: mac.solves.portable() }, "replace"));
+    for (const c of [mac, win, mac]) await c.sync();
+    expect(mac.ids()).toEqual(ids);
+    expect(Object.keys(saved()).sort()).toEqual(ids);
+  });
+
+  it("a small history cleared here is about this browser too", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("a"), solve("b", T + 1));
+    for (const c of [mac, win]) await c.sync();
+    await mac.at(() => mac.solves.clear());
+    for (const c of [mac, win, mac]) await c.sync();
+    expect([mac.ids(), win.ids(), Object.keys(saved())]).toEqual([[], ["a", "b"], ["a", "b"]]);
+  });
+
+  it("solves replaced before this computer was ever connected are not deleted on the other", async () => {
+    const [mac, win] = await two();
+    const all = Array.from({ length: 10 }, (_, i) => solve(`s${i}`, T + i));
+    for (const c of [mac, win]) await c.at(() => c.db.importRecords({ solves: all }, "merge"));
+    // what an older build noted when a backup with seven of them was restored: plain times, all the same
+    await mac.delete("s7", "s8", "s9");
+    for (const c of [mac, win, mac]) await c.sync();
+    expect(win.ids()).toHaveLength(10);
+    // from now on it goes across as always
+    await mac.delete("s0", "s1");
+    for (const c of [mac, win]) await c.sync();
+    expect(win.ids()).toHaveLength(8);
+  });
+
+  it("a solve brought back from a file stays, though the clock of the computer that deleted it is ahead", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("a"), solve("b", T + 1), solve("c", T + 2));
+    for (const c of [mac, win]) await c.sync();
+    const now = Date.now;
+    Date.now = () => now() + 3 * DAY;
+    try {
+      await mac.delete("a");
+    } finally {
+      Date.now = now;
+    }
+    for (const c of [mac, win]) await c.sync();
+    expect(win.ids()).toEqual(["b", "c"]);
+    await win.at(() => win.db.importRecords({ solves: [solve("a")] }, "merge"));
+    await mac.delete("b"); // its list changes, and is read again
+    for (const c of [mac, win, mac, win]) await c.sync();
+    expect([win.ids(), Object.keys(saved()).sort()]).toEqual([["a", "c"], ["a", "c"]]);
+  });
+
+  it("the history alone was lost, the notes are still there: the other computer's solves come again", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("m"));
+    await win.add(solve("w", T + 1));
+    for (const c of [mac, win, mac]) await c.sync();
+    mac.db.close();
+    await new Promise((ok) => (mac.idb.deleteDatabase("nact_records").onsuccess = ok));
+    await mac.start();
+    await mac.sync();
+    expect(mac.ids()).toEqual(["m", "w"]);
+  });
+
+  it("the browser's storage is full: nothing can be brought in, but what is here is saved", async () => {
+    const [mac, win] = await two();
+    await win.add(solve("w"));
+    await win.sync();
+    await mac.add(solve("m"));
+    mac.full = true;
+    const r = await mac.sync();
+    expect([r.notIn, r.sent]).toEqual([true, true]);
+    expect(saved()).toEqual({ m: 1, w: 1 });
+    mac.full = false;
+    await mac.sync();
+    expect(mac.ids()).toEqual(["m", "w"]);
+  });
+
+  it("a file of the other computer that lost lines: what is here of it is saved here", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("m1"), solve("m2", T + 1), solve("m3", T + DAY));
+    for (const c of [mac, win]) await c.sync();
+    const path = "devices/mac/solves/2026-11-02.jsonl";
+    await hub.put(path, hub.files().get(path)!.split("\n")[0].concat("\n"));
+    await hub.put("devices/mac/solves/2026-11-03.jsonl", null);
+    await win.sync();
+    expect([win.ids(), saved()]).toEqual([["m1", "m2", "m3"], { m1: 1, m2: 1, m3: 1 }]);
+  });
+
+  it("this computer's own state.json, damaged by hand: written again, though nothing is new", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("m"));
+    await mac.sync();
+    await hub.put("devices/mac/state.json", "{ oops");
+    await mac.sync();
+    await win.sync();
+    expect(win.ids()).toEqual(["m"]);
+  });
+
+  it("an old page of this computer never writes over what a newer one has saved", async () => {
+    const mac = await new Computer("Mac").start();
+    await mac.add(solve("m"));
+    await mac.sync();
+    const path = "devices/mac/state.json";
+    const newer = hub.files().get(path)!.replace(`"v": ${FORMAT}`, `"v": ${FORMAT + 1}`);
+    await hub.put(path, newer);
+    await mac.add(solve("n", T + 1));
+    await expect(mac.sync()).rejects.toThrow("old");
+    expect(hub.files().get(path)).toBe(newer);
+  });
+
+  it("made public while it waited: nothing more is sent", async () => {
+    const mac = await new Computer("Mac").start();
+    await mac.add(solve("m"));
+    await mac.sync();
+    await mac.add(solve("n", T + 1));
+    hub.before = (r) => {
+      if (r.path.startsWith("/git/ref/")) hub.private = false;
+      return undefined;
+    };
+    await expect(mac.sync()).rejects.toThrow("public");
+    expect(saved()).toEqual({ m: 1 });
+  });
+
+  it("lines that look like solves and are none do not come in", async () => {
+    const [mac, win] = await two();
+    await mac.add(solve("m"));
+    await mac.sync();
+    const good = hub.files().get("devices/mac/solves/2026-11-02.jsonl")!.trim();
+    const bad = [{ id: "" }, { id: "x1", timeMs: -5 }, { id: "x2", timeMs: null }, { id: "x3", moves: [{ move: "R" }] }, { id: "x4", scramble: 7 }, { id: "x5", endedAt: "yesterday" }, { id: "x6", sessionId: 3 }, { id: "x7", cfop: "none" }, { id: "x8", moves: [{ move: "hello", relativeMs: 4 }] }];
+    await hub.put("devices/mac/solves/2026-11-02.jsonl", [good, ...bad.map((b) => JSON.stringify({ ...JSON.parse(good), ...b }))].join("\n"));
+    await win.sync();
+    expect(win.ids()).toEqual(["m"]);
+  });
+
+  it("two real-looking histories, every step at random, broken off again and again: nothing is lost, doubled or changed", async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let x = seed * 7919;
+      const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const pick = <A,>(l: readonly A[]) => l[Math.floor(rnd() * l.length)];
+      hub = new FakeGitHub();
+      const [mac, win] = await two();
+      const real = new Map<string, string>();
+      const gone = new Set<string>();
+      let n = 0;
+      const text = (s: SolveRecord) => JSON.stringify([s.id, s.timeMs, s.endedAt, s.scramble, s.moves]);
+      for (let step = 0; step < 40; step++) {
+        const c = pick([mac, win]);
+        const what = rnd();
+        if (what < 0.4) {
+          const list = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => solve(`${seed}-${n++}`, T + Math.floor(rnd() * 6) * DAY + n, { timeMs: 9000 + n, sessionId: c === mac ? "s1" : "w1" }));
+          await c.add(...list);
+          for (const s of list) real.set(s.id, text(c.solves.get(s.id)!));
+        } else if (what < 0.5 && c.ids().length) {
+          const id = pick(c.ids());
+          await Bun.sleep(1);
+          await c.delete(id);
+          gone.add(id);
+        } else if (what < 0.55 && c.ids().length) await c.at(() => c.solves.patch([{ id: pick(c.ids()), set: { excluded: true } }]));
+        else if (what < 0.6) await c.start();
+        else {
+          const [at, when] = [1 + Math.floor(rnd() * 14), pick(["before", "after"] as const)];
+          let k = 0;
+          if (rnd() < 0.6) hub[when] = () => (++k === at ? dead() : undefined);
+          if (rnd() < 0.2) await Promise.allSettled([mac.sync(), win.sync()]);
+          else await c.sync({ bring: rnd() < 0.8 }).catch(() => undefined);
+          hub.before = hub.after = () => undefined;
+        }
+      }
+      for (const c of [mac, win, mac, win, mac]) await c.sync();
+      const want = [...real.keys()].filter((id) => !gone.has(id)).sort();
+      expect(mac.ids()).toEqual(want);
+      expect(win.ids()).toEqual(want);
+      for (const c of [mac, win]) for (const s of c.solves.all()) expect(text(s)).toBe(real.get(s.id)!);
+      expect(Object.keys(saved()).sort()).toEqual(want);
+    }
+  }, 120_000);
 });

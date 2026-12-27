@@ -5,9 +5,9 @@
  */
 
 import { isAttemptRecord, isSolveRecord } from "../../logic/backupMerge";
-import type { Deletion } from "../../logic/githubSync/files";
+import { type Deletion, dayFile, isSound } from "../../logic/githubSync/files";
 import { ATTEMPT_KIND, SOLVE_KIND } from "../dbKinds";
-import { DB_NAME, DB_VERSION, DELETED, type Gone, NAMES, type Raw, type RecordName, type Row, tombstone } from "../dbRecords";
+import { DB_NAME, DB_VERSION, DELETED, type Gone, META, NAMES, type Raw, type RecordName, type Row, tombstone } from "../dbRecords";
 
 const KIND = { solves: SOLVE_KIND, attempts: ATTEMPT_KIND };
 const VALID = { solves: isSolveRecord, attempts: isAttemptRecord };
@@ -16,6 +16,7 @@ const TRACKS = "tracks";
 const OWN_DB = "nact_github_sync";
 const OWN = "kv";
 const FIRST_DATE = 1e12;
+const HISTORY = "github_history";
 
 const request = <R>(r: IDBRequest<R>): Promise<R> =>
   new Promise((resolve, reject) => {
@@ -78,6 +79,17 @@ export class SyncStore {
 
   // ─── the records ───
 
+  /** A name for this very database: another one than last time means the browser lost the history, and what was read into it is not there. */
+  async history(): Promise<string> {
+    const tx = this.records.transaction(META, "readwrite");
+    const done = over(tx);
+    const meta = tx.objectStore(META);
+    let name = await request(meta.get(HISTORY) as IDBRequest<string | undefined>);
+    if (!name) meta.put((name = crypto.randomUUID()), HISTORY);
+    await done;
+    return name;
+  }
+
   /** All of it, as of one moment. */
   async all(): Promise<{ rows: Record<RecordName, Row[]>; deletions: Deletion[] }> {
     const tx = this.records.transaction([...NAMES, DELETED]);
@@ -101,7 +113,7 @@ export class SyncStore {
     const tx = this.records.transaction([store, DELETED]);
     const [here, gone] = await Promise.all([request(tx.objectStore(store).getAllKeys()), request(tx.objectStore(DELETED).getAllKeys())]);
     const [has, was] = [new Set<unknown>(here), new Set<unknown>(gone)];
-    return (raws.filter(VALID[store]) as Raw[]).filter((r) => !has.has(r.id) && !was.has(tombstone(store, r.id as string)));
+    return (raws.filter((r) => VALID[store](r) && isSound(r as Raw, store)) as Raw[]).filter((r) => !has.has(r.id) && !was.has(tombstone(store, r.id as string)));
   }
 
   /** Adds what is neither here nor deleted here. `from`: the computer it is from; null: this one. Returns the ids added. */
@@ -184,6 +196,37 @@ export class SyncStore {
     }
     await done;
     return out;
+  }
+
+  /** Deletions of this computer that its browser has lost: noted again, but nothing that is here goes. */
+  async addDeletions(list: readonly Deletion[]): Promise<void> {
+    const tx = this.records.transaction([...NAMES, DELETED], "readwrite");
+    const done = over(tx);
+    const d = tx.objectStore(DELETED);
+    for (const { store, id, at, here } of list) {
+      const key = tombstone(store, id);
+      const [row, gone] = await Promise.all([request(tx.objectStore(store).getKey(id)), request(d.getKey(key))]);
+      if (row === undefined && gone === undefined) d.put({ at, ...(here && { here }) } satisfies Gone, key);
+    }
+    await done;
+  }
+
+  /** `days`: what a computer's folder now holds of some days (dayFile). What came from there and is there no more, this computer keeps from now on. */
+  async keepMissing(store: RecordName, from: string, days: ReadonlyMap<string, ReadonlySet<string>>): Promise<void> {
+    const tx = this.records.transaction(store, "readwrite");
+    const done = over(tx);
+    const s = tx.objectStore(store);
+    for (const row of await request(s.getAll() as IDBRequest<Row[]>)) {
+      if (row.from !== from || row.mine) continue;
+      let there: ReadonlySet<string> | undefined;
+      try {
+        there = days.get(dayFile((JSON.parse(row.json) as Raw).endedAt));
+      } catch {
+        continue; // it can't be shown here either
+      }
+      if (there && !there.has(row.id)) s.put({ ...row, mine: true } satisfies Row);
+    }
+    await done;
   }
 
   // ─── how the cube was held ───

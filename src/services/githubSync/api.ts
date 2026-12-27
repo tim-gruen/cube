@@ -21,6 +21,8 @@ export type Trouble =
   | "busy"
   /** Someone else saved in the same moment, again and again. */
   | "conflict"
+  /** A newer version of the site has saved for this computer: this page must not write over it. */
+  | "old"
   | "other";
 
 export class SyncError extends Error {
