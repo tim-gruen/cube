@@ -36,7 +36,7 @@ Automatic against human teaching, in simulated operations: a tutor program beat 
 
 ## 2. Twelve recommendations, ranked
 
-Ordered by expected gain for *this* user (waiting in F2L is the largest loss, 01), then evidence, then effort. All pass marks are [P].
+Ordered by expected gain for *this* user (waiting in F2L is the largest loss, by this user's own times, 01), then evidence, then effort. That pauses should come before turning is our guess: in S3 both are about half of the way from 15 to 12 s. All pass marks are [P].
 
 ### 1. Add the missing rungs before the beat drill
 
@@ -230,7 +230,7 @@ Little, and none of it about training or gaze.
 - 79 beginners taught a 7-step method: reasoning ability went with solving skill (r = 0.56 to 0.59), working memory and the personality measures did not predict it (T46) [B]. It says nothing about a 15 s solver.
 - Brain waves of 13 cubers (T47) [B]: too small, and no advice for training follows.
 - Survey, 48 cubers: better spatial imagination went slightly with faster solving, but the link was no longer significant when 6 excluded outliers were put back (T48) [B, very weak].
-- S3 and S5 in 01 remain the most useful data on solves.
+- S3 and S5 in 01 remain the most useful data on solves. S3 compares people; it followed nobody, and it does not rank pauses above turning or regrips (01, section 1.2).
 
 So never tell the user that talent, memory or a "brain exercise" is what holds them back.
 
