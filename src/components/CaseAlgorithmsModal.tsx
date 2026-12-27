@@ -154,8 +154,8 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
             ) : (
               <div className="flex flex-col gap-1">
                 {rows.map((r) => (
-                  <div key={r.variant.id} className="flex items-center gap-3 px-2.5 py-2 rounded-lg bg-white/[0.03]">
-                    <div className="flex-1 min-w-0">
+                  <div key={r.variant.id} className="flex flex-wrap items-center gap-3 px-2.5 py-2 rounded-lg bg-white/[0.03] sm:flex-nowrap">
+                    <div className="min-w-0 flex-1 basis-full sm:basis-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs text-gray-300 truncate">{r.variant.name}</span>
                         {r.variant.isDefault && <span className="text-[9px] uppercase tracking-wider text-gray-500">default</span>}
