@@ -170,7 +170,7 @@ test("no solve is looked at while a clock runs", async () => {
 }, 120_000);
 
 test("a block finished in another tab is that tab's to go on from", async () => {
-  store([{ ...cross, startedAt: Date.now() - 1000, done: 19, passed: 19, target: 20 }, solves], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 19, passed: 19 }, { ...solves, spec: { type: "solves", mark: "time", maxMs: 12_000 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
   // what the other tab stored, and how this one hears of it
   const text = JSON.parse(localStorage.getItem(COACH_KEY)!);
   Object.assign(text.plans[0].blocks[0], { done: 20, passed: 20, lastAt: Date.now() });
