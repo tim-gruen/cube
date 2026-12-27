@@ -141,7 +141,7 @@ On 128 days the Solve page named a pattern. On 93 of them the plan was about som
 
 ## Second round: diagnosis
 
-`bun scripts/coach-check.ts names | calm | plans [plain | other]` asks everything in this part. Each is one command: `plans` took 3 to 6 minutes, `names` 5 to 8, `calm` under 2.
+`bun scripts/coach-check.ts names | calm | plans [plain | other]` asks everything in this part. Each is one command: `plans` took 4 to 7 minutes, `names` 7 to 9, `calm` 2.
 
 ### Two solvers
 
@@ -160,7 +160,7 @@ After its first run no number was changed, but a bug in the logic that it showed
 
 ### Is it given its right name?
 
-One weakness on an otherwise ordinary solver of 12, 15 or 18 s, 6 solvers a line, 300 solves. The table counts how often what the coach says first is the right name, before → **after**. Before is `coach` at `abccc27`, after is this branch with `coach` merged (`d7d9335`). "Turns taken back" counts as "mistakes" or "turns for nothing".
+One weakness on an otherwise ordinary solver of 12, 15 or 18 s, 6 solvers a line, 300 solves. The table counts how often what the coach says first is the right name, before → **after**. Before is `coach` at `abccc27`, after is `9371a8a`, with the session of the day in it. "Turns taken back" counts as "mistakes" or "turns for nothing".
 
 **plain**
 
@@ -178,10 +178,10 @@ One weakness on an otherwise ordinary solver of 12, 15 or 18 s, 6 solvers a line
 | late OLL | 1 → **0** | 4 → **6** | 5 → **6** | cross 1 → – | 50 → 50 |
 | late PLL | 0 → **0** | 4 → **6** | 5 → **6** | cross 1 → – | 50 → 50 |
 | late OLL and PLL | 0 → **0** | 1 → **3** | 4 → **6** | cross 1, turns for nothing 1 → – | 75 → 50 |
-| six slow PLLs | 1 → **2** | 4 → **6** | 6 → **6** | – → – | 75 → 75 |
+| six slow PLLs | 1 → **0** | 4 → **5** | 6 → **6** | – → – | 75 → 100 |
 | last U turn | 0 → **0** | 3 → **6** | 6 → **6** | – → – | 50 → 50 |
 | turns taken back | 6 → **1** | 6 → **6** | 6 → **6** | – → – | 50 → 50 |
-| All, of 90 | 24 → **16** | 38 → **55** | 55 → **88** | | |
+| All, of 90 | 24 → **14** | 38 → **54** | 55 → **88** | | |
 
 **other**
 
@@ -199,10 +199,10 @@ One weakness on an otherwise ordinary solver of 12, 15 or 18 s, 6 solvers a line
 | late OLL | 1 → **1** | 4 → **5** | 1 → **6** | nothing 5 → – | 75 → 75 |
 | late PLL | 0 → **1** | 1 → **3** | 1 → **6** | nothing 5 → – | 300 → 75 |
 | late OLL and PLL | 0 → **0** | 1 → **5** | 3 → **6** | nothing 3 → – | 150 → 50 |
-| six slow PLLs | 2 → **3** | 4 → **4** | 6 → **6** | – → – | 75 → 75 |
+| six slow PLLs | 2 → **1** | 4 → **3** | 6 → **6** | – → – | 75 → 100 |
 | last U turn | 0 → **0** | 0 → **5** | 6 → **6** | – → – | 75 → 50 |
 | turns taken back | 2 → **0** | 6 → **0** | 6 → **6** | – → – | 50 → 50 |
-| All, of 90 | 19 → **15** | 40 → **41** | 60 → **76** | | |
+| All, of 90 | 19 → **13** | 40 → **40** | 60 → **76** | | |
 
 What the solver should practise, for stops inside pairs of 1.2 s (early, late, five cases): the right exercise came for 0 of 18 before and 18 of 18 now with `plain`, 3 and 14 of 18 with `other`.
 
@@ -260,30 +260,30 @@ A place is named only when it is beyond chance (1 in 100) and makes up half of t
 
 ### One ranking for the plan and the Solve page
 
-`logic/coach/plan` `subjectsOf` ranks. `services/coachPlan` `rankInput(rows, level)` collects what it goes by, for both. The Solve page asks `services/coachSubject`:
+`logic/coach/plan` `subjectsOf` ranks, once a day, for the plan. `services/planAhead` makes that plan when the site opens. The Solve page asks `services/coachSubject` and has no opinion of its own:
 
-- `subjectNow()`: what today's plan is about (`focusOf(plan)`). Without a plan, what one would begin with. "nothing": nothing stands out. Null: not known yet.
-- `openSubject()`, `onSubject(fn)`, `refreshSubject()`, `pauseSubject(on)`: read while the page is open, never during a solve.
+- `subjectNow()`: what today's plan is about. "nothing": the plan is solves alone. Null: no plan yet, or too few solves.
+- `onSubject(fn)`: told when the plan changes.
 
 The page's own patterns may only speak about that subject. About others it says only that something has become better.
 
 ### Does following it pay, again
 
-24 learners, 56 days of 30 minutes, seconds won on the mean solve, with everything in `coach` at `eecae70` merged.
+24 learners, 56 days of 30 minutes, seconds won on the mean solve, with everything in `coach` at `75002b2` merged: the session, lookahead, cross and last layer.
 
 | Plan | plain | other |
 |---|---|---|
 | Only timed solves | 1.59 | 1.84 |
 | Always the largest stage gap | 1.68 | 2.42 |
 | A drill drawn at random each day | 2.10 | 2.62 |
-| **The coach** | **2.03** | **2.81** |
+| **The coach** | **2.04** | **2.80** |
 | Oracle | 2.95 | 3.64 |
-| The coach beat the random drill in | 11 of 24 | 16 of 24 |
+| The coach beat the random drill in | 11 of 24 | 18 of 24 |
 
 **The better diagnosis does not show here.** With `plain` the coach won 2.02 s before this round. In this simulation it is as good as a random drill with one solver and a little better with the other. In the first round it was 0.30 s better, with other seeds and an older coach. Two reasons we can see:
 
 - These learners are uneven everywhere. There is no one weakness to find, so variety is worth much.
-- The coach spends 22 to 28 % of its days on one PLL, the oracle 0 to 1 %. `subjectsOf` credits a drill for one case with what the three dearest cases cost. Crediting it with its own case alone gave 2.08 instead of 2.03 s with `plain`, which is too little to be sure. Not changed.
+- The coach spends 22 to 27 % of its days on one PLL, the oracle 0 to 1 %. `subjectsOf` credits a drill for one case with what the three dearest cases cost. Crediting it with its own case alone gave 2.08 instead of 2.03 s with `plain` before the last merge, which is too little to be sure. Not changed.
 
 ## What this cannot tell
 
