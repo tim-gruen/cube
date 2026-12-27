@@ -14,6 +14,7 @@ import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
+import { RotationQuestion } from "../components/coach/RotationQuestion";
 import { Today } from "../components/coach/Today";
 import { GoodSolve, LookTogether } from "../components/example/Look";
 import { Turning, isTurning } from "../components/turning/Turning";
@@ -128,6 +129,7 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
+          <RotationQuestion />
           {c.usable >= MIN_SOLVES && <CheckupLine />}
           {c.week && <Week week={c.week} practised={c.practised} said={better} />}
           {/* none of it is needed to decide what to do next */}

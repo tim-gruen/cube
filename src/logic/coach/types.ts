@@ -260,6 +260,8 @@ export interface PracticeBlock {
   /** The step trainer it is practised in, if it is one. */
   trainer?: TrainerType;
   title: string;
+  /** What the coach calls the exercise (logic/coach/exercises). */
+  name: string;
   why: string;
   /** What is counted, and the pass mark in words. */
   goal: string;

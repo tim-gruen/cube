@@ -28,6 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { practised } from "../logic/coach/review";
 import { drillOf, stepNow } from "../logic/coach/session";
+import { blockName } from "../logic/coach/exercises";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { heldLimit, heldSays } from "./checkup";
@@ -486,7 +487,7 @@ export function blockStep(id: string): Step | null {
 const trainerOf = ({ spec }: StoredBlock): PracticeBlock["trainer"] =>
   spec.type === "f2l-cases" ? "f2l" : spec.type === "recog" || spec.type === "ll-flow" || spec.type === "solves" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" ? undefined : spec.type;
 
-const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
+const asPractice = (b: StoredBlock): PracticeBlock => ({ id: b.id, trainer: trainerOf(b), title: b.title, name: blockName(b), why: b.why, goal: b.goal, target: b.target, done: b.done, passed: b.passed, note: b.changed && b.changed.done === b.done ? b.changed.said : undefined, open: () => void startBlock(b.id) });
 
 /** The block to go on with: started last, not done. Null: none. */
 export function currentBlock(): PracticeBlock | null {

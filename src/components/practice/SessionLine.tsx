@@ -96,7 +96,7 @@ export function GoOnLine({ trainer, block: id }: { trainer?: TrainerType; block?
   return (
     <div className="mt-3 flex min-h-10 flex-wrap items-center gap-x-3 text-[15px] text-gray-400" data-testid="go-on">
       <p className="tabular-nums">
-        Today's plan: {block.title}, {block.done} of {block.target}.
+        Today's plan: {block.name}, {block.done} of {block.target}.
       </p>
       <button className={QUIET} onClick={block.open}>
         Go on with it

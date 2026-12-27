@@ -11,13 +11,18 @@ import { useSmartCubeConnection } from "./useSmartCube";
 const KEY = "nact_rotations";
 const EVENT = "nact-rotations";
 
-const readApp = () => {
+/** null: never chosen. */
+const readApp = (): boolean | null => {
   try {
-    return localStorage.getItem(KEY) === "true";
+    const kept = localStorage.getItem(KEY);
+    return kept === null ? null : kept === "true";
   } catch {
     return false;
   }
 };
+
+/** Nobody has chosen, neither for the app nor for this cube, and this cube could count: the coach asks. */
+export const mayAsk = (app: boolean | null, cube: boolean | null, gyroscope: boolean) => app === null && cube === null && gyroscope;
 
 export interface RotationCounting {
   /** Count them now: on (the connected cube's setting, else the app's) and the cube has a gyroscope. */
@@ -26,13 +31,16 @@ export interface RotationCounting {
   on: boolean;
   appOn: boolean;
   setAppOn: (on: boolean) => void;
+  /** Not chosen yet, and the connected cube could count them. */
+  ask: boolean;
 }
 
 export function useRotationCounting(): RotationCounting {
   const conn = useSmartCubeConnection();
   const cubeId = conn?.cubeId ?? null;
   const session = conn?.session ?? null;
-  const [appOn, setApp] = useState(readApp);
+  const [chosen, setApp] = useState(readApp);
+  const appOn = chosen ?? false;
   const [cubesVersion, setCubesVersion] = useState(0);
   useEffect(() => {
     const sync = () => setApp(readApp());
@@ -57,5 +65,6 @@ export function useRotationCounting(): RotationCounting {
     window.dispatchEvent(new Event(EVENT));
   }, []);
   const on = cubeOn ?? appOn;
-  return { active: on && !!session?.info.capabilities.gyroscope, on, appOn, setAppOn };
+  const gyroscope = !!session?.info.capabilities.gyroscope;
+  return { active: on && gyroscope, on, appOn, setAppOn, ask: mayAsk(chosen, cubeOn, gyroscope) };
 }
