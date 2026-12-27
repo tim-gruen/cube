@@ -1,6 +1,6 @@
 /**
- * One try of the lookahead drill, judged: an F2L from a solved cross, turned
- * to a beat. Three things must hold, and none can be bought with another:
+ * One try of the lookahead drill to the beat, judged: an F2L from a solved
+ * cross (the steps without a beat: free.ts). Three things must hold, and none can be bought with another:
  *
  *   - no stop between two pairs: no gap there of more than STOP_BEATS beats.
  *     The beat, not the try's own speed, is the measure, so turning slowly
@@ -27,9 +27,9 @@
  * Pure. Times are the cube's own clock (record.moves' relativeMs).
  */
 
-import { CORNER_FACELETS, EDGE_FACELETS, FACES, type Face, type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
+import { CORNER_FACELETS, EDGE_FACELETS, FACES, type Face, type Frame, type State, applyMoves, view } from "@wodzik/cubecore/core";
 import { heldSlot } from "../f2lPatterns/held";
-import { type Lost, readF2l } from "../f2lPatterns/read";
+import { type Lost, type ReadF2l, piecesOf, readF2l } from "../f2lPatterns/read";
 import { beatMs } from "./pace";
 import { type PairSlot, type Span, gapAfter, gapBefore, isStop, rotatedIn, searching } from "./turns";
 
@@ -56,9 +56,19 @@ export interface TryInput {
   known?: ReadonlySet<string>;
 }
 
+/** The slot a piece was in, by its colours and as the cube was held (null: not known). */
+export interface InSlot {
+  slot: PairSlot;
+  held: PairSlot | null;
+}
 export interface PairGap {
   /** The pair it came before: 2, 3 or 4 (in the order they went in). */
   pair: number;
+  /** By its colours. */
+  slot: PairSlot;
+  /** Where its pieces were when the gap began; null: on top. */
+  corner: InSlot | null;
+  edge: InSlot | null;
   /** Where the gap begins. */
   fromMs: number;
   /** Beyond the one beat the next turn has, without turning the whole cube. */
@@ -82,11 +92,15 @@ export interface LostMoment extends Omit<Lost, "pair" | "from" | "to"> {
   toMs: number;
 }
 export interface Verdict {
+  /** The cross colour down: what slots by their colours are named with. */
+  frame: Frame;
   passed: boolean;
   /** What it failed on. */
-  why: "stop" | "lost" | "slow" | "turns" | null;
+  why: "asked" | "stop" | "lost" | "inside" | "slow" | "turns" | null;
+  /** Without `looks`. */
   timeMs: number;
-  limitMs: number;
+  /** Null: this step has no clock. */
+  limitMs: number | null;
   turns: number;
   /** What good solutions of the same four pairs take; null: not known for all of them. */
   needed: number | null;
@@ -97,8 +111,12 @@ export interface Verdict {
   worst: PairGap | null;
   /** For drawing: each pair from its first to its last turn. */
   pairs: { slots: PairSlot[]; fromMs: number; toMs: number }[];
-  /** Missed beats inside the pairs, for drawing: they cost time, but do not fail it. */
-  inside: { fromMs: number; waitMs: number }[];
+  /** Stops inside the pairs. To the beat they cost time, but do not fail it. `before`: only the top had been turned. */
+  inside: { fromMs: number; waitMs: number; pair: number; before: boolean }[];
+  /** Pauses between pairs that are free in this step. */
+  looks: { fromMs: number; toMs: number }[];
+  /** The pairs help was asked for, and the slots by their colours. */
+  asked: { pair: number; slot: PairSlot | null }[];
 }
 
 const CORNER: Record<PairSlot, number> = { FR: 4, FL: 5, BL: 6, BR: 7 };
@@ -113,14 +131,54 @@ export function hiddenPieces(state: State, slot: PairSlot, frame: Frame, grip: F
   return corner && edge ? "both" : corner ? "corner" : edge ? "edge" : null;
 }
 
-export function judge(input: TryInput): Verdict {
+/** How the cube was held after so many moves, where a pair's pieces were, and which of them that hid. */
+export function gripsOf(input: Pick<TryInput, "start" | "frame" | "moves" | "gripAt">) {
+  const at = (moves: number) => input.gripAt?.(moves) ?? null;
+  return {
+    at,
+    pieces: (moves: number, slot: PairSlot): Pick<PairGap, "slot" | "corner" | "edge" | "hidden"> => {
+      const held = at(moves);
+      const state = applyMoves(input.start, input.moves.slice(0, moves).map((m) => m.move).join(" "));
+      const where = piecesOf(view(state, input.frame), slot);
+      const named = (s: PairSlot | null) => s && { slot: s, held: held && heldSlot(s, input.frame, held) };
+      return { slot, corner: named(where.corner), edge: named(where.edge), hidden: held && hiddenPieces(state, slot, input.frame, held) };
+    },
+  };
+}
+
+/** `number`: of each unit's first pair. */
+export function momentsOf({ turns, pairs, lost }: ReadF2l, number: readonly number[], frame: Frame, grip: (moves: number) => Frame | null, t0: number): LostMoment[] {
+  return lost.map(({ pair: k, from, to, ...l }): LostMoment => {
+    const held = grip(turns[from].last);
+    const side = turns.findIndex((t, i) => i >= pairs[k].first && t.move[0] !== frame.face.U);
+    return {
+      ...l,
+      pair: number[k],
+      held: held && heldSlot(l.slot, frame, held),
+      beganHeld: held && l.began ? heldSlot(l.began, frame, held) : null,
+      before: to < side,
+      fromMs: (from > 0 ? turns[from - 1].to : t0) - t0,
+      toMs: turns[to].to - t0,
+    };
+  });
+}
+
+/** The pairs that were next when help was asked for. */
+export const askedPairs = ({ turns, pairs }: ReadF2l, number: readonly number[], askedAt: readonly number[] = []): Verdict["asked"] =>
+  askedAt.map((n) => {
+    const k = pairs.findIndex((u) => turns[u.last].last >= n);
+    return { pair: number[k] ?? 4, slot: pairs[k]?.slots[0] ?? null };
+  });
+
+export function judge(input: TryInput & { askedAt?: readonly number[] }): Verdict {
   const beat = beatMs(input.pace);
-  const { turns, pairs: units, lost } = readF2l({ start: input.start, frame: input.frame, moves: input.moves, beat, known: input.known });
+  const read = readF2l({ start: input.start, frame: input.frame, moves: input.moves, beat, known: input.known });
+  const { turns, pairs: units } = read;
   const t0 = turns[0]?.from ?? 0;
   const timeMs = (turns.at(-1)?.to ?? 0) - t0;
   const rotations = input.rotations ?? [];
   const top = input.frame.face.U;
-  const grip = (moves: number) => input.gripAt?.(moves) ?? null;
+  const grips = gripsOf(input);
 
   const between = new Set<number>();
   const gaps: PairGap[] = [];
@@ -133,9 +191,7 @@ export function judge(input: TryInput): Verdict {
       for (const i of searching(turns, u, top)) between.add(i);
       const g = gapBefore(turns, u, top, beat, rotations);
       const moves = turns[g.at].last + 1;
-      const held = grip(moves);
-      const state = applyMoves(input.start, input.moves.slice(0, moves).map((m) => m.move).join(" "));
-      gaps.push({ pair, fromMs: turns[g.at].to - t0, waitMs: g.waitMs, rotationMs: g.rotationMs, stop: isStop(g.waitMs, beat), hidden: held ? hiddenPieces(state, u.slots[0], input.frame, held) : null });
+      gaps.push({ pair, fromMs: turns[g.at].to - t0, waitMs: g.waitMs, rotationMs: g.rotationMs, stop: isStop(g.waitMs, beat), ...grips.pieces(moves, u.slots[0]) });
     }
     pair += u.slots.length;
   });
@@ -143,29 +199,19 @@ export function judge(input: TryInput): Verdict {
   const inside: Verdict["inside"] = [];
   for (let i = 0; i + 1 < turns.length; i++) {
     const { waitMs } = gapAfter(turns, i, beat, rotations);
-    if (!between.has(i) && isStop(waitMs, beat)) inside.push({ fromMs: turns[i].to - t0, waitMs });
+    if (!between.has(i) && isStop(waitMs, beat)) inside.push({ fromMs: turns[i].to - t0, waitMs, pair: number[Math.max(0, units.findIndex((u) => i <= u.last))], before: false });
   }
 
-  const moments = lost.map(({ pair: k, from, to, ...l }): LostMoment => {
-    const held = grip(turns[from].last);
-    const side = turns.findIndex((t, i) => i >= units[k].first && t.move[0] !== top);
-    return {
-      ...l,
-      pair: number[k],
-      held: held && heldSlot(l.slot, input.frame, held),
-      beganHeld: held && l.began ? heldSlot(l.began, input.frame, held) : null,
-      before: to < side,
-      fromMs: (from > 0 ? turns[from - 1].to : t0) - t0,
-      toMs: turns[to].to - t0,
-    };
-  });
+  const moments = momentsOf(read, number, input.frame, grips.at, t0);
+  const asked = askedPairs(read, number, input.askedAt);
 
   const spare = rotatedIn(rotations, t0, t0 + timeMs);
   const allowed = (n: number) => n * beat * SLACK + spare;
   const limitMs = allowed(Math.min(turns.length, input.usualTurns + EXTRA_TURNS));
   const worst = gaps.reduce<PairGap | null>((a, g) => (!a || g.waitMs > a.waitMs ? g : a), null);
-  const why = gaps.some((g) => g.stop) ? "stop" : moments.length ? "lost" : timeMs <= limitMs ? null : timeMs <= allowed(turns.length) ? "turns" : "slow";
+  const why = asked.length ? "asked" : gaps.some((g) => g.stop) ? "stop" : moments.length ? "lost" : timeMs <= limitMs ? null : timeMs <= allowed(turns.length) ? "turns" : "slow";
   return {
+    frame: input.frame,
     passed: why === null,
     why,
     timeMs,
@@ -177,5 +223,7 @@ export function judge(input: TryInput): Verdict {
     worst,
     pairs: units.map((u) => ({ slots: u.slots, fromMs: turns[u.first].from - t0, toMs: turns[u.last].to - t0 })),
     inside,
+    looks: [],
+    asked,
   };
 }

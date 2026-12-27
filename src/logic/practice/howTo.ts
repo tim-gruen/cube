@@ -45,6 +45,8 @@ export const PRACTICE_IDS = [
   "first-edge",
   "first-pair",
   // F2L
+  "find-first",
+  "two-in-one",
   "f2l-pauses",
   "second-pair",
   "late-pair",
@@ -59,6 +61,7 @@ export const PRACTICE_IDS = [
   "f2l-moves",
   "f2l-speed",
   "pair-stop",
+  "pair-choice",
   // one case or algorithm
   "case-slow",
   "case-long",
@@ -274,16 +277,36 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The wait between the cross and the first pair gets shorter.",
     basis: "source",
   }),
+  "find-first": () => ({
+    kind: "drill",
+    how: [
+      "Find a pair and decide how it goes in. Do not turn yet.",
+      "Now find the corner and the edge of another pair.",
+      "Turn the first pair with your eyes only on those two pieces.",
+    ],
+    cue: "Find the next pair before the first turn of this one.",
+    exercise: { skill: "lookahead" },
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
+    basis: "source",
+  }),
+  "two-in-one": () => ({
+    kind: "drill",
+    how: ["Look as long as you need, until you know how two pairs go in.", "Turn both without a stop, as slowly as you like.", "It works? Do it with closed eyes."],
+    cue: "Know how two pairs go in, then turn both without a stop.",
+    exercise: { skill: "lookahead" },
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
+    basis: "source",
+  }),
   "f2l-pauses": () => ({
     kind: "drill",
     how: [
-      "Turn slower than you could, one turn a beat.",
-      LET_GO,
-      "Look for the next corner, then for its edge. You do not see them? Stop until you do.",
+      "Turn slower than you could, one turn a beat. Hold the cube steady.",
+      "In the last three turns of a pair, look at the top and into the open slots. Look for the next corner, then for its edge.",
+      "You do not see them? Stop until you do. The beat comes down by itself.",
     ],
     cue: "Once a pair is joined on top, stop watching it and look for the next corner.",
     exercise: { skill: "lookahead" },
-    check: "The pauses in your F2L add up to less.",
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
     basis: "source",
   }),
   "second-pair": () => ({
@@ -449,6 +472,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
     check: "The stops inside your pairs get shorter.",
+    basis: "thumb",
+  }),
+  "pair-choice": () => ({
+    kind: "drill",
+    how: [
+      "Before the first turn of a pair, look over the top once: is there a corner with its edge on top as well? That pair is next.",
+      "More than one? Take the one that is already joined, then one at the back.",
+      "None? Take the pair whose insert brings up a piece stuck in its slot.",
+    ],
+    cue: "Is there a pair with both pieces on top? Take it before one with a piece in a slot.",
+    exercise: { skill: "lookahead" },
+    check: "You pass over an easier pair less often.",
     basis: "thumb",
   }),
   "case-slow": (r) => ({
@@ -679,6 +714,35 @@ export const NOW = {
   halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
+
+/**
+ * After a missed try of the lookahead drill: what keeps happening, then what
+ * to do in the next one. The first half only where it does keep happening
+ * (logic/lookahead/next), else the second stands alone (`instruction`).
+ */
+export const NEXT = {
+  slot: (slot: Slot) => `The ${SLOT_WORD[slot]} pair often comes late: look for its corner first.`,
+  back: "Pairs at the back often come late: take one as soon as you see both its pieces on top.",
+  hidden: "Pairs with a piece in the back left slot often come late: is a partner missing, take another pair first.",
+  stuck: "Pairs with a stuck piece often come late: take the pair whose insert opens that slot.",
+  order: (n: number) => `The ${["first", "second", "third", "last"][n - 1]} pair often comes late: ${n === 1 ? "take one you can turn to its end in your head." : n === 4 ? "look into the one open slot and at the top, both pieces are there." : "pick its corner while the pair before it goes in."}`,
+  long: "After a long pair the next one often comes late: use the last three turns to find a corner.",
+  "after-back": "After a pair at the back the next one often comes late: do not watch it go in, look at the top.",
+  turned: "When you turn the whole cube, the pair often comes late: find both its pieces first, then turn the cube.",
+  /** Turns for nothing. */
+  lost: "You keep taking turns back: hands still until you know the whole way for the pair.",
+  wrong: "Pairs keep going in wrong: hold their colours against the centres beside the slot first.",
+  /** Turned the top, then stopped. */
+  peek: "You keep turning the top to look: hands still until you have the pair, only then turn.",
+  inside: "You keep stopping inside a pair: go through it to its end before its first turn.",
+  asked: "You keep losing the next pair: follow only its corner, and look for the edge in the last three turns.",
+  change: "You keep stopping between the two: go through the second one to its end as well before you start.",
+  stop: "You keep stopping between pairs: do not watch the last three turns of a pair, find a corner in them.",
+  slow: "You keep falling behind the beat: turn on every beat, also in pairs you know by heart.",
+  turns: "Your F2Ls keep taking too many turns: take the pair that needs the fewest first.",
+};
+/** What to do, without what keeps happening. */
+export const instruction = (next: string): string => next.replace(/^[^:]*: (.)/, (_, c: string) => c.toUpperCase());
 
 /** The entry for a part of the solve when no more is known than that it costs time; null: nothing to practise. */
 export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {

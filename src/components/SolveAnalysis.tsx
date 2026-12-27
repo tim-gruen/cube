@@ -75,6 +75,7 @@ import { crossDownFrame, crossFaceOf, heldLetter, heldName } from "../logic/insi
 import type { PairEfficiency } from "../logic/insights/pairEfficiency";
 import { pairMovesItems } from "../logic/insights/pairMovesItems";
 import { boundariesOf } from "../logic/insights/facts";
+import { LookAtSolve } from "./example/Look";
 import { AnalysisLine } from "./analysis/AnalysisLine";
 import { ReplayControls, Toggle } from "./analysis/ReplayControls";
 import { SolveWaits } from "./analysis/SolveWaits";
@@ -852,6 +853,7 @@ export function SolveAnalysis({
                         <Play size={16} fill="currentColor" aria-hidden /> Show me
                       </button>
                     )}
+                    {record.method === "CFOP" && !readOnly && !moveCountOnly && <LookAtSolve record={record} className={`${QUIET} mt-2 -ml-3`} />}
                   </section>
                 )}
                 <AnalysisLine
