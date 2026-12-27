@@ -44,7 +44,7 @@ describe("the exercises after the cross against the solves", () => {
   test("the words", () => {
     const line = (v: AfterCross["verdict"], shorter = true) => afterCrossText({ wait: { before: 900, since: 500, shorter }, both: { before: 4200, since: 3800 }, solves: { before: 90, since: 120 }, verdict: v }).line;
     expect(line("faster")).toBe("Since you practise this, you wait less after the cross in solves: 0.5\u00a0s, before 0.9\u00a0s. The cross and first pair together are faster as well: 3.8\u00a0s, before 4.2\u00a0s.");
-    expect(line("faster", false)).toContain("about the same");
+    expect(line("faster", false)).toContain("No clear change in the wait");
     for (const v of ["faster", "waits", "slower", "longer", "none"] as const) expect(line(v)).not.toMatch(/because|thanks/i);
   });
 });

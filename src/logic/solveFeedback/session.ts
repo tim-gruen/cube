@@ -2,8 +2,9 @@
  * The session in two sentences: the average of the solves since the last
  * summary, and what changed or stands out, with the focus set that trains it.
  *
- * "Changed" is asked of the solves before them (Welch's comparison), part by
- * part and corrected for asking several questions. A few solves on one day
+ * "Changed" is asked of the solves before them, part by part, by the one rule
+ * for what is read again and again (coach/stats, `compare` and `clearly`), and
+ * corrected for asking several questions. A few solves on one day
  * share the form of that day, which such a comparison does not know, so a
  * part has to move by more than a day's form does (FLOOR) before the
  * question is asked at all. Most sessions change nothing, and then it says so.
@@ -11,7 +12,7 @@
  * Pure.
  */
 
-import { change, holm, trimmed, winsor } from "../coach/stats";
+import { clearly, compare, holm, trimmed } from "../coach/stats";
 import { SITTING_GAP_MS, type SolveFacts } from "../insights/types";
 import type { CostId } from "../insights/takeaway";
 import type { PracticeRef } from "../practice/howTo";
@@ -25,7 +26,6 @@ export const SUMMARY_MIN = 10;
 /** Solves before them they are compared with, and the fewest. */
 const BEFORE = 50;
 const BEFORE_MIN = 25;
-const ALPHA = 0.05;
 /** What a day's form alone may do: this share of the part, and never under 100 ms. */
 const FLOOR = 0.04;
 const FLOOR_MS = 100;
@@ -89,19 +89,18 @@ export function changes(facts: readonly SolveFacts[], n: number): Changed[] {
   const before = facts.slice(n, n + BEFORE);
   if (now.length < SUMMARY_MIN || before.length < BEFORE_MIN) return [];
   const asked = PARTS.map((p) => {
-    const a = winsor(before.map(p.value));
-    const b = winsor(now.map(p.value));
-    const usual = a.reduce((x, y) => x + y, 0) / a.length;
-    const floor = Math.max(FLOOR_MS, FLOOR * usual);
-    const diff = change(a, b)?.diff ?? 0;
+    const [a, b] = [before.map(p.value), now.map(p.value)];
+    const c = compare(a, b);
+    const diff = c.after - c.before;
+    const floor = Math.max(FLOOR_MS, FLOOR * c.before);
     // is it MORE than the floor, not: is it anything
-    const shifted = Math.abs(diff) > floor ? change(a.map((x) => x + Math.sign(diff) * floor), b) : null;
-    return { part: p.id, diffMs: diff, p: shifted?.p ?? 1 };
+    const more = Math.abs(diff) > floor ? compare(a.map((x) => x + Math.sign(diff) * floor), b).change : null;
+    return { part: p.id, diffMs: diff, p: more && more.diff * diff > 0 ? more.p : 1 };
   });
   const ps = holm(asked.map((x) => x.p));
   return asked
     .map((x, i) => ({ ...x, p: ps[i] }))
-    .filter((x) => x.p < ALPHA)
+    .filter((x) => clearly({ diff: x.diffMs, p: x.p }, x.part === "solve" ? "whole" : "part"))
     .sort((x, y) => x.p - y.p)
     .map(({ part, diffMs }) => ({ part, diffMs }));
 }

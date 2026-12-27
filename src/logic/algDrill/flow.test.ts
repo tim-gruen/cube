@@ -4,7 +4,7 @@ import { FRAMES, applyMoves, checks, formatMove, frameFor, invert, parseAlg, sol
 import { OLL_CASES, PLL_CASES, recognizePll } from "@wodzik/cubecore/cfop";
 import { loadAlgGroup } from "../../services/algorithmStore";
 import { recognise, viewOf } from "../recognition/cues";
-import { edgeShape, flowCase, flowParts, flowPasses, inTwoSteps, cornersOf, pllFlowCase, readFlow, readPllFlow, seamOf, sideDoneFrom, statesOf } from "./flow";
+import { edgeShape, flowCase, flowParts, flowPasses, gotSlower, inTwoSteps, cornersOf, pllFlowCase, readFlow, readPllFlow, seamOf, sideDoneFrom, statesOf } from "./flow";
 import { BACK_AFTER, nextToSee, seeWeights, seenAfter } from "./see";
 
 const F = frameFor("U", "F");
@@ -149,4 +149,13 @@ describe("seeing", () => {
     expect(seenAfter([m("U", 1200), m("R", 2200)], 1000, "U")).toBe(1200);
     expect(seenAfter([m("U", 1200), m("R", 1400)], 1000, "U")).toBe(200);
   });
+});
+
+test("the part before got slower: only a clear difference, not one wild try or a wavering", () => {
+  const ten = (ms: number, wave: number) => Array.from({ length: 10 }, (_, i) => ms + (i % 2 ? wave : -wave));
+  expect(gotSlower([...ten(200, 30), ...ten(280, 30)])).toBe(true);
+  expect(gotSlower([...ten(200, 90), ...ten(240, 90)])).toBe(false);
+  expect(gotSlower([...ten(200, 30), ...ten(200, 30).slice(1), 2000])).toBe(false);
+  expect(gotSlower([...ten(280, 30), ...ten(200, 30)])).toBe(false);
+  expect(gotSlower(ten(200, 30))).toBe(false);
 });

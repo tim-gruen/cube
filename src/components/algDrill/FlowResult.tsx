@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
-import { type CornerShape, type EdgeShape, type FlowTry, type PllFlowTry, cornersOf, flowParts, flowPasses, seamOf, sideDoneFrom } from "../../logic/algDrill/flow";
+import { type CornerShape, type EdgeShape, type FlowTry, type PllFlowTry, cornersOf, flowParts, flowPasses, gotSlower, seamOf, sideDoneFrom } from "../../logic/algDrill/flow";
 import { judgedTime, markTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { viewOf } from "../../logic/recognition/cues";
@@ -108,8 +108,7 @@ export function FlowTrend({ kind, attempts, mark }: { kind: "oll" | "pll"; attem
   const last = mine.slice(-10);
   if (last.length < 3) return null;
   const waits = trend(mine.map((a) => a.waitMs ?? undefined));
-  const perTurn = trend(mine.flatMap((a) => (a.first > 1 ? [a.moves[a.first - 1].relativeMs / (a.first - 1)] : [])));
-  const slower = perTurn.now !== null && perTurn.before !== null && perTurn.now > perTurn.before * 1.15;
+  const slower = gotSlower(mine.flatMap((a) => (a.first > 1 ? [a.moves[a.first - 1].relativeMs / (a.first - 1)] : [])));
   const before = kind === "oll" ? "pair" : "OLL";
   return (
     <div className="flex flex-col gap-2 max-w-[46ch] text-pretty text-[18px] text-gray-300" data-testid="flow-trend">

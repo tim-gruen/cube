@@ -14,6 +14,7 @@
 
 import type { Progress } from "../../logic/coach/goal";
 import { type Practised, type Week as WeekData, weeksText } from "../../logic/coach/review";
+import { type Change, clearly } from "../../logic/coach/stats";
 import { PART_PHRASE } from "../../logic/coach/types";
 import { AverageChart } from "./AverageChart";
 import { More, Section } from "./parts";
@@ -34,6 +35,12 @@ function weekText(w: WeekData): string {
   const better = w.better.length ? ` Better: ${list(w.better.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   const worse = w.worse.length ? ` Slower: ${list(w.worse.slice(0, 3).map((p) => PART_PHRASE[p.id]))}.` : "";
   return head + better + worse;
+}
+
+/** Nearly the whole solve, so it moves with the day like one. */
+function restText(rest: Change): string {
+  const way = clearly(rest, "whole");
+  return way ? `The rest of the solve got ${s1(rest.diff)} ${way === "better" ? "faster" : "slower"} meanwhile.` : "No clear change in the rest of the solve.";
 }
 
 function paceText(progress: Progress): string {
@@ -78,9 +85,9 @@ export function LookBack({ week, practised, progress, times, level, overMs }: { 
               <li key={p.skill} className="flex flex-col gap-0.5">
                 <span className="text-[15px] tabular-nums text-gray-200">{weeksText(p)}</span>
                 {p.verdict !== "wait" && <span className="text-[15px] tabular-nums text-gray-400">{p.nBefore} timed solves before, {p.nAfter} since.</span>}
-                {p.restMs !== null && p.verdict !== "noise" && (
+                {p.rest && p.verdict !== "noise" && (
                   <span className="text-[15px] tabular-nums text-gray-400">
-                    {Math.abs(p.restMs) < 50 ? "The rest of the solve stayed the same." : `The rest of the solve got ${s1(p.restMs)} ${p.restMs < 0 ? "faster" : "slower"} meanwhile.`}
+                    {restText(p.rest)}
                   </span>
                 )}
               </li>

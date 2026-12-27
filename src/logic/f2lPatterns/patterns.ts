@@ -37,7 +37,7 @@
  * Pure. Measured in patterns.test.ts.
  */
 
-import { type Change, binomialTail, change, holm, mean, tTail, winsor } from "../coach/stats";
+import { type Change, binomialTail, compare, holm, mean, tTail, winsor } from "../coach/stats";
 import { type ChoiceHabit, choiceHabit } from "../example/choiceHabit";
 import type { PairSlot } from "../lookahead/turns";
 import { NORMAL_FILLER } from "../insights/normal";
@@ -509,7 +509,7 @@ function efficiency(rows: readonly F2lRow[]): Efficiency | null {
   if (!known.length) return null;
   const over = known.map((r) => r.used - r.good!);
   const half = Math.floor(known.length / 2);
-  return { f2ls: known.length, used: mean(known.map((r) => r.used)), good: mean(known.map((r) => r.good!)), trend: half >= 8 ? change(over.slice(half), over.slice(0, half)) : null };
+  return { f2ls: known.length, used: mean(known.map((r) => r.used)), good: mean(known.map((r) => r.good!)), trend: half >= 8 ? compare(over.slice(half), over.slice(0, half)).change : null };
 }
 
 const knowsGrip = (rows: readonly F2lRow[]) => {
