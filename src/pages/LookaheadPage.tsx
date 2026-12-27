@@ -171,7 +171,13 @@ function Lookahead() {
   /** The tries of this set. */
   const [set, setSet] = useState<TrainerAttempt[]>([]);
 
-  const change = useCallback((patch: Partial<LookaheadSettings>) => setSettings((s) => ({ ...s, ...patch })), []);
+  // kept at once, not after the next render: the last try of a round in the coach's session opens the timer, and this page is gone before it renders again
+  const latest = useRef(settings);
+  const change = useCallback((patch: Partial<LookaheadSettings>) => {
+    latest.current = { ...latest.current, ...patch };
+    saveLookaheadSettings(latest.current);
+    setSettings(latest.current);
+  }, []);
   useEffect(() => saveLookaheadSettings(settings), [settings]);
   useEffect(() => {
     let here = true;
