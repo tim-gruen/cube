@@ -37,7 +37,7 @@ export function PlanClock({ startedAt, limit, beeps }: { startedAt: number; limi
   useInspectionBeeps(beeps && limit > 0, limit - elapsed / 1000, limit <= 8 ? Math.min(limit, 7) : limit);
   const c = planClock(elapsed, limit);
   return (
-    <p role="timer" data-testid="plan-clock" data-state={c.state} className={`${HERO} text-white`} style={c.state === "over" ? { color: "var(--insight-slow)" } : undefined}>
+    <p role="timer" data-testid="plan-clock" data-state={c.state} className="time-hero text-[40px] text-gray-300" style={c.state === "over" ? { color: "var(--insight-slow)" } : undefined}>
       {c.state === "over" ? `+${c.seconds}` : c.seconds}
     </p>
   );

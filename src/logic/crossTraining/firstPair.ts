@@ -100,6 +100,17 @@ export const isXCross = (a: Pick<TrainerAttempt, "firstPair">): boolean => !!a.f
 
 /** The cross alone, as an attempt of its own: what the solver, the coach and the review can judge. */
 export function crossPart(a: TrainerAttempt): TrainerAttempt {
+  const f = a.follow;
+  // Only its cross, and the piece that was followed stays in colour.
+  if (f)
+    return {
+      ...a,
+      type: "cross",
+      slot: a.type === "cross-corner" ? `${f.slot} corner` : f.slot,
+      moves: a.moves.slice(0, f.crossTurns ?? a.moves.length),
+      ...(a.rotations && f.crossTurns !== undefined ? { rotations: a.rotations.filter((r) => r.after < f.crossTurns!) } : {}),
+      follow: undefined,
+    };
   // Given up: a cross that was done by then is one of its own, else it is one given up.
   const withPairs = pairsOf(a.type) > 0;
   const p = a.firstPair ?? (withPairs && a.isDNF ? doneCross(a) : null);

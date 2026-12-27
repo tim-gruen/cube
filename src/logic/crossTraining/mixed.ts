@@ -18,6 +18,8 @@ const CROSS = { 1: 15, 2: 158, 3: 1394, 4: 9809, 5: 46381, 6: 97254, 7: 34966, 8
 /** Optimal length → how often. */
 export const LENGTHS: Partial<Record<TrainerType, Readonly<Record<number, number>>>> = {
   cross: CROSS,
+  "cross-corner": CROSS,
+  "cross-edge": CROSS,
   "cross-pair": CROSS,
   "cross-pairs": CROSS,
   xcross: { 4: 8, 5: 60, 6: 546, 7: 3717, 8: 11222, 9: 4435, 10: 11 },

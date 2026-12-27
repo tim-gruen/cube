@@ -23,12 +23,12 @@
 
 import { type Face, FRAMES, applyMoves, decodeState, reframe, toCubies } from "@wodzik/cubecore/core";
 import type { TrainerAttempt } from "../../types/trainer";
-import { type CrossState, EDGES, bottomOffset, crossKey, readCross, turn } from "../crossCoach/crossModel";
+import { type CrossState, readCross } from "../crossCoach/crossModel";
 import type { PracticeRef } from "../practice/howTo";
 import { longestPause } from "./execution";
 import { crossPart, isXCross } from "./firstPair";
 import type { PassMark } from "./passMark";
-import { crossTable } from "./shortScramble";
+import { IS, type SituationId } from "./situations";
 
 /** Fewer tries than this say nothing. */
 export const ENOUGH_TRIES = 10;
@@ -65,37 +65,11 @@ export const telling = (attempts: readonly TrainerAttempt[]): TrainerAttempt[] =
 
 // ─── the situations ───
 
-const DOWN = 3;
-/** Whether every shortest way turns the bottom. */
-function needsBottomTurn(s: CrossState): boolean {
-  const { distance } = crossTable();
-  // Shortest ways without one: follow only turns of the other faces that come closer.
-  const without = (at: CrossState): boolean => {
-    const left = distance[crossKey(at)];
-    if (!left) return true;
-    for (let m = 0; m < 18; m++) {
-      if (Math.floor(m / 3) === DOWN) continue;
-      const next = turn(at, m);
-      if (distance[crossKey(next)] < left && without(next)) return true;
-    }
-    return false;
-  };
-  return !without(s);
-}
-
-const place = (s: CrossState, e: number) => s[e] >> 1;
-const flipped = (s: CrossState, e: number) => s[e] % 2 === 1;
-
-const SITUATIONS: { id: string; how: PracticeRef["id"]; when: string; is: (s: CrossState) => boolean }[] = [
-  { id: "flipped-bottom", how: "cross-flipped-bottom", when: "with an edge in the bottom layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) >= 4 && place(s, e) <= 7 && flipped(s, e)) },
-  { id: "flipped-top", how: "cross-flipped-top", when: "with an edge in the top layer the wrong way round", is: (s) => EDGES.some((e) => place(s, e) <= 3 && flipped(s, e)) },
-  {
-    id: "swapped",
-    how: "cross-swapped",
-    when: "with two bottom edges in each other's places",
-    is: (s) => EDGES.some((a) => EDGES.some((b) => a < b && bottomOffset(s, a) !== null && bottomOffset(s, b) !== null && place(s, a) === 4 + b && place(s, b) === 4 + a)),
-  },
-  { id: "bottom-turn", how: "cross-bottom-turn", when: "that need a turn of the bottom layer", is: needsBottomTurn },
+const SITUATIONS: { id: SituationId; how: PracticeRef["id"]; when: string }[] = [
+  { id: "flipped-bottom", how: "cross-flipped-bottom", when: "with an edge in the bottom layer the wrong way round" },
+  { id: "flipped-top", how: "cross-flipped-top", when: "with an edge in the top layer the wrong way round" },
+  { id: "swapped", how: "cross-swapped", when: "with two bottom edges in each other's places" },
+  { id: "bottom-turn", how: "cross-bottom-turn", when: "that need a turn of the bottom layer" },
 ];
 
 const crossOf = (a: TrainerAttempt): CrossState | null => {
@@ -146,6 +120,12 @@ function compare(rows: readonly Row[]): { score: number; withIt: number; without
   return { score: (mean(fa) - mean(fb)) / error, withIt: mean(a.map((r) => r.value)), without: mean(b.map((r) => r.value)) };
 }
 
+/** Of these, the kind the try `a` belongs to: then the way to see it is worth showing at once. */
+export function costlyKind(found: readonly Habit[], a: TrainerAttempt): SituationId | null {
+  const s = crossOf(a);
+  return (s && SITUATIONS.find((x) => found.some((h) => h.id === x.id) && IS[x.id](s))?.id) ?? null;
+}
+
 const sec = (s: number) => `${s.toFixed(1)} s`;
 
 /** At most two, the clearest first; [] when nothing is clear. */
@@ -160,7 +140,7 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
   });
 
   for (const x of SITUATIONS) {
-    const rows = (value: (a: TrainerAttempt) => number) => cases.map(({ a, s }) => ({ yes: x.is(s), value: value(a), length: a.optimalLength }));
+    const rows = (value: (a: TrainerAttempt) => number) => cases.map(({ a, s }) => ({ yes: IS[x.id](s), value: value(a), length: a.optimalLength }));
     const over = compare(rows((a) => Math.max(0, a.overhead)));
     // A stop of ten seconds is no worse a sign than one of three.
     const stop = compare(rows((a) => Math.min(3, (a.longestPauseMs ?? 0) / 1000)));

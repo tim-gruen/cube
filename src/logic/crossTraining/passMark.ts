@@ -12,11 +12,16 @@
  * to start in time; with two pairs the second as well, counted from the end of
  * the first. An xcross passes: it is more than was asked for, so a
  * cross's number of moves is no measure for it, and there is no wait.
+ *
+ * Following a piece (follow.ts): only the answer counts. A slow cross is fine
+ * there, it is the price of knowing where the corner is.
  */
 
+import { FRAMES } from "@wodzik/cubecore/core";
 import { cueFor, howTo, NOW } from "../practice/howTo";
 import { longestPause } from "./execution";
-import { crossPart, isXCross, pairText } from "./firstPair";
+import { followText } from "./follow";
+import { crossPart, isXCross, pairText, whereWasThePair } from "./firstPair";
 import type { TrainerAttempt } from "../../types/trainer";
 
 export interface PassMark {
@@ -33,9 +38,9 @@ export const PAUSE_CHOICES = [300, 400, 500, 700] as const;
 /** Starting this much after the limit still counts as in time: a turn is reported when it is finished. */
 export const LATE_GRACE_MS = 500;
 
-export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait" | "second";
+export type Miss = "gaveUp" | "hint" | "late" | "moves" | "pause" | "wait" | "second" | "place";
 
-type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair" | "secondPair">;
+type Judged = Pick<TrainerAttempt, "overhead" | "longestPauseMs" | "hintUsed" | "isDNF" | "planMs" | "planSeconds" | "firstPair" | "secondPair" | "follow">;
 
 /** How long after the limit the first turn came (0: in time, or no limit). */
 export function lateMs(a: Pick<TrainerAttempt, "planMs" | "planSeconds">): number {
@@ -48,6 +53,7 @@ export function misses(a: Judged, mark: PassMark): Miss[] {
   const out: Miss[] = [];
   if (a.isDNF) return ["gaveUp"];
   if (a.hintUsed) out.push("hint");
+  if (a.follow) return a.follow.right ? out : [...out, "place"];
   const late2 = a.secondPair?.waitMs != null && a.secondPair.maxWaitMs !== undefined && a.secondPair.waitMs > a.secondPair.maxWaitMs;
   if (isXCross(a)) return late2 ? [...out, "second"] : out;
   // A stop means the plan ran out; that comes before the number of moves.
@@ -112,29 +118,56 @@ export function verdict(a: TrainerAttempt, mark: PassMark): Verdict {
     return { head: a.overhead <= 0 ? "Shortest way" : `${count(a.overhead)} over`, why: `You used ${a.moveCount}. The shortest way is ${a.optimalLength}.`, passed: null };
   }
   const [missed] = misses(a, mark);
+  if (a.follow && missed !== "gaveUp" && missed !== "hint") {
+    const frame = FRAMES.find((f) => f.id === a.frameId);
+    return { head: a.follow.right ? "Right" : "Not there", why: frame ? followText(a, frame) : "", passed: a.follow.right };
+  }
   // The verdict given at the time stands, even if the pass mark was changed since.
   if (a.passed ?? !missed) return { head: "Passed", why: a.firstPair ? `${startedText(a)}.` : `No pause, ${overText(a.overhead)}.`, passed: true };
   const reasons: Record<Miss, string> = {
     gaveUp: `You gave up after ${count(a.moveCount)}`,
     hint: "You looked at the solution",
     pause: pauseText(a) ?? "",
-    wait: `${capital(pairText(a))} started ${sec(a.firstPair?.waitMs ?? 0)} after the cross`,
-    second: `${capital(pairText(a, "second"))} started ${sec(a.secondPair?.waitMs ?? 0)} after the first`,
+    wait: `${capital(pairText(a))} started ${sec(a.firstPair?.waitMs ?? 0)} after the cross, ${sec(a.firstPair?.maxWaitMs ?? 0)} is the limit`,
+    second: `${capital(pairText(a, "second"))} started ${sec(a.secondPair?.waitMs ?? 0)} after the first, ${sec(a.secondPair?.maxWaitMs ?? 0)} is the limit`,
     moves: `${a.firstPair ? "The cross" : "It"} was ${count(a.overhead)} longer than needed`,
+    place: "It was somewhere else",
     late: `You started ${sec(lateMs(a))} after the limit`,
   };
   return { head: "Not passed", why: missed ? `${reasons[missed]}.` : "It missed the pass mark set at the time.", passed: false };
 }
 
-/** What to do with that: one thing for the next attempt, in the words of the catalogue. */
-export function advice(a: TrainerAttempt, mark: PassMark): string | null {
+/** A plan made in less time than this, and then a stop: it was not planned to the end. A rule of thumb. */
+export const SHORT_PLAN_MS = 5000;
+const SHORT_PLANS = 3;
+
+/** `a` stopped after a short look, and so did two more of the last ten tries. Repeats are planned quickly for a good reason. */
+export function rushed(a: TrainerAttempt, attempts: readonly TrainerAttempt[], mark: PassMark): boolean {
+  const short = (x: TrainerAttempt) => !x.isDNF && !x.follow && (x.planMs ?? Infinity) < SHORT_PLAN_MS && misses(x, mark).includes("pause");
+  const tries = attempts.filter((x) => x.type === a.type && x.trainMode === "plan" && !x.retry && x.endedAt <= a.endedAt).slice(-10);
+  return !a.retry && short(a) && tries.filter(short).length >= SHORT_PLANS;
+}
+
+/** What to do with that: one thing for the next attempt. `short`: it is one of several planned too briefly (`rushed`). */
+export function advice(a: TrainerAttempt, mark: PassMark, short = false): string | null {
   if (a.trainMode !== "plan") return null;
   const missed = misses(a, mark);
+  if (missed.includes("gaveUp")) return NOW.toTheEnd;
   if (missed.includes("hint")) return NOW.planAgain;
+  if (missed.includes("place")) return cueFor({ id: a.type === "cross-edge" ? "first-edge" : "first-corner" });
   const p = longestPause(crossPart(a).moves);
-  if (missed.includes("pause") && p) return p.beforeMove <= 1 ? NOW.halfSpeed : NOW.knowAfter(p.beforeMove - 1);
-  if (missed.includes("wait")) return cueFor({ id: "first-pair" });
-  if (missed.includes("second")) return cueFor({ id: "second-pair" });
+  if (missed.includes("pause") && p) {
+    if (short) return NOW.lookLonger((a.planMs ?? 0) / 1000);
+    return p.beforeMove <= 1 ? NOW.halfSpeed : NOW.goThrough(p.beforeMove, a.firstPair?.crossMoves ?? a.moveCount);
+  }
+  if (missed.includes("wait")) {
+    const where = whereWasThePair(a);
+    return where ? `${where} ${NOW.watchCorner}` : cueFor({ id: "first-pair" });
+  }
+  if (missed.includes("second")) {
+    const where = whereWasThePair(a, "second");
+    return where ? `${where} ${NOW.watchSecond}` : cueFor({ id: "second-pair" });
+  }
   if (missed.includes("moves")) return howTo({ id: "cross-moves" }).how[0];
   if (missed.includes("late")) return NOW.halfTime;
   return null;

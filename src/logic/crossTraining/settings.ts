@@ -20,11 +20,12 @@ import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import type { TrainerType } from "../../types/trainer";
 import { DEFAULT_BOTTOM, type Family, TRAINERS, type TrainerDef, trainerById } from "../trainerCatalog";
 import { type AutoWait, firstWait } from "./firstPair";
+import { follows } from "./follow";
 import type { GripChoice } from "./grip";
 import { canMix, pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK, type PassMark } from "./passMark";
 import { DEFAULT_PLAN_SECONDS, PLAN_SECONDS, type TrainMode, canPlan } from "./planning";
-import { type AutoStep, type Step, stepIndex, stepsFor } from "./progression";
+import { AUTO_START, type AutoStep, type Step, stepIndex, stepsFor } from "./progression";
 
 export type Difficulty = "mixed" | "auto" | "fixed";
 
@@ -55,6 +56,10 @@ export interface TrainerSettings {
   planSeconds: number;
   /** Grey stickers on screen from the first turn. */
   hideStickers: boolean;
+  /** One step of the climb leads to the next by itself (climb.ts). */
+  climbs: boolean;
+  /** After a miss the same case comes once more by itself. */
+  repeat: boolean;
   /** Short sounds for ready, passed and not passed. */
   sounds: boolean;
 }
@@ -79,6 +84,8 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   knowsGesture: false,
   planSeconds: DEFAULT_PLAN_SECONDS,
   hideStickers: false,
+  climbs: true,
+  repeat: true,
   sounds: true,
 };
 
@@ -121,7 +128,7 @@ export function variantOf(def: TrainerDef, s: TrainerSettings): string {
 
 const clamp = (n: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, n));
 
-export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (canPlan(def.id) ? s.trainMode : "free");
+export const trainModeOf = (def: TrainerDef, s: TrainerSettings): TrainMode => (follows(def.id) ? "plan" : canPlan(def.id) ? s.trainMode : "free");
 
 /** The crosses adapt unless told otherwise; the others keep to one length. */
 export function difficultyOf(def: TrainerDef, s: TrainerSettings): Difficulty | null {
@@ -144,7 +151,7 @@ export interface AutoState {
 export function autoState(def: TrainerDef, s: TrainerSettings): AutoState | null {
   if (!def.levels) return null;
   const steps = stepsFor(def.id, def.levels, trainModeOf(def, s));
-  const saved = s.autoSteps[def.id] ?? { length: fixedLevel(def, s), limit: 0, since: 0 };
+  const saved = s.autoSteps[def.id] ?? { length: s.levels[def.id] ?? AUTO_START[def.id] ?? def.levels.default, limit: 0, since: 0 };
   const index = stepIndex(steps, saved);
   return { steps, index, at: { ...steps[index], since: saved.since } };
 }
@@ -169,5 +176,6 @@ export const secondWait = (s: TrainerSettings): number => s.secondWaitMs ?? s.au
 /** Seconds to plan in force (0: no limit). */
 export function planLimit(def: TrainerDef, s: TrainerSettings): number {
   if (trainModeOf(def, s) !== "plan") return 0;
+  if (follows(def.id)) return 0;
   return difficultyOf(def, s) === "auto" ? autoState(def, s)!.at.limit : s.planSeconds;
 }

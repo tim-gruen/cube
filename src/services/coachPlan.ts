@@ -272,7 +272,8 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   if (spec.type === "recog") return openTrainer({ ...open, type: spec.kind, variant: "all", block: { id: block.id } });
   if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id } });
   const { type, level, bottom: _, ...cross } = spec;
-  openTrainer({ ...open, type, level, block: { id: block.id, cross } });
+  // following a piece is judged by the answer alone
+  openTrainer({ ...open, type, level, block: { id: block.id, ...("maxPauseMs" in cross && { cross }) } });
 }
 
 /** A set of a block that is not in today's plan any more (another day, an import) has nothing to count. */
