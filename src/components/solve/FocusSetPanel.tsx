@@ -43,7 +43,7 @@ import { changePlan, coachPlanVersion, justFinished, onCoachPlanChange, planPend
 import { onSubject, subjectNow } from "../../services/coachSubject";
 import { f2lPatternsRead, onF2lPatterns, openF2lPatterns, refreshF2lPatterns } from "../../services/f2lPatterns";
 import { noteOpened, onSessionSummary, saidTrains, sessionSummary, standsOutFrom, type Trains } from "../../services/solveFeedback";
-import { startSession, useCalm } from "../../services/session";
+import { nextUp, startSession, useCalm } from "../../services/session";
 import { openTab } from "../../services/tabNav";
 import { skillOf } from "../../logic/practice/howTo";
 import { PracticeButton } from "../practice/HowTo";
@@ -270,7 +270,7 @@ function planStep(plan: StoredPlan | null, cube: boolean, trains: Trains, lastSo
   // before there is anything to go by the plan only asks for solves: any will do
   const starter = plan.blocks.length === 1 && isPlain(plan.blocks[0]) && !timed(plan.blocks[0]);
   if (!cube || starter) return null;
-  const next = running ?? plan.blocks.find((b) => !isDone(b));
+  const next = nextUp(plan);
   if (next && !plan.offered && plan.session?.endedAt === undefined) return <SessionOffer plan={plan} next={next} lastSolveAt={lastSolveAt} />;
   return <Offer trains={trains} quiet closed />;
 }

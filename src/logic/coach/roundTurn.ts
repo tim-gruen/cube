@@ -37,3 +37,24 @@ export function roundTurn(from: number): RoundTurn {
   };
 }
 export const isRound = (x: { done: number }) => x.done === TURNS;
+
+/** Who turns a side round often turns it a little further. */
+export const MORE_MS = 400;
+/**
+ * Keeps the cube after the fourth quarter until that side has come to rest: a
+ * fifth one would be the first turn of the exercise that has just opened.
+ * `take`: takes the cube over and returns what gives it back.
+ */
+export function keepRest(move: string, take: (fn: (move: string) => void) => () => unknown): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = () => {
+    clearTimeout(timer);
+    give();
+  };
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(end, MORE_MS);
+  };
+  const give = take((m) => (m === move ? wait() : end()));
+  wait();
+}

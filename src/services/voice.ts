@@ -22,7 +22,7 @@
  * (docs/coach/13-session.md).
  */
 
-import { attemptRunning } from "./attemptState";
+import { attemptRunning, onAttemptStart } from "./attemptState";
 import { type TrainerSound, playTrainerSound } from "./trainerSounds";
 
 export const VOICE_KEY = "nact_voice";
@@ -114,10 +114,12 @@ export function say(sentence: string, sound?: TrainerSound, over = false): void 
     setTimeout(() => {
       due.delete(sentence);
       if (over ? !attemptRunning() : !isQuiet()) speak(sentence, sound);
-    }, AFTER_MS)
+    }, over ? OVER_MS : AFTER_MS)
   );
 }
 const AFTER_MS = 80;
+/** What the page says of the last try comes first, however late it is drawn. */
+const OVER_MS = 250;
 function speak(sentence: string, sound?: TrainerSound): void {
   const s = synth();
   const voice = s && pickVoice(s.getVoices());
@@ -137,3 +139,5 @@ export function hush(): void {
   due.clear();
   synth()?.cancel();
 }
+// the drills without a session of their own only say that their clock runs
+onAttemptStart(hush);

@@ -38,6 +38,7 @@ import { openAlikes, openDrill, openFlow, openLastTurn, openSee, openTurns } fro
 import { partTries } from "../logic/algDrill/tries";
 import { type BlockSolve, blockSolvesFrom, current as focusSet, startBlockSet, stop as putSetAway } from "./focusSet";
 import { f2lSchedule } from "./f2lCases";
+import { toPractise } from "../logic/f2lPatterns/long";
 import { betterWayOf, f2lReport, weakCase } from "./f2lPatterns";
 import { climbStep } from "./climbStep";
 import { lookaheadSettings, openLookahead } from "./lookahead";
@@ -361,6 +362,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 /** So many clean tries of a part, and the drill goes on to the whole algorithm. */
 const CLEAN_PARTS = 10;
+/** Never a long algorithm to learn where a shorter, easier one is there, whatever was chosen. */
+const shortWay = (group: string, subgroup: string | undefined, name: string) => {
+  const c = subgroup ? getSubgroupCases(group, subgroup).find((x) => x.name === name) : undefined;
+  return c && toPractise(group, subgroup, c)?.id;
+};
 /** Opens the place the block is practised in, set up for it. `again`: it is open already and its mark has changed. */
 export async function openBlock(block: StoredBlock, again = false): Promise<void> {
   const spec = block.spec;
@@ -374,7 +380,7 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
     const { group, subgroup } = placeOf(block)!;
     // the turns it goes wrong at come first, once
     const part = spec.parts && partTries(getTrainerAttempts(), block.startedAt ?? Date.now(), group, spec.name).passed < CLEAN_PARTS;
-    return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? betterWayOf(spec.name) : undefined, ...(part && { exercise: "part" }), block: block.id });
+    return openDrill({ group, subgroup, caseName: spec.name, variantId: spec.kind === "f2l" ? (betterWayOf(spec.name) ?? shortWay(group, subgroup, spec.name)) : undefined, ...(part && { exercise: "part" }), block: block.id });
   }
   if (spec.type === "last-turn") return openLastTurn(block.id);
   if (spec.type === "turns") return openTurns(spec.sequence, block.id);

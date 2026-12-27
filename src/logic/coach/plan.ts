@@ -695,7 +695,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const cases = [...(defaultSets(kind).find((s) => asked.length > 1 && asked.every((c) => s.includes(c))) ?? asked)];
     const x = n([20, 6], [30, 9], 0.8);
     const names = cases.length > 2 && cases.every((c) => c[0] === "G") ? "the four G perms" : cases.length ? `${cases.join(" or ")}${kind === "pll" ? " perm" : ""}` : `${kind.toUpperCase()}s that look alike`;
-    return { title: `${x.target} times ${names}, mixed`, goal: `The right algorithm at the first go, ${inOf(x)}`, ...x, spec: { type: "alike", kind, cases } };
+    return { title: `${x.target}${cases.length ? " times" : ""} ${names}, mixed`, goal: `The right algorithm at the first go, ${inOf(x)}`, ...x, spec: { type: "alike", kind, cases } };
   }
   if (skill === "last-turn") {
     const x = { target: 15, need: 9, minutes: SMALL_MINUTES };
@@ -745,7 +745,7 @@ function solvesAfter(focus: { skill: SkillId; part: PartId | null; how: Practice
   // whatever drill it was for a mistake, what is wanted in the solves is that nothing goes wrong
   const what = focus.part === "mistakes" ? "clean" : markFor(focus.skill, step, focus.how);
   const slow = what === "f2l_inside" && focus.skill === "lookahead";
-  const cue = slow ? "While a pair goes in, look for the next corner." : focus.how ? howTo(focus.how).cue : "";
+  const cue = slow ? "Do not stop inside a pair, and look for the next corner while it goes in." : focus.how ? howTo(focus.how).cue : "";
   const draft = (spec: SolveSpec, x = { target: count, need: Math.ceil(count * NEED - 1e-9), minutes: Math.round(count * SOLVE_MINUTES) }) => ({
     skill: `solves:${what}` as SkillId,
     title: `${x.target} timed solves`,

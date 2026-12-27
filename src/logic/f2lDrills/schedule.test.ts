@@ -90,3 +90,14 @@ test("the day ends at four in the morning, also when the clocks change", () => {
     expect(names(schedule([local(m, d, 23)], [], on(m, d + 1, 5)).due)).toEqual(["F2L 25"]);
   }
 });
+
+test("missed every time: each comes once more, and new ones go on coming", () => {
+  const others = Array.from({ length: 30 }, (_, i) => ({ caseId: `F2L ${i + 1}`, slot: "FR" as const }));
+  const session: { caseId: string; slot: "FR"; ok: boolean }[] = [];
+  for (let i = 0; i < 24; i++) session.push({ ...(nextCase(session, [], others)!.item as { caseId: string; slot: "FR" }), ok: false });
+  const times = new Map<string, number>();
+  for (const a of session) times.set(a.caseId, (times.get(a.caseId) ?? 0) + 1);
+  expect(Math.max(...times.values())).toBe(2);
+  // half of them count: first goes
+  expect(times.size).toBeGreaterThanOrEqual(12);
+});
