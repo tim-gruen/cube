@@ -3,11 +3,10 @@
  * next pair in colour as soon as the one before only has to go in (DemoDialog,
  * loaded on the click).
  *
- *   <WithoutStops of={record or try} />   the button, and the dialog it opens
- *   useWithoutStops()                     for a dialog that makes way for it
+ *   const demo = useWithoutStops();   demo.open(record or try), and {demo.dialog}
  */
 
-import { type ReactNode, Suspense, lazy, useEffect, useRef } from "react";
+import { type ReactNode, Suspense, lazy } from "react";
 import type { Shown } from "../../services/exampleSolve";
 import type { SolveRecord } from "../../types/solve";
 import type { TrainerAttempt } from "../../types/trainer";
@@ -39,24 +38,6 @@ export function WithoutStopsButton({ is, onClick, className = QUIET }: { is: str
         {is === "busy" ? "Working it out" : "See it without the stops"}
       </button>
       {is === "none" && <span className="text-[15px] text-gray-300">This F2L cannot be shown.</span>}
-    </>
-  );
-}
-
-/** `asked`: counts up when it is asked for with the cube. */
-export function WithoutStops({ of, asked = 0, className }: { of: AnF2l; asked?: number; className?: string }) {
-  const demo = useWithoutStops();
-  const open = useRef(() => {});
-  open.current = () => demo.is !== "open" && demo.is !== "busy" && demo.open(of);
-  const seen = useRef(asked);
-  useEffect(() => {
-    if (seen.current !== asked) open.current();
-    seen.current = asked;
-  }, [asked]);
-  return (
-    <>
-      <WithoutStopsButton is={demo.is} onClick={() => open.current()} className={className} />
-      {demo.dialog}
     </>
   );
 }

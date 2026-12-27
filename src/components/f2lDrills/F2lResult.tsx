@@ -6,7 +6,8 @@
 
 import { Check, X } from "lucide-react";
 import type { F2lResultText } from "../../logic/f2lDrills/words";
-import { PRIMARY, QUIET, SECONDARY } from "../crossTraining/ui";
+import { QUIET } from "../crossTraining/ui";
+import { NextButton } from "../practice/NextButton";
 
 function Verdict({ result, size }: { result: F2lResultText; size: number }) {
   if (result.passed === null) return null;
@@ -31,14 +32,20 @@ interface F2lResultProps {
   fact: string | null;
   /** The page's main button is this one's. */
   main: boolean;
+  /** Its button is shown (not after the last one of a block, whose way back is the button then). */
+  button?: boolean;
+  /** In a block of the coach: the result, one sentence, one button. */
+  bare?: boolean;
   onPractise?: () => void;
   onRetry?: () => void;
   /** The same scramble comes next by itself: another one instead of it. */
   onOther?: () => void;
-  retryHint?: string;
+  /** The side four turns of which do what the button says; null: not now. */
+  bottom: string | null;
   onReplay?: () => void;
 }
-export function F2lResult({ result, fact, main, onPractise, onRetry, onOther, retryHint, onReplay }: F2lResultProps) {
+export function F2lResult({ result, fact, main, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
+  const next = onOther ?? onRetry;
   return (
     <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-6">
       <div>
@@ -56,26 +63,21 @@ export function F2lResult({ result, fact, main, onPractise, onRetry, onOther, re
         )}
         {onOther && <p className="mt-3 text-[22px] font-semibold leading-snug text-white">Same scramble again.</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
-        {onPractise && (
-          <button onClick={onPractise} className={main ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
-            Practise that pair
-          </button>
-        )}
-        {onOther ? (
-          <button onClick={onOther} className={`${SECONDARY} h-12! px-6!`}>
-            Another one instead
-          </button>
-        ) : onRetry && (
-          <button onClick={onRetry} className={main && !onPractise ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
-            Try this one again
-          </button>
-        )}
-        {(onOther || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
-        {onReplay && (
-          <button className={QUIET} onClick={onReplay}>
-            Look at it again
-          </button>
+      <div className="flex flex-col items-start gap-4" data-testid="actions">
+        {button && next && <NextButton label={onOther ? "Next" : "Again"} onClick={next} bottom={bottom} main={main} />}
+        {!bare && (onPractise || onReplay) && (
+          <div className="-ml-3 flex flex-wrap items-center gap-x-1">
+            {onPractise && (
+              <button onClick={onPractise} className={QUIET}>
+                Practise that pair
+              </button>
+            )}
+            {onReplay && (
+              <button className={QUIET} onClick={onReplay}>
+                Look at it again
+              </button>
+            )}
+          </div>
         )}
       </div>
     </section>

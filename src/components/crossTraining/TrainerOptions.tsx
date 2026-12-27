@@ -151,11 +151,6 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
             <Choices value={s.sounds} options={[[true, "On"], [false, "Off"]]} onPick={(sounds) => onChange({ sounds })} />
           </Row>
         )}
-        <Row label="Without the mouse">
-          <p className="text-[15px] text-gray-300 sm:pt-2 max-w-[60ch]">
-            Turn the {BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase()} face four times the same way. {plan ? "While you plan: the first turn, and four more turns a solution. Once you have started: you give up." : "Before you start: the first turn, and four more turns a solution. Later: another case."} Afterwards: the same case again, or another one when that is coming anyway.
-          </p>
-        </Row>
         <Row label="Cases">
           <Choices value={s.virtual} options={[[false, "Scrambled on my cube"], [true, "On the screen only"]]} onPick={(virtual) => onChange({ virtual })} />
         </Row>

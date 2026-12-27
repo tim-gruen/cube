@@ -12,6 +12,8 @@
  * out of the ordinary itself (a best, a big mistake, lost turns), and during a
  * focus set: passed or missed, and what to try.
  *
+ * `bare`, in a block of the coach: nothing to open.
+ *
  * After a solve that was slow on purpose there are only the words: a time would
  * ask for the very hurry the set is there to take away.
  */
@@ -34,7 +36,7 @@ import { shadesOf, stageGroupLabel } from "../stageGroups";
 
 const MISTAKE: CostId[] = ["mistake"];
 
-export const SolveResult = memo(function SolveResult({ record, moveCountOnly, slow, onOpen }: { record: SolveRecord; moveCountOnly: boolean; /** On purpose. */ slow: boolean; onOpen: (focus?: FocusTarget) => void }) {
+export const SolveResult = memo(function SolveResult({ record, moveCountOnly, slow, onOpen, bare = false }: { record: SolveRecord; moveCountOnly: boolean; /** On purpose. */ slow: boolean; onOpen: (focus?: FocusTarget) => void; bare?: boolean }) {
   const set = useFocusSet();
   const judged = set?.results.find((r) => r.solveId === record.id) ?? null;
   const costs = judged ? goalById(set!.goal)?.costs : undefined;
@@ -71,6 +73,19 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
       <div className="flex w-full max-w-[50rem] flex-col items-start gap-3">
         <p className="text-[28px] font-semibold leading-tight text-balance text-white sm:text-[40px]">{words?.what ?? "This one could not be read."}</p>
         {words?.next && <p className="text-[22px] leading-snug text-pretty text-gray-300">{words.next}</p>}
+      </div>
+    );
+  if (bare)
+    return (
+      <div className="flex w-full flex-col items-start justify-between gap-4">
+        <p className="time-hero -ml-[0.045em] text-[clamp(4.5rem,min(17vw,15vh),8.5rem)] text-white">{moveCountOnly ? record.moveCount : formatTime(record.timeMs / 1000)}</p>
+        {words && (
+          <div className="max-w-[50rem]">
+            <p className="text-[24px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{words.what}</p>
+            {words.next && <p className="mt-2 text-[20px] leading-snug text-pretty text-gray-300 sm:text-[22px]">{words.next}</p>}
+          </div>
+        )}
+        {facts && <SolveLine parts={parts} goalMs={goalMs} scaleMs={scaleMs} height={36} description={`${formatTime(record.timeMs / 1000)} s against a goal of ${level} s${words ? `. ${words.what}` : ""}`} />}
       </div>
     );
   return (

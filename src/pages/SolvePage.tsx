@@ -54,6 +54,9 @@ import { OptionButton, SolveOptions } from "../components/solve/SolveOptions";
 import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
+import { todaysBlock } from "../services/coachPlan";
+import { useOpened } from "../hooks/usePractising";
+import { SessionLine } from "../components/practice/SessionLine";
 import { useGoalLevel } from "../hooks/useGoalLevel";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
@@ -449,6 +452,9 @@ function SolvePageInner({
     }
   }, [state.phase, state.config.useInspection, startInspection]);
 
+  // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
+  const block = useOpened();
+
   // The finished solve stays up until the next one is begun: the first turn
   // of its scramble, or a start by spacebar / timer. (`phase` guards the
   // render in which a solve starts without a scrambling turn.)
@@ -668,7 +674,7 @@ function SolvePageInner({
 
   const scratch = session.startingStage === "scratch";
   // two cubes and the flat one take the whole width
-  const averagesBeside = calm === null && averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
+  const averagesBeside = !block && calm === null && averages.length >= 5 && (holdingLastResult || !(viewPrefs.flatView && viewPrefs.backView === "side-by-side"));
   const staged = state.phase === "ready" || state.phase === "inspecting" || state.phase === "active";
   const useOwnScramble = () => {
     manualSetupRef.current = true;
@@ -688,14 +694,18 @@ function SolvePageInner({
               : null
           }
           press={pressState}
-          startHint={buildStartHint(state.config.startMethod)}
-          focus={focusSet && focusSet.endedAt === null ? focusSet : null}
+          // once is enough for a set
+          startHint={block && todaysBlock(block)?.done ? "" : buildStartHint(state.config.startMethod)}
+          focus={focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
           calm={calmNow === "warm" ? "Loose and easy" : calmNow === "slow" ? "Slowly, without a stop" : null}
           moveCount={session.moveCountOnly ? moveCount : null}
           onCancel={startNextAttempt}
         />
       )}
       <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-5 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
+        {block ? (
+          <SessionLine block={block} />
+        ) : (
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <SessionPicker sessions={sessions} activeSessionId={activeSessionId} onSwitch={onSwitchSession} onCreate={onCreateSession} onEdit={onEditSession} onDelete={onDeleteSession} />
           <div className="flex flex-wrap items-center gap-2">
@@ -750,6 +760,7 @@ function SolvePageInner({
             <ConnectionPanel cube={cube} onConnectCube={cube.connect} onDisconnectCube={cube.disconnect} timer={timer} onConnectTimer={timer.connect} onDisconnectTimer={timer.disconnect} />
           </div>
         </header>
+        )}
 
         <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className="min-h-14">
           {isPasteOpen ? (
@@ -796,7 +807,7 @@ function SolvePageInner({
           ) : scratch ? (
             <>
               {/* always there: the row must not move at the first turn, while it is being read */}
-              <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>
+              {!block && <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>}
               {/* the row reads from the left, like everything else on the page */}
               <div className="[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!">
                 <MoveSequenceDisplay
@@ -808,7 +819,7 @@ function SolvePageInner({
                   onTooFarOff={() => void rearm()}
                   // A solve left in its middle and finished off the clock: the way on from there, not sixteen turns to undo.
                   shorterAnew={targetTokens.length}
-                  showRefresh
+                  showRefresh={!block}
                   completeText=""
                   loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
                 />
@@ -848,7 +859,7 @@ function SolvePageInner({
           </div>
           {holdingLastResult && summaryRecord && (
             <div className="col-start-1 row-start-1 flex min-w-0">
-              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} />
+              <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
             </div>
           )}
           {averagesBeside && (
@@ -858,6 +869,8 @@ function SolvePageInner({
           )}
         </div>
 
+        {!block && (
+        <>
         {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
         {calm === null && (
           <div className={averagesBeside ? "xl:hidden" : ""}>
@@ -876,7 +889,9 @@ function SolvePageInner({
           onMove={handleMoveSolve}
           onMoveToNew={setCreateSessionForSolve}
           onToggleCount={handleToggleCount}
-        />}
+         />}
+        </>
+        )}
       </div>
 
     {analysisRecord && (
