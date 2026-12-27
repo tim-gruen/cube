@@ -29,6 +29,9 @@ export interface ClimbStep {
   length: number | null;
 }
 
+/** Ours. */
+const RECENT_MS = 14 * 86_400_000;
+
 const STEPS = CLIMB.filter((t): t is ClimbType => t !== "cross-pairs");
 const isStep = (t: string): t is ClimbType => (STEPS as readonly string[]).includes(t);
 
@@ -43,7 +46,7 @@ function placeOf(s: TrainerSettings): ClimbType {
 
 const stateOf = (type: ClimbType, s: TrainerSettings) => autoState(trainerById(type)!, { ...s, trainMode: "plan" })!;
 
-export function climbNow(s: TrainerSettings, attempts: readonly TrainerAttempt[]): ClimbStep {
+export function climbNow(s: TrainerSettings, attempts: readonly TrainerAttempt[], now = Date.now()): ClimbStep {
   let type = placeOf(s);
   let { steps, index, at } = stateOf(type, s);
   const here = (): ClimbStep => ({ type, length: steps[index].length });
@@ -54,6 +57,8 @@ export function climbNow(s: TrainerSettings, attempts: readonly TrainerAttempt[]
   for (const a of [...attempts].sort((x, y) => x.endedAt - y.endedAt)) {
     if (a.type !== type || a.endedAt <= since || a.retry || a.trainMode !== "plan") continue;
     const pair = type === "cross-pair";
+    // misses from long ago, when there was nothing easier to go to, are no reason to go there today
+    if (pair && a.endedAt < now - RECENT_MS) continue;
     // the plan makes the pair harder in its own way; only failing at its shortest crosses is for the climb
     const length = pair ? steps[0].length : steps[index].length;
     if (length !== null && a.targetLength !== length) continue;
