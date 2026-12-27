@@ -45,12 +45,12 @@ interface Answer {
   give: () => void;
 }
 /** What is asked, the answers, and what skipping does; null: nothing is asked. */
-function asked(m: Moment, look: () => void): { title: string; answers: Answer[]; skip: () => void } | null {
+function asked(m: Moment, connected: boolean, look: () => void): { title: string; answers: Answer[]; skip: () => void } | null {
   if (m.kind === "lesson")
     return {
       title: m.title,
       answers: [
-        { id: "look", text: "Go through them on my cube", give: look },
+        { id: "look", text: connected ? "Go through them on my cube" : "Go through them", give: look },
         { id: "on", text: "Straight to the exercise", give: goOn },
       ],
       skip: goOn,
@@ -89,8 +89,9 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
   const [turned, setTurned] = useState<{ face: string; done: number } | null>(null);
   const main = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const connected = !!cube?.session;
   const [looking, setLooking] = useState(false);
-  const ask = asked(m, () => setLooking(true));
+  const ask = asked(m, connected, () => setLooking(true));
   const sides = ask ? sidesFor(ask.answers.length) : [];
   const capture = cube?.captureMoves;
 
@@ -121,7 +122,6 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     };
   }, []);
 
-  const connected = !!cube?.session;
   const hint = !connected ? "" : ask ? `Turn the side of that colour all the way round. ${m.kind === "lesson" ? "Any other side goes straight to the exercise." : "Any other side skips the question."}` : "Or turn one side of the cube all the way round.";
   return (
     <>
