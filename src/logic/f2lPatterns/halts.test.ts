@@ -18,7 +18,7 @@ function solves(stop: (caseNo: number, r: ReturnType<typeof rng>) => { chance: n
     pairs: [1, 2, 3, 4].map((n): PairRow => {
       const c = Math.floor(r.next() * 20);
       const s = stop(c, r);
-      return { n, slot: "FR", held: null, into: null, wait: 1, stop: false, lost: 0, kinds: [], lostInside: 0, used: 8, good: 8, ideal: 8, caseId: `F2L ${c}`, way: "", corner: "top", edge: "top", hidden: null, turned: false, halt: r.next() < s.chance ? { after: s.after, ms: r.spread(800, 0.5) } : null };
+      return { n, slot: "FR", held: null, into: null, wait: 1, stop: false, lost: 0, kinds: [], lostInside: 0, used: 8, good: 8, ideal: 8, caseId: `F2L ${c}`, way: "", choice: null, corner: "top", edge: "top", hidden: null, turned: false, halt: r.next() < s.chance ? { after: s.after, ms: r.spread(800, 0.5) } : null };
     }),
   }));
 }

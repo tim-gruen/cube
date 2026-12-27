@@ -9,6 +9,7 @@
 import type { Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
 import type { TrainerType } from "../../types/trainer";
+import type { Step } from "../lookahead/steps";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
@@ -116,19 +117,28 @@ export interface CoachRow {
 export type SkillId =
   | "cross"
   | "first-pair"
+  /** The steps before the first pair: the cross, and knowing where one corner is afterwards; then a corner and its edge. */
+  | "first-corner"
+  | "first-edge"
   /** The cross and two pairs: finding the second while the first goes in. */
   | "two-pairs"
   | "lookahead"
   | `slots:${string}`
+  /** F2L cases without a good solution, mixed, back over the days (logic/f2lDrills/schedule). */
+  | "f2l-cases"
   | `drill:${string}`
   /** An algorithm that goes wrong: at any speed, only without a mistake. */
   | `fix:${string}`
   | "recog:oll"
   | "recog:pll"
+  /** The last pair and the OLL in one go: seeing the OLL while the pair goes in. */
+  | "ll-flow"
   /** Cases taken for one another, mixed: "alike:pll:Ja+Jb"; without names the ones the drill finds. */
   | `alike:${string}`
   /** Any PLL with the U turn after it. */
   | "last-turn"
+  /** A few turns again and again: "turns:R U' R'". */
+  | `turns:${string}`
   | "clean"
   /** Normal solves, or ("solves:first_pair") timed ones that try what was drilled just before. */
   | "solves"
@@ -148,16 +158,25 @@ export type BlockSpec =
   | { type: "cross-pair"; level: number; bottom: string; maxPauseMs: number; maxWaitMs: number }
   /** The same with a second pair, begun within `maxSecondWaitMs` of the first. */
   | { type: "cross-pairs"; level: number; bottom: string; maxPauseMs: number; maxWaitMs: number; maxSecondWaitMs: number }
+  /** The cross, and saying where the followed piece is (logic/crossTraining/follow). */
+  | { type: "cross-corner"; level: number; bottom: string }
+  | { type: "cross-edge"; level: number; bottom: string }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
-  /** Whole F2Ls to a beat: the drill keeps the pace and judges (logic/lookahead). */
-  | { type: "lookahead" }
+  /** Single pairs, asked without the way: right in the fewest turns, without help. */
+  | { type: "f2l-cases"; bottom: string }
+  /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */
+  | { type: "lookahead"; step?: Step }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
+  /** From the last pair into the OLL no stop over `maxMs` (a gap between two turns, not a look). */
+  | { type: "ll-flow"; maxMs: number }
   /** `parts`: begins with the turns it goes wrong at, and those tries count as well. `first`: so many tries only had to be right, they set the mark. */
   | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true; first?: number }
   /** `cases` empty: the ones the drill finds in the user's solves. */
   | { type: "alike"; kind: "oll" | "pll"; cases: string[] }
   | { type: "last-turn" }
+  /** As held: slowly, faster, inside an algorithm (logic/turning/judge). */
+  | { type: "turns"; sequence: string[] }
   | { type: "solves"; mark: SolveMark; maxMs: number };
 
 export interface StoredBlock {

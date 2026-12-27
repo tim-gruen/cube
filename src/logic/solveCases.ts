@@ -262,11 +262,30 @@ function f2lCase(record: SolveRecord, frame: Frame, before: State, slot: F2LSlot
 
 // ─── how a case was done ───
 
+/**
+ * The sets read while many solves are gone through in one go. Reading a set
+ * takes it from storage and joins it with the built-in one, six times a solve:
+ * two seconds with 5,000 solves. Kept only until this piece of work is done,
+ * so an algorithm changed afterwards is seen.
+ */
+const sets = new Map<string, Map<string, AlgorithmCase>>();
+function setAt(group: string, subgroup?: string): Map<string, AlgorithmCase> {
+  const key = `${group}|${subgroup ?? ""}`;
+  let set = sets.get(key);
+  if (!set) {
+    if (!sets.size) queueMicrotask(() => sets.clear());
+    set = new Map();
+    // the first of a name, as the list shows them
+    for (const c of subgroup ? getSubgroupCases(group, subgroup) : loadAlgGroup(group)) if (!set.has(c.name)) set.set(c.name, c);
+    sets.set(key, set);
+  }
+  return set;
+}
+
 /** The algorithms a case has in its set (yours included). */
 function algorithmsOf(c: StageCase): AlgorithmCase | undefined {
   const { group, subgroup } = caseLocation(c.kind, c.kind === "f2l" && c.slot ? SLOT_SUBGROUP[c.slot] : c.subgroup);
-  const cases = subgroup ? getSubgroupCases(group, subgroup) : loadAlgGroup(group);
-  return cases.find((x) => x.name === c.name);
+  return setAt(group, subgroup).get(c.name);
 }
 
 /** A face as the cube was held in `frame` (canonical letter for a physical face). */
@@ -283,7 +302,10 @@ type VariantMatcher = AlgMatcher<{ id: string; index: number; name: string; alg:
  * history can be read in seconds. An edited list has another key.
  */
 const matchers = new Map<string, VariantMatcher>();
+const matcherOfCase = new WeakMap<AlgorithmCase, VariantMatcher>();
 function matcherOf(kind: CaseKind, kase: AlgorithmCase): VariantMatcher {
+  const known = matcherOfCase.get(kase);
+  if (known) return known;
   const key = `${kind}|${kase.name}|${kase.algList.map((v) => `${v.id}=${v.alg}`).join("|")}`;
   let m = matchers.get(key);
   if (!m) {
@@ -291,6 +313,7 @@ function matcherOf(kind: CaseKind, kase: AlgorithmCase): VariantMatcher {
     for (const [index, v] of kase.algList.entries()) m.add(v.alg, { id: v.id, index, name: v.name, alg: v.alg });
     matchers.set(key, m);
   }
+  matcherOfCase.set(kase, m);
   return m;
 }
 

@@ -21,6 +21,7 @@ import type { StageBoundary } from "../stageDetection/types";
 import { frameForBottom } from "../trainerCatalog";
 import type { SolveRecord } from "../../types/solve";
 import type { TrainerAttempt } from "../../types/trainer";
+import { type Choice, choiceOf } from "../example/choice";
 import { clearlyBetter } from "./good";
 import { heldSlot, heldTokens } from "./held";
 import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read";
@@ -28,7 +29,7 @@ import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read"
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `5.${STAGES_VERSION}`;
+export const ROW_VERSION = `8.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -74,6 +75,8 @@ export interface PairRow {
   turned: boolean;
   /** The longest stop once it was under way: after how many of its turns, and how much longer than a turn may take; null: none, or its turns do not say (some achieved nothing). */
   halt: { after: number; ms: number } | null;
+  /** A pair clearly easier than others was there: whether it was taken. Null: none was, or the pairs cannot be told apart. */
+  choice: Choice | null;
 }
 export interface F2lRow {
   id: string;
@@ -180,6 +183,8 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
         const ms = Math.round(turns[i + 1].from - turns[i].to - rotatedIn(raw.rotations, turns[i].to, turns[i + 1].from) - (raw.src === "drill" ? beat : TURN_ALLOWANCE_MS));
         if (ms > (halt?.ms ?? 0)) halt = { after: i - p.first + 1, ms };
       }
+    const own = p.used - mine.reduce((a, l) => a + l.turns, 0);
+    const end = turns[p.last].last + 1;
     return {
       n: p.n,
       slot,
@@ -192,7 +197,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       lostInside: mine.reduce((a, l) => a + (l.from - p.first > START_TURNS ? l.turns : 0), 0),
       used: p.used,
       // an own way that is not clearly worse is a good one
-      good: p.good && (clearlyBetter(p.good, p.tokens) ? p.good.turns : Math.max(p.good.turns, p.used - mine.reduce((a, l) => a + l.turns, 0))),
+      good: p.good && (clearlyBetter(p.good, p.tokens) ? p.good.turns : Math.max(p.good.turns, own)),
       ideal: p.good?.turns ?? null,
       caseId: p.good?.caseId ?? null,
       way: pairText(p.tokens),
@@ -201,6 +206,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       hidden: knownGrip ? [at.corner, at.edge].some((s) => s && heldSlot(s, raw.frame, looking) === "BL") : null,
       turned,
       halt,
+      choice: p.slots.length === 1 ? choiceOf(views[begin], slot, own, views[end], raw.frame, knownGrip ? looking : null) : null,
     };
   });
   return { id: raw.id, at: raw.at, src: raw.src, pace: raw.pace, pairs: rows, used: rows.reduce((a, p) => a + p.used, 0), good: rows.every((p) => p.good !== null) ? rows.reduce((a, p) => a + p.good!, 0) : null };

@@ -86,7 +86,7 @@ Ordered by expected gain for *this* user (waiting in F2L is the largest loss, 01
 
 ### 7. Look at the last layer while the last pair goes in
 
-- **Build:** a last-layer drill that starts **from the last pair**. First rung: before the pair goes in, know which shape the top edges will make (none, line, corner, all). Second: the whole OLL. Measure from the pair's last turn to the OLL's first.
+- **Build:** a last-layer drill that starts **from the last pair**. First rung: before the pair goes in, know which shape the top edges will make (dot, line, L, cross). Second: the whole OLL. Measure from the pair's last turn to the OLL's first.
 - **Why:** Zemdegs warns that it is easy to relax at the last pair, and recommends these two rungs. A drill from a ready case also hides the grip the hands really have.
 - **Evidence:** [C] (T10, T22). The older Cubefreak tips call predicting the OLL hard (T23). So only the first rung for now, and only if the wait before OLL is over the goal.
 - **It works when:** the wait before OLL falls and the last pair gets no slower.
@@ -157,7 +157,7 @@ Written for `logic/practice/howTo.ts`: at most three steps, no banned words, und
 | Which first pair (`first-pair`) | Look for a pair your cross turns do not move at all.<br>There is none? Take one with a piece on top. | T17; first step ours |
 | Eyes during the cross (`first-pair`) | Turn the cross a little slower than you could.<br>Do not look at the cross edges. Look at the corners and edges of the pairs. | T10 (reply to a reader) |
 | Cross length (`cross-moves`) | Count the turns of your plan. More than 7? Look once for another start.<br>Take the longer way when it is easier to turn. | T33, 01 §4; second step ours |
-| Last pair into OLL (new `oll-before`) | Before the last pair goes in, look at the edges on top.<br>Work out which of them will show the top colour when the pair is in.<br>Say it: none, line, corner or all. | T10 |
+| Last pair into OLL (new `oll-before`) | Before the last pair goes in, look at the edges on top.<br>Work out which of them will show the top colour when the pair is in.<br>Say it: dot, line, L or cross. | T10 |
 | PLL, the corners (`pll-see`) | Compare the two corner stickers on the front, then the two on the right.<br>Same colour on both sides: the corners are right. Opposite colours on both: diagonal. Anything else: two neighbours change places.<br>Then look for equal stickers side by side. | T34 |
 | The last turn (`auf-last`) | Bring the PLL into its starting position and look at its marked sticker.<br>Does its colour belong to this side? No last turn. To the side on its right? U'. On its left? U. Opposite? U2.<br>Say the last turn, then start. | T12, computed |
 | Calm hands (`slow-turns`) | For a turn of the top, only the finger moves. The hand stays where it is.<br>For a turn of the right side, tilt the hand no further than needed.<br>It locks up? Turn that part slower until it is clean. | T22; last step ours |

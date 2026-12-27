@@ -9,6 +9,7 @@
  * populates the tracker and where the result is persisted).
  */
 
+import { keep } from "../services/keep";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -95,7 +96,7 @@ function applyStoredOrder(group: AlgGroup, names: string[]): string[] {
 }
 
 function saveStoredOrder(group: AlgGroup, order: string[]) {
-  localStorage.setItem(orderStorageKey(group), JSON.stringify(order));
+  keep(orderStorageKey(group), JSON.stringify(order));
 }
 
 // Recent attack sessions list page size — persisted (shared across groups),
@@ -389,7 +390,7 @@ function AttackPageInner() {
     setHistoryItemsPerPage(next);
     setHistoryPage(1);
     try {
-      localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(next));
+      keep(PAGE_SIZE_STORAGE_KEY, String(next));
     } catch {
       // localStorage unavailable — preference just won't persist across reloads.
     }

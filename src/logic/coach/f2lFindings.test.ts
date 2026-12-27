@@ -33,6 +33,13 @@ test("a case that is only late, or in which turns are taken back, is a finding o
   }
 });
 
+test("an easier pair passed over again and again is a finding with a practice of its own", () => {
+  const choice = { type: "choice", choice: { kind: "back", n: 40, passed: 20, f2ls: 60, turns: 4, wait: null, after: null, p: 0, cost: 1.3, examples: [] } } as Statement;
+  const [found] = withF2l([], report([choice]), rows);
+  expect(found).toMatchObject({ id: "choice", part: "f2l_turn", skill: "lookahead", n: 40, of: "pairs" });
+  expect(found.how?.id).toBe("pair-choice");
+});
+
 describe("a pattern takes the place of what the coach says about the same", () => {
   test("nothing read yet: as before", () => expect(ids(withF2l([f("pair-4", 300)], null, rows))).toEqual(["pair-4"]));
   test("pairs at the back: not a slow slot and a late one", () => {

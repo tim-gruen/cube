@@ -59,6 +59,7 @@ export function reaches(skill: SkillId): Record<string, number> {
   const pairs = (by: number) => Object.fromEntries(F2L_CASES.map((x) => [`f2l:${x.id}`, by]));
   if (skill === "cross") return { "cross-stop": 1, "cross-moves": 0.5, "turn:cross": 0.15 };
   if (skill === "first-pair") return { "first-pair": 1, "cross-stop": 0.3 };
+  if (skill === "first-corner" || skill === "first-edge") return { "first-pair": skill === "first-edge" ? 0.8 : 0.6, "cross-stop": 0.3 };
   if (skill === "two-pairs") return { ...looks(0.5), "first-pair": 0.4, "cross-stop": 0.2 };
   if (skill === "lookahead") return { ...looks(0.8), inside: 0.4 };
   if (skill === "slots:moves") return { choice: 1, inside: 0.4, ...pairs(0.15) };
@@ -129,7 +130,7 @@ export const leftOver = (l: Learner): number => Object.keys(l.skills).reduce((a,
 export const gainOf = (l: Learner, skill: SkillId): number => Object.entries(reaches(skill)).reduce((a, [k, by]) => a + (k in l.skills ? doseOf(l, skill) * by * (l.skills[k] - l.floor[k]) * weightOf(k, l.skills) : 0), 0);
 
 /** Everything there is a drill for: what the oracle and the blind one choose from. */
-export const MENU: SkillId[] = ["cross", "first-pair", "two-pairs", "lookahead", "slots:moves", "slots:all", "slots:BR+BL", ...SLOTS.map((s): SkillId => `slots:${s}`), "recog:oll", "recog:pll", "last-turn", "clean", ...(["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c): SkillId => `drill:${k}:${c.name}`)), ...F2L_CASES.map((c): SkillId => `drill:f2l:${c.id}`)];
+export const MENU: SkillId[] = ["cross", "first-pair", "two-pairs", "lookahead", "slots:moves", "slots:all", "slots:BR+BL", ...SLOTS.map((s): SkillId => `slots:${s}`), "ll-flow", "recog:oll", "recog:pll", "last-turn", "clean", ...(["oll", "pll"] as const).flatMap((k) => casesOf(k).map((c): SkillId => `drill:${k}:${c.name}`)), ...F2L_CASES.map((c): SkillId => `drill:f2l:${c.id}`)];
 
 // ─── tries of a drill, as the app would have saved them ───
 
@@ -156,6 +157,7 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     if (spec.type === "cross") attempts.push({ ...base, type: "cross", targetLength: spec.level, moveCount: spec.level + Math.max(0, Math.round((s["cross-moves"] - 6) * 0.6 + r.normal() * 1.3)), longestPauseMs: crossStop(spec.level) });
     else if (spec.type === "cross-pair" || spec.type === "cross-pairs")
       attempts.push({ ...base, type: spec.type, targetLength: spec.level, longestPauseMs: crossStop(spec.level), firstPair: { waitMs: wait(s["first-pair"]) } as CoachAttempt["firstPair"], ...(spec.type === "cross-pairs" ? { secondPair: { waitMs: wait(looks) } as CoachAttempt["secondPair"] } : {}) });
+    else if (spec.type === "cross-corner" || spec.type === "cross-edge") attempts.push({ ...base, type: spec.type, targetLength: spec.level, passed: r.next() < (spec.type === "cross-corner" ? 0.85 : 0.75) - (spec.level - 3) * 0.07 });
     else if (spec.type === "lookahead") attempts.push({ ...base, type: "lookahead", passed: r.next() < 0.7 });
     else if (spec.type === "f2l") {
       const ps = spec.slots.map((x, k) => ({ ...pair(), look: k ? wait(s[`look:${x}`]) : 0 }));
@@ -163,6 +165,9 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     } else if (spec.type === "recog") {
       const c = r.pick(casesOf(spec.kind));
       attempts.push({ ...base, type: spec.kind, virtual: true, recognitionMs: PICTURE_MS + wait(s[`see:${spec.kind}`] + (s[`see:${spec.kind}:${c.name}`] ?? 0)) });
+    } else if (spec.type === "ll-flow") {
+      const c = r.pick(casesOf("oll"));
+      attempts.push({ ...base, type: "ll-flow", flow: { waitMs: wait(s["see:oll"] + (s[`see:oll:${c.name}`] ?? 0)) } as CoachAttempt["flow"] });
     } else if (spec.type === "last-turn") attempts.push({ ...base, type: "last-turn", passed: r.spread(gapFor(s["last-u"]), WAIT) <= FLOW_MS });
     else if (spec.type === "alike") attempts.push({ ...base, type: "ll-alike", slot: spec.kind, caseName: r.pick(spec.cases.length ? spec.cases : casesOf(spec.kind).map((c) => c.name)), passed: r.next() < 0.85 });
     else if (spec.type === "drill") {

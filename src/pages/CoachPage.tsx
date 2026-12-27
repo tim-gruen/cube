@@ -10,15 +10,21 @@
  * Thin: hooks/useCoach works it out, services/coachPlan keeps the plan.
  */
 
+import { CheckupLine } from "../components/checkup/CheckupLine";
 import { EveryPart, GoalLine } from "../components/coach/GoalLine";
 import { Findings } from "../components/coach/Findings";
 import { LookBack, Week } from "../components/coach/Review";
 import { Today } from "../components/coach/Today";
+import { LookTogether } from "../components/example/Look";
+import { Turning, isTurning } from "../components/turning/Turning";
 import { useCoach } from "../hooks/useCoach";
+import { MIN_SOLVES } from "../logic/checkup/measure";
 import { type Gap, type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
+import { QUIET } from "../components/coach/parts";
+import { howOf } from "../logic/practice/howTo";
 
 const s1 = (ms: number) => (ms / 1000).toFixed(1);
 const STAGE = { cross: "the cross", f2l: "F2L", oll: "the OLL", pll: "the PLL" };
@@ -28,14 +34,14 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   if (gap.overMs <= 0) return "You are at your goal. Pick the next one when you are ready.";
   // two stages with the same weakness: neither has to be the longest, together they are what the plan is about
   const seeing = gap.parts.filter((p) => p.id === "oll_recog" || p.id === "pll_recog");
-  if (plan?.blocks[0]?.skill.startsWith("recog:") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
+  if ((plan?.blocks[0]?.skill.startsWith("recog:") || plan?.blocks[0]?.skill === "ll-flow") && seeing.every((p) => p.overMs >= 100)) return `${s1(seeing.reduce((n, p) => n + p.overMs, 0))} s of that is seeing which OLL and which PLL you have.`;
   const worst = [...gap.stages].sort((a, b) => b.overMs - a.overMs)[0];
   const share = worst.overMs > gap.overMs / 2 ? "Most of that is" : "The largest share of that is";
   if (worst.id === "f2l") {
     // what it is made of; which of them to train first, the plan says
     const why = [
       { ms: gap.f2l.pausesMs, t: "waiting" },
-      { ms: gap.f2l.movesMs, t: "extra moves" },
+      { ms: gap.f2l.movesMs, t: "extra turns" },
       { ms: gap.f2l.speedMs, t: "slower turning" },
     ]
       .filter((x) => x.ms >= 250)
@@ -45,6 +51,9 @@ function whereText(gap: Gap, plan: StoredPlan | null): string {
   }
   return `${share} in ${STAGE[worst.id]}.`;
 }
+
+/** What today is about: the plan's first block. */
+const weaknessOf = (plan: StoredPlan) => (plan.blocks[0] ? { how: howOf(plan.blocks[0]), part: plan.blocks[0].part } : null);
 
 export default function CoachPage() {
   const c = useCoach();
@@ -104,7 +113,10 @@ export default function CoachPage() {
       </div>
 
       {c.plan ? (
-        <Today plan={c.plan} whys={c.whys} />
+        <div className="flex flex-col gap-3">
+          <Today plan={c.plan} whys={c.whys} />
+          {c.gap && !c.reading && <LookTogether weakness={weaknessOf(c.plan)} className={`${QUIET} -ml-3`} />}
+        </div>
       ) : (
         c.reading && (
           <p role="status" className="text-lg tabular-nums text-gray-300">
@@ -114,10 +126,12 @@ export default function CoachPage() {
       )}
       {c.gap && !c.reading && (
         <>
+          {c.usable >= MIN_SOLVES && <CheckupLine />}
           {c.week && <Week week={c.week} practised={c.practised} />}
           {/* none of it is needed to decide what to do next */}
           <div className="flex flex-col">
-            <Findings findings={c.findings} plan={c.plan} whys={c.whys} />
+            <Findings findings={c.findings.filter((f) => !isTurning(f))} plan={c.plan} whys={c.whys} />
+            <Turning findings={c.findings.filter(isTurning)} />
             <LookBack practised={c.practised} progress={c.progress} times={c.times} level={c.level} overMs={over} week={c.week} />
             <EveryPart gap={c.gap} />
           </div>

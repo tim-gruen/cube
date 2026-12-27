@@ -4,6 +4,7 @@
  * one number. Who owns which question:
  *
  *   which slot, which pair, a hidden or stuck piece, after what,
+ *   which pair is taken first,
  *   at which beat it breaks down, which case, turns an F2L needs   the patterns
  *     (they know how the cube was held, and what a good solution takes)
  *   the wait after the cross, turning the whole cube, mistakes     the coach
@@ -81,7 +82,7 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
     out = out.map((f) => (f === inside ? { ...f, ...text, skill: skillOf(text.how), evidence: [counts, ...f.evidence] } : f));
   }
 
-  const order: Record<Statement["type"], number> = { habit: 0, pace: 1, waste: 2, stuck: 3, case: 4 };
+  const order: Record<Statement["type"], number> = { habit: 0, pace: 1, waste: 2, stuck: 3, choice: 3, case: 4 };
   for (const s of [...report.statements].sort((a, b) => order[a.type] - order[b.type])) {
     const ms = costOf(s) * perTurn;
     const { line, counts } = statementText(s);
@@ -108,6 +109,9 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
     } else if (s.type === "waste") {
       if (find("mistakes")) join("mistakes", line);
       else if (ms >= MIN_MS) say("turns:waste", s, "mistakes", { n: s.waste.f2ls, of: "F2Ls", p: s.waste.p });
+    } else if (s.type === "choice") {
+      // the order of the pairs: no part of what good solutions of the same pairs, in the same order, take
+      if (ms >= MIN_MS) say("choice", s, "f2l_turn", { n: s.choice.n, of: "pairs", p: s.choice.p });
     } else {
       if (s.type === "case" && (s.weak.why === "late" || s.weak.why === "wasted")) {
         // its way is a good one: this is about one wait, or one mistake, and says nothing of how many turns F2L takes

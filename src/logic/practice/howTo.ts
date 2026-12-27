@@ -28,6 +28,7 @@
 import type { DrillKind } from "../coach/cases";
 import type { PartId, SkillId } from "../coach/types";
 import type { Slot } from "../insights/types";
+import { handStep, kindOf } from "../turning/fingers";
 
 /** What can be weak. Stored with the plan: keep the ids. */
 export const PRACTICE_IDS = [
@@ -41,8 +42,12 @@ export const PRACTICE_IDS = [
   "cross-bottom-turn",
   "plan-longer",
   "short-plan",
+  "first-corner",
+  "first-edge",
   "first-pair",
   // F2L
+  "find-first",
+  "two-in-one",
   "f2l-pauses",
   "second-pair",
   "late-pair",
@@ -58,6 +63,7 @@ export const PRACTICE_IDS = [
   "f2l-speed",
   "pair-stop",
   "pair-end",
+  "pair-choice",
   // one case or algorithm
   "case-slow",
   "case-long",
@@ -65,6 +71,7 @@ export const PRACTICE_IDS = [
   "alg-wrong",
   "misread",
   // the last layer
+  "oll-before",
   "oll-see",
   "pll-see",
   "auf-before",
@@ -101,6 +108,9 @@ export interface PracticeRef {
   breaks?: number;
   /** slow-turns: as held, ["R", "U'", "D"]. */
   sequence?: string[];
+  /** …the three to five turns it is practised in, and what of it is slow where it is not the whole: one turn, the two halves of a half turn. */
+  within?: string[];
+  turns?: "turn" | "double";
 }
 
 export type Exercise = { skill: SkillId } | { offApp: string };
@@ -153,12 +163,12 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Before you turn, look for two cross edges that one or two turns bring into place together. Start with those.",
-      "Count the moves of your plan. More than 8? Look for another start.",
+      "Count the turns of your plan. More than 7? Look once for another start.",
       "Afterwards, turn the shorter way the trainer shows once as well.",
     ],
-    cue: "Count the cross moves before you start. Over 8, look for another start.",
+    cue: "Count the cross turns before you start. Over 7, look once for another start.",
     exercise: { skill: "cross" },
-    check: "The number of moves in your cross goes down.",
+    check: "The number of turns in your cross goes down.",
     basis: "thumb",
   }),
   "cross-undo": () => ({
@@ -178,7 +188,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     ],
     cue: "Is a cross edge flipped at the bottom? Plan it first.",
     exercise: { skill: "cross" },
-    check: "These crosses take you no more extra moves than the others.",
+    check: "These crosses take you no more extra turns than the others.",
     basis: "thumb",
   }),
   "cross-flipped-top": () => ({
@@ -190,19 +200,19 @@ const ENTRIES: Record<PracticeId, Entry> = {
     ],
     cue: "Is a cross edge flipped on top? Bring it over the place next to its own, then in from the side.",
     exercise: { skill: "cross" },
-    check: "These crosses take you no more extra moves than the others.",
+    check: "These crosses take you no more extra turns than the others.",
     basis: "thumb",
   }),
   "cross-swapped": () => ({
     kind: "drill",
     how: [
-      "Turning the bottom never parts two edges that have changed places. One of them has to go up, so plan these two first.",
+      "Two edges side by side have changed places? No turn of the bottom puts that right. One of them has to go up, so plan these two first.",
       "Take one up with a half turn and turn the top until it is over its own place. Another half turn swaps it with the other edge.",
       "Now the other one is on top: turn it over its place and bring it down.",
     ],
-    cue: "Have two edges at the bottom changed places? Plan those two first.",
+    cue: "Have two edges beside each other at the bottom changed places? Plan those two first.",
     exercise: { skill: "cross" },
-    check: "These crosses take you no more extra moves than the others.",
+    check: "These crosses take you no more extra turns than the others.",
     basis: "thumb",
   }),
   "cross-bottom-turn": () => ({
@@ -214,7 +224,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     ],
     cue: "Match the cross edges to each other first, then turn the bottom once.",
     exercise: { skill: "cross" },
-    check: "These crosses take you no more extra moves than the others.",
+    check: "These crosses take you no more extra turns than the others.",
     basis: "thumb",
   }),
   "plan-longer": () => ({
@@ -237,6 +247,30 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The wait between the cross and the first pair gets shorter.",
     basis: "source",
   }),
+  "first-corner": () => ({
+    kind: "drill",
+    how: [
+      "Plan the cross. Then follow one corner in your head to where the last cross turn leaves it.",
+      "Turn the cross with closed eyes, as slowly as you like.",
+      "Say where the corner is, then look. Wrong? Do the same scramble once more and watch it on the way.",
+    ],
+    cue: "Before you start, know where one corner of the first pair will be after the cross.",
+    exercise: { skill: "first-corner" },
+    check: "The wait between the cross and the first pair gets shorter.",
+    basis: "source",
+  }),
+  "first-edge": () => ({
+    kind: "drill",
+    how: [
+      "Follow the corner first, as before. Then go through the same cross turns once more with its edge.",
+      "Turn the cross with closed eyes. Either piece can be asked for.",
+      "Is a piece in a place that no cross turn moves? It stays there: follow only the other one.",
+    ],
+    cue: "Before you start, know where a corner and its edge will be after the cross.",
+    exercise: { skill: "first-edge" },
+    check: "The wait between the cross and the first pair gets shorter.",
+    basis: "source",
+  }),
   "first-pair": () => ({
     kind: "drill",
     how: [
@@ -249,16 +283,36 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The wait between the cross and the first pair gets shorter.",
     basis: "source",
   }),
+  "find-first": () => ({
+    kind: "drill",
+    how: [
+      "Find a pair and decide how it goes in. Do not turn yet.",
+      "Now find the corner and the edge of another pair.",
+      "Turn the first pair with your eyes only on those two pieces.",
+    ],
+    cue: "Find the next pair before the first turn of this one.",
+    exercise: { skill: "lookahead" },
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
+    basis: "source",
+  }),
+  "two-in-one": () => ({
+    kind: "drill",
+    how: ["Look as long as you need, until you know how two pairs go in.", "Turn both without a stop, as slowly as you like.", "It works? Do it with closed eyes."],
+    cue: "Know how two pairs go in, then turn both without a stop.",
+    exercise: { skill: "lookahead" },
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
+    basis: "source",
+  }),
   "f2l-pauses": () => ({
     kind: "drill",
     how: [
-      "Turn slower than you could, one turn a beat.",
-      LET_GO,
-      "Look for the next corner, then for its edge. You do not see them? Stop until you do.",
+      "Turn slower than you could, one turn a beat. Hold the cube steady.",
+      "In the last three turns of a pair, look at the top and into the open slots. Look for the next corner, then for its edge.",
+      "You do not see them? Stop until you do. The beat comes down by itself.",
     ],
     cue: "Once a pair is joined on top, stop watching it and look for the next corner.",
     exercise: { skill: "lookahead" },
-    check: "The pauses in your F2L add up to less.",
+    check: "The pauses in your F2L add up to less, and your F2L as a whole is no slower.",
     basis: "source",
   }),
   "second-pair": () => ({
@@ -349,8 +403,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
       kind: "drill",
       how: [
         `Hold the cube still. ${slots.map((s) => `The ${SLOT_WORD[s]} slot opens and closes with ${SLOT_TURNS[s]}.`).join(" ")}`,
-        "Do the first five slowly. If you had to think, or turned the whole cube, look that case up under Algorithms, F2L.",
-        "Do the way you found five times, then go on at solving speed.",
+        "Do the first five slowly, without turning the whole cube. After that at solving speed.",
+        "Too slow, and there is a shorter way? It is shown right after, and you do it three times.",
       ],
       cue: slots.some((s) => s[0] === "B") ? "Hold the cube still and put back pairs in from where they are." : `Take ${slotsText(slots)} pairs without a second look.`,
       exercise: { skill: `slots:${slots.join("+")}` },
@@ -380,7 +434,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Try the pair from where you are. The back right slot opens and closes with R' and R, the back left slot with L and L'.",
-      "No way from there? Look that case up under Algorithms, F2L: every slot has its own.",
+      "No way from there? After a try that was too slow you see a shorter one, and do it three times.",
       "You do turn the cube? Find the corner and the edge before, never after.",
     ],
     cue: "Hold the cube still. You have to turn it? Find both pieces before.",
@@ -392,12 +446,12 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Take your time: decide the whole way for a pair before its first turn.",
-      "Count the turns. A pair that took more than 8: look it up under Algorithms, F2L.",
-      "Do the shorter way five times before the next F2L.",
+      "After each F2L you see the pair that took too many turns, and a shorter way.",
+      "Do it three times. The cube is brought there for you.",
     ],
     cue: "Decide the whole way for a pair before its first turn.",
     exercise: { skill: "slots:moves" },
-    check: "The number of moves in your F2L goes down.",
+    check: "The number of turns in your F2L goes down.",
     basis: "source",
   }),
   "f2l-speed": () => ({
@@ -409,7 +463,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     ],
     cue: "Keep both hands on the cube through the whole pair.",
     exercise: { skill: "slots:all" },
-    check: "Your moves a second in F2L go up.",
+    check: "Your turns a second in F2L go up.",
     basis: "source",
   }),
   "pair-stop": (r) => ({
@@ -419,7 +473,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
       : [
           "Find both pieces, then decide the whole way for the pair, before its first turn.",
           "Turn it as slowly as you need to get through without a stop.",
-          "Stopped anyway? Look that case up under Algorithms, F2L, and do it five times.",
+          "A pair took too many turns? A shorter way is shown right after, and you do it three times.",
         ],
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
@@ -438,11 +492,23 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The stops inside your pairs get shorter.",
     basis: "thumb",
   }),
+  "pair-choice": () => ({
+    kind: "drill",
+    how: [
+      "Before the first turn of a pair, look over the top once: is there a corner with its edge on top as well? That pair is next.",
+      "More than one? Take the one that is already joined, then one at the back.",
+      "None? Take the pair whose insert brings up a piece stuck in its slot.",
+    ],
+    cue: "Is there a pair with both pieces on top? Take it before one with a piece in a slot.",
+    exercise: { skill: "lookahead" },
+    check: "You pass over an easier pair less often.",
+    basis: "thumb",
+  }),
   "case-slow": (r) => ({
     kind: "drill",
     how: [
       `Turn ${caseOf(r)} ten times at half speed without a stop.`,
-      "Notice where you slow down or a hand lets go. Do only those three or four turns, ten times.",
+      "After five tries you see at which turn you are slow. Do only those turns, ten times.",
       "Then all of it at full speed. It stops again? Go back to half speed.",
     ],
     cue: `When ${caseOf(r)} comes up, start it a little slower and do not stop.`,
@@ -450,7 +516,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} takes no longer than your other cases of that length.`,
     basis: "source",
   }),
-  "case-long": (r) => ({
+  "case-long": (r) => (r.kind === "f2l" ? {
+    kind: "drill",
+    how: [
+      "The cases are set up on your cube, with others in between. Put each pair in the shortest way you know.",
+      "Took too many turns, or stuck? You see the short way and do it three times.",
+      "What did not go well comes back tomorrow, what did in 3 and then 7 days.",
+    ],
+    cue: r.name ? `When ${caseOf(r)} comes up, use the way you practised, even if it is slower today.` : "Use the ways you practised, even if they are slower today.",
+    exercise: { skill: "f2l-cases" },
+    check: r.name ? `${caseOf(r)[0].toUpperCase()}${caseOf(r).slice(1)} takes you fewer turns.` : "The F2L cases you practise take you fewer turns.",
+    basis: "source",
+  } : {
     kind: "drill",
     how: [
       `Do ${caseOf(r)} the way shown, always that one.`,
@@ -501,14 +578,26 @@ const ENTRIES: Record<PracticeId, Entry> = {
       basis: "thumb",
     };
   },
+  "oll-before": () => ({
+    kind: "drill",
+    how: [
+      "Before the last pair goes in, look at the edges on top. Work out which of them will show the top colour when the pair is in.",
+      "Say it: dot, line, L or cross. Then put the pair in.",
+      "Do not turn the top to look. Go straight into the OLL.",
+    ],
+    cue: "Before the last pair goes in, say what the edges on top will be: dot, line, L or cross.",
+    exercise: { skill: "ll-flow" },
+    check: "The wait before your OLL gets shorter, and the last pair no slower.",
+    basis: "source",
+  }),
   "oll-see": () => ({
     kind: "drill",
     how: [
-      "Look at the four edges on top first: none, a line, a corner shape or all of them in the top colour.",
+      "Look at the four edges on top first: dot, line, L or cross.",
       "Then see where the top colour of the corners points: up, to the front, or to a side.",
-      "Know the first turn of the algorithm before you touch the cube.",
+      "Several OLLs still fit? The stickers on the front and the right side tell. The exercise shows which ones after a miss.",
     ],
-    cue: "Look at the edges on top while the last pair goes in.",
+    cue: "Look at the edges on top first, then at the corners.",
     exercise: { skill: "recog:oll" },
     check: "The wait before your OLL gets shorter.",
     basis: "thumb",
@@ -516,11 +605,11 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "pll-see": () => ({
     kind: "drill",
     how: [
-      "Look at the front and the right side only, and do not turn the cube.",
-      "First look for two corners of one colour on a side, then for equal stickers next to each other.",
-      "Say the name of the PLL before you turn. Wrong? Look at the two sides again and find what you missed.",
+      "Do not turn the cube. Compare the two corner stickers on the front, then the two on the right.",
+      "Same colour on both sides: only edges move, U, H or Z. Opposite colours on both: E, N, V or Y. Else it is one of the others.",
+      "Then look for bars: two or three equal stickers next to each other.",
     ],
-    cue: "Look at the front and the right side as soon as the OLL ends.",
+    cue: "As the OLL ends, compare the two corners on the front, then the two on the right.",
     exercise: { skill: "recog:pll" },
     check: "The wait before your PLL gets shorter.",
     basis: "source",
@@ -536,14 +625,14 @@ const ENTRIES: Record<PracticeId, Entry> = {
   "auf-last": () => ({
     kind: "drill",
     how: [
-      "Before you start the PLL, pick one corner on top.",
-      "Turn slowly and watch where that corner ends. Compare it with the centre below: that is your last turn.",
-      "Say the last turn before the PLL ends, then do it without a stop.",
+      "Bring the PLL into its starting position and look at one sticker. After the try you see which one tells it in your algorithm.",
+      "The last turn brings that sticker to the side of its colour. It is there already? Then there is no last turn.",
+      "Say the last turn, then start.",
     ],
-    cue: "Watch one corner during the PLL, and know the last turn before it ends.",
+    cue: "Know the last turn before the PLL starts: one sticker shows it.",
     exercise: { skill: "last-turn" },
-    check: "The wait before the last turn gets shorter.",
-    basis: "thumb",
+    check: "The wait before the last turn gets shorter, and the one before the PLL no longer.",
+    basis: "source",
   }),
   "undo-start": () => ({
     kind: "drill",
@@ -561,8 +650,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       "Decide the whole way for a pair before its first turn, as slowly as you need.",
-      "Took a turn back? Look that case up under Algorithms, F2L, right away.",
-      "Do it five times, then go on.",
+      "Took turns back? The pair is shown right after, with a way that needs none of them.",
+      "Do it three times. The cube is brought there for you.",
     ],
     cue: "Decide the whole way for a pair before its first turn.",
     exercise: { skill: "slots:moves" },
@@ -630,6 +719,16 @@ const ENTRIES: Record<PracticeId, Entry> = {
     basis: "thumb",
   }),
   "slow-turns": (r) => {
+    const drill = (r.within ?? r.sequence)?.join(" ");
+    if (r.sequence?.length && drill && drill.split(" ").length > 2)
+      return {
+        kind: "drill",
+        how: [handStep(kindOf(r.sequence, r.turns), r.sequence.at(-1)), `Turn ${drill} ten times slowly. Every turn takes as long as the next.`, "Then faster in steps, only while it stays even. Last inside an algorithm that has these turns."],
+        cue: `When ${drill} comes up, let it run evenly, even if that feels slow.`,
+        exercise: { skill: `turns:${drill}` },
+        check: "These turns take no longer than your other turns.",
+        basis: "source",
+      };
     const seq = r.sequence?.join(" ") ?? "the slow turns";
     return {
       kind: "drill",
@@ -657,17 +756,51 @@ export const NOW = {
   stillFirst: "In inspection, choose a first pair you can solve without that turn.",
   backSlots: "Before a pair goes in, check what is in the back slots.",
   planAgain: "Plan it once more without looking.",
-  knowAfter: (move: number) => `Before you start, know what comes after move ${move}.`,
+  toTheEnd: "Go through it in your head to the last turn before you start.",
+  goThrough: (move: number, last: number) => (move < last ? `Go through moves ${move} and ${move + 1} in your head first.` : `Go through move ${move} in your head first.`),
+  // 10 s, and 5 as the limit for saying it (crossTraining/passMark), are rules of thumb
+  lookLonger: (s: number) => `You looked for ${s.toFixed(1)} s. Take 10 s. Do not turn before you can say the last turn.`,
+  followCorner: "Follow that corner in your head through one cross turn after the other.",
+  followEdge: "Follow that edge in your head through one cross turn after the other.",
   halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
+
+/**
+ * After a missed try of the lookahead drill: what keeps happening, then what
+ * to do in the next one. The first half only where it does keep happening
+ * (logic/lookahead/next), else the second stands alone (`instruction`).
+ */
+export const NEXT = {
+  slot: (slot: Slot) => `The ${SLOT_WORD[slot]} pair often comes late: look for its corner first.`,
+  back: "Pairs at the back often come late: take one as soon as you see both its pieces on top.",
+  hidden: "Pairs with a piece in the back left slot often come late: is a partner missing, take another pair first.",
+  stuck: "Pairs with a stuck piece often come late: take the pair whose insert opens that slot.",
+  order: (n: number) => `The ${["first", "second", "third", "last"][n - 1]} pair often comes late: ${n === 1 ? "take one you can turn to its end in your head." : n === 4 ? "look into the one open slot and at the top, both pieces are there." : "pick its corner while the pair before it goes in."}`,
+  long: "After a long pair the next one often comes late: use the last three turns to find a corner.",
+  "after-back": "After a pair at the back the next one often comes late: do not watch it go in, look at the top.",
+  turned: "When you turn the whole cube, the pair often comes late: find both its pieces first, then turn the cube.",
+  /** Turns for nothing. */
+  lost: "You keep taking turns back: hands still until you know the whole way for the pair.",
+  wrong: "Pairs keep going in wrong: hold their colours against the centres beside the slot first.",
+  /** Turned the top, then stopped. */
+  peek: "You keep turning the top to look: hands still until you have the pair, only then turn.",
+  inside: "You keep stopping inside a pair: go through it to its end before its first turn.",
+  asked: "You keep losing the next pair: follow only its corner, and look for the edge in the last three turns.",
+  change: "You keep stopping between the two: go through the second one to its end as well before you start.",
+  stop: "You keep stopping between pairs: do not watch the last three turns of a pair, find a corner in them.",
+  slow: "You keep falling behind the beat: turn on every beat, also in pairs you know by heart.",
+  turns: "Your F2Ls keep taking too many turns: take the pair that needs the fewest first.",
+};
+/** What to do, without what keeps happening. */
+export const instruction = (next: string): string => next.replace(/^[^:]*: (.)/, (_, c: string) => c.toUpperCase());
 
 /** The entry for a part of the solve when no more is known than that it costs time; null: nothing to practise. */
 export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
   cross: { id: "cross-stops" },
   f2l_wait: { id: "f2l-pauses" },
   f2l_turn: { id: "f2l-speed" },
-  oll_recog: { id: "oll-see" },
+  oll_recog: { id: "oll-before" },
   oll_exec: { id: "case-slow", kind: "oll" },
   pll_recog: { id: "pll-see" },
   pll_exec: { id: "case-slow", kind: "pll" },
@@ -679,16 +812,19 @@ export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
 /** The entry a skill of the coach stands for; null: solving is all there is to it. */
 export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "cross") return { id: "cross-stops" };
-  if (skill === "first-pair") return { id: "first-pair" };
+  if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return { id: skill };
   if (skill === "two-pairs") return { id: "second-pair" };
   if (skill === "lookahead") return { id: "f2l-pauses" };
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
+  if (skill === "f2l-cases") return { id: "case-long", kind: "f2l" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
+  if (skill === "ll-flow") return { id: "oll-before" };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
   if (skill === "clean") return { id: "mistakes-mixed" };
   if (skill === "last-turn") return { id: "auf-last" };
+  if (skill.startsWith("turns:")) return { id: "slow-turns", sequence: skill.slice(6).split(" ") };
   const [what, kind, ...rest] = skill.split(":");
   if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "alike") {

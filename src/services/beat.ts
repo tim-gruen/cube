@@ -10,9 +10,10 @@
 
 import { beatMs } from "../logic/lookahead/pace";
 
-export type Signal = "passed" | "failed" | "lost";
-/** Hz and seconds from the start of each note. Two up, one low, two down: told apart without looking. */
+export type Signal = "pair" | "passed" | "failed" | "lost";
+/** Hz and seconds from the start of each note. One, two up, one low, two down: told apart without looking. */
 const NOTES: Record<Signal, readonly (readonly [number, number])[]> = {
+  pair: [[523, 0]],
   passed: [[660, 0], [990, 0.11]],
   failed: [[262, 0]],
   lost: [[392, 0], [196, 0.16]],

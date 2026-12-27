@@ -1,15 +1,18 @@
 /**
  * How an algorithm goes, over many tries: the average, whether it gets better,
- * and the turn it usually breaks at, with the button that practises just that.
+ * and the turn it usually breaks at, or else the one it is slow at, with the
+ * button that practises just that.
  * One try is never judged here (docs/coach/02-design.md): the clock above says
  * its time, and that is all there is to say about one try.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { AlgorithmAttempt } from "../../types/algorithm";
 import { type Part, isRealPart, partAround, tokensOf, turnNumber } from "../../logic/algDrill/turns";
+import type { SlowTurn } from "../../logic/algDrill/slowTurn";
 import type { WeakTurn } from "../../logic/algDrill/weakTurn";
+import { SolveLine } from "../SolveLine";
 import { StatsChart } from "../StatsChart";
 import { SECONDARY } from "../crossTraining/ui";
 
@@ -57,9 +60,7 @@ export function PartTurns({ tokens, part, at }: { tokens: readonly string[]; par
 
 function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "alg" | "withSolves" | "onPart"> & { weak: WeakTurn }) {
   const solves = withSolves ? ", solves included" : "";
-  if (weak.state === "few")
-    return <p className="text-[15px] text-gray-400 max-w-[52ch]">{weak.need - weak.have === 1 ? "One more try" : `${weak.need - weak.have} more tries`}, and you see here at which turn it usually goes wrong.</p>;
-  if (weak.state === "clear") return <p className="text-[15px] text-gray-400 max-w-[52ch]">In the last {weak.tries} tries no turn stands out as a weak one.</p>;
+  if (weak.state === "few" || weak.state === "clear") return null; // nothing goes wrong: where it is slow is what there is to say
   if (weak.state === "spread")
     return (
       <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
@@ -79,7 +80,57 @@ function Weak({ weak, alg, withSolves, onPart }: Pick<Props, "alg" | "withSolves
       </p>
       <PartTurns tokens={tokens} part={part} at={weak.at} />
       {isRealPart(tokens, part) && (
-        <button className={SECONDARY} onClick={() => onPart(part)}>
+        <button className={SECONDARY} onClick={() => onPart(part, weak.at)}>
+          Practise only these turns
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The algorithm as time: every turn as long as it usually takes, what is over an even turn left empty. */
+function Slow({ slow, alg, onPart }: Pick<Props, "alg" | "onPart"> & { slow: SlowTurn }) {
+  if (slow.state === "few") {
+    const more = slow.need - slow.have;
+    return <p className="text-[15px] text-gray-400 max-w-[52ch]">{more === 1 ? "One more try" : `${more} more tries`} without a mistake, and you see here at which turn you are slow.</p>;
+  }
+  const tokens = tokensOf(alg);
+  const n = slow.state === "slow" ? turnNumber(tokens, slow.at) : 0;
+  let at = 0;
+  const parts = slow.gaps.flatMap((ms, i) => {
+    if (!ms) return [];
+    const start = at;
+    at += ms;
+    const isSlow = slow.state === "slow" && i === slow.at;
+    const turnFrom = isSlow ? at - Math.min(ms, slow.usualMs) : start;
+    return [
+      ...(isSlow ? [{ from: start, to: turnFrom, label: `${seconds(ms)} s` }] : []),
+      { from: turnFrom, to: at, colour: isSlow ? "var(--insight-slow)" : "#6b7280" },
+    ];
+  });
+  const line = <SolveLine className="max-w-xl" height={24} parts={parts} description={slow.state === "slow" ? `Turn ${n} takes ${seconds(slow.gaps[slow.at])} s, a usual one ${seconds(slow.usualMs)} s` : `Every turn takes about ${seconds(slow.usualMs)} s`} />;
+  if (slow.state === "even")
+    return (
+      <div className="flex flex-col gap-3" data-testid="slow-turn" data-state="even">
+        {line}
+        <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
+          <span className="font-semibold text-white">Even all the way through.</span> Now only faster.
+        </p>
+      </div>
+    );
+  const part = partAround(tokens, slow.at);
+  return (
+    <div className="flex flex-col items-start gap-3" data-testid="slow-turn" data-state="slow">
+      <div className="w-full">{line}</div>
+      <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
+        <span className="font-semibold text-white">
+          You are slow at turn {n}, {tokens[slow.at]}.
+        </span>{" "}
+        It takes {seconds(slow.gaps[slow.at])} s, your other turns take {seconds(slow.usualMs)} s. That is the usual time in the last {slow.tries} tries without a mistake.
+      </p>
+      <PartTurns tokens={tokens} part={part} at={slow.at} />
+      {isRealPart(tokens, part) && (
+        <button className={SECONDARY} onClick={() => onPart(part, slow.at)}>
           Practise only these turns
         </button>
       )}
@@ -93,25 +144,30 @@ interface Props {
   alg: string;
   /** Null: the solves are still being read, and would say more. */
   weak: WeakTurn | null;
+  /** The turn that is slow while nothing goes wrong. */
+  slow: SlowTurn;
   /** Tries out of solves are among those the weak turn was found in. */
   withSolves: boolean;
-  onPart: (part: Part) => void;
+  onPart: (part: Part, at: number) => void;
 }
 
-export function DrillResults({ times, alg, weak, withSolves, onPart }: Props) {
+export function DrillResults({ times, alg, weak, slow, withSolves, onPart }: Props) {
   const [chart, setChart] = useState(false);
+  const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
-  if (!times.length && weak?.state !== "slip" && weak?.state !== "stall") return null;
+  if (!times.length && weak?.state !== "slip" && weak?.state !== "stall" && slow.state !== "slow") return null;
+  // what goes wrong comes first; a stop is seen better in the line
+  const wrong = weak?.state === "slip" || weak?.state === "spread" || (weak?.state === "stall" && slow.state !== "slow");
   return (
     <div className="flex flex-col gap-6" data-testid="results">
       <Average times={times} />
-      {weak && <Weak weak={weak} alg={alg} withSolves={withSolves} onPart={onPart} />}
+      {wrong ? <Weak weak={weak!} alg={alg} withSolves={withSolves} onPart={onPart} /> : weak && <Slow slow={slow} alg={alg} onPart={onPart} />}
       {times.length > 1 && <details onToggle={(e) => setChart(e.currentTarget.open)}>
         <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[15px] text-gray-400 hover:text-gray-100 [&::-webkit-details-marker]:hidden">
           <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
           All {times.length} tries
         </summary>
-        {chart && <StatsChart values={times.map((t) => t.time * 1000)} showAo12={false} />}
+        {chart && <StatsChart values={charted} showAo12={false} />}
       </details>}
     </div>
   );

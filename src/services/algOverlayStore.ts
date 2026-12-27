@@ -33,6 +33,13 @@ export function isQuotaExceededError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22);
 }
 
+let version = 0;
+/** Goes up when an algorithm was added, edited, deleted or chosen (not with a try): what is worked out from the algorithms is stale then. */
+export const algorithmsVersion = (): number => version;
+export function algorithmsChanged(): void {
+  version++;
+}
+
 // ─── On-disk overlay shape ───
 
 interface StoredVariantOverlay {
@@ -179,6 +186,7 @@ export function saveOverlay(key: string, cases: AlgorithmCase[], base?: Algorith
  * in "full" mode from now on.
  */
 export function saveOverlayStructural(key: string, cases: AlgorithmCase[], base?: AlgorithmCase[]): void {
+  algorithmsChanged();
   // A built-in list has no "full" mode: what's yours is stored as for any other change.
   if (base && isBuiltInList(base)) return saveOverlay(key, cases, base);
   writeOverlayWithQuotaFallback(key, { full: cases });

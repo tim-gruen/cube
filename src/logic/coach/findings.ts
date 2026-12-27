@@ -31,6 +31,8 @@ import { type NormalId, NORMAL_TURN, normalAt } from "../insights/normal";
 import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
+import type { TurnSpeed } from "../turnSpeed";
+import { turningFindings } from "../turning/words";
 import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
@@ -238,17 +240,17 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const usualPer = (per.f2l_turn / t.f2lMoves) * NORMAL_TURN.usual;
   add("f2l-moves", moves, t.f2lMoves + 3, {
     part: "f2l_turn",
-    title: `Your F2L takes ${mMoves.toFixed(0)} moves, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
+    title: `Your F2L takes ${mMoves.toFixed(0)} turns, about ${(mMoves - t.f2lMoves).toFixed(0)} more than it needs.`,
     how: { id: "f2l-moves" },
     effectMs: (mMoves - t.f2lMoves) * mPer,
-    evidence: [`About ${t.f2lMoves.toFixed(0)} moves are ${at}, and each one takes you ${s2(mPer)}.`],
+    evidence: [`About ${t.f2lMoves.toFixed(0)} turns are ${at}, and each one takes you ${s2(mPer)}.`],
   });
   add("f2l-speed", perMove, (usualPer / NORMAL_TURN.usual) * NORMAL_TURN.most, {
     part: "f2l_turn",
-    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} moves a second.`,
+    title: `You turn slowly in F2L: ${(1000 / mPer).toFixed(1)} turns a second.`,
     how: { id: "f2l-speed" },
     effectMs: (mPer - usualPer) * mMoves,
-    evidence: [`A move takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${normal}. This is counted for each move, so it does not come from making many of them.`],
+    evidence: [`A turn takes you ${s2(mPer)}, and about ${s2(usualPer)} is ${normal}. This is counted for each turn, so it does not come from making many of them.`],
     unless: ["slots:back", "slots:one"],
   });
   const cross = rows.filter((r) => r.cross.ok);
@@ -266,7 +268,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const cPer = mean(cross.map((r) => (r.parts.cross - r.cross.pause) / Math.max(1, r.cross.moves)));
   add("cross-moves", cMoves, t.crossMoves + 1, {
     part: "cross",
-    title: `Your cross takes ${mean(cMoves).toFixed(1)} moves.`,
+    title: `Your cross takes ${mean(cMoves).toFixed(1)} turns.`,
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],
@@ -286,7 +288,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   slow("f2l_wait", "insidePairs", good.map((r) => sum(r.pairs, "pause")), "You stop inside your pairs for {t} a solve.", { id: "pair-stop" }, ["rotations"], "inside");
   const oll = rows.filter((r) => r.oll.ok);
   const pll = rows.filter((r) => r.pll.ok);
-  slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
+  slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), "It takes you {t} to see which OLL you have.", { id: "oll-before" }, ["cases:oll"]);
   slow("pll_recog", "seePll", pll.map((r) => r.parts.pll_recog), "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
   // a little late before each is as much as very late before one
   const both = rows.filter((r) => r.oll.ok && r.pll.ok);
@@ -296,7 +298,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   add(`part:${later}_recog:both`, both.map((r) => r.parts.oll_recog + r.parts.pll_recog), usualSeen.both.most, {
     part: `${later}_recog`,
     title: `It takes you ${s1(seen("oll") + TURN_ALLOWANCE_MS)} to see which OLL you have, and ${s1(seen("pll") + TURN_ALLOWANCE_MS)} for the PLL.`,
-    how: { id: `${later}-see` },
+    how: { id: later === "oll" ? "oll-before" : "pll-see" },
     effectMs: seen("oll") + seen("pll") - usualSeen.both.usual,
     evidence: [`About ${s1(usualSeen.oll + TURN_ALLOWANCE_MS)} and ${s1(usualSeen.pll + TURN_ALLOWANCE_MS)} are ${normal}.`],
     unless: ["part:oll_recog", "part:pll_recog", "cases:oll", "cases:pll"],
@@ -580,8 +582,8 @@ export function candidates(rows: readonly CoachRow[], level: Level): Candidate[]
   return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
-/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, once they are read. */
-export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null): Finding[] {
+/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, `turning`: the slow sequences, once they are read. */
+export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null, turning: TurnSpeed | null = null): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
   const asked = candidates(rows, level);
   const family = (cs: Candidate[], alpha: number) => {
@@ -606,8 +608,8 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));
-    // seen late: all cases mixed; else the dearest one alone, and a pair that takes a detour needs the shorter way first
-    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see` } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
+    // seen late: all cases mixed, the dearest one shown; else the dearest one alone, and a pair that takes a detour needs the shorter way first
+    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see`, kind, name: items[0].name } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
     out.push({
       id: set,
       part: cs[0].part,
@@ -630,5 +632,5 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  return withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW));
+  return [...withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW)), ...turningFindings(turning)].sort((a, b) => b.effectMs - a.effectMs);
 }

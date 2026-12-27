@@ -9,11 +9,24 @@
  * the app is closed, and any other page says what to do.
  */
 
-import { Component, type ComponentType, type ReactNode, lazy } from "react";
+import { Component, type ComponentType, type ReactNode, createElement, lazy, useState } from "react";
 import { watchBetweenAttempts } from "../services/attemptState";
 
+/**
+ * React's `lazy`, but at once when the file is there already (`load` was
+ * called ahead): `lazy` waits for its promise all the same, and React then
+ * holds the picture back until 300 ms after the empty one before it.
+ */
 export function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
-  return Object.assign(lazy(load), { load });
+  let ready: ComponentType<P> | null = null;
+  const get = () => load().then((m) => ((ready = m.default), m));
+  const Later = lazy(get) as unknown as ComponentType<P>;
+  function Page(props: P) {
+    // the same one for as long as it is shown: another component would start over
+    const [Shown] = useState<ComponentType<P>>(() => ready ?? Later);
+    return createElement(Shown, props);
+  }
+  return Object.assign(Page, { load: get });
 }
 
 /** Loads the pages one after another between attempts, starting a moment after the first page is up. */
