@@ -141,6 +141,37 @@ export function longestStop(t: FlowTry): { kind: LastLayer; ms: number } | null 
   return both.sort((a, b) => b.ms - a.ms)[0] ?? null;
 }
 
+/** A stretch of turning of one stage, or of standing still. */
+export interface FlowPart {
+  stage: "f2l" | "oll" | "pll" | "auf" | null;
+  from: number;
+  to: number;
+  /** The stop before this algorithm that the reading names. */
+  before?: LastLayer;
+}
+/** One turn, for drawing: nobody knows when it began. */
+const TURN_MS = 150;
+/** The try as time, from its first turn. */
+export function flowParts(t: FlowTry, moves: readonly { at: number }[]): FlowPart[] {
+  const stageAt = (i: number) => (i < t.pairTurns ? "f2l" : i < t.ollTurns ? "oll" : i < t.pllTurns ? "pll" : "auf");
+  const out: FlowPart[] = [];
+  const zero = moves[0].at - TURN_MS;
+  moves.forEach((m, i) => {
+    const to = m.at - zero;
+    const prev = i ? moves[i - 1].at - zero : 0;
+    const stage = stageAt(i);
+    const still = i > 0 && to - prev > FLOW_MS;
+    if (still) {
+      const before = (["oll", "pll"] as const).find((k) => stage === k && t[k].waitMs === moves[i].at - moves[i - 1].at && !out.some((p) => p.before === k));
+      out.push({ stage: null, from: prev, to: to - TURN_MS, ...(before && { before }) });
+    }
+    const last = out.at(-1);
+    if (last && last.stage === stage) last.to = to;
+    else out.push({ stage, from: still ? to - TURN_MS : prev, to });
+  });
+  return out;
+}
+
 const ROUND = "FLBR";
 const turnsOf = (groups: readonly Group[]): string => {
   const g = groups.map((x) => Object.keys(x.net).sort().map((f) => f + x.net[f]).join(""));

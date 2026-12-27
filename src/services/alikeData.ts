@@ -1,7 +1,7 @@
 /**
  * What is known of which last-layer cases the user mixes up or is slow to see
  * (logic/algDrill/alikes): from the coach's rows of the solves, and from the
- * tries of the exercise itself.
+ * tries of the two exercises that ask which case it is.
  */
 
 import type { AlikeData, LastLayer } from "../logic/algDrill/alikes";
@@ -20,7 +20,7 @@ const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1];
 /** `rows` newest first (coachSnapshot), `attempts` oldest first (getTrainerAttempts). */
 export function alikeData(kind: LastLayer, rows: readonly CoachRow[], attempts: readonly TrainerAttempt[]): AlikeData {
   const recent = rows.slice(0, RECENT);
-  const tries = attempts.filter((a) => a.type === "ll-alike" && a.slot === kind).slice(-RECENT);
+  const tries = attempts.filter((a) => (a.type === "ll-alike" || a.type === "ll-see") && a.slot === kind).slice(-RECENT);
   const mixedUp = [
     ...recent.flatMap((r) => r.slips.flatMap((s) => (s.stage === kind && s.case && s.did ? [{ was: s.case, did: s.did }] : []))),
     ...tries.flatMap((a) => (a.did && a.caseName && !a.retry ? [{ was: a.caseName, did: a.did }] : [])),

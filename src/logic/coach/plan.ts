@@ -21,6 +21,8 @@
  * habit your own solves prove, while the goal's parts are typical values, and
  * everybody a few seconds above it is over in turning and pauses. OLL and PLL
  * both seen late are one weakness: the same look ahead, the same mark.
+ * Seeing the OLL late in general
+ * is trained from the last pair on, a few cases seen late are trained alone.
  * F2L has three reasons (pauses, moves, turning speed) and only the largest
  * is trained: three at once is none.
  *
@@ -53,6 +55,7 @@ import { drillText, efficiencyText } from "../f2lPatterns/words";
 import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
+import { longestStop } from "../algDrill/flow";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -107,6 +110,9 @@ const quantile = (xs: readonly number[], q: number) => {
 /** Up to a tenth of a second. */
 const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
+/** Seeing the OLL or the PLL, or both on the way from the last pair. */
+const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
+
 /** What could be trained, the most reachable first. */
 export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level">): Subject[] {
   const { gap, findings, rows, level } = input;
@@ -160,14 +166,16 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     const top3 = dear.slice(0, 3).reduce((a, c) => a + c.costMs, 0);
     const drill = Math.min(turning, top3);
     if (f || seeing >= drill || !dear.length) {
-      const skill = f?.skill ?? (`recog:${kind}` as SkillId);
-      const p: PartId = skill.startsWith("recog") ? `${kind}_recog` : `${kind}_exec`;
-      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, skill.startsWith("recog") ? 0 : drill), f), why: f?.title ?? against(p) }, f);
+      // late whichever it is: the eyes come late, not the memory. That is trained where it happens, while the pair goes in.
+      const skill = f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll");
+      const p: PartId = isSeeing(skill) ? `${kind}_recog` : `${kind}_exec`;
+      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: f?.title ?? against(p) }, f);
     } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
   }
 
-  const seen = out.filter((s) => s.skill.startsWith("recog:")).sort((a, b) => b.reachMs - a.reachMs);
-  if (seen.length === 2) seen[0].reachMs += seen[1].reachMs;
+  const seen = out.filter((s) => isSeeing(s.skill)).sort((a, b) => (a.skill === "ll-flow" ? -1 : b.skill === "ll-flow" ? 1 : b.reachMs - a.reachMs));
+  // (from the last pair on, both are in it)
+  if (seen.length === 2 && seen.every((s) => s.reachMs > 0)) seen[0].reachMs += seen[1].reachMs;
 
   // only where the solves show it: the typical value alone is too small to give a day to
   const fa = found("part:auf");
@@ -301,12 +309,25 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   if (skill === "recog:oll" || skill === "recog:pll") {
     const kind = skill === "recog:oll" ? "oll" : "pll";
     const prev = last?.spec.type === "recog" ? last.spec.maxMs : undefined;
-    const goal = tenth(P[`${kind}_recog`]);
-    const here = attempts.filter((a) => a.type === kind && a.virtual && a.recognitionMs !== undefined).slice(0, 40).map((a) => a.recognitionMs!);
     // from a picture, without the last pair to look ahead in: a little more than in a solve
-    const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : own(rows.flatMap((r) => (r[kind].ok ? [r[kind].look] : [])), goal) + 400, goal);
+    const PICTURE = 400;
+    const goal = tenth(P[`${kind}_recog`] + PICTURE);
+    const looks = (mine: (a: CoachAttempt) => boolean) => attempts.filter((a) => mine(a) && a.recognitionMs !== undefined).slice(0, 40).map((a) => a.recognitionMs!);
+    const seen = looks((a) => a.type === "ll-see" && a.slot === kind && !!a.passed);
+    const here = seen.length >= FEWEST ? seen : looks((a) => a.type === kind && !!a.virtual);
+    const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : own(rows.flatMap((r) => (r[kind].ok ? [r[kind].look + PICTURE] : [])), goal), goal);
     const x = n([25, 6], [40, 10]);
-    return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `First turn within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
+    return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `The right algorithm, begun within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
+  }
+  if (skill === "ll-flow") {
+    const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
+    const goal = GAP_TARGETS[level].pll;
+    const here = attempts.flatMap((a) => (a.type === "ll-flow" && a.flow ? (longestStop(a.flow)?.ms ?? []) : [])).slice(0, 30);
+    // the longer of the two in a solve, as a gap between turns
+    const solves = rows.flatMap((r) => (r.oll.ok && r.pll.ok ? [Math.max(r.oll.look, r.pll.look) + TURN_ALLOWANCE_MS] : []));
+    const maxMs = mark(last, prev, Math.min(2500, own(here.length >= FEWEST ? here : solves, goal)), goal);
+    const x = n([10, 7], [15, 11]);
+    return { title: `${x.target} times from the last pair to the end`, goal: `No stop over ${s1(maxMs)} before OLL and PLL, ${inOf(x)}`, ...x, spec: { type: "ll-flow", maxMs } };
   }
   if (skill.startsWith("drill:")) {
     const [, kind, ...rest] = skill.split(":") as [string, DrillKind, ...string[]];
@@ -351,7 +372,7 @@ export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "cl
   if (skill === "cross") return "cross_flow";
   if (skill === "first-pair") return "first_pair";
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
-  return skill.startsWith("recog:") ? "last_layer" : null;
+  return isSeeing(skill) ? "last_layer" : null;
 }
 
 const SOLVE_MINUTES = 0.85;

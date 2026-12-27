@@ -20,6 +20,9 @@ const WEAK: Record<string, Plants> = {
   "first-pair": { firstPairMs: 1200 },
   pauses: { pairWaitMs: 450 },
   "last-layer": { cases: late },
+  // four OLLs seen late, the rest in time; every PLL seen late
+  "some-olls": { cases: Object.fromEntries(["OLL 33", "OLL 45", "OLL 27", "OLL 21"].map((n) => [`oll:${n}`, { ms: 1800, see: true }])) },
+  "pll-late": { cases: Object.fromEntries(Object.entries(late).filter(([k]) => k.startsWith("pll:")).map(([k, v]) => [k, { ...v, ms: 1400 }])) },
   cross: { crossPauseMs: 900 },
   "back-slots": { slots: { BL: 700, BR: 700 } },
   mistakes: { mistakeShare: 0.6, mistakeMs: 2600 },

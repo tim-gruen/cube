@@ -8,6 +8,7 @@
  */
 
 import type { TrainerAttempt } from "../../types/trainer";
+import { longestStop } from "../algDrill/flow";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
 import { caseLocation } from "../solveCases";
@@ -15,7 +16,7 @@ import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair" | "secondPair">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair" | "secondPair" | "flow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -77,6 +78,9 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
   if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
   if (spec.type === "lookahead") return a.type === "lookahead";
+  if (spec.type === "ll-flow") return a.type === "ll-flow";
+  // whatever colour it was held on: the case is the same
+  if (spec.type === "recog" && a.type === "ll-see") return a.slot === spec.kind;
   if (a.face !== spec.bottom) return false;
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
   if (spec.type === "cross-pair" || spec.type === "cross-pairs") return a.type === spec.type && a.targetLength === spec.level;
@@ -103,6 +107,9 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);
+    if (spec.type === "ll-flow") return !!a.flow && !a.flow.oll.twoSteps && !a.flow.pll.twoSteps && (longestStop(a.flow)?.ms ?? 0) <= spec.maxMs;
+    // the older trainer says nothing about which algorithm it was
+    if (spec.type === "recog" && a.type === "ll-see" && !a.passed) return false;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };

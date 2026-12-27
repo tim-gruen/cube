@@ -278,7 +278,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const between = mean(kept.map((r) => r.pairs.reduce((a, p) => a + p.look, 0))) - t.parts.f2lBetween;
   if (inside > between) slow("f2l_wait", "The pauses in your F2L add up to {t}, and you lose more inside the pairs than between them.", { id: "pair-stop" }, ["first-pair", "rotations"]);
   else slow("f2l_wait", "The pauses in your F2L add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
-  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-see" }, ["cases:oll"]);
+  slow("oll_recog", "It takes you {t} to see which OLL you have.", { id: "oll-flow" }, ["cases:oll"]);
   slow("pll_recog", "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
   // where the top goes before an algorithm, or the last turn of the solve
   const atEnd = mean(kept.map((r) => r.lastAuf)) * 2 > mean(kept.map((r) => r.parts.auf));
@@ -584,8 +584,8 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));
-    // seen late: all cases mixed; else the dearest one alone, and a pair that takes a detour needs the shorter way first
-    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see` } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
+    // seen late: all cases mixed, the dearest one shown; else the dearest one alone, and a pair that takes a detour needs the shorter way first
+    const how: PracticeRef = seeing && kind !== "f2l" ? { id: `${kind}-see`, kind, name: items[0].name } : { id: kind === "f2l" && items[0].over > 2 ? "case-long" : "case-slow", kind, name: items[0].name };
     out.push({
       id: set,
       part: cs[0].part,

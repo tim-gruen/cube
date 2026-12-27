@@ -67,6 +67,7 @@ import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
 import { BlockSteps } from "../components/practice/HowTo";
 import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
+import { HowItLooks } from "../components/algDrill/HowItLooks";
 import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
@@ -141,13 +142,13 @@ export default function TrainingPage({ request }: { request?: DrillRequest | nul
     );
   return (
     <SessionProvider config={TRAINING_CONFIG}>
-      <AlgorithmDrill request={request?.exercise === "last-turn" || request?.exercise === "alike" ? null : (request ?? null)} group={group} onExercise={setExercise} />
+      <AlgorithmDrill request={request?.exercise && request.exercise !== "part" ? null : (request ?? null)} group={group} onExercise={setExercise} />
     </SessionProvider>
   );
 }
 
 const lastLayerOf = (r: DrillRequest | null | undefined): LastLayerRequest | null =>
-  r?.exercise === "last-turn" ? { kind: "pll", exercise: "last-turn", block: r.block } : r?.exercise === "alike" ? { kind: r.group === "oll" ? "oll" : "pll", exercise: "alike", cases: r.cases, block: r.block } : null;
+  !r?.exercise || r.exercise === "part" ? null : { kind: r.group === "oll" ? "oll" : "pll", exercise: r.exercise, cases: r.cases, block: r.block };
 
 /** `group`: come back from one of the exercises about this whole group. */
 function AlgorithmDrill({ request, group: backTo, onExercise }: { request: DrillRequest | null; group: string | null; onExercise: (e: LastLayerRequest) => void }) {
@@ -631,6 +632,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} />}
               <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} withSolves={!!solveTraces?.length} onPart={(p) => startPart(p, "at" in weak ? weak.at : p.from)} />
             </div>
           )}

@@ -185,7 +185,8 @@ describe("the plan", () => {
   const weak: [string, HistoryOptions["plants"], string[]][] = [
     ["first pair", { firstPairMs: 1200 }, ["cross-pair", "first_pair"]],
     ["pauses", { pairWaitMs: 450 }, ["lookahead", "f2l_flow"]],
-    ["last layer", { cases: seenLate }, ["recog", "last_layer"]],
+    ["last layer", { cases: seenLate }, ["ll-flow", "last_layer"]],
+    ["PLL alone", { cases: Object.fromEntries(Object.entries(seenLate).filter(([k]) => k.startsWith("pll:")).map(([k, v]) => [k, { ...v, ms: 1400 }])) }, ["recog", "last_layer"]],
     ["cross", { crossPauseMs: 900 }, ["cross", "cross_flow"]],
   ];
   for (const [name, plant, [drill, solveMark]] of weak)
@@ -348,6 +349,14 @@ describe("progress", () => {
     ]);
     // one that cannot say anything about the mark takes no place
     expect(shareSolves(blocks, [2500, 2600, 2700, 2800].map((at) => ({ at })), (_, s) => s.at !== 2500).get("b")!.map((x) => x.at)).toEqual([2500, 2600, 2700]);
+  });
+  test("the exercises that ask which case it is, and those from the last pair on", () => {
+    const see = (over: object) => attempt({ type: "ll-see", slot: "oll", face: "D", recognitionMs: 900, passed: true, ...over });
+    const recog = block({ spec: { type: "recog", kind: "oll", bottom: "U", maxMs: 1000 } });
+    // whatever colour is down; too late, the wrong algorithm, two of them, the other set, once more
+    expect(countBlock(recog, { attempts: [see({}), see({ recognitionMs: 1300 }), see({ passed: false }), see({ slot: "pll" }), see({ retry: true })], solves: [] })).toEqual({ done: 3, passed: 1 });
+    const flow = (oll: object, pll: object = {}) => attempt({ type: "ll-flow", flow: { pairTurns: 4, ollTurns: 11, pllTurns: 25, oll: { name: "OLL 27", waitMs: 600, ...oll }, pll: { name: "T", waitMs: 700, ...pll } } });
+    expect(countBlock(block({ spec: { type: "ll-flow", maxMs: 800 } }), { attempts: [flow({}), flow({ waitMs: 900 }), flow({}, { waitMs: 900 }), flow({ twoSteps: true }), flow({}, { name: null, waitMs: null }), see({})], solves: [] })).toEqual({ done: 5, passed: 2 });
   });
   test("F2L, recognition, drills, solves", () => {
     const f2l = attempt({ type: "f2l", targetLength: 0, slots: ["BL", "BR"], timeMs: 4000 });

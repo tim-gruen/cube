@@ -7,7 +7,7 @@ import { SELECT } from "../crossTraining/ui";
 /** An exercise about a whole last-layer group instead of one algorithm. */
 export interface LastLayerRequest {
   kind: "oll" | "pll";
-  exercise: "last-turn" | "alike";
+  exercise: "see" | "alike" | "last-turn" | "flow";
   /** alike: these cases. */
   cases?: string[];
   /** The coach's block it was opened for. */
@@ -47,8 +47,10 @@ export function ExerciseSelect({ kind, exercise, onPick }: { kind: "oll" | "pll"
       onChange={(e) => onPick(e.target.value === "algorithm" ? null : { kind, exercise: e.target.value as LastLayerRequest["exercise"] })}
     >
       <option value="algorithm">Turn the algorithm</option>
+      <option value="see">See it from two sides</option>
       <option value="alike">Tell similar cases apart</option>
       {kind === "pll" && <option value="last-turn">Say the last turn</option>}
+      <option value="flow">From the last pair to the end</option>
     </select>
   );
 }

@@ -4,7 +4,7 @@ import { FRAMES, applyMoves, checks, formatMove, frameFor, invert, parseAlg, sol
 import { OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
 import { loadAlgGroup } from "../../services/algorithmStore";
 import { recognise, viewOf } from "../recognition/cues";
-import { flowCase, inTwoSteps, longestStop, readFlow, sideDoneFrom, statesOf } from "./flow";
+import { flowCase, flowParts, inTwoSteps, longestStop, readFlow, sideDoneFrom, statesOf } from "./flow";
 import { BACK_AFTER, nextToSee, seeWeights, seenAfter } from "./see";
 
 const F = frameFor("U", "F");
@@ -38,6 +38,15 @@ describe("from the last pair to the end", () => {
     const t = readFlow(solvedBy(`R U R' U ${SUNE} ${T} U2`), played([["R U R'", 0], ["U", 200], [SUNE, 800], [T, 300], ["U2", 300]]), F)!;
     expect(t.oll).toEqual({ name: "OLL 27", waitMs: 800, afterTop: true });
     expect(t.pll.afterTop).toBeUndefined();
+  });
+  test("drawn as time: nothing is lost, and the named stops are where they were", () => {
+    const moves = played([["U R U' R'", 0], [SUNE, 900], [T, 700], ["U2", 500]]);
+    const t = readFlow(solvedBy(`U R U' R' ${SUNE} ${T} U2`), moves, F)!;
+    const parts = flowParts(t, moves);
+    expect(parts.map((p) => p.stage)).toEqual(["f2l", null, "oll", null, "pll", null, "auf"]);
+    expect(parts.flatMap((p) => p.before ?? [])).toEqual(["oll", "pll"]);
+    parts.slice(1).forEach((p, i) => expect(p.from).toBe(parts[i].to));
+    expect(parts.at(-1)!.to).toBe(moves.at(-1)!.at - moves[0].at + 150);
   });
   test("nothing to do is no stop", () => {
     const t = readFlow(solvedBy(`R U R' ${SUNE}`), played([["R U R'", 0], [SUNE, 500]]), F)!;

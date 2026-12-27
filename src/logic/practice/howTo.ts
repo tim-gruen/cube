@@ -64,6 +64,7 @@ export const PRACTICE_IDS = [
   "alg-wrong",
   "misread",
   // the last layer
+  "oll-flow",
   "oll-see",
   "pll-see",
   "auf-before",
@@ -488,12 +489,24 @@ const ENTRIES: Record<PracticeId, Entry> = {
       basis: "thumb",
     };
   },
+  "oll-flow": () => ({
+    kind: "drill",
+    how: [
+      "Look at the last pair until you can put it in without watching. Take your time.",
+      "While its last three turns go in, look at the top: which edges show the top colour? That is enough at first. Later, the corners as well.",
+      "Do not turn the top to look. Go straight into the OLL, and look at the front and the right side as it ends.",
+    ],
+    cue: "Look at the edges on top while the last pair goes in.",
+    exercise: { skill: "ll-flow" },
+    check: "The wait before your OLL gets shorter.",
+    basis: "source",
+  }),
   "oll-see": () => ({
     kind: "drill",
     how: [
       "Look at the four edges on top first: none, a line, a corner shape or all of them in the top colour.",
       "Then see where the top colour of the corners points: up, to the front, or to a side.",
-      "Know the first turn of the algorithm before you touch the cube.",
+      "Several OLLs still fit? The stickers on the front and the right side tell. The exercise shows which ones after a miss.",
     ],
     cue: "Look at the edges on top while the last pair goes in.",
     exercise: { skill: "recog:oll" },
@@ -654,7 +667,7 @@ export const PART_PRACTICE: Record<PartId, PracticeRef | null> = {
   cross: { id: "cross-stops" },
   f2l_wait: { id: "f2l-pauses" },
   f2l_turn: { id: "f2l-speed" },
-  oll_recog: { id: "oll-see" },
+  oll_recog: { id: "oll-flow" },
   oll_exec: { id: "case-slow", kind: "oll" },
   pll_recog: { id: "pll-see" },
   pll_exec: { id: "case-slow", kind: "pll" },
@@ -672,6 +685,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
+  if (skill === "ll-flow") return { id: "oll-flow" };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
   if (skill === "clean") return { id: "mistakes-mixed" };

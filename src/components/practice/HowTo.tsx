@@ -15,6 +15,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
 import { howTo, type PracticeRef, skillOf } from "../../logic/practice/howTo";
+import { HowItLooks } from "../algDrill/HowItLooks";
 import { F2lWay } from "./F2lWay";
 import type { PartId } from "../../logic/coach/types";
 import { blockHow, coachPlanVersion, onCoachPlanChange, practiceDraft, practiceTitle, startPractice, todaysBlock } from "../../services/coachPlan";
@@ -92,6 +93,14 @@ export function HowTo({ how, open = false, planned = false }: { how: PracticeRef
       )}
     </details>
   );
+  // a case seen late: what tells it, from every side
+  if ((how.id === "oll-see" || how.id === "pll-see") && how.name)
+    return (
+      <div className="flex flex-col">
+        <HowItLooks kind={how.id === "oll-see" ? "oll" : "pll"} name={how.name} />
+        {steps}
+      </div>
+    );
   // "F2L 4" says nothing to anybody, and a way to learn has to be seen: its picture stands there from the start
   return how.kind === "f2l" && how.name ? (
     <div className="flex flex-col gap-1 pt-3">
