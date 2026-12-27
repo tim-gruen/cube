@@ -23,6 +23,7 @@
  */
 
 import { CUBE_ROOM, cubeSide, PAGE, REST, SCRAMBLE, SCREEN, SCREEN_AND_MORE, SETUP } from "../components/practice/layout";
+import { RefreshCw } from "lucide-react";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -847,19 +848,26 @@ function SolvePageInner({
           ) : scratch ? (
             <>
               {/* always there: the row must not move at the first turn, while it is being read */}
-              {!block && <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>}
+              {!block && (
+                <div className="flex h-6 items-center gap-1 text-[15px] text-gray-400">
+                  <p>{holdingLastResult ? "Next scramble" : "Scramble"}</p>
+                  {/* here and not after the turns: they have the whole width, so that they stay on one line */}
+                  <button onClick={startNextAttempt} aria-label="Another scramble" title="Another scramble" className="grid size-10 place-items-center rounded-lg hover:bg-white/[0.06] hover:text-white">
+                    <RefreshCw size={16} aria-hidden />
+                  </button>
+                </div>
+              )}
               {/* the row reads from the left, like everything else on the page */}
-              <div data-now="scramble" className={block ? SCRAMBLE : "[&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!"}>
+              <div data-now="scramble" className={SCRAMBLE}>
                 <MoveSequenceDisplay
                   moves={targetTokens}
                   progress={progress}
                   tracking={selectTracking(state)}
                   arrowTarget={() => cubeRef.current?.arrowTarget()}
-                  onRefresh={startNextAttempt}
                   onTooFarOff={() => void rearm()}
                   // A solve left in its middle and finished off the clock: the way on from there, not sixteen turns to undo.
                   shorterAnew={targetTokens.length}
-                  showRefresh={!block}
+                  showRefresh={false}
                   completeText=""
                   loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
                 />

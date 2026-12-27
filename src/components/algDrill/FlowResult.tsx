@@ -45,7 +45,7 @@ export function FlowResult({ t, moves, state, frame, mark, bare = false }: Props
   }, [t, name, kind, first, moves, state, frame]);
   const title = name && kind === "pll" ? `PLL ${name}` : name;
   return (
-    <div className="flex flex-col gap-6" data-testid="result" data-passed={passed}>
+    <div className="flex flex-col gap-4" data-testid="result" data-passed={passed}>
       <div>
         <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">
           {name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : `${judgedTime(waitMs!, mark)} before the ${PART[kind]}`}

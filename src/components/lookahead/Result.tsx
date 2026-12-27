@@ -11,7 +11,7 @@ export function Result({ verdict: v, next, had }: { verdict: Verdict; next: stri
   const Icon = v.passed ? Check : X;
   const parts = lineParts(v, stageGroupShades("F2L"));
   return (
-    <section className="flex flex-col gap-4" aria-live="polite">
+    <section data-now="result" className="flex flex-col gap-4" aria-live="polite">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <h2 className="flex items-center gap-3 text-[28px] font-semibold leading-tight text-white">
           {!v.asked.length && <Icon size={28} strokeWidth={2.5} className="shrink-0" aria-hidden />}

@@ -238,7 +238,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
       </header>
       )}
 
-      <div className="mt-6 grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
+      <div className="mt-6 grid items-start gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
         <div className="flex min-w-0 flex-col gap-6">
           <div className={block ? SETUP : "flex flex-col gap-2"}>
             <div className={block ? "flex min-h-11 flex-wrap items-center gap-x-4" : ""}>
@@ -266,7 +266,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
             <NoCube lost={reps.length ? "turns" : null} virtual first="Connect your smart cube to see the rhythm of your turns. You need not scramble or solve it." error={cube.error} onConnect={() => void cube.connect()} />
           ) : (
             <>
-              <div className="min-h-[11.5rem]">
+              <div className={`min-h-[11.5rem] ${reps.length ? "" : "max-lg:hidden"}`}>
                 <RhythmLine
                   now={now}
                   before={before}
@@ -291,7 +291,7 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
 
         </div>
         <section className="flex flex-col gap-5" aria-label="Which finger does which turn">
-          <ol className="flex flex-col gap-3">
+          <ol className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             {fingers.map((f, i) => (
               <li key={i} className="flex items-center gap-4">
                 <TurnPicture token={f.token} size={tokens.length > 4 ? 64 : 80} />

@@ -5,7 +5,7 @@
  * (PairRun). Which case comes when is logic/f2lDrills/schedule's.
  */
 
-import { PAGE } from "../practice/layout";
+import { PAGE, SCREEN } from "../practice/layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { useF2lPatterns } from "../../hooks/useF2lPatterns";
@@ -99,9 +99,9 @@ export function CasesDrill({ block, bottom, first }: { block: string | null; bot
     </>
   );
   return (
-    <div className={`${PAGE} ${block ? "pb-4" : "pb-16"} text-white`} data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
+    <div className={`${PAGE} ${SCREEN} pb-4 text-white`} data-testid="cases-drill" data-case={now ? itemKey(now.item) : ""}>
       {block ? <SessionLine block={block} /> : <GoOnLine trainer="f2l" />}
-      <div className="mt-6">
+      <div className="mt-6 flex flex-1 flex-col">
         {!connected ? (
           <NoCube lost={null} virtual={false} error={cube?.error ?? null} onConnect={() => void cube?.connect()} />
         ) : !now ? (

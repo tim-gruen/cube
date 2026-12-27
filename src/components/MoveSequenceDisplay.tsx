@@ -163,7 +163,7 @@ export function MoveSequenceDisplay({
   const dimStaleMoves = showLoadingOverlay && moves.length > 0;
 
   return (
-    <div className={`scramble-card ${className} ${showLoadingOverlay && moves.length === 0 ? "min-h-16" : ""}`}>
+    <div data-now="moves" className={`scramble-card ${className} ${showLoadingOverlay && moves.length === 0 ? "min-h-16" : ""}`}>
       {showLoadingOverlay && (
         <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl bg-gray-950/70 backdrop-blur-sm">
           {loadingSpinner && <RefreshCw size={16} className="text-gray-500 animate-spin" />}

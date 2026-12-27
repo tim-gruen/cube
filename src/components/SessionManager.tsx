@@ -79,15 +79,15 @@ export function SessionPicker({ sessions, activeSessionId, onSwitch, onCreate, o
   if (!active) return null;
 
   return (
-    <div ref={rootRef} className="relative flex items-center gap-1">
+    <div ref={rootRef} className="relative -ml-2.5 flex items-center gap-1">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition-colors"
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[15px] font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition-colors"
         title="Switch or manage sessions"
       >
         {INPUT_METHOD_ICONS[active.inputMethod]}
         <span className="max-w-[9rem] truncate">{active.name}</span>
-        <span className="text-[10px] font-medium text-[var(--accent-bright)]/80 shrink-0">{active.solveMethod}</span>
+        <span className="text-[15px] font-normal text-gray-400 shrink-0">{active.solveMethod}</span>
         {active.startingStage !== "scratch" && (
           <span className="text-[10px] font-medium text-amber-400/80 shrink-0">{STARTING_STAGE_LABELS[active.startingStage]}</span>
         )}

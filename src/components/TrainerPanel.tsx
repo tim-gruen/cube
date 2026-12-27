@@ -337,8 +337,9 @@ export function TrainerPanel({
               center (stacked on phones). */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-10">
             <div
+              data-now="cube"
               className={`relative ${
-                backView === "side-by-side" ? "w-[min(calc(100vw-2rem),36rem)] xl:w-[44rem] aspect-[2/1]" : "w-72 sm:w-80 xl:w-96 aspect-square"
+                backView === "side-by-side" ? "w-[min(calc(100vw-2rem),36rem)] xl:w-[44rem] aspect-[2/1]" : "w-[clamp(11rem,calc(100svh-39rem),18rem)] sm:w-[clamp(14rem,calc(100svh-24rem),24rem)] aspect-square"
               }`}
             >
               <CubeVisualisation
