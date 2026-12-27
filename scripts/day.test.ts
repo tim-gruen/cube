@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { StoredBlock } from "../src/logic/coach/types";
+import { makeFiles } from "../src/logic/githubSync/files";
+import { ATTEMPT_KIND, SOLVE_KIND } from "../src/services/dbKinds";
+import type { Raw } from "../src/services/dbRecords";
 import { syntheticF2ls } from "../src/testing/syntheticF2l";
 import { syntheticHistory } from "../src/testing/syntheticHistory";
 
@@ -31,6 +34,47 @@ export function madeDay(): Record<string, unknown> {
     nact_coach: { v: 1, goal: 12, minutes: 30, plans: [{ day: "2026-12-26", minutes: 30, level: 12, session: { startedAt: NOON - 41 * MIN, endedAt: NOON - 2 * MIN }, blocks }] },
   };
 }
+
+/** Two computers as they lie in the repository. */
+function madeFolder(dir: string): void {
+  const all = madeDay() as { nact_solves: Raw[]; nact_sessions: Raw[]; nact_trainer_attempts: Raw[] };
+  const [last] = all.nact_solves.slice(-1);
+  const row = (r: Raw, i: number) => ({ id: r.id as string, seq: i + 1, at: 0, json: JSON.stringify(r) });
+  const put = (id: string, name: string, solves: Raw[], attempts: Raw[], data: Record<string, unknown>, gone: string[]) => {
+    const deletions = gone.map((x) => ({ store: "solves" as const, id: x, at: 1 }));
+    const made = makeFiles({ device: { id, name }, rows: { solves: solves.map((r, i) => row(SOLVE_KIND.encode(r), i)), attempts: attempts.map((r, i) => row(ATTEMPT_KIND.encode(r), i)) }, deletions, tracks: {}, data, app: "t", others: new Set() });
+    for (const [path, text] of [...[...made.files].map(([p, f]) => [p, f.text] as const), [`devices/${id}/state.json`, made.state(NOON)] as const]) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+  };
+  const { nact_solves, nact_trainer_attempts, ...data } = all;
+  put("mac-1", "Mac, Chrome", nact_solves.slice(0, -1), nact_trainer_attempts, data, []);
+  // the newest solve was done here, under the same session with another id; one of the Mac's was deleted here
+  put("win-2", "Windows PC, Edge", [{ ...last, sessionId: "other" }], [], { nact_sessions: [{ ...all.nact_sessions[0], id: "other" }] }, [nact_solves.at(-2)!.id as string]);
+}
+
+test("the folder from GitHub: both computers in one day, each marked", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cube-data-"));
+  try {
+    madeFolder(dir);
+    const run = (...args: string[]) => {
+      const p = Bun.spawnSync(["bun", join(import.meta.dir, "day.ts"), `--data=${dir}`, ...args], { env: { ...process.env, TZ: "UTC" } });
+      return { text: p.stdout.toString(), err: p.stderr.toString() };
+    };
+    const { text, err } = run("2026-12-26");
+    expect(err).toBe("");
+    expect(text).toContain("# 2026-12-26, Mac, Chrome");
+    expect(text).toContain("11 solves, 9 tries in the exercises");
+    expect(text.match(/\[on Windows PC, Edge\]/g)).toHaveLength(1);
+    expect(text).toContain("Block 3: 6 F2Ls to the beat");
+    expect(text).not.toMatch(/undefined|NaN|\[object/);
+    expect(run("windows").text).toContain("1 solves, 0 tries");
+    expect(run("phone").err).toContain('No computer is called "phone"');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120_000);
 
 test("a day can be read: its blocks, every try and solve, what the coach would say now", () => {
   const dir = mkdtempSync(join(tmpdir(), "cube-day-"));

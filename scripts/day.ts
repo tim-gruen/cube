@@ -1,6 +1,7 @@
 /**
  * One practice day in readable form, for a coach's review:
  *
+ *   bun scripts/day.ts [date] [device] [--moves] [--data=<folder>]
  *   bun scripts/day.ts backup.json [date] [--moves]
  *
  * The day (it ends at 4 in the morning, as in the app) with every block of the
@@ -10,8 +11,10 @@
  * of that day and with the rules of this checkout. Without a date: the newest
  * day there is. `--moves`: the turns of every try and solve as well.
  *
- * Input: a backup saved in the settings of the app. It is loaded into a
- * database in memory; nothing is written anywhere.
+ * Input: the folder scripts/pull-data.ts has fetched, with the solves of all
+ * computers (`device`: a part of the name of the only one wanted), or a backup
+ * saved in the settings of the app. It is loaded into a database in memory;
+ * nothing is written anywhere.
  */
 import "../src/testSetup";
 import "fake-indexeddb/auto";
@@ -43,19 +46,18 @@ import { getTrainerAttempts } from "../src/services/trainerStore";
 import { onTurning, openTurning, turningSnapshot } from "../src/services/turning";
 import type { SolveRecord } from "../src/types/solve";
 import type { TrainerAttempt } from "../src/types/trainer";
-import { readInput } from "./practiceInput";
+import { DATA_DIR, type Input, readInput } from "./practiceInput";
 
 // ─── what was asked for ───
 
 const args = process.argv.slice(2);
 const MOVES = args.includes("--moves");
 const words = args.filter((a) => !a.startsWith("--"));
-const file = words.find((a) => /\.json$/i.test(a));
-const asked = words.find((a) => /^\d{4}-\d\d-\d\d$/.test(a));
-if (!file) {
-  console.error("Which data? bun scripts/day.ts backup.json [2026-12-27] [--moves]");
-  process.exit(1);
-}
+const isFile = (a: string) => /\.json$/i.test(a);
+const isDay = (a: string) => /^\d{4}-\d\d-\d\d$/.test(a);
+const file = words.find(isFile) ?? args.find((a) => a.startsWith("--data="))?.slice(7) ?? DATA_DIR;
+const asked = words.find(isDay);
+const device = words.filter((a) => !isFile(a) && !isDay(a)).join(" ") || undefined;
 
 // ─── words ───
 
@@ -75,7 +77,19 @@ const turned = (moves: readonly { move: string }[]) => collapseIdenticalMoves(mo
 
 // ─── the data, as it was at the end of that day ───
 
-const input = readInput(file);
+let input: Input;
+try {
+  input = readInput(file, asked, device);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
+/** Named only if it was not the computer with the plan. */
+const elsewhere = (id: string) => {
+  const on = input.doneOn.get(id);
+  return on && on !== input.device ? on : null;
+};
+const onOther = (id: string) => (elsewhere(id) ? `  [on ${elsewhere(id)}]` : "");
 await storageReady();
 const { invalid } = await importBackup(JSON.stringify(input.backup));
 const allSolves = getSolves().filter((s) => s.endedAt >= 1e12);
@@ -141,7 +155,7 @@ const counted = new Set(coachSolves().map((s) => s.id));
 
 const steps = (look: number, turn: number, moves: number) => `${s2(look)} wait + ${s2(turn)} turning, ${moves} turns`;
 function solveLines(s: SolveRecord, row: CoachRow | null, mark: string): string[] {
-  const head = `${clock(s.endedAt)}  ${s.isDNF ? "DNF" : `${s2(s.timeMs)} s`}  ${s.moveCount} turns, ${s.tps.toFixed(1)} a second${s.planMs ? `, planned ${s1(s.planMs)}` : ""}${mark}${s.excluded ? "  [does not count]" : ""}${sessions.get(s.sessionId) && sessions.get(s.sessionId) !== "Main" ? `  [${sessions.get(s.sessionId)}]` : ""}`;
+  const head = `${clock(s.endedAt)}  ${s.isDNF ? "DNF" : `${s2(s.timeMs)} s`}  ${s.moveCount} turns, ${s.tps.toFixed(1)} a second${s.planMs ? `, planned ${s1(s.planMs)}` : ""}${mark}${s.excluded ? "  [does not count]" : ""}${sessions.get(s.sessionId) && sessions.get(s.sessionId) !== "Main" ? `  [${sessions.get(s.sessionId)}]` : ""}${onOther(s.id)}`;
   const body: string[] = [];
   if (row) {
     const wrong = (ms: number) => (ms ? `, mistakes ${s2(ms)}` : "");
@@ -208,7 +222,7 @@ function tryLine(a: TrainerAttempt): string {
   if (a.wastedMoveCount) bits.push(`${a.wastedMoveCount} turns lost`);
   if (a.hintUsed && !a.askedAt?.length) bits.push("with help");
   const verdict = a.isDNF ? "given up" : a.passed === undefined ? "" : a.passed ? "passed" : `not passed${a.missedFor ? `: ${MISSED[a.missedFor] ?? a.missedFor}` : ""}`;
-  return `${clock(a.endedAt)}  ${[verdict, ...bits].filter(Boolean).join(", ")}${a.retry ? "  [the same case again]" : ""}${MOVES ? `\n            scramble ${a.scramble}\n            turns ${turned(a.moves)}` : ""}`;
+  return `${clock(a.endedAt)}  ${[verdict, ...bits].filter(Boolean).join(", ")}${a.retry ? "  [the same case again]" : ""}${onOther(a.id)}${MOVES ? `\n            scramble ${a.scramble}\n            turns ${turned(a.moves)}` : ""}`;
 }
 
 // ─── which block each belongs to ───
@@ -227,15 +241,15 @@ const blockOf = new Map<string, StoredBlock>();
 const passOf = new Map<string, boolean | null>();
 if (plan) {
   // a try that came before its block was changed is of that block all the same
-  for (const [id, xs] of shareAttempts(plan.blocks, tries as CoachAttempt[])) for (const a of xs) blockOf.set((a as TrainerAttempt).id, plan.blocks.find((b) => b.id === id)!);
+  for (const [id, xs] of shareAttempts(plan.blocks, tries.filter((a) => !elsewhere(a.id)) as CoachAttempt[])) for (const a of xs) blockOf.set((a as TrainerAttempt).id, plan.blocks.find((b) => b.id === id)!);
   for (const a of tries) {
-    if (blockOf.has(a.id)) continue;
+    if (blockOf.has(a.id) || elsewhere(a.id)) continue;
     const b = plan.blocks.filter((x) => x.startedAt !== null && x.startedAt <= a.endedAt && kindFits(x, a) && a.endedAt <= (x.lastAt ?? x.startedAt) + 60_000).at(-1);
     if (b) blockOf.set(a.id, b);
   }
   const own = (at: number) => !!plan.away?.some((x) => at > x.from && (x.to === undefined || at <= x.to));
   const slow = coachSolves(true).filter((s) => dayOf(s.endedAt) === day);
-  const candidates = [...solves.filter((s) => counted.has(s.id)), ...slow].filter((s) => !own(s.endedAt)).map((s) => ({ at: s.endedAt, id: s.id, row: rowOfSolve(s) }));
+  const candidates = [...solves.filter((s) => counted.has(s.id)), ...slow].filter((s) => !own(s.endedAt) && !elsewhere(s.id)).map((s) => ({ at: s.endedAt, id: s.id, row: rowOfSolve(s) }));
   for (const [id, xs] of shareSolves(plan.blocks, candidates, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null)) {
     const b = plan.blocks.find((x) => x.id === id)!;
     for (const x of xs) {
@@ -299,6 +313,7 @@ const blockLines = (b: StoredBlock, k: number, full: boolean) => {
 };
 
 title("The plan of that day");
+if (input.otherPlans.length) line(`${input.otherPlans.join(" and ")} had a plan of its own that day: give its name after the date to read it. This is the one of ${input.device}.`);
 if (!plan) line("None was kept: the coach was not asked, or the data is from before there was one.");
 else {
   line(`${plan.minutes} minutes for sub-${plan.level}${plan.own ? ", only what was started from a piece of advice" : ""}. ${plan.session ? `Session from ${clock(plan.session.startedAt)}${plan.session.endedAt ? ` to ${clock(plan.session.endedAt)}` : ", not ended"}${plan.session.lesson ? `, opened with the user's own solves about \`${plan.session.lesson}\`` : ""}.` : "Not done as a session."}`);
