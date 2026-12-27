@@ -236,7 +236,7 @@ export function pauseF2lPatterns(on: boolean): void {
 /** The newest of each source. */
 function wanted(): Item[] {
   const drills = getTrainerAttempts()
-    .filter((a) => a.type === "lookahead" && !a.isDNF && a.caseState && a.pace)
+    .filter((a) => a.type === "lookahead" && !a.isDNF && a.caseState && (a.pace || a.shown?.length))
     .sort((a, b) => b.endedAt - a.endedAt)
     .slice(0, WINDOW.drill)
     .map((record): Item => ({ src: "drill", record }));
