@@ -36,6 +36,7 @@ import { doneTokens, sequenceProgress, sequenceTarget } from "../logic/cubecoreS
 import { buildCaseSetupAlg, finalOrientationAfterAlg, identityOrientation, stripLeadingRotations } from "../logic/moveParser";
 import { followHold, heldMove, holdAfter, holdWithin } from "../logic/algDrill/hold";
 import { type Part, type TurnTrace, isRealPart, partAround, partText, readTurns, tokensOf, turnNumber } from "../logic/algDrill/turns";
+import { slowTurn } from "../logic/algDrill/slowTurn";
 import { weakTurn } from "../logic/algDrill/weakTurn";
 import { type Family, frameForBottom } from "../logic/trainerCatalog";
 import type { Orientation } from "../types/cube";
@@ -467,6 +468,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   }, [solvedKey, choosing]);
   const solveTraces = solved?.key === solvedKey ? solved.traces : null;
   const weak = useMemo(() => weakTurn([...times.flatMap((t) => t.turns ?? []), ...(solveTraces ?? [])], fullTokens.length), [times, solveTraces, fullTokens]);
+  // (the tries here are the newest: a few of them, and they alone say it)
+  const slow = useMemo(() => slowTurn([...(solveTraces ?? []), ...times.flatMap((t) => t.turns ?? [])], fullTokens), [times, solveTraces, fullTokens]);
   const startPart = (p: Part, at: number) => {
     moveBuffer.clear();
     proved.current = false;
@@ -633,7 +636,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
               {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} withSolves={!!solveTraces?.length} onPart={(p) => startPart(p, "at" in weak ? weak.at : p.from)} />
+              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
             </div>
           )}
         </div>

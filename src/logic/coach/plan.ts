@@ -157,7 +157,7 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   for (const kind of ["oll", "pll"] as const) {
     const see = part(`${kind}_recog`);
     const exec = part(`${kind}_exec`);
-    const f = found(`cases:${kind}`);
+    const f = found(`cases:${kind}`) ?? found(`part:${kind}_recog`);
     const seeing = reach(see.overMs, see.nowMs - see.bestMs, kind);
     const turning = reach(exec.overMs, exec.nowMs - exec.bestMs, kind);
     // a whole set of cases cannot be drilled at once: the dearest three are what a week can reach
@@ -314,7 +314,8 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const seen = looks((a) => a.type === "ll-see" && a.slot === kind && !!a.passed);
     const here = seen.length >= FEWEST ? seen : looks((a) => a.type === kind && !!a.virtual);
     const maxMs = mark(last, prev, here.length >= FEWEST ? own(here, goal) : own(rows.flatMap((r) => (r[kind].ok ? [r[kind].look + PICTURE] : [])), goal), goal);
-    const x = n([25, 6], [40, 10]);
+    // each means a whole algorithm: more than twenty in a row are turned, not looked at
+    const x = n([20, 6], [20, 6]);
     return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `The right algorithm, begun within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
   }
   if (skill === "ll-flow") {

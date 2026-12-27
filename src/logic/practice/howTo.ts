@@ -430,7 +430,7 @@ const ENTRIES: Record<PracticeId, Entry> = {
     kind: "drill",
     how: [
       `Turn ${caseOf(r)} ten times at half speed without a stop.`,
-      "Notice where you slow down or a hand lets go. Do only those three or four turns, ten times.",
+      "After five tries you see at which turn you are slow. Do only those turns, ten times.",
       "Then all of it at full speed. It stops again? Go back to half speed.",
     ],
     cue: `When ${caseOf(r)} comes up, start it a little slower and do not stop.`,

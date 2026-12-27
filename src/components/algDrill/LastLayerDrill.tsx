@@ -56,20 +56,20 @@ import { AlgCaseVisualisation } from "../AlgCaseVisualisation";
 import { CubeVisualisation, type CubeVisualisationRef } from "../CubeVisualisation";
 import { MoveSequenceDisplay } from "../MoveSequenceDisplay";
 import { BlockLine } from "../crossTraining/BlockLine";
-import { SolveClock } from "../crossTraining/Clocks";
+import { SolveClock, StillClock } from "../crossTraining/Clocks";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
 import { QUIET, SELECT } from "../crossTraining/ui";
 import { DrillOptions } from "./DrillOptions";
 import { FlowResult, FlowTrend } from "./FlowResult";
 import { LastTurnShown } from "./LastTurnShown";
-import { SeeTrend, WhatTellsIt } from "./SeeResult";
+import { SeeResult, SeeTrend, WhatTellsIt } from "./SeeResult";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "./ExerciseSelect";
 
 /** No turn for this long after a last layer that is not the one asked for: that was the whole algorithm. */
 const REST_MS = 900;
-/** Fewer turns than this, those of the top left out, are no algorithm. */
-const ALGORITHM_TURNS = 5;
+/** Fewer turns than this, those of the top left out, are no algorithm. A Sune has four. */
+const ALGORITHM_TURNS = 4;
 /** From the last pair on a stop is what it is about: only a long one means that something is wrong. */
 const FLOW_REST_MS = 6000;
 const ON_CUBE_KEY = "nact_ll_drill_on_cube";
@@ -474,7 +474,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={phase}>
           {turning ? (
             <div>
-              <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />
+              {/* what counts is the look, and that is over */}
+              {see ? <StillClock ms={Math.max(0, (moves[0]?.timestamp ?? shownAt.current) - shownAt.current)} /> : <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />}
               {stuck ? (
                 <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">{flow ? "Go on until the top has one colour." : "That is no last layer any more."} {flow ? "Lost? Turn" : "Turn"} the {bottomName} face four times to {flow && onCube ? "get this one again" : "see the case again"}.</p>
               ) : null}
@@ -485,7 +486,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           ) : (
             <>
               {result?.flow && <FlowResult t={result.flow.t} moves={result.flow.moves} state={result.state} frame={frame} mark={mark} />}
-              {result && !result.flow && <ResultText kind={kind} result={result} lastTurn={lastTurn} mark={mark} />}
+              {result?.seenMs !== undefined && <SeeResult kind={kind} name={caseText(kind, result.name)} right={result.passed} seenMs={result.seenMs} mark={mark} did={result.did} own={result.did === result.name} twoSteps={!!result.twoSteps} />}
+              {result && !result.flow && !see && <ResultText kind={kind} result={result} lastTurn={lastTurn} />}
               {result?.shown && (!result.passed || attempts.filter((a) => a.type === "last-turn" && a.caseName === result.name && a.passed).length < 3) && (
                 <LastTurnShown view={result.shown.view} reference={result.shown.ref} turn={result.shown.turn} hold={result.shown.hold} />
               )}
@@ -577,7 +579,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
 }
 
 /** How this one went: one line, and what it was. */
-function ResultText({ kind, result, lastTurn, mark }: { kind: "oll" | "pll"; result: Result; lastTurn: boolean; mark: number }) {
+function ResultText({ kind, result, lastTurn }: { kind: "oll" | "pll"; result: Result; lastTurn: boolean }) {
   const t = result.lastTurn;
   const name = caseText(kind, result.name);
   const headline = () => {
@@ -586,22 +588,16 @@ function ResultText({ kind, result, lastTurn, mark }: { kind: "oll" | "pll"; res
       if (t.corrected) return "The last turn went the wrong way first";
       return inOneGo(t) ? "In one go" : `${seconds(t.waitMs ?? 0)} before the last turn`;
     }
-    if (result.passed) return result.seenMs !== undefined && result.seenMs > mark ? `Right, but late: ${name}` : `Right, ${name}`;
-    if (result.twoSteps) return "Solved, in two steps";
+    if (result.passed) return `Right, ${name}`;
     if (result.did === result.name) return "The right algorithm, from the wrong side";
     return result.did ? `That was the algorithm for ${result.did}` : "That did not solve it";
   };
   return (
     <div data-testid="result" data-passed={result.passed}>
       <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">{headline()}</p>
-      {result.seenMs !== undefined && result.passed && (
-        <p className="mt-2 text-[18px] tabular-nums text-gray-300">
-          Seen in {seconds(result.seenMs)}. Within {seconds(mark)} counts.
-        </p>
-      )}
       {(lastTurn || !result.passed) && (
         <p className="mt-2 text-[18px] text-gray-300">
-          {lastTurn && t ? `${name}${t.turn ? `, last turn ${t.turn}` : ""}` : `This one is ${name}.${result.twoSteps ? " One algorithm does it." : ""}`}
+          {lastTurn && t ? `${name}${t.turn ? `, last turn ${t.turn}` : ""}` : `This one is ${name}.`}
         </p>
       )}
     </div>

@@ -5,9 +5,45 @@ import type { Frame } from "@wodzik/cubecore/core";
 import { trend } from "../../logic/crossTraining/trends";
 import { type LastLayer, type View, notThe, recognise } from "../../logic/recognition/cues";
 import type { TrainerAttempt } from "../../types/trainer";
+import { StillClock } from "../crossTraining/Clocks";
 import { CueCube, CueSays, topColour } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+interface ResultProps {
+  kind: LastLayer;
+  /** "PLL Ra" */
+  name: string;
+  right: boolean;
+  seenMs: number;
+  mark: number;
+  did: string | null;
+  /** The algorithm was the right one, from the wrong side. */
+  own: boolean;
+  twoSteps: boolean;
+}
+
+/** The look is what counts, so it is the number; then whether that was a pass, and why not. */
+export function SeeResult({ name, right, seenMs, mark, did, own, twoSteps }: ResultProps) {
+  const passed = right && seenMs <= mark;
+  const why = right
+    ? `${passed ? "" : `You looked for ${(seenMs / 1000).toFixed(1)} s, the mark is ${seconds(mark)}. `}It was ${name}.`
+    : own
+      ? `The right algorithm, from the wrong side. This is ${name}.`
+      : did
+        ? `That was the algorithm for ${did}. This is ${name}.`
+        : twoSteps
+          ? `Two steps, and one algorithm does it. It was ${name}.`
+          : `That did not solve it. This is ${name}.`;
+  return (
+    <div data-testid="result" data-passed={passed}>
+      <StillClock ms={seenMs} />
+      <p className="mt-3 max-w-[36ch] text-pretty text-[22px] text-gray-200">
+        <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> {why}
+      </p>
+    </div>
+  );
+}
 
 /** The case as it was seen, and what to look at from there. `did`: the one it was taken for. */
 export function WhatTellsIt({ kind, view, did, frame }: { kind: LastLayer; view: View; did: string | null; frame: Frame }) {
@@ -16,14 +52,13 @@ export function WhatTellsIt({ kind, view, did, frame }: { kind: LastLayer; view:
   const not = useMemo(() => (did && seen && did !== seen.name ? notThe(kind, view, did, top) : null), [kind, view, did, seen, top]);
   if (!seen) return null;
   const says = seen.cue.says;
-  // of an OLL told by the first statements alone, the last one is what it is mostly missed for: all are shown, in the order to look
   return (
     <div className="grid grid-cols-[7rem_1fr] items-start gap-5 sm:grid-cols-[11rem_1fr]" data-testid="what-tells-it">
       <CueCube kind={kind} view={view} frame={frame} marked={says.flatMap((s) => s.at)} className="w-full" />
       <div className="flex max-w-[34ch] flex-col gap-3 text-pretty">
         <p className="text-[15px] text-gray-400">What tells it from here</p>
         <CueSays says={says} className="text-[18px] leading-snug text-gray-100" />
-        {not && (
+        {not && not.some((s) => !says.some((x) => x.text === s.text)) && (
           <p className="text-[18px] leading-snug text-gray-300">
             {did} never has this: {not.map((s) => s.text[0].toLowerCase() + s.text.slice(1)).join(", and ")}.
           </p>
