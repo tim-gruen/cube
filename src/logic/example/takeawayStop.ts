@@ -57,7 +57,9 @@ export function takeawayStop(t: Takeaway, stops: readonly Stop[], scrambled: Sta
   const found = stops.filter((s) => rankOf(s, wanted) !== null).sort((a, b) => b.ms - a.ms)[0];
   // two ways to measure one wait would be two numbers for it
   if (found) return t.what.startsWith("You ") ? { ...found, title: t.what } : found;
-  if (!unit || !t.next) return null;
+  // going through the solve is where the analysis would send one
+  const text = (t.next ?? "").split(/(?<=\.) /).filter((x) => !/\banalysis\b/.test(x)).join(" ");
+  if (!unit || !text) return null;
   const own = moves.slice(unit.from, unit.to);
   const list = turnsOf(own, FREE_BEAT_MS);
   if (!list.length) return null;
@@ -89,7 +91,7 @@ export function takeawayStop(t: Takeaway, stops: readonly Stop[], scrambled: Sta
     n: unit.n,
     ms: t.ms,
     title: t.what,
-    text: t.next,
+    text,
     frameId: FRAMES[unit.frame.id].id,
     state,
     show: { label: "As you turned it", tokens, watch: slot, ...(steps.length && { steps }) },

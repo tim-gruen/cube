@@ -14,15 +14,13 @@ import type { SolveRecord } from "../../types/solve";
 import { type Look, type Moment, type Sides, sideBySide } from "../../services/exampleSolve";
 import type { Stop } from "../../logic/example/stops";
 import { type Step, maskKind } from "../../logic/example/side";
-import { formatTimeMs } from "../../logic/statistics";
+import { day, solveTitle } from "../../logic/example/words";
 import { OverlayModal } from "../OverlayModal";
 import { QUIET } from "../coach/parts";
 import { FollowOnCube } from "../player/FollowOnCube";
 import { usePlayerKeys } from "../player/usePlayerKeys";
 import { type FollowRequest, LineOnCube, type OnCube, StopView, ofStop, requestOf } from "./StopView";
 import { type Chosen, WholeSolve } from "./WholeSolve";
-
-const day = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 const nothing = () => undefined;
 const NO_KEYS = { next: nothing, back: nothing, toggle: nothing, start: nothing };
@@ -141,7 +139,7 @@ export function LookDialog({ record, look, onClose }: { record: SolveRecord; loo
   }, [record]);
 
   const stops: readonly Stop[] = look?.stops ?? [];
-  const title = `Your solve of ${day(record.endedAt)}, ${formatTimeMs(record.timeMs)}`;
+  const title = solveTitle(record.endedAt, record.timeMs);
   if (!look) return <Frame still title={title} count={null} onClose={onClose} back={null} next={{ label: "Close", go: onClose }}>{() => <p role="status" className="min-h-40 text-[18px] text-gray-300">Going through the solve</p>}</Frame>;
   if (at < stops.length)
     return (
@@ -207,7 +205,7 @@ export function MomentsDialog({ moments, onClose }: { moments: readonly Moment[]
   const last = at + 1 >= moments.length;
   return (
     <Frame
-      title={m.timeMs === null ? `Your F2L of ${day(m.at)}` : `Your solve of ${day(m.at)}, ${formatTimeMs(m.timeMs)}`}
+      title={m.timeMs === null ? `Your F2L of ${day(m.at)}` : solveTitle(m.at, m.timeMs)}
       count={moments.length > 1 ? `Moment ${at + 1} of ${moments.length}` : null}
       onClose={onClose}
       back={at > 0 ? { label: "Moment before", go: () => setAt(at - 1) } : null}

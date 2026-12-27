@@ -241,7 +241,7 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
       }
     >
       <div role="dialog" aria-modal="true" aria-label="Follow on my cube" data-follow-phase={state.phase} className="grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="h-[34vh] sm:h-[min(62vh,34rem)]">
+        <div className={`${about ? "h-[28vh]" : "h-[34vh]"} sm:h-[min(62vh,34rem)]`}>
           <CubeVisualisation ref={picture} orientation={held} mask={state.phase === "solution" || state.phase === "done" ? mask : null} backView="top-right" cameraLatitude={camera.latitude} cameraLongitude={camera.longitude} />
         </div>
         <div className="flex min-w-0 flex-col justify-between gap-5">
@@ -275,6 +275,11 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
               />
             </div>
           )}
+          {next && session && (
+            <p className="text-[15px] leading-snug text-gray-400">
+              Turn the {COLOUR[bottom].name} face four times the same way {next.what ? `to go on to ${next.what}` : "to close this"}.
+            </p>
+          )}
           {session ? (
             <button
               ref={againButton}
@@ -290,11 +295,6 @@ export function FollowOnCube({ caseState, frame, tokens, steps, onDone, onClose,
             <button ref={againButton} type="button" onClick={() => void cube?.connect()} className="h-14 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
               Connect cube
             </button>
-          )}
-          {next && session && (
-            <p className="-mt-2 text-[15px] leading-snug text-gray-400">
-              Turn the {COLOUR[bottom].name} face four times the same way {next.what ? `to go on to ${next.what}` : "to close this"}.
-            </p>
           )}
         </div>
       </div>

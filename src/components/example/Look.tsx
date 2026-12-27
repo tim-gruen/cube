@@ -16,6 +16,7 @@ import type { SolveRecord } from "../../types/solve";
 import type { ChoiceHabit } from "../../logic/example/choiceHabit";
 import { hasMoments } from "../../logic/example/wanted";
 import type { Takeaway } from "../../logic/insights/takeaway";
+import { solveTitle } from "../../logic/example/words";
 import type { Look, Moment, Weakness } from "../../services/exampleSolve";
 import { QUIET } from "../coach/parts";
 
@@ -167,6 +168,7 @@ export function GoodSolve() {
       <p className="max-w-prose text-[18px] leading-snug text-pretty text-gray-200">
         {good.title} {good.text}
       </p>
+      {good.timeMs !== null && <p className="text-[15px] text-gray-400">{solveTitle(good.at, good.timeMs)}</p>}
       <button className={`${QUIET} -ml-3 self-start`} onClick={() => setOpen(true)}>
         Go through it
       </button>

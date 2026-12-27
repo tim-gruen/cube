@@ -93,7 +93,7 @@ export function praiseOf(s: SolveParts, others: readonly Measures[]): Stop | nul
     if (beat && m.beatMs >= beat * 1.1) why.push("You turned a little slower than usual inside the pairs, and that left time to look. The F2L was still faster");
     if (rotations && m.rotations === 0) why.push(`You never turned the whole cube, usually you do it ${rotations === 1 ? "once" : rotations === 2 ? "twice" : `${rotations} times`}`);
     if (ready !== null && m.ready === 3 && ready < 3) why.push("Each time you took a pair whose two pieces had been on top since you began the pair before it");
-    if (count && m.turns <= count - 4) why.push(`It took ${m.turns} turns, usually you need ${count}`);
+    if (count && m.turns <= count - 5) why.push(`It took ${m.turns} turns, usually you need ${count}`);
     if (why.length) {
       let at = 0;
       return {
