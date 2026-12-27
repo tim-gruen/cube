@@ -131,13 +131,16 @@ export function withF2l(found: readonly Finding[], report: Report | null, rows: 
   return once(out.sort((a, b) => b.effectMs - a.effectMs));
 }
 
+/** These name the part that costs most in bad or slow solves, whatever it is: a finding about that part itself says more. */
+const GENERAL = ["disasters", "fast-or-slow"];
 /** Two sentences answered by the same practice are one weakness: the dearer is said, the other is what it is based on. */
 function once(found: readonly Finding[]): Finding[] {
   const by = new Map<string, Finding>();
-  for (const f of found) {
+  const general = (f: Finding) => GENERAL.includes(f.id);
+  for (const f of [...found].sort((a, b) => Number(general(a)) - Number(general(b)))) {
     const key = f.how ? JSON.stringify(f.how) : f.id;
     const first = by.get(key);
     by.set(key, first ? { ...first, evidence: [...first.evidence, f.title] } : f);
   }
-  return [...by.values()];
+  return [...by.values()].sort((a, b) => b.effectMs - a.effectMs);
 }

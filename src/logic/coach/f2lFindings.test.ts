@@ -117,3 +117,10 @@ test("the OLL and the PLL each a little late are one weakness; one of them very 
   expect(ids(late(0.035, 0.038))).toEqual(["part:pll_recog:both"]);
   expect(ids(late(0.06, 0.029))).toEqual(["part:oll_recog"]);
 });
+
+test("what bad solves lose most in does not take the place of a finding about that part", () => {
+  const how = { id: "cross-stops" } as const;
+  const out = withF2l([f("disasters", 900, { part: null, how, skill: "cross" }), f("cross-pause", 600, { part: "cross", how, skill: "cross" })], null, rows);
+  expect(ids(out)).toEqual(["cross-pause"]);
+  expect(out[0].evidence).toEqual(["disasters"]);
+});
