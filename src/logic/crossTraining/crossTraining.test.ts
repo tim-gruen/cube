@@ -186,15 +186,17 @@ describe("progression", () => {
   test("longer crosses first, then mixed, and only then a time limit", () => {
     const steps = stepsFor("cross", levels, "plan");
     expect(steps.map((s) => stepText(s, true))).toEqual([
-      "3 turns, no time limit", "4 turns, no time limit", "5 turns, no time limit", "6 turns, no time limit",
+      "3 turns, no time limit", "4 turns, no time limit", "5 turns, no time limit", "6 turns, no time limit", "7 turns, no time limit",
       "mixed, no time limit", "mixed, 15 s to plan", "mixed, 10 s to plan", "mixed, 8 s to plan",
     ]);
     expect(stepsFor("cross", levels, "free").at(-1)).toEqual({ length: null, limit: 0 });
     expect(stepsFor("fb", { min: 3, max: 8 }, "free").map((s) => s.length)).toEqual([3, 4, 5, 6, 7, 8]);
     expect(stepIndex(steps, { length: 1, limit: 0 })).toBe(0);
     // Longer than all of them: the mixed ones.
-    expect(stepIndex(steps, { length: 8, limit: 0 })).toBe(4);
-    expect(stepIndex(stepsFor("cross", levels, "free"), { length: null, limit: 8 })).toBe(4);
+    expect(stepIndex(steps, { length: 8, limit: 0 })).toBe(5);
+    expect(stepIndex(stepsFor("cross", levels, "free"), { length: null, limit: 8 })).toBe(5);
+    // Whoever was at the mixed ones before there was a step for 7 stays there.
+    expect(stepIndex(steps, { length: null, limit: 0 })).toBe(5);
     expect(stepsFor("cross-pair", levels, "plan").map((s) => [s.length, s.limit])).toEqual([[3, 0], [4, 0], [5, 0], [6, 0], [null, 0], [null, 30], [null, 20], [null, 15]]);
   });
   test("counts this step, mode and slot since the last change; repeats don't count", () => {

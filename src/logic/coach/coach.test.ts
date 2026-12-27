@@ -6,7 +6,7 @@ import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { type HistoryOptions, syntheticHistory } from "../../testing/syntheticHistory";
 import { type Finding, MIN_SOLVES, findingsOf } from "./findings";
 import { MIN_GAP, dayOf, gapOf, paceOf, progressOf, shown } from "./goal";
-import { type PlanInput, draftBlock, firstMark, makePlan, replan, markFor, smallOf, subjectsOf, tuned } from "./plan";
+import { type PlanInput, atStep, draftBlock, firstMark, makePlan, replan, markFor, smallOf, subjectsOf, tuned } from "./plan";
 import { type CoachAttempt, countBlock, shareSolves, solveTry } from "./progress";
 import { casesOf } from "./cases";
 import { blockSet } from "../focusSet/focusSet";
@@ -231,6 +231,23 @@ describe("the plan", () => {
       },
       SLOW
     );
+  test(
+    "the cross is today's subject and an idea is missing: its exercise, with what shows it; else the crosses as before",
+    () => {
+      const rs = rows({ seed: 3, solves: 300, days: 30, plants: { crossPauseMs: 900 } });
+      const text = "Turning the bottom before the end: you did it in 3 of the last 12 crosses that need it.";
+      const [b, ...after] = makePlan(input(rs, { minutes: 15, idea: { idea: "bottom", text } })).blocks;
+      expect([b.skill, b.how, b.spec.type, b.title]).toEqual(["cross", { id: "cross-bottom-turn" }, "cross-bottom", "10 crosses where the bottom turns first"]);
+      expect(b.why.endsWith(text)).toBe(true);
+      const plain = makePlan(input(rs, { minutes: 15, idea: null })).blocks;
+      expect([plain[0].spec.type, plain[0].how?.id]).toEqual(["cross", "cross-stops"]);
+      expect(after.map((x) => x.spec)).toEqual(plain.slice(1).map((x) => x.spec));
+      // another subject has nothing to do with it
+      const pair = rows({ seed: 3, solves: 300, days: 30, plants: { firstPairMs: 1200 } });
+      expect(makePlan(input(pair, { minutes: 15, idea: { idea: "bottom", text } })).blocks[0].spec.type).toBe("cross-pair");
+    },
+    SLOW
+  );
   test(
     "a few OLLs seen late: those, from every side; what tells them stands with it",
     () => {
@@ -511,6 +528,26 @@ describe("progress", () => {
       const attempts = [said(true), said(false), said(true, { retry: true }), said(true, { hintUsed: true }), said(true, { targetLength: 5 }), said(true, { type: "cross" })];
       expect(countBlock(block({ target: 9, spec }), { attempts, solves: [] })).toEqual({ done: 3, passed: 1 });
     }
+  });
+  test("a cross with an idea missing: that is practised first, judged by its own exercise", () => {
+    const idea = { idea: "along" as const, text: "One turn for two edges: you found it in 3 of the last 12 crosses that need it." };
+    const [stops, turns, undo] = (["cross-stops", "cross-moves", "cross-undo"] as const).map((id) => atStep({ id }, "beat", undefined, idea).id);
+    expect([stops, turns, undo]).toEqual(["cross-along", "cross-along", "cross-undo"]);
+    expect([atStep({ id: "cross-moves" }).id, atStep({ id: "cross-moves" }, "beat", undefined, { ...idea, idea: "bottom" }).id]).toEqual(["cross-moves", "cross-bottom-turn"]);
+    for (const [id, type] of [["cross-along", "cross-along"], ["cross-bottom-turn", "cross-bottom"]] as const) {
+      const d = draftBlock("cross", { rows: [], level: 12, history: [] }, true, { id });
+      expect(d.spec).toMatchObject({ type, level: 6 });
+      expect([d.target, d.need, d.goal]).toEqual([15, 9, "The fewest turns, or one more with the idea in it, in 9 of 15"]);
+      // of 6 or 7 turns, by the exercise's own judgement and not by the stops; the same cross again and all crosses are something else
+      const said = (passed: boolean, over: Partial<CoachAttempt> = {}) => attempt({ type, targetLength: 6, trainMode: "plan", passed, longestPauseMs: 5000, moveCount: 7, ...over });
+      const attempts = [said(true), said(true, { targetLength: 7 }), said(false), said(true, { retry: true }), said(true, { hintUsed: true }), said(true, { type: "cross" })];
+      expect(countBlock(block({ target: 9, spec: { ...d.spec, bottom: "U" } as StoredBlock["spec"] }), { attempts, solves: [] })).toEqual({ done: 4, passed: 2 });
+    }
+    // and back at all crosses the marks go on where they were
+    const before = block({ startedAt: 1, done: 3, passed: 3, spec: { type: "cross", level: 6, bottom: "U", maxPauseMs: 600, maxMoves: 7 } });
+    const after = block({ startedAt: 1, done: 3, passed: 3, spec: { type: "cross-along", level: 6, bottom: "U" } });
+    const day = (d: string, b: StoredBlock): StoredPlan => ({ day: d, minutes: 30, level: 12, blocks: [b] });
+    expect(draftBlock("cross", { rows: [], level: 12, history: [day("2026-01-02", after), day("2026-01-01", before)] })).toMatchObject(draftBlock("cross", { rows: [], level: 12, history: [day("2026-01-01", before)] }));
   });
   test("the first pair is practised at the step the cross trainer is at", () => {
     const pairs = draftBlock("first-pair", { rows: [], level: 12, history: [] });

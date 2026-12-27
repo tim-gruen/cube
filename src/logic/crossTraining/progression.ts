@@ -7,8 +7,9 @@
  * docs/coach/01-research.md, 2.2 A). Free mode has no clock and stops at mixed.
  *
  * Length comes first and quickly: a 3-move cross comes up in one scramble of a
- * hundred, so nobody stays on short ones for longer than it takes. After 6
- * moves come the mixed ones: 7 of 10 are 6 or 7 there anyway.
+ * hundred, so nobody stays on short ones for longer than it takes. 7 is a
+ * step of its own: 18 of 100 crosses are that long, and long but forgiving
+ * (docs/coach/17-cross-theory.md, 2). Then come the mixed ones.
  *
  * Counted over the last ten attempts on the present step: seven passes and the
  * next step comes, six misses and it goes back one. In between is where
@@ -49,7 +50,7 @@ export interface AutoStep extends Step {
 
 /** Lengths worth a step of their own: ones that hardly ever come up in a solve are left out. */
 const AUTO_RANGE: Partial<Record<TrainerType, { min: number; max: number }>> = {
-  cross: { min: 3, max: 6 },
+  cross: { min: 3, max: 7 },
   "cross-pair": { min: 3, max: 6 },
   "cross-pairs": { min: 2, max: 6 },
   xcross: { min: 4, max: 9 },

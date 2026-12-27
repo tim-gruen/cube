@@ -46,7 +46,7 @@ test("measured is what the drill was for, not only its skill", () => {
     wrong: { undo: 800, pair: 0, alg: 0, auf: 100 },
   } as unknown as CoachRow;
   const of = (...x: Parameters<typeof measureOf>) => measureOf(...x).of(r);
-  expect([of("cross"), of("cross", { id: "cross-moves" }), of("cross", { id: "cross-undo" })]).toEqual([2000, 8, 100]);
+  expect([of("cross"), of("cross", { id: "cross-moves" }), of("cross", { id: "cross-along" }), of("cross", { id: "cross-undo" })]).toEqual([2000, 8, 8, 100]);
   expect([of("first-corner"), of("first-edge"), of("two-pairs")]).toEqual([900, 900, 700]);
   expect([of("lookahead"), of("lookahead", { id: "slot-unseen", slots: ["BL"] }), of("lookahead", { id: "late-pair", pair: 3 }), of("lookahead", { id: "late-pair", pair: 4 })]).toEqual([1500, 700, 300, null]);
   // the first pair waits for something else than the others

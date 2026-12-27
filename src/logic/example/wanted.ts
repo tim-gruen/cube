@@ -35,7 +35,7 @@ export interface Wanted {
 const WAITS = /^(f2l-pauses|find-first|two-in-one|late-pair|hidden-piece|after-long|after-back|pace-limit|slot-unseen|case-late|rotations)$/;
 const WAYS = /^(f2l-moves|f2l-speed|f2l-grip|case-long|stuck-piece|slot-slow|undo-inside|pair-stop)$/;
 const FIRST = /^(first-pair|first-corner|first-edge|short-plan)$/;
-const CROSS_KIND = /^cross-(flipped-bottom|flipped-top|swapped|bottom-turn)$/;
+const CROSS_KIND = /^cross-(flipped-bottom|flipped-top|swapped|along|bottom-turn)$/;
 
 /** No kinds: there is no moment to look at (an algorithm turned slowly, a slip). */
 export function wantedFor({ how, part }: Weakness): Wanted {

@@ -393,11 +393,11 @@ function look(): void {
   else nextRound(now, leftInRound(pair, now), last);
 }
 onCoachPlanChange(look);
-/** Exercises whose page says nothing itself (the cross, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */
+/** Exercises whose page says nothing itself (the cross and its ideas, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */
 onBlockTry((b, passed) => {
   const t = b.spec.type;
   if (t === "drill" && (b.spec.alternate || b.spec.learn)) return;
-  if (t !== "solves" && t !== "cross" && t !== "cross-pair" && t !== "cross-pairs" && t !== "lookahead" && !isDone(b) && !passed) say("Not passed.");
+  if (t !== "solves" && t !== "cross" && t !== "cross-along" && t !== "cross-bottom" && t !== "cross-pair" && t !== "cross-pairs" && t !== "lookahead" && !isDone(b) && !passed) say("Not passed.");
 });
 if (typeof window !== "undefined") queueMicrotask(look);
 

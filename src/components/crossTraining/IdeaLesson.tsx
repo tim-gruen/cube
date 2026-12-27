@@ -8,7 +8,7 @@
  * page plans its scramble from where it is then.
  */
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Face, parseAlg, transformMoves } from "@wodzik/cubecore/core";
 import type { CubePlayer } from "@wodzik/cubecore/element";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
@@ -34,9 +34,11 @@ interface Props {
   /** Why it is here now: "8 of 10. Next: …" */
   note?: string | null;
   onEnd: () => void;
+  /** In a block of the coach its line, with the way out. */
+  line?: ReactNode;
 }
 
-export function IdeaLesson({ idea, bottom, note, onEnd }: Props) {
+export function IdeaLesson({ idea, bottom, note, onEnd, line }: Props) {
   const cube = useSmartCubeConnection();
   const connected = !!cube?.session;
   const picture = useRef<CubeVisualisationRef>(null);
@@ -111,7 +113,8 @@ export function IdeaLesson({ idea, bottom, note, onEnd }: Props) {
 
   return (
     <div className={`${PAGE} ${SCREEN} pb-4 text-white`} data-testid="idea-lesson" data-part={part} data-at={steps ?? 0}>
-      <div className={`${REST} grid grid-cols-1 items-start gap-x-12 gap-y-4 md:grid-cols-[minmax(0,1fr)_min(calc(var(--room)-8rem),42%,32rem)] lg:gap-x-16`}>
+      {line}
+      <div className={`${REST} ${line ? "mt-4" : ""} grid grid-cols-1 items-start gap-x-12 gap-y-4 md:grid-cols-[minmax(0,1fr)_min(calc(var(--room)-8rem),42%,32rem)] lg:gap-x-16`}>
         <div className="flex min-w-0 flex-col gap-4 max-md:order-last md:pt-6">
           {note && <p role="status" className="text-[18px] text-gray-300">{note}</p>}
           <div data-now="cue">

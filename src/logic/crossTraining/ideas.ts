@@ -29,7 +29,7 @@ import { type CrossState, B, D, EDGES, F, L, R, TOKENS, U, bottomOffset, faceOf,
 import { capital, edgeSteps, listed } from "../crossCoach/steps";
 import { type SituationId, situationsOf } from "./situations";
 
-export type IdeaKind = SituationId | "together" | "along";
+export type IdeaKind = SituationId | "together";
 
 export interface Idea {
   kind: IdeaKind;

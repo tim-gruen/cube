@@ -92,23 +92,51 @@ const sideIn = (from: Frame, to: Frame, side: "U" | "R" | "F" | "D" | "L" | "B")
 
 // ─── does somebody have it already? ───
 
-/** Ours: so many of the last crosses of 6 that need it, and so many of those done the shortest way or with it. */
+/** Ours: so many of the last crosses of 6 and more that need it, and so many of those done the shortest way or with it. */
 const ENOUGH = 12;
 const HAS_IT = 8;
+const LONG = 6;
 
-/** From crosses with nothing said; null: too few to tell. Passing the last step of the exercise counts as well. */
-export function ideaKnown(attempts: readonly TrainerAttempt[], idea: DrillIdea): boolean | null {
+/** The last step of the exercise was passed. */
+function drillPassed(attempts: readonly TrainerAttempt[], idea: DrillIdea): boolean {
   const last = attempts.filter((a) => DRILL_OF[a.type] === idea && a.idea?.help === "none" && !a.retry).slice(-WINDOW);
-  if (last.filter((a) => a.passed).length >= PASSES_UP) return true;
+  return last.filter((a) => a.passed).length >= PASSES_UP;
+}
+
+/** In how many of the last crosses that need it, with nothing said, it was found; null: too few to tell. (The shortest way of such a cross has it.) */
+function found(attempts: readonly TrainerAttempt[], idea: DrillIdea): number | null {
   const tries: boolean[] = [];
   for (let i = attempts.length - 1; i >= 0 && tries.length < ENOUGH; i--) {
     const a = attempts[i];
-    if (a.type !== "cross" || a.targetLength !== 6 || a.retry || a.hintUsed || a.trainMode !== "plan") continue;
+    if (a.type !== "cross" || a.targetLength < LONG || a.retry || a.hintUsed || a.trainMode !== "plan") continue;
     const r = readOwn(a);
     if (!r || !needsIdea(r.start, idea)) continue;
     tries.push(!a.isDNF && (a.overhead <= 0 || ideaTurns(r.start, r.own, idea).length > 0));
   }
-  return tries.length < ENOUGH ? null : tries.filter(Boolean).length >= HAS_IT;
+  return tries.length < ENOUGH ? null : tries.filter(Boolean).length;
+}
+
+/** From one's own crosses, or by passing the last step of the exercise; null: too few to tell. */
+export function ideaKnown(attempts: readonly TrainerAttempt[], idea: DrillIdea): boolean | null {
+  if (drillPassed(attempts, idea)) return true;
+  const n = found(attempts, idea);
+  return n === null ? null : n >= HAS_IT;
+}
+
+export interface MissingIdea {
+  idea: DrillIdea;
+  /** With its numbers, one line. */
+  text: string;
+}
+/** The idea to learn next: "one in, one along" before the turn of the bottom, as it saves more on a 7 (docs/coach/17-cross-theory.md, 2). Null: none is missing, or it is too early to say. */
+export function missingIdea(attempts: readonly TrainerAttempt[]): MissingIdea | null {
+  for (const idea of ["along", "bottom"] as const) {
+    if (drillPassed(attempts, idea)) continue;
+    const n = found(attempts, idea);
+    if (n === null || n >= HAS_IT) continue;
+    return { idea, text: `${idea === "along" ? "One turn for two edges: you found it" : "Turning the bottom before the end: you did it"} in ${n || "none"} of the last ${ENOUGH} crosses that need it.` };
+  }
+  return null;
 }
 
 /** What comes after an exercise is passed: the other idea, unless it is there already, then the crosses of 6. */

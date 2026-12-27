@@ -174,6 +174,9 @@ export type BlockSpec =
   /** The cross, and saying where the followed piece is (logic/crossTraining/follow). */
   | { type: "cross-corner"; level: number; bottom: string }
   | { type: "cross-edge"; level: number; bottom: string }
+  /** Crosses that need one idea (logic/crossTraining/ideaDrill): the drill keeps its own steps, of 6 turns and then of 7 too, and judges. */
+  | { type: "cross-along"; level: number; bottom: string }
+  | { type: "cross-bottom"; level: number; bottom: string }
   /** Pairs into these slots; `max` ms, or moves. */
   | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
   /** Single pairs, asked without the way: right in the fewest turns, without help. */

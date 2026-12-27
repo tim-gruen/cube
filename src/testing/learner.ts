@@ -160,6 +160,7 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     else if (spec.type === "cross-pair" || spec.type === "cross-pairs")
       attempts.push({ ...base, type: spec.type, targetLength: spec.level, longestPauseMs: crossStop(spec.level), firstPair: { waitMs: wait(s["first-pair"]) } as CoachAttempt["firstPair"], ...(spec.type === "cross-pairs" ? { secondPair: { waitMs: wait(looks) } as CoachAttempt["secondPair"] } : {}) });
     else if (spec.type === "cross-corner" || spec.type === "cross-edge") attempts.push({ ...base, type: spec.type, targetLength: spec.level, passed: r.next() < (spec.type === "cross-corner" ? 0.85 : 0.75) - (spec.level - 3) * 0.07 });
+    else if (spec.type === "cross-along" || spec.type === "cross-bottom") attempts.push({ ...base, type: spec.type, targetLength: spec.level, passed: r.next() < 0.7 });
     else if (spec.type === "lookahead") attempts.push({ ...base, type: "lookahead", ...(spec.step && spec.step !== "beat" && { step: spec.step }), passed: r.next() < 0.7 });
     else if (spec.type === "f2l") {
       const ps = spec.slots.map((x, k) => ({ ...pair(), look: k ? wait(s[`look:${x}`]) : 0 }));
