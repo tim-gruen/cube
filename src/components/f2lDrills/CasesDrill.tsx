@@ -35,8 +35,7 @@ interface Now {
 /** `first`: the case it was opened for. */
 export function CasesDrill({ block, bottom, first }: { block: string | null; bottom: Face; first: CaseItem | null }) {
   const cube = useSmartCubeConnection();
-  const patterns = useF2lPatterns();
-  const read = patterns.ready && patterns.done >= patterns.total;
+  const read = !useF2lPatterns().reading;
   const [now, setNow] = useState<Now | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const session = useRef<Asked[]>([]);

@@ -70,7 +70,7 @@ export function useCoach(): CoachView {
   const data = coachSnapshot();
   // the F2L patterns decide with: the plan waits for them as well
   const f2lRead = useF2lPatterns();
-  const f2lWhole = f2lRead.ready && f2lRead.done >= f2lRead.total;
+  const f2lWhole = !f2lRead.reading;
   // …and the slow sequences
   const turning = useTurning();
   const whole = data.ready && data.done >= data.total && f2lWhole && turning.ready;
