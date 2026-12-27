@@ -31,7 +31,7 @@ import { getTrainerAttempts } from "./trainerStore";
 
 const KEY = "nact_turning";
 /** Bump when logic/turnSpeed says something else about the same solves. */
-const VERSION = 2;
+const VERSION = 3;
 const SOLVES = 500;
 const ATTEMPTS = 500;
 /** New solves and tries after which it is worked out again. */
@@ -92,7 +92,7 @@ const attempts = () =>
     .slice(-ATTEMPTS);
 
 function* reading(): Generator<void, void> {
-  const solves = coachSolves().slice(0, SOLVES).map(heldSolve);
+  const solves = coachSolves().slice(0, SOLVES);
   const tries = attempts();
   const algs = algsFingerprint();
   const newest = Math.max(0, solves[0]?.endedAt ?? 0, tries.at(-1)?.endedAt ?? 0);
@@ -114,11 +114,12 @@ function* reading(): Generator<void, void> {
   let warm = false;
   const read: TurnRuns[] = [];
   for (const [id, get] of [
-    ...solves.map((s) => [s.id, () => (s.startRotation === undefined ? readSolve(s, knownHolds(s)) : readSolve(s))] as const),
+    // (how it was held is read one by one, it takes some milliseconds each)
+    ...solves.map((s) => [s.id, () => ((s) => (s.startRotation === undefined ? readSolve(s, knownHolds(s)) : readSolve(s)))(heldSolve(s))] as const),
     ...tries.map((a) => [a.id, () => readAttempt(a)] as const),
   ]) {
     if (!runs.has(id)) {
-      if (!warm && solves.some((s) => s.startRotation === undefined)) yield* warmMatchers();
+      if (!warm && solves.length) yield* warmMatchers();
       warm = true;
       try {
         runs.set(id, get());

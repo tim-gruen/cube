@@ -13,16 +13,24 @@
  *   correction (My cubes / Debug → Gyroscope), applied on connecting.
  * - One GripRecorder per session: the rotations of a solve (SolvePage), the
  *   live grip (Debug).
+ * - The readings of the last minutes: how a try in a trainer was held and which
+ *   of its turns took two layers (`holdOfTry`, logic/heldTurns). A solve keeps
+ *   its track and is read when it is looked at (services/solveTracks).
  */
 
 import { DEFAULT_AXES_SPEC, GripRecorder, IDENTITY, axesFromSpec, type Quat, type SmartCubeSession } from "@wodzik/cubecore/bluetooth";
 import type { Face } from "@wodzik/cubecore/core";
 import { HoldCalibrator } from "../logic/gyroHold";
-import { crossDirection } from "../logic/heldTrack";
-import type { TrackSample } from "../logic/orientationTrack";
+import { crossDirection, readTry } from "../logic/heldTrack";
+import { TrackSampler, type TrackSample } from "../logic/orientationTrack";
+import type { SolveRecord } from "../types/solve";
 
 const holds = new WeakMap<SmartCubeSession, HoldCalibrator>();
 const recorders = new WeakMap<SmartCubeSession, GripRecorder>();
+/** The readings since the hold was last put right, by the page clock. */
+const readings = new WeakMap<SmartCubeSession, TrackSampler>();
+/** The older half goes when there are more: ten minutes, and no try takes that long. */
+const READINGS = 8000;
 /** By cube, the hold of its newest connection. */
 const newest = new Map<string, HoldCalibrator>();
 
@@ -61,8 +69,46 @@ export function gripRecorder(session: SmartCubeSession): GripRecorder {
     holdOf(session);
     r = new GripRecorder(session);
     recorders.set(session, r);
+    readings.set(session, new TrackSampler());
+    session.on("orientation", (q) => {
+      const kept = readings.get(session)!;
+      kept.push(performance.now(), q);
+      if (kept.samples.length > READINGS) kept.samples.splice(0, READINGS / 2);
+    });
   }
   return r;
+}
+/** The hold was put right: what was read before says something else. */
+const beginAnew = (session: SmartCubeSession) => {
+  recorders.get(session)?.reset();
+  if (readings.has(session)) readings.set(session, new TrackSampler());
+};
+
+/** What a try was, for `holdOfTry`. */
+export interface TryTurns {
+  moves: readonly { move: string; timestamp: number }[];
+  /** When its clock began. */
+  startTime: number;
+  /** The side that is down. */
+  down: Face;
+  /** From this turn on nobody turns the whole cube over (logic/heldTurns). */
+  inside: number;
+  /** The algorithms it may have been done with. */
+  algs?: readonly string[];
+}
+/** Readings from before the first turn belong to it as well; one arrives a moment after what it shows. */
+const BEFORE_MS = 800;
+const LATE_MS = 200;
+/** How a try that is just over was held, and its two-layer turns; from settled holds alone where the readings say too little. Null: nothing known. */
+export function holdOfTry(session: SmartCubeSession, { moves, startTime, down, inside, algs = [] }: TryTurns): Required<Pick<SolveRecord, "startRotation" | "rotations">> | null {
+  if (!moves.length) return null;
+  const recorder = gripRecorder(session);
+  const [first, last] = [moves[0].timestamp, moves.at(-1)!.timestamp];
+  const track = readings.get(session)!.samples.filter((s) => s.t >= first - BEFORE_MS && s.t <= last + LATE_MS).map(({ t, q }) => ({ t: t - startTime, q }));
+  const read = readTry({ track, moves: moves.map((m) => ({ move: m.move, relativeMs: m.timestamp - startTime })), cross: down, inside, steps: algs.length ? [{ from: 0, algs }] : [] });
+  if (read) return { startRotation: read.startRotation, rotations: read.rotations };
+  const at = recorder.moveNumberAt(first);
+  return at === null ? null : recorder.forMoves(at, moves.length, startTime);
 }
 
 /** This cube's axis correction ("x,y,z" = as GAN). */
@@ -73,7 +119,7 @@ export function applyAxes(session: SmartCubeSession, spec: string | undefined): 
 /** Said by the user: "the cube is held as `shown` now" (identity = white top, green front). */
 export function calibrateAs(session: SmartCubeSession, shown: Quat = IDENTITY): void {
   holdOf(session).calibrate(shown);
-  recorders.get(session)?.reset();
+  beginAnew(session);
 }
 
 /** First shown in a view that shows it as `shown`: from there, if nothing better is known. */
@@ -81,18 +127,18 @@ export function startAs(session: SmartCubeSession, shown: Quat): void {
   const h = holdOf(session);
   if (h.sure) return;
   h.startAs(shown);
-  recorders.get(session)?.reset();
+  beginAnew(session);
 }
 
 /** Its scramble was just turned to the end, held as `shown`. */
 export function scrambledIn(session: SmartCubeSession, shown: Quat): void {
-  if (holdOf(session).scrambledAs(shown)) recorders.get(session)?.reset();
+  if (holdOf(session).scrambledAs(shown)) beginAnew(session);
 }
 
 /** An F2L is over (from `from` to `to` on the track's clock): `cross` was down all the way. */
 export function crossWasDown(session: SmartCubeSession, track: readonly TrackSample[], cross: Face, from: number, to: number): void {
   const down = crossDirection(track, cross, from, to);
-  if (down && down.same > 0.75 && holdOf(session).crossWasDown(down.mean)) recorders.get(session)?.reset();
+  if (down && down.same > 0.75 && holdOf(session).crossWasDown(down.mean)) beginAnew(session);
 }
 
 /** The front is known on this connection (else it is a guess, and nothing is said about slots "as held"). */

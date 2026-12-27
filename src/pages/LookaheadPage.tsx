@@ -65,6 +65,7 @@ import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
 import { createRetryGesture } from "../logic/crossTraining/retryGesture";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
+import { heldAt } from "../logic/insights/f2lFlow";
 import { rotationSpans } from "../logic/insights/rotations";
 import { frameQuaternion } from "../logic/frameView";
 import { SET } from "../logic/f2lPatterns/patterns";
@@ -88,7 +89,7 @@ import { Beat } from "../services/beat";
 import { blockHow, blockStep, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { crossWasDown, gripRecorder, isCalibrated, scrambledIn } from "../services/gyroOrientation";
+import { crossWasDown, gripRecorder, holdOfTry, isCalibrated, scrambledIn } from "../services/gyroOrientation";
 import { f2lReport, haltingCases, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { keepTry } from "../services/lookaheadTry";
@@ -444,10 +445,8 @@ function Lookahead() {
     const way = wayOut(now.v, now.had, help.way.slot, now.undo);
     if (way && way.tokens.length < left.length) setHelp({ ...help, way, from: log.current.length });
   }, [left, help]);
-  const heldNow = (() => {
-    const grip = gyro && isCalibrated(gyro) ? gripRecorder(gyro).grip : null;
-    return grip && grip.face.D === current?.bottom ? grip : current?.frame;
-  })();
+  const gripNow = gyro && isCalibrated(gyro) ? gripRecorder(gyro).grip : null;
+  const heldNow = gripNow && gripNow.face.D === current?.bottom ? gripNow : current?.frame;
   const shownState = useMemo(() => (help && current ? applyMoves(current.start, state.moveLog.map((m) => m.move).join(" ")) : null), [help, current, state.moveLog]);
 
   // the patterns are read between tries, never while one is on
@@ -508,16 +507,14 @@ function Lookahead() {
     const off = own[0].relativeMs;
     const shown = lifts.map((s) => ({ ...s, ms: s.ms - off }));
     const moves = own.length < all.length ? own.map((m) => ({ ...m, relativeMs: m.relativeMs - off })) : all;
-    const recorder = gyro ? gripRecorder(gyro) : null;
-    const first = recorder?.moveNumberAt(all[0].timestamp) ?? null;
-    const log = recorder && first !== null ? recorder.forMoves(first, all.length, state.startTime) : null;
+    const log = gyro ? holdOfTry(gyro, { moves: all, startTime: state.startTime, down: current.bottom, inside: 0 }) : null;
     const timeMs = moves.at(-1)!.relativeMs;
     const track = gyro ? takeTrack(state.startTime, all.at(-1)!.timestamp - state.startTime) : null;
     // the whole try has its cross down
     if (gyro && track) crossWasDown(gyro, track, current.bottom, 0, Infinity);
     const rotations = (log && track ? rotationSpans(log.rotations, tiltsAndRotations(track, all).grips, track) : []).map((r) => ({ fromMs: r.fromMs - off, toMs: r.toMs - off }));
     // the grip says what was out of sight only if it is known, and the cross is where it has to be
-    const sure = recorder && first !== null && gyro && rotationCounting.active && isCalibrated(gyro);
+    const sure = log && gyro && rotationCounting.active && isCalibrated(gyro);
     const input = {
       start: current.start,
       frame: current.frame,
@@ -526,7 +523,7 @@ function Lookahead() {
       rotations,
       gripAt: sure
         ? (n: number) => {
-            const grip = recorder.gripBefore(first + raw(n));
+            const grip = heldAt(log, raw(n));
             return grip?.face.D === current.bottom ? grip : null;
           }
         : undefined,
@@ -639,7 +636,7 @@ function Lookahead() {
         <BeatLight beat={settings.light ? light : null} />
         {inBlock && <SessionLine block={inBlock} brief turning={!untouched} />}
         {help && heldNow && shownState ? (
-          <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} />
+          <WayOut help={help} tokens={left} state={shownState} frame={current.frame} held={heldNow} grip={gripNow} />
         ) : (
           <div data-now="say" className="flex flex-col gap-3">
             {said && <p className="text-[28px] font-semibold leading-tight text-white"><Named>{said.title}</Named></p>}

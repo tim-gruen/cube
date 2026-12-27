@@ -13,6 +13,7 @@
  * dozen moves).
  */
 
+import "./sameSideTwice";
 import { FACES, FRAMES, type Frame, IDENTITY_FRAME, type Move, type NextTurn, type SequenceProgress, SequenceTracker, type State, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import type { Orientation } from "../types/cube";
 

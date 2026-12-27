@@ -26,7 +26,7 @@ import { spansAround } from "../../logic/f2lPatterns/rows";
 import { type TimedMove, moveOf } from "../../logic/lookahead/turns";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { useSmartCubeConnection } from "../../hooks/useSmartCube";
-import { gripRecorder } from "../../services/gyroOrientation";
+import { holdOfTry } from "../../services/gyroOrientation";
 import { QUIET } from "../coach/parts";
 import { OverlayModal } from "../OverlayModal";
 import { FollowOnCube } from "../player/FollowOnCube";
@@ -187,9 +187,8 @@ function Turn({ shown: { raw, demo }, bottomName, onClose, onDone, onWatch, onAs
     over.current = true;
     const t0 = log.current[0].relativeMs;
     const moves = log.current.map((m) => ({ ...m, relativeMs: m.relativeMs - t0 }));
-    const recorder = session?.info.capabilities.gyroscope ? gripRecorder(session) : null;
-    const first = recorder?.moveNumberAt(t0) ?? null;
-    const rotations = recorder && first !== null ? spansAround(moves, recorder.forMoves(first, moves.length, t0)?.rotations ?? []) : [];
+    const held = session?.info.capabilities.gyroscope ? holdOfTry(session, { moves: log.current.map((m) => ({ move: m.move, timestamp: m.relativeMs })), startTime: t0, down: raw.frame.face.D, inside: 0 }) : null;
+    const rotations = spansAround(moves, held?.rotations ?? []);
     onDone(waitsOf({ ...raw, id: "", start: demo.start, moves, crossMs: null, rotations, grip: () => null }, demo.beatMs));
   });
   return (

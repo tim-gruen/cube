@@ -88,7 +88,8 @@ import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockAttempts, blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
 import { afterBlock } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
-import { gripRecorder, scrambledIn } from "../services/gyroOrientation";
+import { algsOf } from "../logic/solveCases";
+import { holdOfTry, scrambledIn } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { say } from "../services/voice";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
@@ -230,6 +231,7 @@ function goalText(def: TrainerDef, variant: string, slots: readonly string[]): s
   return def.id === "f2l" ? taskText(slots) : def.goal.replace("{v}", variant).replace(/!$/, ".");
 }
 
+const LAST_LAYERS = ["cmll", "oll", "pll"] as const;
 const byAlgorithm = (type: TrainerType) => type === "cmll" || type === "oll" || type === "pll";
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const within = <T,>(work: Promise<T>, ms: number): Promise<T> =>
@@ -881,11 +883,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const times = timing(moves, a.virtual ? shownAtRef.current : (planFrom.current ?? plannedSince(first)));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
     // Read now: turns made while the solver works must not leak into this attempt's replay.
-    let rotationLog: ReturnType<ReturnType<typeof gripRecorder>["forMoves"]> | null = null;
+    let rotationLog: ReturnType<typeof holdOfTry> = null;
     try {
-      const recorder = countRotations ? gripRecorder(countRotations) : null;
-      const at = recorder?.moveNumberAt(first) ?? null;
-      if (recorder && at !== null) rotationLog = recorder.forMoves(at, moves.length, first);
+      const kind = LAST_LAYERS.find((k) => k === a.def.id);
+      const algs = kind && a.caseName ? algsOf({ kind, name: a.caseName }) : [];
+      if (countRotations) rotationLog = holdOfTry(countRotations, { moves, startTime: first, down: a.frame.face.D, inside: kind || a.def.id === "f2l" ? 0 : moves.length, algs });
     } catch (err) {
       console.error("Trainer: rotations", err);
     }

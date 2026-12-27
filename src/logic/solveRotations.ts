@@ -13,6 +13,8 @@
 
 import { type HeldOptions, type HeldToken, heldTokens as cubecoreHeldTokens } from "@wodzik/cubecore/bluetooth";
 import type { SolveRecord } from "../types/solve";
+import { isRead, tokensOfRead } from "./heldTurns";
+import { SLICE_MOVES, WIDE_MOVES } from "./moveReading";
 import { collapseRun } from "./moveReduction";
 
 export type { HeldToken } from "@wodzik/cubecore/bluetooth";
@@ -23,16 +25,19 @@ export const hasRotations = (record: Pick<SolveRecord, "startRotation">): boolea
  * The solve as seen (cubecore rotations.heldTokens): the moves re-lettered
  * for the grip they were made in, the rotations between them, slices and
  * wide moves read back from face moves with the core's rotation. Null for a
- * solve recorded without rotations.
+ * solve recorded without rotations. Where the track was read (logic/heldTurns)
+ * it is known which turns took two layers; else they are put together from a
+ * turn and a rotation near it.
  */
 export function heldTokens(record: Pick<SolveRecord, "moves" | "startRotation" | "rotations">, options?: HeldOptions): HeldToken[] | null {
   if (record.startRotation === undefined) return null;
-  return cubecoreHeldTokens(
-    record.moves.map((m) => ({ move: m.move, t: m.relativeMs })),
-    record.startRotation,
-    record.rotations ?? [],
-    options
-  );
+  const moves = record.moves.map((m) => ({ move: m.move, t: m.relativeMs }));
+  const wide = options?.wide ?? WIDE_MOVES;
+  const slices = options?.slices ?? SLICE_MOVES;
+  if (isRead(record.rotations)) return tokensOfRead(moves, record.startRotation, record.rotations!, new Set([...wide, ...slices]));
+  // a rotation somewhere near a turn: a u or an E cannot be told from a turn of the top and a regrip then
+  const near = { wide: wide.filter((w) => !"ud".includes(w)), slices: slices.filter((s) => s !== "E") };
+  return cubecoreHeldTokens(moves, record.startRotation, record.rotations ?? [], near);
 }
 
 /** The y's in a rotation token ("x y" = 1): an x or z is usually part of an algorithm, a y is a regrip. */

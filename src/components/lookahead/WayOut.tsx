@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import type { Frame, State } from "@wodzik/cubecore/core";
-import type { WayOut as Way } from "../../logic/lookahead/wayOut";
+import { followHand, type WayOut as Way } from "../../logic/lookahead/wayOut";
 import type { PairSlot } from "../../logic/lookahead/turns";
 import { heldSlot, heldTokens } from "../../logic/f2lPatterns/held";
 import { helpTitle, helpWhere } from "../../logic/lookahead/words";
@@ -28,17 +28,21 @@ export interface Help {
   shown: boolean;
 }
 
-export function WayOut({ help, tokens, state, frame, held }: { help: Help; tokens: readonly string[]; state: State; frame: Frame; held: Frame }) {
+export function WayOut({ help, tokens, state, frame, held, grip }: { help: Help; tokens: readonly string[]; state: State; frame: Frame; held: Frame; grip: Frame | null }) {
   const picture = useRef<CubeVisualisationRef>(null);
   const { way, had, shown } = help;
   useEffect(() => picture.current?.setState(state), [state]);
   const mask = useMemo(() => focusMask("pair", frame, way.slot, had), [frame, way.slot, had]);
-  const letters = heldTokens(tokens, frame, held);
+  const begun = useRef({ way, from: held });
+  if (begun.current.way !== way) begun.current = { way, from: held };
+  const { hand, from } = followHand(way, tokens, frame, begun.current.from, grip);
+  begun.current.from = from;
+  const letters = hand?.tokens ?? heldTokens(tokens, frame, held);
   const name = (s: PairSlot) => heldSlot(s, frame, held);
   return (
     <section className="grid items-center gap-x-10 gap-y-4 sm:grid-cols-[min(56svh,30rem)_minmax(0,1fr)]" data-testid="way-out" data-shown={shown}>
       <div className="h-[38vh] sm:h-[min(56svh,30rem)]">
-        <CubeVisualisation ref={picture} orientation={held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
+        <CubeVisualisation ref={picture} orientation={hand?.held ?? held} mask={mask} backView="top-right" cameraLatitude={HELD_CAMERA.latitude} cameraLongitude={HELD_CAMERA.longitude} />
       </div>
       <div className="flex min-w-0 flex-col gap-4" aria-live="polite">
         <p className="text-[28px] font-semibold leading-tight text-white"><Named>{helpTitle(way.slot, frame)}</Named></p>

@@ -31,6 +31,7 @@
 
 import { type HeldGrip, type TrackSample, angleBetween } from "../orientationTrack";
 import type { RotationRecord } from "../../types/solve";
+import { isRead, regripsIn } from "../heldTurns";
 import type { SolveFacts } from "./types";
 
 /** One recorded rotation and the time it took (fromMs = toMs: the track did not see it). */
@@ -71,8 +72,13 @@ export const isRegrip = (move: string): boolean => {
   return parts.length > 0 && parts.every((m) => /^y['2]?$/.test(m));
 };
 
+/** Read from the track by logic/heldTurns: each took as long as it says, and what a two-layer turn did to the core is none. */
+export const regripSpans = (rotations: readonly RotationRecord[]): RotationSpan[] =>
+  regripsIn(rotations).map((r) => ({ move: r.move, fromMs: Math.max(0, r.t - (r.ms ?? 0)), toMs: r.t, after: r.after }));
+
 /** The recorded rotations with their durations from the track (`grips`: its tiltsAndRotations; `grips[0]` is the pick-up, never a rotation). */
 export function rotationSpans(rotations: readonly RotationRecord[], grips: readonly HeldGrip[], track: readonly TrackSample[] = []): RotationSpan[] {
+  if (isRead(rotations)) return regripSpans(rotations);
   const changes = grips.slice(1);
   const used = new Set<number>();
   return rotations.map((r) => {

@@ -6,20 +6,20 @@
  */
 
 import { useEffect, useState } from "react";
-import { DEFAULT_SLICES, DEFAULT_WIDE, type HeldOptions } from "@wodzik/cubecore/bluetooth";
+import type { HeldOptions } from "@wodzik/cubecore/bluetooth";
+import { SLICE_MOVES, WIDE_MOVES } from "../logic/moveReading";
 
 const KEY = "nact_move_reading";
 const EVENT = "nact-move-reading";
 
-export const WIDE_MOVES = ["r", "l", "f", "b", "u", "d"] as const;
-export const SLICE_MOVES = ["M", "E", "S"] as const;
+export { SLICE_MOVES, WIDE_MOVES };
 
 export function readMoveReading(): Required<HeldOptions> {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<HeldOptions> | null;
-    return { wide: v?.wide ?? DEFAULT_WIDE, slices: v?.slices ?? DEFAULT_SLICES };
+    return { wide: v?.wide ?? [...WIDE_MOVES], slices: v?.slices ?? [...SLICE_MOVES] };
   } catch {
-    return { wide: DEFAULT_WIDE, slices: DEFAULT_SLICES };
+    return { wide: [...WIDE_MOVES], slices: [...SLICE_MOVES] };
   }
 }
 

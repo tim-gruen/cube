@@ -17,6 +17,7 @@
  * Pure.
  */
 
+import "../sameSideTwice";
 import { FACES, FRAMES, type Face, type Frame, SequenceTracker, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import type { Skin } from "@wodzik/cubecore/skin";
 import type { Orientation } from "../../types/cube";

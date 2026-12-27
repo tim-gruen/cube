@@ -119,7 +119,7 @@ function MoveReadingRow() {
   return (
     <SettingsRow
       title="Slices and wide moves"
-      description="With Count rotations: which moves a solve shows as one slice or wide move (a smart cube reports them as face turns while its centres turn — M as R L' and the centres turning). The rest show as the face turns and a rotation: a u is usually a U turn and a y regrip, an l in the cross may be a peek. Applies to every solve, recorded before too."
+      description="With Count rotations: which turns a solve shows as one slice or two-layer turn (a smart cube reports them as turns of a side while its centres turn, an r as an L). The rest show as the turn of the side and a rotation. A u or d counts only when the whole cube goes round at the same moment; a y just after a U stays a y. Applies to every solve, recorded before too."
       action={
         <div className="flex flex-wrap items-center gap-1">
           {WIDE_MOVES.map((m) => (
