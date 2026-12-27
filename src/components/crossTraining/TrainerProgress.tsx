@@ -38,8 +38,8 @@ function metricsOf(list: readonly TrainerAttempt[], plan: boolean): Metric[] {
       : list.some((a) => a.firstPair)
       ? { name: "Wait before the pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
       : measured.length
-        ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
-        : { name: "Moves", trend: trend(list.map((a) => a.moveCount), "mean"), format: moves },
+        ? { name: "Extra turns", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
+        : { name: "Turns", trend: trend(list.map((a) => a.moveCount), "mean"), format: moves },
   ].filter((m) => m.trend.now !== null);
 }
 
@@ -148,7 +148,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
   // Given up: a miss, but no time to compare.
   const finished = fresh.filter((a) => !a.isDNF);
   const missing = RECENT + MIN_COMPARE - finished.length;
-  const passText = plan ? "passed" : mark.maxOver ? `with ${mark.maxOver} extra ${mark.maxOver === 1 ? "move" : "moves"} or fewer` : "the shortest way";
+  const passText = plan ? "passed" : mark.maxOver ? `with ${mark.maxOver} extra ${mark.maxOver === 1 ? "turn" : "turns"} or fewer` : "the shortest way";
   const results = auto ? auto.results : hasPass ? recent : [];
   return (
     <section className="flex flex-col gap-8" aria-label="Progress" data-testid="progress">
@@ -212,7 +212,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
                     <span className="w-14 shrink-0 text-white font-medium">{formatTimeMs(a.timeMs)}</span>
                     <span className="flex-1 min-w-0 truncate">
                       {[
-                        a.isDNF ? `given up after ${a.moveCount} ${a.moveCount === 1 ? "move" : "moves"}` : a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} moves for ${a.optimalLength}` : `${a.moveCount} moves`,
+                        a.isDNF ? `given up after ${a.moveCount} ${a.moveCount === 1 ? "turn" : "turns"}` : a.optimalLength ? `${a.firstPair?.crossMoves ?? a.moveCount} turns for ${a.optimalLength}` : `${a.moveCount} turns`,
                         a.firstPair && (a.firstPair.waitMs === null ? "xcross" : `pair after ${(a.firstPair.waitMs / 1000).toFixed(1)} s`),
                         pairs === 2 && a.secondPair?.waitMs != null && `second after ${(a.secondPair.waitMs / 1000).toFixed(1)} s`,
                         a.caseName,

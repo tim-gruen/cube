@@ -82,12 +82,12 @@ import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockHow, coachProgressChanged } from "../services/coachPlan";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
-import { gripRecorder } from "../services/gyroOrientation";
+import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { say } from "../services/voice";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
-import { heldAlg } from "../logic/frameView";
+import { frameQuaternion, heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
@@ -144,7 +144,7 @@ import { CasesDrill } from "../components/f2lDrills/CasesDrill";
 import { F2lResult } from "../components/f2lDrills/F2lResult";
 import { Lesson, type LessonRequest } from "../components/f2lDrills/Lesson";
 import { type PairRead, easiestPair, mostWasteful, rawOfDrill, readPairs as readF2lPairs } from "../logic/f2lDrills/read";
-import { factText, markText, resultText, taskText } from "../logic/f2lDrills/words";
+import { factText, markText, missedF2l, resultText, taskText } from "../logic/f2lDrills/words";
 import { saveCaseTry } from "../services/f2lCases";
 import { goodWay, knownWays } from "../services/f2lPatterns";
 import type { MoveRecord, SessionConfig } from "../types/session";
@@ -456,6 +456,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   useEffect(() => {
     if (state.phase === "active" && countRotations) countRotations.alignToGrip();
   }, [state.phase, countRotations]);
+  // Where the picture does not follow the cube nothing has said how it is held, and no turn of the whole cube would be
+  // understood. The scramble was just turned in the grip the page asks for (as LookaheadPage).
+  const scrambledAs = state.phase === "ready" && !virtual ? holdFrame("scramble", settings.grip, solveFrame) : null;
+  useEffect(() => {
+    if (countRotations && scrambledAs && !isCalibrated(countRotations)) calibrateAs(countRotations, frameQuaternion(scrambledAs));
+  }, [countRotations, scrambledAs]);
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;
   const connectedRef = useRef(cube.connected);
@@ -746,10 +752,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   /** Whether the attempt under way is one to pass (Plan first). */
   const startedPlan = useRef(false);
-  /** Stop in the middle. In plan mode the plan did not work, and that counts; in free mode nothing does. */
+  /** Stop in the middle. In plan mode the plan did not work, and that counts, as it does in an F2L block, which asks for something too; in free mode nothing does. */
   const giveUp = () => {
     const a = currentRef.current;
-    if (!a || !planning || !moveLogRef.current.length) return newCase();
+    if (!a || !(planning || f2lMark) || !moveLogRef.current.length) return newCase();
     recordGivenUp(a);
   };
 
@@ -782,7 +788,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (finished.current === a || !moves.length) return;
     finished.current = a;
     signalStop("stage-solved", moves.at(-1)!.timestamp);
-    settle(a, attemptOf(a, moves, "plan", true));
+    settle(a, attemptOf(a, moves, trainModeOf(a.def, settingsRef.current), true));
   };
 
   /** On the cube a case can be looked at from the last turn of the scramble on, the one before `first`. */
@@ -870,10 +876,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const note = adapt(a.def, s, list);
     // Once. And not when it goes on with another step: that was said just now.
     // An F2L is read first: the pair to stop for takes the place of the same scramble again.
+    const f2l = (a.def.id === "f2l" && blockRef.current?.block?.f2l) || null;
     const read = a.def.id === "f2l" ? readF2l(base) : null;
     const pair = read?.lesson?.pair;
     if (pair?.way?.caseId) saveCaseTry({ caseId: pair.way.caseId, slot: pair.slot }, pair.hold, pair.way, null, true);
-    const again = !pair && s.repeat && base.passed === false && !a.retry && !note && a.def.id === s.type;
+    const again = !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && !a.retry && !note && a.def.id === s.type;
     repeating.current = again;
     setInfo(again ? SAME : null);
     setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again, pairs: read?.pairs });
@@ -1115,7 +1122,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (!settingsRef.current.knowsGesture) setSettings({ knowsGesture: true });
     // Turns that came in with the last of the four are in the log as well.
     const { turned, after } = aroundGesture(state.moveLog, stuck);
-    if (turned.length) return planning ? recordGivenUp(a, turned) : newCase();
+    if (turned.length) return planning || f2lMark ? recordGivenUp(a, turned) : newCase();
     backToPlanning(a, state.moveLog[0].timestamp);
     // Started already: no more to help with.
     if (after.length) return after.forEach((m) => submitCubeMove(m.move, m.timestamp));
@@ -1311,7 +1318,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             {canMix(def.id) && <option value="mixed">Mixed, like real solves</option>}
             {Array.from({ length: def.levels.max - def.levels.min + 1 }, (_, i) => i + def.levels!.min).map((n) => (
               <option key={n} value={n}>
-                Always {n} {n === 1 ? "move" : "moves"}
+                Always {n} {n === 1 ? "turn" : "turns"}
               </option>
             ))}
           </select>
@@ -1426,7 +1433,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   main={connected && !blockDone}
                   onPractise={worstPair && connected ? () => setLesson({ pair: worstPair, of: summary.pairs!.length, result: f2lResult }) : undefined}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={connected && (scrambling || covered) ? `Turn the ${bottomName} face four times to try it again` : undefined}
+                  onOther={summary.repeats ? newCase : undefined}
+                  retryHint={connected && (scrambling || covered) ? `Or turn the ${bottomName} face four times` : undefined}
                   onReplay={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt }) : undefined}
                 />
               ) : summary ? (
@@ -1455,7 +1463,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     </p>
                     {connected && canHelp && !settings.knowsGesture && (
                       <p className="mt-3 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
-                        Without the mouse: turn the {bottomName} face four times. While you plan it shows the first move, once you have started it gives up.
+                        Without the mouse: turn the {bottomName} face four times. {planning ? "While you plan it shows the first turn, once you have started it gives up." : `Before you start it shows the first turn, later it ${f2lMark ? "gives up" : "brings another case"}.`}
                       </p>
                     )}
                   </>
@@ -1608,7 +1616,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     def.id === "f2l"
       ? await solver.randomScramble({ preset: "f2l", keep: f2lKeep(s.slots, variant === "free"), frame, from })
       : await solver.stageScramble({ stage: def.stage(variant, s.slots)!, length: level!, frame, from });
-  if (!r) throw new Error(`No ${def.label} case at ${level} moves`);
+  if (!r) throw new Error(`No ${def.label} case at ${level} turns`);
   return { ...base, caseState: r.state, scramble: s.virtual ? [] : checkedWay(r.moves, r.state) };
 }
 

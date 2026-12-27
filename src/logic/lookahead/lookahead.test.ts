@@ -3,6 +3,7 @@ import { applyMoves, formatAlg, frameFor, invert, parseAlg, solvedState, transfo
 import type { CoachRow } from "../coach/types";
 import { type TryInput, hiddenPieces, judge, turnsOf } from "./judge";
 import { MAX_PACE, MIN_PACE, beatMs, nextPace, usualOf } from "./pace";
+import { filledAt, unitsOf, viewsOf } from "./turns";
 import { fact, headline, lineParts } from "./words";
 
 const FRAME = frameFor("U", "F");
@@ -142,4 +143,16 @@ describe("the pace", () => {
     expect(usualOf(Array(10).fill(row))).toEqual({ turns: 32, start: 140, solves: 10 });
     expect(usualOf([row])).toMatchObject({ solves: 0 });
   });
+});
+
+test("a pair done by R U2 R2 U' R2 U' R' beside a finished one is one pair, to its last turn", () => {
+  // the first quarter of the second R2: the back pair seems to be in and the front one is out
+  const v = play({ pairs: ["U R U' R'", "U R U2 R2 U' R2 U' R'"] });
+  const start = applyMoves(solvedState(), invert(parseAlg(["U R U' R'", "U R U2 R2 U' R2 U' R'"].flatMap(physical).join(" "))));
+  const views = viewsOf(start, FRAME, v.moves);
+  const turns = turnsOf(v.moves, 500, new Set(filledAt(views, (i) => v.moves[i - 1]?.move === v.moves[i]?.move).values()));
+  const units = unitsOf(views, turns);
+  expect(units.at(-1)).toMatchObject({ slots: ["BR"], last: turns.length - 1 });
+  expect(units.filter((u) => u.slots.includes("FR"))).toHaveLength(1);
+  expect(turns).toHaveLength(12);
 });

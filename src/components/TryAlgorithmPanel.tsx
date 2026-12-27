@@ -146,12 +146,12 @@ export function TryAlgorithmPanel() {
       </div>
 
       <div className="flex-1 px-4 sm:px-6 py-4 max-w-2xl">
-        <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Setup moves</label>
+        <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Setup turns</label>
         <input
           type="text"
           value={setupInput}
           onChange={(e) => setSetupInput(e.target.value)}
-          placeholder="Optional — moves applied before the algorithm, e.g. a scramble"
+          placeholder="Optional — turns applied before the algorithm, e.g. a scramble"
           spellCheck={false}
           className={inputClass}
         />
@@ -309,7 +309,7 @@ export function TryAlgorithmPanel() {
         )}
 
         <p className="text-[11px] text-gray-600 mt-4">
-          Press play or step through the moves with the controls under the cube. Drag the cube to change the view.
+          Press play or step through the turns with the controls under the cube. Drag the cube to change the view.
           Trigger grouping ("(...)") is accepted and ignored for playback.
         </p>
       </div>

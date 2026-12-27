@@ -128,7 +128,7 @@ const inverse = (m: number) => face(m) * 3 + (2 - (m % 3));
 const opposite = (a: number, b: number) => Math.abs(face(a) - face(b)) === 3;
 
 /** Whether `m` may follow: no face twice, no R L R, no R U R'. */
-function follows(way: readonly number[], m: number): boolean {
+export function follows(way: readonly number[], m: number): boolean {
   const last = way.at(-1);
   if (last === undefined) return true;
   if (face(last) === face(m)) return false;
@@ -140,7 +140,7 @@ function follows(way: readonly number[], m: number): boolean {
 }
 
 /** The whole scramble: enough faces, few half turns. */
-function varied(way: readonly number[]): boolean {
+export function varied(way: readonly number[]): boolean {
   const used = new Array(6).fill(0);
   let halves = 0;
   for (const m of way) {
@@ -204,7 +204,7 @@ export interface ShortOptions {
 export function shortScramble(from: State, frame: Frame, length: number, { like, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
   const { distance, byLength } = crossTable();
   const target = like ? readCross(reframe(like, frame)) : byLength[length]?.[Math.floor(random() * byLength[length].length)];
-  if (!target) throw new Error(`No cross of ${length} moves`);
+  if (!target) throw new Error(`No cross of ${length} turns`);
   const long = (): ShortScramble => ({ moves: null, state: like ?? unreframe(randomState({ place: { pieces: new Map(target.map((v, i) => [{ kind: "edge", id: 4 + i }, v])) }, random }), frame) });
   const held = reframe(from, frame);
   const start = readCross(held);

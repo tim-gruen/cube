@@ -170,11 +170,11 @@ describe("coachCross", () => {
     const faces = new Set(s.tokens.map((t) => t[0]));
     const shortest = list.find((o) => o.over === 0)!;
     for (const r of s.reasons) {
-      const no = /no ([RLFB])(?: or ([RLFB]))*(?: or ([RLFB]))* moves(?: with|$)/.exec(r);
+      const no = /no ([RLFB])(?: or ([RLFB]))*(?: or ([RLFB]))* turns(?: with|$)/.exec(r);
       if (no) for (const f of r.slice(r.indexOf("no ")).match(/[RLFB]/g)!) expect(faces.has(f)).toBe(false);
       const all = /all ([RLUDF ]+)$/.exec(r);
       if (all) expect([...faces].sort()).toEqual(all[1].split(" ").sort());
-      if (r.startsWith("one more move")) expect(s.over).toBe(1);
+      if (r.startsWith("one more turn")) expect(s.over).toBe(1);
       if (r.includes("but")) expect(s.effort).toBeLessThan(shortest.effort);
       if (r === "as short as possible") expect(s.over === 0 && list.some((o) => o.over > 0)).toBe(true);
       if (r.includes("no half turns")) expect(s.alg).not.toContain("2");
@@ -242,7 +242,7 @@ describe("steps", () => {
 describe("effort (a rule of thumb: cases with a clear answer)", () => {
   const easier: [string, string, string][] = [
     ["R U F", "R U B", "B is the worst face"],
-    ["R U R' U' F", "B2 D B", "even at two more moves"],
+    ["R U R' U' F", "B2 D B", "even at two more turns"],
     ["U R U", "F R F", "U before F"],
     ["R U R'", "R2 U R2", "half turns cost"],
     ["R", "R2", "but less than two turns"],
@@ -268,7 +268,7 @@ describe("ranking on read cases (scrambled white up, green front; solved white d
   it("one more move to stay off B", async () => {
     const [top, ...rest] = await of("U L B' R2 L2 U2 B R' L D' F' L D F2 U R2 L2 B2 D B2 U2");
     expect(top.alg).toBe("U' L U' D' F' R L");
-    expect(top.reasons[0]).toBe("one more move, but no B moves");
+    expect(top.reasons[0]).toBe("one more turn, but no B turns");
     expect(rest.find((s) => s.over === 0)?.alg).toContain("B");
   });
   it("short and comfortable: the shortest wins, as held", async () => {
@@ -279,7 +279,7 @@ describe("ranking on read cases (scrambled white up, green front; solved white d
   it("another side in front when that keeps it off B", async () => {
     const [top] = await of("U D' R F' L U2 B2 U L2 D2 F' D' F2 R2 U' F2 U' F2 U F2 R2");
     expect(top).toMatchObject({ alg: "F U L R2 D' R", over: 0, front: "orange" });
-    expect(top.reasons).toContain("no B moves with orange in front");
+    expect(top.reasons).toContain("no B turns with orange in front");
   });
   it("B becomes rare at the top: the front is free", async () => {
     const tops = await Promise.all(states(100, 19).map(async (s) => (await coach(s, WHITE_DOWN, { limit: 1 }))[0]));
@@ -303,17 +303,17 @@ describe("compareWithCoached", () => {
     // Follows the easiest for U' L, then goes astray with F.
     const c = await compare("U' L F R U R'");
     expect(c).toMatchObject({ closest: 0, divergedAt: 2, solutionFrom: 2, solved: false });
-    expect(c.advice).toBe("After your first 2 moves, turn U' D' F' instead of F to bring white-green in.");
+    expect(c.advice).toBe("After your first 2 turns, turn U' D' F' instead of F to bring white-green in.");
   });
   it("a turn taken straight back is not a parting, but counts", async () => {
     const c = await compare("U' R R' L U' D' F' R L");
     expect(c).toMatchObject({ closest: 0, divergedAt: null, moves: 9, solved: true });
-    expect(c.advice).toBe("Your way was right; turned without the extra moves it is 7 moves.");
+    expect(c.advice).toBe("Your way was right; without the extra turns it is 7 turns.");
   });
   it("stopped half way", async () => {
     const c = await compare("U' L");
     expect(c).toMatchObject({ closest: 0, divergedAt: 2, solved: false });
-    expect(c.advice).toBe("After your first 2 moves, turn U' D' F' to bring white-green in.");
+    expect(c.advice).toBe("After your first 2 turns, turn U' D' F' to bring white-green in.");
   });
   it("a harder solution of the list points to the easiest, whatever front each has", async () => {
     const list = await coach(state);
