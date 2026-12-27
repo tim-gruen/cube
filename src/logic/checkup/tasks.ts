@@ -5,7 +5,8 @@
  *      6 moves long, the usual length. The first is to get used to it.
  *   2. SETS F2Ls, each REPS times in a row, so that nothing is left to find.
  *   3. CASES last-layer cases on the screen, each twice in a row: once as a
- *      surprise, once known.
+ *      surprise, once known. Left out where the solves already show that the
+ *      last layer cannot be the limit.
  *
  * Cases are drawn at random among those of USUAL difficulty: an F2L whose good
  * solutions add up to the usual number of turns, last-layer algorithms of
@@ -16,10 +17,11 @@
  * Pure but for the random states.
  */
 
-import { type Frame, type State, applyMoves, checks, encodeState, unreframe } from "@wodzik/cubecore/core";
-import { SCRAMBLE_PRESETS, randomState } from "@wodzik/cubecore/solve";
+import { type Frame, type State, applyMoves, checks, encodeState, formatAlg, solvedState } from "@wodzik/cubecore/core";
 import { alikeCase } from "../algDrill/alikes";
 import { casesOf, meanLength } from "../coach/cases";
+import { CROSS_HOME, MOVES, crossKey, isCrossDone, turn } from "../crossCoach/crossModel";
+import { crossTable, follows, joined, varied } from "../crossTraining/shortScramble";
 import { goodSolution } from "../f2lPatterns/good";
 import type { LastLayerCase, Run, TaskId, Trial } from "./types";
 
@@ -49,19 +51,53 @@ export function f2lTurns(v: State): number | null {
   return checks.f2lSolved(v) ? turns : null;
 }
 
-/** An F2L of usual difficulty, no pair in yet. */
-export function drawF2l(frame: Frame, random: () => number = Math.random): State {
-  let nearest: { v: State; off: number } | null = null;
-  for (let i = 0; i < 200; i++) {
-    const v = randomState({ solved: SCRAMBLE_PRESETS.f2l.solved, random });
-    if (checks.solvedPairs(v).length) continue;
+/** Turns of the way to an F2L: a random walk, then the shortest way that puts the cross back. 13 is about as far as an F2L usually is from solved. */
+const WALK = 8;
+const WAY_TURNS = [11, 13] as const;
+/**
+ * A scramble that breaks up an F2L and leaves the cross in. What it does to the
+ * F2L is the same whatever the last layer is, so the same turns bring back the
+ * same F2L after every attempt, in 13 turns instead of 20.
+ */
+function f2lWay(random: () => number): number[] {
+  const { distance } = crossTable();
+  for (;;) {
+    const way: number[] = [];
+    let at = CROSS_HOME;
+    const add = (m: number) => {
+      way.push(m);
+      at = turn(at, m);
+    };
+    while (way.length < WALK) {
+      const m = Math.floor(random() * 18);
+      if (follows(way, m)) add(m);
+    }
+    for (;;) {
+      const left = distance[crossKey(at)];
+      const closer = left ? MOVES.flatMap((_, m) => (follows(way, m) && distance[crossKey(turn(at, m))] < left ? [m] : [])) : [];
+      if (!closer.length || way.length + left > WAY_TURNS[1]) break;
+      add(closer[Math.floor(random() * closer.length)]);
+    }
+    if (isCrossDone(at) && way.length >= WAY_TURNS[0] && varied(way)) return way;
+  }
+}
+
+/** An F2L of usual difficulty, no pair in yet, and the way to it from any solved F2L. */
+export function drawF2l(frame: Frame, random: () => number = Math.random): { state: State; way: string } {
+  let nearest: { way: number[]; off: number } | null = null;
+  for (let i = 0; i < 300; i++) {
+    const way = f2lWay(random);
+    const v = applyMoves(solvedState(), way.map((m) => MOVES[m]));
+    // a pair already joined comes more often after few turns than on a mixed cube, and is easily seen
+    if (checks.solvedPairs(v).length || joined(v).pairs) continue;
     const turns = f2lTurns(v);
     if (turns === null) continue;
     const off = Math.abs(turns - USUAL_TURNS);
-    if (!nearest || off < nearest.off) nearest = { v, off };
+    if (!nearest || off < nearest.off) nearest = { way, off };
     if (off <= TURNS_OFF) break;
   }
-  return unreframe(nearest!.v, frame);
+  const moves = nearest!.way.map((m) => ({ ...MOVES[m], family: frame.face[MOVES[m].family as "U"] }));
+  return { state: applyMoves(solvedState(), moves), way: formatAlg(moves) };
 }
 
 /** Last-layer cases of usual length, none twice, those of `seen` only when there are no others. */
@@ -102,12 +138,17 @@ export function resumed(run: Run, now: number): Run {
   return half ? { ...run, trials: run.trials.slice(0, -half) } : run;
 }
 
-/** Seconds each attempt takes, scramble and thinking included: for "about 6 minutes left". A script that turns every 170 ms and hardly thinks takes 12, 13 and 4; the rest is planning and reading, estimated. */
-export const SECONDS: Record<TaskId, number> = { cross: 27, f2l: 21, ll: 6 };
+/**
+ * Seconds each attempt takes, for "about 6 minutes left". Played through in the
+ * app: 10 s of planning, 1.5 s of reading before each scramble, scrambles at
+ * 0.4 s a turn, F2Ls from 9 s down to 5.3 s.
+ */
+export const SECONDS: Record<TaskId, number> = { cross: 18, f2l: 16, ll: 5 };
 /** "1 minute is left", "7 minutes are left". */
 export const leftText = (run: Pick<Run, "trials" | "ll">): string => ((n) => (n === 1 ? "1 minute is left" : `${n} minutes are left`))(minutesLeft(run));
 export function minutesLeft(run: Pick<Run, "trials" | "ll"> | null): number {
   const n = (task: TaskId) => (run ? of(run, task).length : 0);
-  const cases = run ? run.ll.length : PER_KIND * 2;
+  // before it is begun: without the last layer, which most do not need
+  const cases = run ? run.ll.length : 0;
   return Math.max(1, Math.round(((CROSSES - n("cross")) * SECONDS.cross + (SETS * REPS - n("f2l")) * SECONDS.f2l + (cases * 2 - n("ll")) * SECONDS.ll) / 60));
 }

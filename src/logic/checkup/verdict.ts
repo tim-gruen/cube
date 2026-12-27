@@ -15,7 +15,7 @@ import type { CoachRow } from "../coach/types";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
 import type { PracticeRef } from "../practice/howTo";
-import { type Measured, goalsFor, measure } from "./measure";
+import { type Measured, goalsFor, lookSays, measure } from "./measure";
 import { caseKeys } from "./tasks";
 import { type Checkup, type Estimate, type Limit, type Run, SKILLS, type Skill } from "./types";
 
@@ -27,8 +27,6 @@ const CHANGED = 1.96;
 const CHANGED_ANY = 2.4;
 /** Less than this over the goal, all in all: there. */
 const THERE_MS = 300;
-/** Seeing a case on the screen takes this much: it is not known by sight. A rule of thumb. */
-export const SLOW_LOOK_MS = 700;
 
 const SEEING: readonly Skill[] = ["plan", "pairs", "last"];
 export const over = (e: Estimate) => e.ms - e.goalMs;
@@ -57,7 +55,7 @@ export function limitOf(m: Measured): Limit {
 export const largestSeeing = (skills: Checkup["skills"]): Skill => [...SEEING].sort((a, b) => over(skills[b]) - over(skills[a]))[0];
 
 /** What to practise for it; null: nothing speaks for one thing. */
-export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">, rows: readonly CoachRow[], level: Level): PracticeRef | null {
+export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">, rows: readonly CoachRow[], level: Level, look: ReturnType<typeof lookSays> = null): PracticeRef | null {
   const p = LEVEL_PARTS[level];
   if (limit === null || limit === "none") return null;
   const what = limit === "eyes" ? largestSeeing(m.skills) : limit;
@@ -70,7 +68,7 @@ export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">,
   }
   if (what === "last") {
     const late = (k: "oll" | "pll") => mean(rows.map((r) => r.parts[`${k}_recog`])) - p[`${k}Recog`];
-    return { id: late("oll") > late("pll") ? "oll-see" : "pll-see" };
+    return { id: late("oll") <= late("pll") ? "pll-see" : look === "unknown" ? "oll-see" : "oll-before" };
   }
   const f2l = m.facts.f2l.handsMs / (p.f2lTurn - TURN_ALLOWANCE_MS);
   const last = m.facts.last.turnMs / (p.ollExec + p.pllExec);
@@ -83,8 +81,22 @@ export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">,
 export function checkupOf(run: Run, rows: readonly CoachRow[], level: Level, now: number): Checkup {
   const m = measure(run.trials, rows, level);
   const limit = limitOf(m);
-  return { id: run.id, at: now, level, solves: m.solves, from: Math.min(...rows.map((r) => r.at)), skills: m.skills, limit, how: practiceFor(limit, m, rows, level), facts: m.facts, trials: run.trials, cases: caseKeys(run) };
+  return { id: run.id, at: now, level, solves: m.solves, from: Math.min(...rows.map((r) => r.at)), skills: m.skills, limit, how: practiceFor(limit, m, rows, level, lookSays(run.trials)), facts: m.facts, trials: run.trials, cases: caseKeys(run) };
 }
+
+/** What a check-up is sure enough of to settle between two exercises of the coach (logic/coach/plan). */
+export interface Says {
+  /** see: the hands can do the F2L, looking ahead is what is missing. turn: the turning of the F2L itself is slow. */
+  f2l: "see" | "turn" | null;
+  look: ReturnType<typeof lookSays>;
+  /** The sentence with the numbers, for `f2l`. */
+  why: string;
+}
+export const saysOf = (c: Checkup, why: string): Says => ({
+  f2l: c.limit === "pairs" ? "see" : c.limit === "hands" && c.how?.id === "f2l-speed" ? "turn" : null,
+  look: lookSays(c.trials),
+  why,
+});
 
 export interface Changed {
   skill: Skill;

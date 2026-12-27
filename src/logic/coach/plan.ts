@@ -85,6 +85,7 @@ import { type CaseItem, type Finding, CASE_WINDOW_SOLVES, HABIT_WINDOW, MIN_CASE
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
 import type { Limit } from "../checkup/types";
+import type { Says } from "../checkup/verdict";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
@@ -163,6 +164,8 @@ export interface PlanInput {
   climb?: ClimbStep;
   /** What the last check-up named (services/checkup), while it holds. */
   limit?: Limit;
+  /** And what it is sure of between two exercises. */
+  says?: Says | null;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -221,8 +224,8 @@ function seesPllIn(attempts: readonly CoachAttempt[] = [], level: Level): number
 }
 
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "attempts">): Subject[] {
-  const { gap, findings, rows, level } = input;
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "says" | "attempts">): Subject[] {
+  const { gap, findings, rows, level, says } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
   const near = (id: string) => gap.stages.find((s) => s.id === id)?.near ?? false;
@@ -244,7 +247,8 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const turn = part("f2l_turn");
   const first = found("first-pair");
   const slots = found("slots:");
-  const slow = gap.averageMs <= FAST_MS || wait.overMs <= 0 ? found("f2l-speed") : undefined;
+  // a check-up that measured the hands alone knows whether it is the turning; slow turns in a solve may be a search
+  const slow = says?.f2l !== "see" && (says?.f2l === "turn" || gap.averageMs <= FAST_MS || wait.overMs <= 0) ? found("f2l-speed") : undefined;
   const own = turn.nowMs - turn.bestMs;
   // where the pauses are, before how much they add up to
   const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
@@ -254,7 +258,9 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const moves = extra ? lift(reach(gap.f2l.movesMs, own, "f2l"), extra) : 0;
   const speed = slots || slow ? lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? slow) : 0;
   if (!late && !extra && !slots && !slow) {
-    if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
+    if (says?.f2l === "turn") add({ skill: "slots:all", part: "f2l_turn", stage: "f2l", reachMs: reach(gap.f2l.speedMs, own, "f2l"), why: `Your last check-up says it: ${says.why}` });
+    else if (says?.f2l === "see" && wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `Your last check-up says it: ${says.why}` });
+    else if (wait.overMs > 0) add({ skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: waiting, why: `No single habit stands out in your solves. On the way to sub-${level} most of the time is won by not stopping in F2L, so that is where we start.` });
   } else if (late && pauses >= moves && pauses >= speed) {
     // what the finding names: the first pair, one slot, whole-cube turns, stops inside the pairs; else looking ahead
     add({ skill: late.skill ?? "lookahead", part: "f2l_wait", stage: "f2l", reachMs: pauses, why: late.title }, late);
@@ -281,7 +287,9 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     if (f || seeing >= drill || !dear.length) {
       // late whichever it is: the eyes come late, not the memory. That is trained where it happens, while the pair goes in.
       const sees = kind === "pll" && f?.how?.name === undefined && (f?.skill ?? "recog:pll") === "recog:pll" ? seesPllIn(input.attempts, level) : null;
-      const skill = sees !== null ? "ll-flow:pll" : (f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll"));
+      // But for a check-up that found the OLLs are not known by sight: then the cases come first. Cases the solves name stay.
+      const unknown = kind === "oll" && says?.look === "unknown" && (!f || f.id.startsWith("part:"));
+      const skill = unknown ? "recog:oll" : sees !== null ? "ll-flow:pll" : (f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll"));
       const p: PartId = isSeeing(skill) ? `${kind}_recog` : `${kind}_exec`;
       add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: `${f?.title ?? against(p)}${sees === null ? "" : ` From a picture you need ${s1(sees)}, so it is the change from the OLL that holds you up.`}` }, f);
     } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });

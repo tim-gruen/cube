@@ -15,13 +15,20 @@ A solve mixes two things: turning, and finding what to turn next. The coach sees
 
 ## 2. What is done
 
-About 11 minutes, cube in both hands from the first scramble to the result. (A script that turns every 170 ms and hardly thinks took 6; the rest is planning and reading, estimated.)
+Cube in both hands from the first scramble to the result. Played through in the app by a script: 10 s to plan a cross, 1.5 s to read before each scramble, F2Ls from 9 s down to 5.3 s:
+
+| | Without part 3 | With part 3 |
+|---|---|---|
+| Scrambles at 0.18 s a turn | 5.7 min | 7.0 min |
+| Scrambles at 0.4 s a turn | 6.8 min | about 8 min (added up) |
+
+The page promises 7 minutes. Nobody has done it with a real cube yet.
 
 | Part | What | What it gives |
 |---|---|---|
 | 1 | 7 crosses, all 6 moves long, planned without a clock, turned with closed eyes. The first does not count. A gap over 0.8 s, or given up: the plan was lost | **C**, a cross when all of it is known; how often a plan holds |
 | 2 | 3 F2Ls, each 6 times in a row. The fastest two of each count | **F**, an F2L with nothing to find |
-| 3 | 4 OLLs and 4 PLLs on the screen, each twice in a row | Why the last layer is seen late: not known by sight, or not looked at in time |
+| 3, only where it matters | 4 OLLs and 4 PLLs on the screen, each twice in a row | Why the last layer is seen late: not known by sight, or not looked at in time |
 
 Everything else comes from the newest 50 solves (at least 25; since the last check-up if there are enough):
 
@@ -38,7 +45,11 @@ Each is compared with what the goal leaves for it. The answer comes in two steps
 
 **Still learning.** If the last two times of an F2L were faster than the two before, something was still being found. As much again is taken off the hands before they are named (rule of thumb [P]). A made-up solver whose hands and pairs are equally far off, and who keeps 0.75 of the searching each time, was told "your hands" in 32 % of the check-ups without this, and in 9 % with it.
 
-**Equal difficulty.** Crosses have the same optimal length. F2Ls are drawn until good solutions, the shortest pair first, add up to 27 to 29 turns (random F2Ls: 28.1 on average, spread 3.3). OLLs and PLLs have algorithms within 2 moves of the average, and none from the check-up before.
+**When part 3 is left out.** What the last layer is over the goal, and what all four skills are over it together, both come from the solves; the tested times only move between the others. So it is known at the start: when the last layer is under the average of the other three, by more than chance (95 %, one side), it cannot be the largest, and its cases are not asked. In 1000 made-up solvers each, part 3 was asked of all those limited by the last layer (2.0 and 1.3 s over), of none limited by hands, pairs or planning, and of 5 % of those limited by both.
+
+**Short scrambles.** What a scramble does to the F2L does not depend on the last layer. Each F2L is made by a scramble of 11 to 13 turns that leaves the cross in, and the same turns bring the same F2L back after every attempt. A solver finds 19 to 21 turns to one exact cube, last layer included. Only the first F2L still needs that, as the pairs are not in after the crosses. 12 or 13 turns are also the fewest from a solved F2L to the four random ones we could compute.
+
+**Equal difficulty.** Crosses have the same optimal length. No F2L has a pair joined already (after so few turns 4 in 10 would, against 1 in 7 random ones). F2Ls are drawn until good solutions, the shortest pair first, add up to 27 to 29 turns (random F2Ls: 28.1 on average, spread 3.3). OLLs and PLLs have algorithms within 2 moves of the average, and none from the check-up before.
 
 **In the last layer the test does not measure turning.** There, solves already separate the look from the algorithm, and 50 solves say more than 8 cases. The second time subtracts the time for reacting and starting. Taking one time from another like this is old and disputed, because the parts are not strictly added ([criticism](https://www.southampton.ac.uk/~harnad/Hypermail/Explaining.Mind96/0210.html), extract). So it only picks a sentence, never the limit.
 
@@ -102,12 +113,15 @@ After two weeks the Coach page offers it again, with new cases. What was the lim
 
 **Built:** in `subjectsOf` (`logic/coach/plan.ts`) a subject that works on the named limit counts 1.25 times as much. That settles close calls and cannot push aside something clearly larger. The factor is a rule of thumb [P].
 
+**Built, `heldSays()`:** where the check-up is sure, it decides between two exercises.
+
+- **F2L, looking ahead or turning speed.** Limit "pairs": slow turns in the solves are no reason for fast F2Ls (`slots:all`), as the hands were measured alone. Limit "hands", with the F2L the slower part: the speed finding counts at any average, and with no finding at all the default is fast F2Ls, not looking ahead. "Your eyes" and "not clear yet" decide nothing. One slow slot, turns too many and proven pauses are left as they are.
+- **OLL seen late, not known or looked at too late.** The mean of the up to 8 looks has to be 1.64 standard errors away from 0.7 s. Longer: the cases come first (`recog:oll`). Shorter: the last pair into the OLL (`ll-flow`), as without a check-up. Cases the solves name stay. For PLL there is only one exercise, so nothing changes there. It is known only when part 3 was asked.
+
 **Proposed, not built:**
 
-1. In F2L the plan picks the largest of pauses, turns and turning speed. The check-up knows better which of pauses and speed it is. Limit "pairs" could rule out `slots:all`, limit "hands" could rule out `lookahead`.
-2. `cross.clean` says whether a plan holds with closed eyes. Below half: planning drills (`cross-stops`) before the first pair.
-3. `last.lookMs` tells "drill recognition" (0.7 s or more on the screen) from "look earlier in the solve". The findings cannot separate these two.
-4. The week's review could quote the sentence of the check-up, with its date.
+1. `cross.clean` says whether a plan holds with closed eyes. Below half: planning drills (`cross-stops`) before the first pair.
+2. The week's review could quote the sentence of the check-up, with its date.
 
 ## 6. Limits
 

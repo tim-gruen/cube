@@ -118,12 +118,24 @@ export function knownF2l(trials: readonly Trial[], level: Level): Known & { raw:
 }
 /** How much longer a case takes to begin as a surprise than known: both begin when it comes up on the screen, so the time to react is in both. */
 export function lookOf(trials: readonly Trial[]): number | null {
+  const by = looks(trials);
+  return by.length >= 4 ? mean(by) : null;
+}
+function looks(trials: readonly Trial[]): number[] {
   const ll = trials.flatMap((t) => (t.task === "ll" && t.ok ? [t] : []));
-  const by = ll.filter((t) => !t.again).flatMap((t) => {
+  return ll.filter((t) => !t.again).flatMap((t) => {
     const known = ll.find((x) => x.again && x.case === t.case);
     return known ? [t.lookMs - known.lookMs] : [];
   });
-  return by.length >= 4 ? mean(by) : null;
+}
+/** Seeing a case on the screen takes this much: it is not known by sight. A rule of thumb. */
+export const SLOW_LOOK_MS = 700;
+/** Why the last layer is seen late: "unknown", not known by sight; "late", known, so looked at too late in solves. Null: not sure enough, or not tested. */
+export function lookSays(trials: readonly Trial[]): "unknown" | "late" | null {
+  const by = looks(trials);
+  if (by.length < 4) return null;
+  const off = (mean(by) - SLOW_LOOK_MS) / Math.max(1, sd(by) / Math.sqrt(by.length));
+  return off >= 1.64 ? "unknown" : off <= -1.64 ? "late" : null;
 }
 
 export interface Measured {
@@ -138,6 +150,22 @@ export interface Measured {
 export function solvesFor(rows: readonly CoachRow[], since: number | null): CoachRow[] {
   const fresh = since === null ? rows : rows.filter((r) => r.at > since);
   return (fresh.length >= MIN_SOLVES ? fresh : rows).slice(0, SOLVES);
+}
+
+/**
+ * Whether the last layer may turn out as the limit: only then its cases are
+ * asked. What it is over the goal, and what all four skills are over it
+ * together, both come from the solves alone (the tested times only move
+ * between the others). One that is under the average of the other three cannot
+ * be the largest, not even by chance (95 %, one side).
+ */
+export function lastLayerMatters(rows: readonly CoachRow[], level: Level): boolean {
+  const { kept } = trimmed(rows, (r) => r.ms);
+  const goals = goalsFor(level);
+  const others = (["hands", "plan", "pairs"] as const).map((s) => ({ row: FORM[s].row, goal: goals[s] }));
+  const ahead = (r: CoachRow) => lastSee(r) - goals.last - others.reduce((a, o) => a + o.row(r) - o.goal, 0) / 3;
+  const xs = kept.map(ahead);
+  return mean(xs) + (1.64 * sd(xs)) / Math.sqrt(Math.max(1, xs.length)) > 0;
 }
 
 /** `rows`: solvesFor. */
