@@ -486,9 +486,12 @@ function SolvePageInner({
   // render in which a solve starts without a scrambling turn.)
   // getting warm, or slow on purpose: no times. The last one of them is still judged as what it was
   const calmNow = useCalm();
-  const calm = summaryRecord ? summaryCalm : calmNow;
+  // Gone in the same picture as the first turn is shown in; the effect below only forgets it.
+  const begunNext = (state.phase === "setup" && state.moveLog.length > 0) || state.phase === "active";
+  const lastResult = begunNext ? null : summaryRecord;
+  const calm = lastResult ? summaryCalm : calmNow;
   // a warm-up has no result: the scramble comes with its cube, as before the first one
-  const holdingLastResult = summaryRecord !== null && state.phase !== "active" && calm !== "warm";
+  const holdingLastResult = lastResult !== null && calm !== "warm";
 
   const solveTimeMs = selectSolveTimeMs(state);
   const moveCount = selectMoveCount(state);
@@ -693,11 +696,11 @@ function SolvePageInner({
   // returns to the plain cube + scramble view.
   useEffect(() => {
     if (!summaryRecord && !analysisRecord) return;
-    if ((state.phase === "setup" && state.moveLog.length > 0) || state.phase === "active") {
+    if (begunNext) {
       setSummaryRecord(null);
       setAnalysisRecord(null);
     }
-  }, [summaryRecord, analysisRecord, state.phase, state.moveLog.length]);
+  }, [summaryRecord, analysisRecord, begunNext]);
 
   const focusSet = useFocusSet();
   const goal = useGoalLevel();
@@ -908,9 +911,9 @@ function SolvePageInner({
                 </div>
               </div>
             </div>
-            {holdingLastResult && summaryRecord && (
+            {holdingLastResult && (
               <div className="flex min-w-0 self-start sm:min-h-[min(24rem,44vh)]">
-                <SolveResult record={summaryRecord} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
+                <SolveResult record={lastResult} moveCountOnly={session.moveCountOnly} slow={calm === "slow"} onOpen={openAnalysis} bare={!!block} />
               </div>
             )}
           </div>
