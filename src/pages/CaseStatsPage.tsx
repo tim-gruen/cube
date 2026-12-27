@@ -72,9 +72,9 @@ const COLUMNS: Record<Source, Column[]> = {
     { id: "count", label: "Seen", show: times, desc: true },
     { id: "mean", label: "Average", title: "Recognition + execution, average", show: s2, strong: true },
     { id: "best", label: "Best", show: s2 },
-    { id: "recog", label: "Recog.", title: "Average pause before the first move", show: s2, desc: true },
+    { id: "recog", label: "Recog.", title: "Average pause before the first turn", show: s2, desc: true },
     { id: "exec", label: "Exec.", wide: true, title: "Average time turning", show: s2 },
-    { id: "moves", label: "Moves", wide: true, show: (v) => v.toFixed(1) },
+    { id: "moves", label: "Turns", wide: true, show: (v) => v.toFixed(1) },
     { id: "drill", label: "Drill best", wide: true, title: "Your best single in Algorithms (any of the case's algorithms)", show: (v) => fmtSec(v) },
   ],
   drill: [
@@ -91,7 +91,7 @@ const COLUMNS: Record<Source, Column[]> = {
     { id: "bestRecog", label: "Best recog.", wide: true, show: s2 },
     { id: "mean", label: "Average", title: "Recognition + solving, average", show: s2 },
     { id: "best", label: "Best", show: s2 },
-    { id: "moves", label: "Moves", wide: true, show: (v) => v.toFixed(1) },
+    { id: "moves", label: "Turns", wide: true, show: (v) => v.toFixed(1) },
   ],
 };
 
@@ -223,7 +223,7 @@ export default function CaseStatsPage() {
   return (
     <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
       <div className="flex items-center gap-4 pt-1.5">
-        <PageLabel>Stats</PageLabel>
+        <PageLabel>Case times</PageLabel>
         {/* where "What to train" was */}
         <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
           What to train is in Coach

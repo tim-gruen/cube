@@ -129,7 +129,7 @@ export function reviewSolutions({ coached = [], comparison = null, repaired = nu
   return all.filter((s) => s.tokens.length > 0 && !seen.has(solutionKey(s)) && !!seen.add(solutionKey(s)));
 }
 
-const count = (n: number, what = "move") => `${n} ${what}${n === 1 ? "" : "s"}`;
+const count = (n: number, what = "turn") => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 export interface ReviewVerdict {
   title: string;
@@ -164,6 +164,6 @@ export function reviewVerdict({ made, fewest, analysis, spans = [], comparison =
   const at = made <= fewest && !gaveUp ? null : divergence(analysis);
   if (at === null) return { title: compared, detail: null, at };
   const move = analysis[at].move;
-  if (at === 0) return { title: compared, detail: `Your first move, ${move}, brought it no closer.`, at };
-  return { title: compared, detail: `${at === 1 ? "Your first move was" : `Your first ${at} moves were`} right. Then ${move} brought it no closer.`, at };
+  if (at === 0) return { title: compared, detail: `Your first turn, ${move}, brought it no closer.`, at };
+  return { title: compared, detail: `${at === 1 ? "Your first turn was" : `Your first ${at} turns were`} right. Then ${move} brought it no closer.`, at };
 }

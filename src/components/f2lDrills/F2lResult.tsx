@@ -33,10 +33,12 @@ interface F2lResultProps {
   main: boolean;
   onPractise?: () => void;
   onRetry?: () => void;
+  /** The same scramble comes next by itself: another one instead of it. */
+  onOther?: () => void;
   retryHint?: string;
   onReplay?: () => void;
 }
-export function F2lResult({ result, fact, main, onPractise, onRetry, retryHint, onReplay }: F2lResultProps) {
+export function F2lResult({ result, fact, main, onPractise, onRetry, onOther, retryHint, onReplay }: F2lResultProps) {
   return (
     <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-6">
       <div>
@@ -52,6 +54,7 @@ export function F2lResult({ result, fact, main, onPractise, onRetry, retryHint, 
             {fact}
           </p>
         )}
+        {onOther && <p className="mt-3 text-[22px] font-semibold leading-snug text-white">Same scramble again.</p>}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="actions">
         {onPractise && (
@@ -59,17 +62,21 @@ export function F2lResult({ result, fact, main, onPractise, onRetry, retryHint, 
             Practise that pair
           </button>
         )}
-        {onRetry && (
+        {onOther ? (
+          <button onClick={onOther} className={`${SECONDARY} h-12! px-6!`}>
+            Another one instead
+          </button>
+        ) : onRetry && (
           <button onClick={onRetry} className={main && !onPractise ? PRIMARY : `${SECONDARY} h-12! px-6!`}>
             Try this one again
           </button>
         )}
+        {(onOther || onRetry) && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
         {onReplay && (
           <button className={QUIET} onClick={onReplay}>
             Look at it again
           </button>
         )}
-        {onRetry && retryHint && <p className="text-[15px] text-gray-400">{retryHint}</p>}
       </div>
     </section>
   );

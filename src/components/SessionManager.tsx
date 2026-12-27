@@ -196,7 +196,7 @@ interface SessionEditModalProps {
 }
 
 const INPUT_METHODS: { id: InputMethod; label: string; description: string; icon: React.ReactNode }[] = [
-  { id: "cube", label: "Cube", description: "Starts on your first move, stops automatically once the cube is solved.", icon: <Box size={14} /> },
+  { id: "cube", label: "Cube", description: "Starts on your first turn, stops automatically once the cube is solved.", icon: <Box size={14} /> },
   { id: "spacebar", label: "Spacebar", description: "Hold space to arm, release to start; press space again to stop.", icon: <Keyboard size={14} /> },
   { id: "timer", label: "BT Timer", description: "Start and stop with a connected GAN Smart Timer.", icon: <Timer size={14} /> },
 ];
@@ -386,7 +386,7 @@ export function SessionEditModal({ session, onClose, onSave }: SessionEditModalP
               {(
                 [
                   { id: false, label: "Time" },
-                  { id: true, label: "Move count only" },
+                  { id: true, label: "Turn count only" },
                 ] as const
               ).map((m) => (
                 <button
@@ -403,7 +403,7 @@ export function SessionEditModal({ session, onClose, onSave }: SessionEditModalP
               ))}
             </div>
             <p className="text-[11px] text-gray-500 mt-2 leading-snug">
-              Hide solve times everywhere in this session — the timer, last-solve result, and history show move
+              Hide solve times everywhere in this session — the timer, last-solve result, and history show turn
               count instead. Times are still recorded, just not shown.
             </p>
           </div>

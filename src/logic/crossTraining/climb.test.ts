@@ -59,13 +59,13 @@ describe("the steps", () => {
   });
   test("what is said on the way", () => {
     const seven = [true, true, true, true, false, true, true, true];
-    expect(changeText({ length: 4, limit: 0 }, { length: 5, limit: 0 }, seven)).toBe("7 of 8. Now with one more move.");
-    expect(changeText({ length: 3, limit: 0 }, { length: 5, limit: 0 }, seven)).toBe("7 of 8. Now with 2 more moves.");
+    expect(changeText({ length: 4, limit: 0 }, { length: 5, limit: 0 }, seven)).toBe("7 of 8. Now with one more turn.");
+    expect(changeText({ length: 3, limit: 0 }, { length: 5, limit: 0 }, seven)).toBe("7 of 8. Now with 2 more turns.");
     expect(changeText({ length: 6, limit: 0 }, { length: null, limit: 0 }, seven)).toBe("7 of 8. Now mixed, like real solves.");
     expect(changeText({ length: null, limit: 0 }, { length: null, limit: 30 }, seven)).toBe("7 of 8. Now with 30 s to plan.");
-    expect(changeText({ length: 5, limit: 0 }, { length: 4, limit: 0 }, [false])).toBe("0 of 1. Now with one move less.");
+    expect(changeText({ length: 5, limit: 0 }, { length: 4, limit: 0 }, [false])).toBe("0 of 1. Now with one turn less.");
     expect(changeText({ length: null, limit: 15 }, { length: null, limit: 0 }, [false])).toBe("0 of 1. Now without a time limit.");
-    expect(changeText({ length: null, limit: 0 }, { length: 6, limit: 0 }, [false])).toBe("0 of 1. Back to crosses of 6 moves.");
+    expect(changeText({ length: null, limit: 0 }, { length: 6, limit: 0 }, [false])).toBe("0 of 1. Back to crosses of 6 turns.");
   });
 });
 

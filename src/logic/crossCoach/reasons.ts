@@ -40,13 +40,13 @@ function advantages(a: Judged, b: Judged): string[] {
   const own = only(a);
   const avoided = [B, F, L, R].filter((f) => count(b.moves, f) && !count(a.moves, f));
   if (own && !only(b)) out.push(own);
-  else if (avoided.length) out.push(`no ${letters(avoided).join(" or ")} moves`);
-  if (count(a.moves, B) && count(a.moves, B) < count(b.moves, B)) out.push("fewer B moves");
+  else if (avoided.length) out.push(`no ${letters(avoided).join(" or ")} turns`);
+  if (count(a.moves, B) && count(a.moves, B) < count(b.moves, B)) out.push("fewer B turns");
   if (!a.regrips && b.regrips) out.push("no regrip");
   if (halves(a) < halves(b)) out.push(halves(a) ? "fewer half turns" : "no half turns");
   if (!out.length) {
     const fewer = [F, D].filter((f) => count(a.moves, f) < count(b.moves, f));
-    if (fewer.length) out.push(`fewer ${letters(fewer).join(" and ")} moves`);
+    if (fewer.length) out.push(`fewer ${letters(fewer).join(" and ")} turns`);
   }
   return out;
 }
@@ -59,18 +59,18 @@ export function reasonsFor(one: Judged, list: readonly Judged[], shortest: Judge
 
   if (one.over > 0) {
     const [first, ...more] = one.effort < shortest.effort ? advantages(one, shortest) : [];
-    reasons.push(first ? `one more move, but ${first}` : "one more move", ...more);
+    reasons.push(first ? `one more turn, but ${first}` : "one more turn", ...more);
   } else if (others.some((o) => o.over > 0)) reasons.push("as short as possible");
 
   const says = (text: string) => reasons.some((r) => r.includes(text));
-  if (one.front) reasons.splice(1, 0, one.front.avoidsB && !says("no B") ? `no B moves with ${one.front.colour} in front` : `easier with ${one.front.colour} in front`);
+  if (one.front) reasons.splice(1, 0, one.front.avoidsB && !says("no B") ? `no B turns with ${one.front.colour} in front` : `easier with ${one.front.colour} in front`);
 
   const own = only(one);
   if (own) {
     if (!says("all ") && special((j) => only(j) !== null)) reasons.push(own);
   } else if (!says("no B") && !says("but no") && !says("fewer B")) {
     const avoided = [B, L].filter((f) => special((j) => !count(j.moves, f)));
-    if (avoided.length) reasons.push(`no ${letters(avoided).join(" or ")} moves`);
+    if (avoided.length) reasons.push(`no ${letters(avoided).join(" or ")} turns`);
   }
   const pair = together(one);
   if (pair && special((j) => together(j) !== null)) reasons.push(`${listed(pair.map((e) => names[e]))} go in together`);

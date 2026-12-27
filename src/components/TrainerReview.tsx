@@ -199,7 +199,7 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
       setMine(false);
       setPicked({ ...s, startAt: index });
     } catch {
-      if (seq === asked.current) setError("No better way on was found from that move.");
+      if (seq === asked.current) setError("No better way on was found from that turn.");
     }
   };
   const pick = (s: ReviewSolution | null) => {
@@ -329,13 +329,13 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
           {!preview && own.length > 0 && (
             <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
               {verdict.detail && <p className="text-[18px] text-gray-300">{verdict.detail}</p>}
-              <div className="-ml-2 flex flex-wrap text-[22px]" role="group" aria-label="Your moves">
+              <div className="-ml-2 flex flex-wrap text-[22px]" role="group" aria-label="Your turns">
                 {mineAsTold.map((m, i) => {
                   const bad = verdict.at === i;
                   const cls = `min-h-10 min-w-10 rounded-lg px-2 text-center ${bad ? "font-bold underline decoration-2 underline-offset-[6px]" : "text-gray-300"} ${pickedMove === i ? "bg-white/[0.12]" : ""}`;
                   const style = bad ? { color: "var(--insight-slow)" } : undefined;
                   return c?.stage ? (
-                    <button key={i} type="button" className={`${cls} hover:bg-white/[0.08]`} style={style} aria-pressed={pickedMove === i} title={bad ? "Here you went another way. Show the shortest way from here" : "Show the shortest way from here"} aria-label={`Your move ${i + 1}, ${m}${bad ? ", here you went another way" : ""}. Show the shortest way from here`} onClick={() => void fromMove(i)}>
+                    <button key={i} type="button" className={`${cls} hover:bg-white/[0.08]`} style={style} aria-pressed={pickedMove === i} title={bad ? "Here you went another way. Show the shortest way from here" : "Show the shortest way from here"} aria-label={`Your turn ${i + 1}, ${m}${bad ? ", here you went another way" : ""}. Show the shortest way from here`} onClick={() => void fromMove(i)}>
                       {m}
                     </button>
                   ) : (

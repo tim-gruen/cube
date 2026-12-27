@@ -83,8 +83,8 @@ describe("buildVerdict — fixtures", () => {
     expect(a.headline).toBe("PLL Ab fell apart: 16.8 s lost.");
     expect(a.subline).toBeNull();
     expect(items(a.bad)).toEqual([["mistake:broken:pll", 16824]]);
-    expect(a.bad[0].title).toBe("Your PLL Ab went wrong at move 4 (L' instead of L2)");
-    expect(a.bad[0].evidence).toBe("F R' F L2 F' R F L2 F2 — move 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.");
+    expect(a.bad[0].title).toBe("Your PLL Ab went wrong at turn 4 (L' instead of L2)");
+    expect(a.bad[0].evidence).toBe("F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.");
     // Show me starts a second before the divergence, at most 4 s (UX S8)
     expect(a.bad[0].replay).toEqual({ fromMs: 11662, toMs: 15662, fromMove: 59, toMove: 112 });
     const b = latest("s1");
@@ -121,7 +121,7 @@ describe("buildVerdict — fixtures", () => {
       "good",
     ]);
     expect(vs[8].bad.find((x) => x.id === "f2l_inside")).toMatchObject({ streak: 2, show: "repeat" });
-    expect(vs[9].headline).toBe("1.9 s under your usual — but 0.5 s lost to an undone move in pair 2.");
+    expect(vs[9].headline).toBe("1.9 s under your usual — but 0.5 s lost to an undone turn in pair 2.");
   });
 
   it("caps: at most 2 ✓ and 3 ✗; on a PB at most 1 ✗", () => {

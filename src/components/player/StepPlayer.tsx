@@ -247,7 +247,7 @@ export function StepPlayer({ setup, tokens, steps, mask = null, camera = HELD_CA
             <summary className="inline-flex h-10 cursor-pointer items-center text-gray-400 hover:text-gray-100">Options</summary>
             <div className="space-y-2 pt-1">
               <div className="flex items-center gap-1 tabular-nums">
-                <span className="mr-auto">Play a move every {pace} s</span>
+                <span className="mr-auto">Play a turn every {pace} s</span>
                 <button type="button" className={small} onClick={() => setPace(-1)} disabled={pace === PACES[0]} aria-label="Slower" title="Slower">
                   <Minus size={18} />
                 </button>

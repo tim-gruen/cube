@@ -96,10 +96,10 @@ describe("pairChoiceItems", () => {
     const items = pairChoiceItems(null, facts, lostEasy);
     expect(items).toHaveLength(1);
     const it0 = items[0];
-    expect(it0).toMatchObject({ id: "pair:choice:f2l-1", kind: "bad", unit: "f2l-1", ms: 400, title: "Pair 1: BL first — BR was a 4-move pair" });
+    expect(it0).toMatchObject({ id: "pair:choice:f2l-1", kind: "bad", unit: "f2l-1", ms: 400, title: "Pair 1: BL first — BR was a 4-turn pair" });
     expect(it0.evidence).toBe(
-      "At the start of pair 1, BR was F2L 3, a free pair — 4 moves (U R U' R'). You solved BL first: F2L 21, a split pair, in 8 moves. " +
-        "By pair 4, BR had become F2L 22 — 8 moves (you took 9). Look for an easy pair before starting a harder one."
+      "At the start of pair 1, BR was F2L 3, a free pair — 4 turns (U R U' R'). You solved BL first: F2L 21, a split pair, in 8 turns. " +
+        "By pair 4, BR had become F2L 22 — 8 turns (you took 9). Look for an easy pair before starting a harder one."
     );
     expect(it0.drill).toEqual({ type: "trainer", trainer: "f2l", stage: "f2l-1", slots: ["BL", "BR", "FR", "FL"] });
   });
@@ -113,7 +113,7 @@ describe("pairChoiceItems", () => {
     ];
     const items = pairChoiceItems(null, facts, two);
     expect(items.map((x) => x.id)).toEqual(["pair:choice:f2l-1"]);
-    expect(items[0].title).toBe("Pair 1: BL first — FR was a 3-move pair");
+    expect(items[0].title).toBe("Pair 1: BL first — FR was a 3-turn pair");
   });
 
   it("appended after the pair move items; an unrecognised pair's move item trains that pair from where it started", () => {

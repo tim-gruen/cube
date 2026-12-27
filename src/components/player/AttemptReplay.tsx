@@ -62,7 +62,7 @@ export function AttemptReplay({ attempt, mask = null, camera = HELD_CAMERA }: { 
               type="button"
               className={`min-w-10 rounded-lg px-2 py-1.5 text-center ${i === done ? "font-bold" : i < done ? "text-gray-500 hover:bg-white/[0.08]" : "font-medium text-gray-200 hover:bg-white/[0.08]"}`}
               style={i === done ? DUE_STYLE : undefined}
-              aria-label={`Go to move ${i + 1}, ${formatMove(m.move)}`}
+              aria-label={`Go to turn ${i + 1}, ${formatMove(m.move)}`}
               onClick={() => player.current?.seekToMove(i)}
             >
               {formatMove(m.move)}
