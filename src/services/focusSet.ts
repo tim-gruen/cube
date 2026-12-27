@@ -4,7 +4,7 @@
  * solve; the coach (or anything else) starts one with `start` and follows it
  * with `subscribe`. All rules and numbers are in logic/focusSet.
  *
- *   start({ goal: "f2l_flow", solves: 8, source: "coach" })
+ *   start({ goal: "f2l_stops", solves: 8, source: "coach" })
  *   current()      the set, also an ended one until it is dismissed; endedAt says which
  *   subscribe(fn)  called after every change; returns the unsubscribe
  *   stop()         gives it up; the solves stay
@@ -20,13 +20,16 @@
  */
 
 import { eligibleFacts } from "../hooks/useSolveInsights";
-import { addSolve, blockSet, createSet, type FocusSet, parseSet, removeSolve, summarise, withBlockSolves } from "../logic/focusSet/focusSet";
-import { type FocusGoal, goalById } from "../logic/focusSet/goals";
+import { MARK_WINDOW, addSolve, blockSet, createSet, type FocusSet, parseSet, removeSolve, summarise, withBlockSolves } from "../logic/focusSet/focusSet";
+import { type FocusGoal, type JudgedFacts, goalById, goalNow } from "../logic/focusSet/goals";
+import { longestStop } from "../logic/coach/progress";
 import { median } from "../logic/insights/baselines";
 import { type Level } from "../logic/insights/levels";
 import { trendPopulation } from "../logic/insights/trends";
-import type { SolveFacts } from "../logic/insights/types";
-import type { CoachRow, StoredBlock } from "../logic/coach/types";
+import { type SolveFacts, TURN_ALLOWANCE_MS } from "../logic/insights/types";
+import { type CoachRow, type StoredBlock } from "../logic/coach/types";
+import { rowOfSolve } from "./coachData";
+import { getSolves } from "./solveStore";
 
 const KEY = "nact_focus_set";
 /** The mark each goal is at, so the next set goes on from there. */
@@ -87,10 +90,23 @@ export function subscribe(fn: () => void): () => void {
 }
 
 /** The recent solves of the kind the user does now (what marks are taken from). */
-export function recentFacts(): SolveFacts[] {
+export function recentFacts(): JudgedFacts[] {
   const all = eligibleFacts();
   const pop = trendPopulation(all);
-  return all.filter((f) => f.population === pop && !f.isDNF).sort((a, b) => b.endedAt - a.endedAt);
+  return all.filter((f) => f.population === pop && !f.isDNF).sort((a, b) => b.endedAt - a.endedAt).map((f, i) => (i < MARK_WINDOW ? withStop(f) : f));
+}
+/** With the longest stop of its F2L, by the same reading as a block of the plan. Read only when it is asked for: most callers want the times. */
+function withStop(f: SolveFacts): JudgedFacts {
+  let ms: number | null | undefined;
+  return Object.defineProperty({ ...f }, "f2lStop", {
+    get: () => {
+      if (ms !== undefined) return ms;
+      const record = getSolves().find((s) => s.id === f.id);
+      const stop = record && rowOfSolve(record);
+      const longest = stop && longestStop(stop);
+      return (ms = longest ? longest.ms + TURN_ALLOWANCE_MS : null);
+    },
+  });
 }
 
 type Marks = Record<string, { mark: number; at: number }>;
@@ -139,8 +155,11 @@ export function startBlockSet(block: StoredBlock, level: Level): void {
 
 /** Starts a set (a running one is replaced). Null: no such goal. */
 export function start({ goal, solves, mark, level, source }: StartOptions): FocusSet | null {
-  const g = typeof goal === "string" ? goalById(goal) : goal;
-  if (!g) return null;
+  const asked = typeof goal === "string" ? goalById(goal) : goal;
+  if (!asked) return null;
+  const g = goalNow(asked);
+  // the mark was for the other goal
+  if (g !== asked) mark = undefined;
   const recent = recentFacts();
   const now = Date.now();
   const next = createSet({
@@ -170,7 +189,7 @@ export function recordFocusSolve(f: SolveFacts): void {
   if (s.endedAt !== null) return put(null);
   if (s.block) return put(counted(s));
   const now = Date.now();
-  const next = addSolve(s, f, now);
+  const next = addSolve(s, withStop(f), now);
   if (next.endedAt !== null) write(MARKS_KEY, { ...(read<Marks>(MARKS_KEY) ?? {}), [next.goal]: { mark: summarise(next).nextMark, at: now } });
   put(next);
 }

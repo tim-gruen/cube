@@ -34,6 +34,10 @@ import { withF2l } from "./f2lFindings";
 import { twoStepCases } from "./lessons";
 import type { TurnSpeed } from "../turnSpeed";
 import { turningFindings } from "../turning/words";
+import { type DrillIdea } from "../crossTraining/ideaText";
+import { needsIdea } from "../crossTraining/ideaDrill";
+import { crossTable } from "../crossTraining/shortScramble";
+import { type CrossState } from "../crossCoach/crossModel";
 import { slotNames } from "./rows";
 import { currentRows, targetParts, waitBefore } from "./goal";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
@@ -221,6 +225,71 @@ function pairs(rows: readonly CoachRow[], level: Level): Candidate[] {
   return out;
 }
 
+/** From so many turns on, the shortest way counted, a cross is a long one. */
+const LONG_CROSS = 6;
+/** So many of each kind, or nothing is asked. */
+const FEWEST_CROSSES = 10;
+/** The idea is named where crosses that need it take so many turns more than the other long ones; ours. */
+const IDEA_TURNS = 0.5;
+const IDEAS = { along: { how: "cross-along", lost: "where one turn has to do two jobs" }, bottom: { how: "cross-bottom-turn", lost: "where the bottom has to turn before the end" } } as const;
+const needs = new Map<string, boolean>();
+function needing(from: number, idea: DrillIdea): boolean {
+  const key = `${from} ${idea}`;
+  const known = needs.get(key);
+  if (known !== undefined) return known;
+  const at = [24 ** 3, 24 ** 2, 24, 1].map((x) => Math.floor(from / x) % 24) as unknown as CrossState;
+  const is = needsIdea(at, idea);
+  needs.set(key, is);
+  return is;
+}
+
+/**
+ * Whether the long crosses are the ones that cost: an average of all of them
+ * hides it. Each is taken over its own shortest way at the solver's own speed,
+ * so a longer one is not worse for being longer, and compared with their own
+ * short ones: 0 is "as well as those". How much matters is asked of the cost a
+ * solve (MIN_EFFECT_MS). Their speed only weighs the time; which exercise and
+ * which way is shown goes by turns alone.
+ */
+function longCrosses(rows: readonly CoachRow[]): Candidate[] {
+  // an xcross holds the turns of a pair; one with a mistake in it was still a cross of that length
+  const all = rows.flatMap((r) => {
+    const least = r.cross.from === undefined || (!r.cross.ok && !r.wrongIn.cross) ? 0 : crossTable().distance[r.cross.from];
+    return least > 0 ? [{ r, least, extra: r.cross.moves - least, ms: r.parts.cross + r.wrongIn.cross }] : [];
+  });
+  if (!all.length) return [];
+  const perTurn = mean(all.filter((x) => x.r.cross.ok).map((x) => (x.r.parts.cross - x.r.cross.pause) / Math.max(1, x.r.cross.moves)));
+  const [long, short] = [all.filter((x) => x.least >= LONG_CROSS), all.filter((x) => x.least < LONG_CROSS)];
+  const lost = (xs: typeof all) => winsor(xs.map((x) => x.ms - perTurn * x.least));
+  const c = Math.min(long.length, short.length) >= FEWEST_CROSSES ? change(lost(short), lost(long)) : null;
+  const diff = c?.diff ?? 0;
+  const turns = (xs: typeof all) => mean(xs.map((x) => x.extra)).toFixed(1);
+  const time = (xs: typeof all) => s1(mean(xs.map((x) => x.ms)));
+  // which idea: only looked for when it will be said
+  const ideas = !c || diff <= 0 || c.p >= ALPHA.habits ? [] : (["along", "bottom"] as const).flatMap((id) => {
+    const [yes, no] = [long.filter((x) => needing(x.r.cross.from!, id)), long.filter((x) => !needing(x.r.cross.from!, id))];
+    return Math.min(yes.length, no.length) < FEWEST_CROSSES ? [] : [{ id, yes, no, more: mean(yes.map((x) => x.extra)) - mean(no.map((x) => x.extra)) }];
+  });
+  const idea = ideas.sort((a, b) => b.more - a.more).find((x) => x.more >= IDEA_TURNS);
+  const lengths = [...new Set(all.map((x) => x.least))].sort((a, b) => a - b).map((l) => ({ l, xs: all.filter((x) => x.least === l) })).filter((x) => x.xs.length >= 3);
+  return [{
+    id: "cross-long",
+    part: "cross",
+    title: `A cross that needs ${LONG_CROSS} turns or more takes you ${turns(long)} turns too many and ${time(long)}, a shorter one ${turns(short)} and ${time(short)}.${idea ? ` You lose the most ${IDEAS[idea.id].lost}.` : ""}`,
+    // without a clear answer the one that is taught first (docs/coach/17-cross-theory.md, 2)
+    how: { id: IDEAS[idea?.id ?? "along"].how },
+    effectMs: (diff * long.length) / all.length,
+    n: all.length,
+    of: "crosses",
+    p: c && diff > 0 ? c.p : 1,
+    still: long.length < 20 || mean(lost(long.slice(0, 20))) - mean(lost(short)) >= diff / 2,
+    evidence: [
+      `${lengths.map(({ l, xs }, k) => `${k ? "" : "Shortest way "}${l} turns: ${xs.length} crosses, you used ${mean(xs.map((x) => x.r.cross.moves)).toFixed(1)}`).join("; ")}.`,
+      ...(idea ? [`${idea.yes.length} of your ${long.length} long ones are crosses ${IDEAS[idea.id].lost}: ${turns(idea.yes)} turns too many, in the others ${turns(idea.no)}.`] : []),
+    ],
+  }];
+}
+
 /** Against what is normal at your average: many moves, slow moves, a stop in the cross, late recognition, … */
 function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   const avg = trimmed(rows, (r) => r.ms).average;
@@ -275,6 +344,7 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
     how: { id: "cross-moves" },
     effectMs: (mean(cMoves) - t.crossMoves) * cPer,
     evidence: [`About ${t.crossMoves.toFixed(0)} are ${at}, and the shortest cross takes 5.8 on average.`],
+    unless: ["cross-long"],
   });
   const slow = (id: PartId, what: NormalId, xs: number[], title: string, how: PracticeRef, unless: string[] = [], name = `part:${id}`) => {
     const { usual, most } = normalAt(avg, what);
@@ -584,7 +654,7 @@ export const caseCosts = (rows: readonly CoachRow[], kind: DrillKind, level: Lev
 export function candidates(rows: readonly CoachRow[], level: Level): Candidate[] {
   const win = rows.slice(0, HABIT_WINDOW);
   const long = rows.slice(0, CASE_WINDOW_SOLVES);
-  return [...pairs(win, level), ...typical(win, level), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
+  return [...pairs(win, level), ...typical(win, level), ...longCrosses(win), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
 }
 
 /** Cases that take two algorithms. Seen, not estimated: no question of chance, but only what a week or two can teach is counted. */

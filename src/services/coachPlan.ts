@@ -24,12 +24,12 @@ import { type CoachRow, type PlanMinutes, type PracticeBlock, type SkillId, type
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
-import { missingIdea } from "../logic/crossTraining/ideaTry";
+import { missingIdea, passedIdeas } from "../logic/crossTraining/ideaTry";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, roundNow, roundsOf, stepNow } from "../logic/coach/session";
+import { drillOf, mainSolves, roundNow, roundsOf, stepNow, stopsText } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { askedOf } from "../logic/lookahead/words";
@@ -157,7 +157,7 @@ const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, da
   const history = state().plans.filter((p) => p.day < day);
   const { all } = coachSnapshot();
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, show: lookaheadSettings().show, climb: climbStep(), idea: missingIdea(getTrainerAttempts()), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport(), turningReport()) : [], f2l: f2lReport(), ...lookBack(history, all.length >= rows.length ? all : rows), history, attempts: getTrainerAttempts() as CoachAttempt[], step: lookaheadSettings().step, show: lookaheadSettings().show, climb: climbStep(), idea: missingIdea(getTrainerAttempts()), passed: passedIdeas(getTrainerAttempts()), solves: rows.length, minSolves: MIN_GAP, limit: heldLimit(), says: heldSays() };
   return withCases(makePlan(input), input);
 };
 /** F2L cases that come back today get their few minutes, behind what the day is about. Not in the short plan: it is one thing. */
@@ -287,6 +287,11 @@ function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number
     .filter((s) => s.endedAt >= since && !ownSolve(plan, s.endedAt) && !solveRecords.isFromElsewhere(s.id))
     .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
   return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);
+}
+/** Where the long stops of today's solves were (logic/coach/session stopsText). */
+export function stopsToday(plan: StoredPlan): string {
+  const b = mainSolves(plan);
+  return b ? stopsText(b, (solvesByBlock(plan).get(b.id) ?? []).flatMap((s) => s.row ?? [])) : "";
 }
 blockSolvesFrom((id) => {
   const plan = todaysPlan();

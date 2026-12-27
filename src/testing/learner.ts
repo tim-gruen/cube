@@ -107,7 +107,7 @@ export function drillFor(l: Learner, skill: SkillId, minutes: number): void {
   }
 }
 /** Which drill a mark in a timed solve stands for; solves without one train nothing in particular. */
-const MARK_TRAINS: Partial<Record<SolveMark | "f2l_inside" | "f2l_turns", SkillId>> = { cross_flow: "cross", first_pair: "first-pair", f2l_flow: "lookahead", f2l_inside: "lookahead", f2l_turns: "slots:moves", clean: "clean" };
+const MARK_TRAINS: Partial<Record<SolveMark | "f2l_inside" | "f2l_turns", SkillId>> = { cross_flow: "cross", first_pair: "first-pair", f2l_flow: "lookahead", f2l_stops: "lookahead", f2l_inside: "lookahead", f2l_turns: "slots:moves", clean: "clean" };
 /** `drilled`: what was practised just before; the last layer has one mark for several drills. */
 export const trainedBy = (mark: SolveMark, drilled: SkillId | null): SkillId | null => (mark === "last_layer" ? (drilled && /^(recog|alike|ll-flow)/.test(drilled) ? drilled : "recog:oll") : (MARK_TRAINS[mark] ?? null));
 /** Solves that ask for one thing (their mark) train it on: a quarter as well as the drill. */

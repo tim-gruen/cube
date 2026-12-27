@@ -196,7 +196,7 @@ describe("the plan", () => {
       // looking is free while finding is new: the solves are slow and ask for no wait
       const after = (step: "find" | "two" | "beat") => makePlan({ ...input(rs, { minutes: 15 }), step }).blocks[1];
       for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "4 slow solves", goal: "No stop inside a pair, in 3 of 4", why: "Do not stop inside a pair, and look for the next corner while it goes in.", spec: { mark: "f2l_inside" } });
-      expect(after("beat").spec).toMatchObject({ mark: "f2l_flow" });
+      expect(after("beat").spec).toMatchObject({ mark: "f2l_stops" });
       const set = blockSet({ ...after("find"), startedAt: 1 }, { id: "s", level: 12, usualMs: null })!;
       expect(set.title).toBe("No stop inside a pair");
     },
@@ -206,7 +206,7 @@ describe("the plan", () => {
   const lateOnly = (k: string) => Object.fromEntries(Object.entries(seenLate).filter(([id]) => id.startsWith(`${k}:`)).map(([id, v]) => [id, { ...v, ms: 2600 }]));
   const weak: [string, HistoryOptions["plants"], string[]][] = [
     ["first pair", { firstPairMs: 1200 }, ["cross-pair", "first_pair"]],
-    ["pauses", { pairWaitMs: 450 }, ["lookahead", "f2l_flow"]],
+    ["pauses", { pairWaitMs: 450 }, ["lookahead", "f2l_stops"]],
     ["last layer", { cases: seenLate }, ["recog", "last_layer"]],
     ["OLL alone", { cases: lateOnly("oll") }, ["ll-flow", "last_layer"]],
     ["PLL alone", { cases: lateOnly("pll") }, ["recog", "last_layer"]],
@@ -278,7 +278,7 @@ describe("the plan", () => {
           if (all[0].proven) continue;
           expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
           expect(blocks[0].why).toStartWith("No single habit costs you much time.");
-          expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
+          expect(blocks[1].spec).toMatchObject({ mark: "f2l_stops" });
         }
     },
     SLOW
@@ -373,12 +373,12 @@ describe("the plan", () => {
       const quick = rs.map((r) => ({ ...r, pairs: r.pairs.map((p) => ({ ...p, look: Math.min(p.look, 150) })) }));
       const solvesOf = (over: Partial<PlanInput>) => makePlan({ ...input(rs, { minutes: 15 }), ...over }).blocks[1].spec;
       const there = solvesOf({ rows: quick });
-      expect(there).toMatchObject({ mark: "f2l_flow" });
+      expect(there).toMatchObject({ mark: "f2l_stops" });
       if (there.type !== "solves") throw new Error();
-      expect(there.maxMs).toBeLessThan(200);
+      expect(there.maxMs).toBeLessThanOrEqual(400);
       expect(quick.slice(0, 50).filter((r) => solveTry(there, r).pass).length).toBeLessThan(45);
-      // the target is a gap of 0.5 s: 0.2 s over the allowance
-      expect(solvesOf({ rows: rs.slice(0, 5) })).toMatchObject({ mark: "f2l_flow", maxMs: 300 });
+      // the target is a stop of 0.6 s: 0.3 s over the allowance
+      expect(solvesOf({ rows: rs.slice(0, 5) })).toMatchObject({ mark: "f2l_stops", maxMs: 500 });
     },
     SLOW
   );
@@ -662,7 +662,7 @@ test("what a check-up is sure of decides between two exercises", () => {
   const inCases = { ...i, findings: [{ id: "inside:cases", title: "In some.", effectMs: 900, part: "f2l_wait", skill: "drill:f2l:F2L 4", how: { id: "pair-stop", kind: "f2l", name: "F2L 4" } } as unknown as Finding] };
   expect(subjectsOf(inCases)[0]).toMatchObject({ skill: "slots:moves", why: "In some.", how: { id: "pair-stop" } });
   expect(smallOf(inCases).map((s) => s.skill)).toContain("drill:f2l:F2L 4");
-  expect([markFor("slots:moves"), markFor("slots:moves", "beat", { id: "pair-end" })]).toEqual(["f2l_turns", "f2l_inside"]);
+  expect([markFor("slots:moves"), markFor("slots:moves", "beat", { id: "pair-end" })]).toEqual(["f2l_turns", "f2l_stops"]);
   expect(f2l("turn")?.why).toBe("Your last check-up says it: Because.");
   // slow turns and pauses, both in the solves: the hands were measured alone
   const slow = { id: "f2l-speed", title: "Slow.", effectMs: 900, part: "f2l_turn", skill: "slots:all", how: { id: "f2l-speed" } } as unknown as Finding;

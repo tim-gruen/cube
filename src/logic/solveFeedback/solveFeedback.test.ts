@@ -98,7 +98,7 @@ describe("the session's summary", () => {
     const s = summarise(f2lWorse, 12, null, false);
     expect(s.lead).toMatch(/^Your last 12 solves average \d+\.\d\d\.$/);
     expect(s.what).toMatch(/^Against the 50 before, you waited \d\.\d s more in F2L\.$/);
-    expect(s.goal).toBe("f2l_flow");
+    expect(s.goal).toBe("f2l_stops");
   });
   it("what got worse comes with something to do", () => expect(summarise(f2lWorse, 12, null, false).next).toBe(cueOf(ADVICE.f2l_wait.how)));
   it("nothing changed: it says that", () => {

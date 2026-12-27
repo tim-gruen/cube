@@ -71,6 +71,21 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 **Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
+## A stop is a stop
+
+The first real session showed what the mark "no wait over 0.9 s before a pair" pays for: moving a stop counts as removing it. Solves with a stop of over a second inside a pair were "goal met". (Whether the stops did move that evening, one evening cannot show.) So, since 27 December 2026:
+
+- **The solves count the longest stop in the F2L, wherever it is** (`f2l_stops`, `progress.ts longestStop`), in the plan, the dots and the sentence, and in the set the Solve page offers. Inside a pair a gap counts as a stop from 0.6 s on and from twice the usual gap, as in the drill; so no mark goes under 0.6 s. After a miss the sentence says where it was, and what to do goes by that: against a stop inside a pair, decide the whole pair first; against a wait, look for the next corner.
+- **The first mark is the middle of one's own last 50 solves**, rounded up to a tenth, then as before. The longest of up to eight stops scatters widely, so a mark under the average would be passed by one solve in three, and 6 in 10 are asked.
+- **Older blocks keep their mark** (`f2l_flow`) and what they were judged by. The slow solves of the first two steps still ask only for no stop inside a pair: there waiting is the exercise.
+- **Which exercise** goes by where more time lies over the goal's typical value (`plan.ts`): inside the pairs by 0.15 s more than before them, then "Shorter pairs" with the whole pair decided first; else finding pairs. Once chosen it stays until the waits are the larger part.
+- **A success that only moved is none** (`review.ts moved`): the waits clearly shorter and the stops inside clearly longer, by the same rule as every "better" (three evenings, `stats.ts clearly`), is said in one sentence with both numbers, is not told as a success, and the next plan goes to the stops inside.
+- **The end of a session** says where the long stops of today were, when they were inside the pairs in a quarter of the solves or more. That describes an evening. It says no change, for one evening cannot show one.
+
+## What is worth a block
+
+A part that is only over the goal's typical value, without a finding of one's own solves, needs a gap of **0.15 s** (`LEAST_GAP_MS`). The typical values are estimates in tenths of a second, and Zemdegs himself calls a fifth more or less "not very significant": for seeing a last layer that is 0.1 to 0.16 s. Under it, seven minutes would work on the rounding of a rule of thumb. For the default of the F2L the gap is that of the whole F2L, as slow turning there is mostly a search as well. Is nothing else worth a second exercise in the 45 minutes, its time goes to eight more solves with the day's task.
+
 ## The five minutes of an algorithm, and a new one
 
 Slow and fast take turns, and the voice says which: "Now slowly.", "Now fast." A fast one that does not count has its reason first ("1.9 seconds. Under 1.4 counts."). A slow one has no clock, and there is no average, which would mix the two. A new algorithm is read three times and then done from memory; no clock at all there, and a mistake is "A wrong turn. Read it once more."

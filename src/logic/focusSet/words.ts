@@ -9,12 +9,12 @@
 import { judgedTime } from "../algDrill/judged";
 import { type FocusResult, type FocusSet, judged, markText, summarise } from "./focusSet";
 import type { InsideStop } from "../lookahead/insideStop";
-import { stoppedIn } from "../lookahead/words";
-import { INSIDE } from "../practice/howTo";
+import { pairName, stoppedIn } from "../lookahead/words";
+import { INSIDE, howTo } from "../practice/howTo";
 import { type FocusGoal, goalById, MEASURES } from "./goals";
 
-/** The solve against the set's goal, and the one thing to think of. `mistake`: what went wrong, where the set is about that; `stop`: which pair it stopped in. */
-export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, mistake: string | null = null, stop: InsideStop | null = null): { what: string; next: string | null } {
+/** The solve against the set's goal, and the one thing to think of. `mistake`: what went wrong, where the set is about that; `stop`: which pair it stopped in; `where`: where the longest stop of its F2L was (coach/progress longestStop). */
+export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, mistake: string | null = null, stop: InsideStop | null = null, where: { pair: number; inside: boolean } | null = null): { what: string; next: string | null } {
   const rule = s.rules[0];
   const name = MEASURES[rule.measure].name;
   if (r.pass === null) return { what: "This one does not count for the set.", next: "A step it is about was skipped. Do one more." };
@@ -27,6 +27,13 @@ export function solveWords(s: Pick<FocusSet, "rules" | "cue">, r: FocusResult, m
   if (r.missedGuard) {
     const g = r.missedGuard;
     return { what: `Missed: the goal was met, but ${MEASURES[g.measure].name === "F2L" ? "F2L" : MEASURES[g.measure].name.toLowerCase()} took ${judgedTime(g.value, g.max)}. The limit is ${markText(g.max)}.`, next: s.cue };
+  }
+  if (rule.measure === "f2l_stop" && where) {
+    const over = `${judgedTime(r.value!, rule.max)}`;
+    const mark = `The mark is ${markText(rule.max)}.`;
+    // what helps against a stop inside a pair makes the wait before it longer at first, and the other way round: so by where it was
+    if (where.inside) return { what: `Missed. You stopped ${over} in the ${pairName(where.pair)} pair${stop?.colours ? `, ${stop.colours}` : ""}. ${mark}`, next: stop?.next ?? INSIDE.whole };
+    return { what: `Missed. You waited ${over} before the ${pairName(where.pair)} pair. ${mark}`, next: howTo({ id: where.pair === 1 ? "first-pair" : "f2l-pauses" }).cue };
   }
   return { what: `Missed. ${name} ${judgedTime(r.value!, rule.max)}, the mark is ${markText(rule.max)}.`, next: s.cue };
 }
