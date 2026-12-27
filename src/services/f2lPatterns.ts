@@ -40,7 +40,7 @@ import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, examp
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { algEffort } from "../logic/crossCoach/algEffort";
 import { NOTICEABLE } from "../logic/crossCoach/effort";
-import { clearlyBetter, goodSolution, positionOf, solves, withAuf } from "../logic/f2lPatterns/good";
+import { clearlyBetter, goodSolution, positionOf, solves, turnedBy, withAuf } from "../logic/f2lPatterns/good";
 import { type Goal, type Report, type SetResult, WINDOW, type WeakCase, patterns, setResult } from "../logic/f2lPatterns/patterns";
 import { statementText } from "../logic/f2lPatterns/words";
 import type { GoodWay } from "../logic/f2lDrills/read";
@@ -112,7 +112,8 @@ export function knownWays(): ReadonlySet<string> {
       for (const v of c.algList)
         try {
           const turns = turnsOfAlg(v.alg);
-          if (turns.length <= LONGEST) ways.add(pairText(turns));
+          // letters are the cross frame's: held another way round it is the same algorithm
+          if (turns.length <= LONGEST) for (let y = 0; y < 4; y++) ways.add(pairText(turnedBy(turns, y)));
         } catch {
           // not an algorithm
         }

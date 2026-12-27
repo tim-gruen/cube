@@ -166,6 +166,25 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 - The cube does not see eyes. No text says "you did not look".
 - "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.
 
+### What the app teaches is not blamed
+
+Test: `logic/lookahead/advice.test.ts`; the solvers are in `testing/adviceTaker`. They do what the app says and go through every judge: the three steps, the rows and habits over drills and solves, the "fewer turns" drill. 588 F2Ls each, even speed:
+
+| Follows | F2Ls criticised before | after |
+|---|---|---|
+| The way shown for every pair | 8 | 0 |
+| The recommended or a listed way, any pair | at least 8 and 14 | 0 |
+| The example solve | 1 | 1: "a stop inside" |
+| The choice of pairs in `pair-choice` | 26 | 0, with the text changed to "the one with the fewest turns" |
+| A back pair as soon as both pieces are on top | not counted | 0 (33 before the rule in `example/choice`) |
+| A hidden piece brought up first | at least 77 (the way up turned at random then) | 3: there was a shorter way |
+| Any algorithm of the app's F2L sets | at least 201 | 187 "a shorter way", 4 others |
+
+- The cause: `R U2 R2 U' R2 U' R'` has its pair in at the fifth turn when the slot beside it is empty, and the rest was charged to the next pair. An algorithm the app lists is now read to its end (`f2lPatterns/read` `filledWith`).
+- The sets also hold long algorithms. To call those long is true, and they are never called turns for nothing but for 2 in 588.
+- Any open pair is taken at random in some of these; "an easier pair" is then right (about 80 in 588) and not counted above.
+- Planted and still found: a piece taken out and put back 98 to 100 in 100, the top to and fro about 7 in 10 (before the same). The rest of those run into the way's own first turn of the top and cost one turn.
+
 ### Showing the next pair with the cube
 
 Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair the slot of the pair after it is lifted and put back, one quarter turn of a side: `R R'` is front right. Default in "Find first", off under Options; who does not do it loses nothing.

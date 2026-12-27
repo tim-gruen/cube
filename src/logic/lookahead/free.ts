@@ -11,6 +11,8 @@
  *   two    judged are the changes from the first pair to the second and from
  *          the third to the last: CHANGE_MS beyond an own turn at most, and
  *          again no turns for nothing. A stop inside a pair is drawn, no more.
+ *          Whoever does not use the look after the second pair and turns three
+ *          in one go has it before the last: that is more, not less.
  *
  * Whether somebody really found the next pair the cube cannot see. It sees
  * what follows when they did not. So the texts never say "you did not look".
@@ -61,11 +63,16 @@ export function judgeFree(input: FreeInput): Verdict {
   const inside: Verdict["inside"] = [];
   /** Pairs since the last look: after two of them it is free again, also when one turn put both in. */
   let sinceLook = units[0]?.slots.length ?? 0;
+  /** A look that was free and not taken. */
+  let saved = false;
   units.forEach((u, k) => {
     if (k > 0) {
-      const judged = input.step === "two" && sinceLook < 2;
+      const change = gapBefore(turns, u, top, beat, rotations);
+      const free = input.step !== "two" || sinceLook >= 2;
+      const judged = !free && !(saved && change.waitMs > CHANGE_MS);
+      saved = free ? change.waitMs <= CHANGE_MS : saved && judged;
       sinceLook = (judged ? sinceLook : 0) + u.slots.length;
-      const g = judged ? gapBefore(turns, u, top, beat, rotations) : gapAfter(turns, u.first - 1, beat, rotations);
+      const g = judged ? change : gapAfter(turns, u.first - 1, beat, rotations);
       const fromMs = turns[g.at].to - t0;
       gaps.push({ pair: number[k], fromMs, waitMs: g.waitMs, rotationMs: g.rotationMs, stop: judged && g.waitMs > CHANGE_MS, ...grips.pieces(turns[g.at].last + 1, u.slots[0]) });
       if (!judged) looks.push({ fromMs, toMs: turns[g.at + 1].from - t0 });
