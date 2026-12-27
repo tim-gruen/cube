@@ -4,7 +4,8 @@
  * many turns too many it all takes.
  *
  * "Broke" is one thing throughout: before or at this pair there was a stop, or
- * turns that achieved nothing (read.ts). It never says why: cubes show turns
+ * turns that achieved nothing (read.ts), or a pair the solver had shown and
+ * then did not have (lookahead/shown): the strongest of the three, it was asked. It never says why: cubes show turns
  * and gaps.
  *
  * A statement is made only when all of these hold (as logic/coach/findings):
@@ -87,6 +88,8 @@ export interface Habit {
   /** The others. */
   restN: number;
   restBroke: number;
+  /** Of its pairs, those shown before their turn, and how many of them were not had. */
+  shown?: { n: number; missed: number };
   p: number;
   cost: number;
 }
@@ -208,7 +211,7 @@ interface Asked {
   stratum: string;
 }
 
-const brokeAt = (p: PairRow) => p.stop || p.lost > 0;
+const brokeAt = (p: PairRow) => (p.had === undefined ? p.stop || p.lost > 0 : !p.had);
 /** Turns the solver would have had for it; one very long stop is not ten. */
 const lostTurns = (p: PairRow) => p.lost + (p.stop ? Math.min(12, p.wait ?? 0) : 0);
 
@@ -280,7 +283,7 @@ function habits(xs: readonly Asked[], f2ls: number): Habit[] {
       const mine = pool.filter(q.is);
       const rest = pool.filter((a) => !q.is(a));
       if (mine.length < MIN_GROUP || rest.length < MIN_REST) return [];
-      const stratum = (a: Asked) => `${a.row.src}${q.order ? "" : a.stratum}${chosen.map((c) => +c.is(a)).join("")}`;
+      const stratum = (a: Asked) => `${a.row.src}${a.p.had === undefined ? "" : "shown"}${q.order ? "" : a.stratum}${chosen.map((c) => +c.is(a)).join("")}`;
       return [{ q, pool, mine, rest, stratum, ...moreOften(pool, q.is, stratum) }];
     });
     const ps = holm(open.map((o) => o.p));
@@ -299,7 +302,8 @@ function habits(xs: readonly Asked[], f2ls: number): Habit[] {
     if (!found) break;
     chosen.push(found.q);
     const [m, r] = [count(found.mine), count(found.rest)];
-    out.push({ ...found.q.habit, n: m.n, broke: m.broke, restN: r.n, restBroke: r.broke, p: found.p, cost: found.cost });
+    const shown = found.mine.filter((a) => a.p.had !== undefined);
+    out.push({ ...found.q.habit, ...(shown.length ? { shown: { n: shown.length, missed: shown.filter((a) => a.broke).length } } : {}), n: m.n, broke: m.broke, restN: r.n, restBroke: r.broke, p: found.p, cost: found.cost });
   }
   return out;
 }
@@ -309,7 +313,8 @@ function bothAtBack(hs: readonly Habit[]): Habit[] {
   const two = hs.filter((h) => h.kind === "slot" && h.slot![0] === "B");
   if (two.length < 2) return [...hs];
   const [a, b] = two;
-  const back: Habit = { kind: "back", n: a.n + b.n, broke: a.broke + b.broke, restN: a.restN - b.n, restBroke: a.restBroke - b.broke, p: Math.min(a.p, b.p), cost: a.cost + b.cost };
+  const shown = { n: (a.shown?.n ?? 0) + (b.shown?.n ?? 0), missed: (a.shown?.missed ?? 0) + (b.shown?.missed ?? 0) };
+  const back: Habit = { ...(shown.n ? { shown } : {}), kind: "back", n: a.n + b.n, broke: a.broke + b.broke, restN: a.restN - b.n, restBroke: a.restBroke - b.broke, p: Math.min(a.p, b.p), cost: a.cost + b.cost };
   return hs.flatMap((h) => (h === a ? [back] : h === b || h.kind === "back" ? [] : [h]));
 }
 

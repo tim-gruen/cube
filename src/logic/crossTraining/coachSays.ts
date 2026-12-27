@@ -22,14 +22,14 @@ export interface Judgement {
   told: boolean;
 }
 
-const count = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
+const count = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 
 export function coachSays(c: CrossComparison, solutions: readonly CoachedSolution[], j: Judgement): CoachSays {
   const closest = solutions[c.closest];
   if (j.long) {
     const extra = c.moves - closest.moves;
     if (c.divergedAt === null && extra > 0) {
-      return { text: `The way itself was right. Without the ${extra === 1 ? "extra move" : `${extra} extra moves`} it takes ${closest.moves}.`, caption: null, solution: null };
+      return { text: `The way itself was right, only with ${extra === 1 ? "an extra turn" : `${extra} extra turns`} in it. Say each turn with its direction in your head before you start.`, caption: null, solution: null };
     }
     // His sentence is about the closest one; when he thinks yours was as easy, or that one is no shorter, the shortest is what there is to show.
     const shown = c.right || extra <= 0 ? solutions.reduce((a, b) => (b.moves < a.moves ? b : a)) : closest;

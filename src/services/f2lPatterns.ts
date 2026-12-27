@@ -33,7 +33,7 @@
  * try of the lookahead drill.
  */
 
-import { type Frame, type State, formatAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
+import { type Frame, type State, formatAlg, simplify, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { type Example, type F2lRow, type RawF2l, ROW_VERSION, type Source, exampleOf, rawOfAttempt, rawOfSolve, rowOf } from "../logic/f2lPatterns/rows";
 import { getDefaultVariant } from "../logic/algGroupConfig";
@@ -99,7 +99,7 @@ export function onF2lPatterns(fn: () => void): () => void {
 /** Longer ones are no F2L algorithm but a joke, or a mistyped one. */
 const LONGEST = 14;
 let known: { key: string; ways: Set<string> } | null = null;
-const turnsOfAlg = (alg: string) => formatAlg(toFaceTurns(alg.replace(/[()]/g, " ")).moves).split(" ").filter(Boolean);
+const turnsOfAlg = (alg: string) => formatAlg(simplify(toFaceTurns(alg.replace(/[()]/g, " ")).moves)).split(" ").filter(Boolean);
 export function knownWays(): ReadonlySet<string> {
   const now = algsFingerprint();
   if (known?.key === now) return known.ways;
@@ -233,7 +233,7 @@ export function pauseF2lPatterns(on: boolean): void {
 /** The newest of each source. */
 function wanted(): Item[] {
   const drills = getTrainerAttempts()
-    .filter((a) => a.type === "lookahead" && !a.isDNF && a.caseState && a.pace)
+    .filter((a) => a.type === "lookahead" && !a.isDNF && a.caseState && (a.pace || a.shown?.length))
     .sort((a, b) => b.endedAt - a.endedAt)
     .slice(0, WINDOW.drill)
     .map((record): Item => ({ src: "drill", record }));

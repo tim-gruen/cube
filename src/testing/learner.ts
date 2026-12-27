@@ -71,8 +71,7 @@ export function reaches(skill: SkillId): Record<string, number> {
   if (skill === "last-turn") return { "last-u": 1, auf: 0.4 };
   if (skill === "clean") return { slips: 0.4, big: 0.4 };
   // drills other branches are building, by the names they have there: ready for the comparison of plans once they are in
-  if (a === "ll-flow") return { "see:oll": 1, ...all("oll", 0.4) };
-  if (a === "first-corner" || a === "first-edge") return { "first-pair": 0.7, "cross-stop": 0.3 };
+  if (a === "ll-flow") return b === "pll" ? { "see:pll": 1, ...all("pll", 0.4) } : { "see:oll": 1, ...all("oll", 0.4) };
   if (a === "turns") return { "turn:f2l": 0.3, "turn:ll": 0.2 };
   return {};
 }
@@ -169,8 +168,10 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
       const c = r.pick(casesOf(spec.kind));
       attempts.push({ ...base, type: spec.kind, virtual: true, recognitionMs: PICTURE_MS + wait(s[`see:${spec.kind}`] + (s[`see:${spec.kind}:${c.name}`] ?? 0)) });
     } else if (spec.type === "ll-flow") {
-      const c = r.pick(casesOf("oll"));
-      attempts.push({ ...base, type: "ll-flow", flow: { waitMs: wait(s["see:oll"] + (s[`see:oll:${c.name}`] ?? 0)) } as CoachAttempt["flow"] });
+      const kind = spec.into ?? "oll";
+      const c = r.pick(casesOf(kind));
+      const t = { waitMs: wait(s[`see:${kind}`] + (s[`see:${kind}:${c.name}`] ?? 0)) };
+      attempts.push(spec.into ? { ...base, type: "ll-flow-pll", pllFlow: t as CoachAttempt["pllFlow"] } : { ...base, type: "ll-flow", flow: t as CoachAttempt["flow"] });
     } else if (spec.type === "last-turn") attempts.push({ ...base, type: "last-turn", passed: r.spread(gapFor(s["last-u"]), WAIT) <= FLOW_MS });
     else if (spec.type === "alike") attempts.push({ ...base, type: "ll-alike", slot: spec.kind, caseName: r.pick(spec.cases.length ? spec.cases : casesOf(spec.kind).map((c) => c.name)), passed: r.next() < 0.85 });
     else if (spec.type === "drill") {

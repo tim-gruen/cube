@@ -17,6 +17,8 @@ import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { STAGES_VERSION } from "../stageDetection/lastLayerShared";
 import { type PairSlot, type Span, type TimedMove, gapAfter, gapBefore, isStop, rotatedIn, searching } from "../lookahead/turns";
 import { beatMs } from "../lookahead/pace";
+import { ownTurnMs } from "../lookahead/free";
+import { type Shown, evidence } from "../lookahead/shown";
 import type { StageBoundary } from "../stageDetection/types";
 import { frameForBottom } from "../trainerCatalog";
 import type { SolveRecord } from "../../types/solve";
@@ -26,6 +28,8 @@ import { clearlyBetter } from "./good";
 import { heldSlot, heldTokens } from "./held";
 import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read";
 
+/** Not having a pair that was shown costs at least about this many turns of looking. */
+const NOT_HAD_TURNS = 4;
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
@@ -77,12 +81,14 @@ export interface PairRow {
   halt: { after: number; ms: number } | null;
   /** A pair clearly easier than others was there: whether it was taken. Null: none was, or the pairs cannot be told apart. */
   choice: Choice | null;
+  /** Shown before its turn came (lookahead/shown): whether it was had then. Asked, not concluded: it goes before `stop` and `lost`. */
+  had?: boolean;
 }
 export interface F2lRow {
   id: string;
   at: number;
   src: Source;
-  /** The drill's beat; null: a timed solve. */
+  /** The drill's beat; null: a timed solve, or a try without a beat. */
   pace: number | null;
   pairs: PairRow[];
   /** Turns of the whole F2L. */
@@ -105,6 +111,9 @@ export interface RawF2l {
   rotations: Span[];
   /** The cube's grip before move i; null: not known. */
   grip: (i: number) => Frame | null;
+  /** A try without a beat in which pairs were shown: `pace` is the solver's own then. */
+  shown?: readonly Shown[];
+  askedAt?: readonly number[];
 }
 
 /** Spans for rotations of which only the moment is kept. */
@@ -117,11 +126,12 @@ function spansAround(moves: readonly TimedMove[], rotations: readonly { after: n
 }
 
 export function rawOfAttempt(a: TrainerAttempt): RawF2l | null {
-  if (a.type !== "lookahead" || !a.caseState || !a.pace || !a.moves.length) return null;
+  if (a.type !== "lookahead" || !a.caseState || !(a.pace || a.shown?.length) || !a.moves.length) return null;
   const start = decodeState(a.caseState);
   const frame = a.frameId ? FRAMES[a.frameId] : frameForBottom(a.face);
   if (!start || !frame) return null;
-  return { id: a.id, at: a.endedAt, src: "drill", pace: a.pace, start, frame, moves: a.moves, crossMs: null, rotations: spansAround(a.moves, a.rotations ?? []), grip: (i) => heldAt(a, i) };
+  const pace = a.pace ?? 60_000 / ownTurnMs({ start, frame, moves: a.moves });
+  return { ...(a.shown?.length ? { shown: a.shown, askedAt: a.askedAt } : {}), id: a.id, at: a.endedAt, src: "drill", pace, start, frame, moves: a.moves, crossMs: null, rotations: spansAround(a.moves, a.rotations ?? []), grip: (i) => heldAt(a, i) };
 }
 
 /** `spans`: the solve's rotations with their durations, where its track is known. */
@@ -209,7 +219,17 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       choice: p.slots.length === 1 ? choiceOf(views[begin], slot, own, views[end], raw.frame, knownGrip ? looking : null) : null,
     };
   });
-  return { id: raw.id, at: raw.at, src: raw.src, pace: raw.pace, pairs: rows, used: rows.reduce((a, p) => a + p.used, 0), good: rows.every((p) => p.good !== null) ? rows.reduce((a, p) => a + p.good!, 0) : null };
+  // looking was free there: only what was shown says anything about the looking, and the rest is left out of it
+  if (raw.shown) {
+    const es = evidence({ turns, pairs, shown: raw.shown, askedAt: raw.askedAt, rotations: raw.rotations, ownMs: beat });
+    for (const r of rows) {
+      const mine = es.filter((e) => e.slot === r.slot);
+      const had = mine.every((e) => e.had);
+      if (mine.length) Object.assign(r, { had, stop: !had, wait: had ? 0 : Math.max(r.wait ?? 0, NOT_HAD_TURNS) });
+      else Object.assign(r, { stop: false, wait: null });
+    }
+  }
+  return { id: raw.id, at: raw.at, src: raw.src, pace: raw.shown ? null : raw.pace, pairs: rows, used: rows.reduce((a, p) => a + p.used, 0), good: rows.every((p) => p.good !== null) ? rows.reduce((a, p) => a + p.good!, 0) : null };
 }
 
 /** A pair to look at: how it was solved, and a better way, as the cube was held. */

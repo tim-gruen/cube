@@ -62,7 +62,7 @@ export function AlgPlaybackModal({ title, subtitle, alg, stickering, stickeringM
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      data-dialog className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
@@ -103,7 +103,7 @@ export function AlgPlaybackModal({ title, subtitle, alg, stickering, stickeringM
         <div className="px-5 py-4 border-t border-white/[0.06] shrink-0 overflow-y-auto">
           <p className="font-mono text-sm text-gray-200 break-words">{alg}</p>
           <p className="text-[11px] text-gray-600 mt-1.5">
-            Press play or step through the moves with the controls under the cube — the arrow shows the move being made. Drag the cube to change the view.
+            Press play or step through the turns with the controls under the cube — the arrow shows the turn being made. Drag the cube to change the view.
           </p>
         </div>
       </div>

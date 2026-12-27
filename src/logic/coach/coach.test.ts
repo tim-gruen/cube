@@ -259,7 +259,7 @@ describe("the plan", () => {
           const { blocks } = makePlan(input(rs, { minutes: 15 }));
           if (all[0].proven) continue;
           expect(blocks[0]).toMatchObject({ skill: "lookahead", spec: { type: "lookahead" } });
-          expect(blocks[0].why).toStartWith("No single habit stands out in your solves.");
+          expect(blocks[0].why).toStartWith("No single habit costs you much time.");
           expect(blocks[1].spec).toMatchObject({ mark: "f2l_flow" });
         }
     },
@@ -311,6 +311,25 @@ describe("the plan", () => {
         expect(at(skill, 4000)).toBe(at(skill, 0));
         expect(at(skill, 700)).toBeLessThan(at(skill, 0));
       }
+    },
+    SLOW
+  );
+  test(
+    "PLLs seen late in solves: from pictures, until those are fast enough; then what is left is the change from the OLL",
+    () => {
+      const rs = rows({ seed: 3, plants: { cases: lateOnly("pll") } });
+      const attempt = (over: object) => ({ endedAt: 2000, type: "ll-see", face: "D", targetLength: 5, timeMs: 2000, moveCount: 6, isDNF: false, moves: [], passed: true, ...over }) as unknown as CoachAttempt;
+      const seen = (ms: number, right = 12, n = 12) => Array.from({ length: n }, (_, i) => attempt({ id: `s${i}`, type: "ll-see", slot: "pll", face: "D", recognitionMs: ms, passed: i < right }));
+      const planned = (attempts: PlanInput["attempts"]) => makePlan(input(rs, { attempts })).blocks[0];
+      for (const tries of [[], seen(1500), seen(400, 6), seen(400, 11, 11)]) expect(planned(tries).skill).toBe("recog:pll");
+      const b = planned(seen(400));
+      expect(b).toMatchObject({ skill: "ll-flow:pll", spec: { type: "ll-flow", into: "pll" } });
+      expect(b.why).toContain("From a picture you need 0.4 s");
+      const maxMs = (b.spec as { maxMs: number }).maxMs;
+      const t = { ollTurns: 7, pllTurns: 20, oll: "OLL 27", pll: "T" };
+      const go = (waitMs: number, over = {}) => attempt({ type: "ll-flow-pll", slot: "pll", face: "D", pllFlow: { ...t, waitMs }, endedAt: b.startedAt ?? 1, ...over });
+      const block = { ...b, startedAt: 1 } as StoredBlock;
+      expect(countBlock(block, { attempts: [go(maxMs), go(maxMs + 1), go(100, { type: "ll-flow" })], solves: [], drill: () => [] })).toEqual({ done: 2, passed: 1 });
     },
     SLOW
   );

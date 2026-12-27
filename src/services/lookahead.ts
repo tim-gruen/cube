@@ -25,6 +25,8 @@ export interface LookaheadSettings {
   step: Step;
   /** Tries count for moving on from then on. */
   stepSince: number;
+  /** "Find first": the next pair is shown with the cube (logic/lookahead/shown). */
+  show: boolean;
   /** null: not begun, taken from the solves. */
   pace: number | null;
   streak: number;
@@ -34,7 +36,7 @@ export interface LookaheadSettings {
   /** The face that goes down; null: the one most crosses were on. */
   bottom: Face | null;
 }
-const DEFAULTS: LookaheadSettings = { step: "find", stepSince: 0, pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
+const DEFAULTS: LookaheadSettings = { step: "find", stepSince: 0, show: true, pace: null, streak: 0, sound: true, volume: 0.5, light: true, bottom: null };
 
 export function lookaheadSettings(): LookaheadSettings {
   try {
@@ -46,6 +48,7 @@ export function lookaheadSettings(): LookaheadSettings {
     return {
       step,
       stepSince: typeof raw.stepSince === "number" && Number.isFinite(raw.stepSince) ? raw.stepSince : 0,
+      show: raw.show !== false,
       pace: typeof raw.pace === "number" && Number.isFinite(raw.pace) ? clampPace(raw.pace) : null,
       streak: raw.streak === 1 ? 1 : 0,
       sound: raw.sound !== false,

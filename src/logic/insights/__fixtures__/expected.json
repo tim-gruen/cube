@@ -528,8 +528,8 @@
       "ms": 16824,
       "confidence": "high",
       "unit": "pll",
-      "title": "Your PLL Ab went wrong at move 4 (L' instead of L2)",
-      "evidence": "F R' F L2 F' R F L2 F2 — move 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
+      "title": "Your PLL Ab went wrong at turn 4 (L' instead of L2)",
+      "evidence": "F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
       "phrase": "PLL Ab fell apart",
       "replay": {
        "fromMs": 11662,
@@ -1387,8 +1387,8 @@
       "ms": 18091,
       "confidence": "high",
       "unit": "pll",
-      "title": "Your PLL Ab went wrong at move 4 (L' instead of L2)",
-      "evidence": "F R' F L2 F' R F L2 F2 — move 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
+      "title": "Your PLL Ab went wrong at turn 4 (L' instead of L2)",
+      "evidence": "F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
       "phrase": "PLL Ab fell apart",
       "replay": {
        "fromMs": 11662,
@@ -2271,7 +2271,7 @@
       "unit": "pll",
       "title": "Undo in PLL Aa (B' … B)",
       "evidence": "B', then B back 0.44 s later.",
-      "phrase": "0.7 s lost to an undone move in PLL Aa",
+      "phrase": "0.7 s lost to an undone turn in PLL Aa",
       "replay": {
        "fromMs": 15521,
        "toMs": 16211,
@@ -2293,7 +2293,7 @@
       "confidence": "medium",
       "unit": "f2l-3",
       "title": "Pair BL went in twisted and flipped",
-      "evidence": "At L' (move 32) — out again 0.59 s later at B.",
+      "evidence": "At L' (turn 32) — out again 0.59 s later at B.",
       "phrase": "0.6 s lost to a twisted pair",
       "replay": {
        "fromMs": 6854,
@@ -3152,7 +3152,7 @@
       "unit": "pll",
       "title": "Undo in PLL Aa (B' … B)",
       "evidence": "B', then B back 0.44 s later.",
-      "phrase": "0.7 s lost to an undone move in PLL Aa",
+      "phrase": "0.7 s lost to an undone turn in PLL Aa",
       "replay": {
        "fromMs": 15521,
        "toMs": 16211,
@@ -3174,7 +3174,7 @@
       "confidence": "medium",
       "unit": "f2l-3",
       "title": "Pair BL went in twisted and flipped",
-      "evidence": "At L' (move 32) — out again 0.59 s later at B.",
+      "evidence": "At L' (turn 32) — out again 0.59 s later at B.",
       "phrase": "0.6 s lost to a twisted pair",
       "replay": {
        "fromMs": 6854,
@@ -4040,7 +4040,7 @@
       "unit": "pll",
       "title": "Undo in PLL Ga (D' … D)",
       "evidence": "D', then D back 0.57 s later.",
-      "phrase": "0.8 s lost to an undone move in PLL Ga",
+      "phrase": "0.8 s lost to an undone turn in PLL Ga",
       "replay": {
        "fromMs": 10936,
        "toMs": 11703,
@@ -4876,7 +4876,7 @@
       "unit": "pll",
       "title": "Undo in PLL Ga (D' … D)",
       "evidence": "D', then D back 0.57 s later.",
-      "phrase": "0.8 s lost to an undone move in PLL Ga",
+      "phrase": "0.8 s lost to an undone turn in PLL Ga",
       "replay": {
        "fromMs": 10936,
        "toMs": 11703,
@@ -5882,7 +5882,7 @@
       "confidence": "medium",
       "unit": "cross",
       "title": "Cross 2.81 s",
-      "evidence": "8 moves in 1.90 s of turning, 0.52 s of pauses, 0.38 s of mistakes; your usual is 1.19 s.",
+      "evidence": "8 turns in 1.90 s of turning, 0.52 s of pauses, 0.38 s of mistakes; your usual is 1.19 s.",
       "phrase": "1.6 s extra in the cross",
       "replay": {
        "fromMs": 0,
@@ -5905,7 +5905,7 @@
       "confidence": "medium",
       "unit": "f2l-1",
       "title": "Pair FR went into slot BR",
-      "evidence": "At R (move 17) — out again 0.94 s later at B'.",
+      "evidence": "At R (turn 17) — out again 0.94 s later at B'.",
       "phrase": "0.9 s lost to a misslotted pair",
       "replay": {
        "fromMs": 4005,
@@ -6793,7 +6793,7 @@
       "confidence": "medium",
       "unit": "cross",
       "title": "Cross 2.81 s",
-      "evidence": "8 moves in 1.90 s of turning, 0.52 s of pauses, 0.38 s of mistakes; your usual is 1.36 s.",
+      "evidence": "8 turns in 1.90 s of turning, 0.52 s of pauses, 0.38 s of mistakes; your usual is 1.36 s.",
       "phrase": "1.4 s extra in the cross",
       "replay": {
        "fromMs": 0,
@@ -6816,7 +6816,7 @@
       "confidence": "medium",
       "unit": "f2l-1",
       "title": "Pair FR went into slot BR",
-      "evidence": "At R (move 17) — out again 0.94 s later at B'.",
+      "evidence": "At R (turn 17) — out again 0.94 s later at B'.",
       "phrase": "0.9 s lost to a misslotted pair",
       "replay": {
        "fromMs": 4005,
@@ -7854,7 +7854,7 @@
       "confidence": "medium",
       "unit": "cross",
       "title": "Cross 2.41 s",
-      "evidence": "8 moves in 2.06 s of turning, 0.36 s of pauses; your usual is 1.30 s.",
+      "evidence": "8 turns in 2.06 s of turning, 0.36 s of pauses; your usual is 1.30 s.",
       "phrase": "1.1 s extra in the cross",
       "replay": {
        "fromMs": 0,
@@ -7900,7 +7900,7 @@
       "confidence": "high",
       "unit": "oll",
       "title": "AUF before OLL 13 0.46 s",
-      "evidence": "U' U U — 3 turns for U, 0.76 s from the first turn to the first move of the algorithm. Your usual is 0.00 s (n=5).",
+      "evidence": "U' U U — 3 turns for U, 0.76 s from the first turn to the start of the algorithm. Your usual is 0.00 s (n=5).",
       "phrase": "0.5 s extra on the AUF before OLL 13",
       "replay": {
        "fromMs": 10615,
@@ -8764,7 +8764,7 @@
       "confidence": "medium",
       "unit": "cross",
       "title": "Cross 2.41 s",
-      "evidence": "8 moves in 2.06 s of turning, 0.36 s of pauses; your usual is 1.36 s.",
+      "evidence": "8 turns in 2.06 s of turning, 0.36 s of pauses; your usual is 1.36 s.",
       "phrase": "1.1 s extra in the cross",
       "replay": {
        "fromMs": 0,
@@ -8810,7 +8810,7 @@
       "confidence": "high",
       "unit": "oll",
       "title": "AUF before OLL 13 0.46 s",
-      "evidence": "U' U U — 3 turns for U, 0.76 s from the first turn to the first move of the algorithm. Your usual is 0.00 s (n=14).",
+      "evidence": "U' U U — 3 turns for U, 0.76 s from the first turn to the start of the algorithm. Your usual is 0.00 s (n=14).",
       "phrase": "0.5 s extra on the AUF before OLL 13",
       "replay": {
        "fromMs": 10615,
@@ -9907,7 +9907,7 @@
       "unit": "f2l-2",
       "title": "Undo in pair 2 (F' … F)",
       "evidence": "F', then F back 0.52 s later.",
-      "phrase": "0.8 s lost to an undone move in pair 2",
+      "phrase": "0.8 s lost to an undone turn in pair 2",
       "replay": {
        "fromMs": 3938,
        "toMs": 4758,
@@ -10807,7 +10807,7 @@
       "unit": "f2l-2",
       "title": "Undo in pair 2 (F' … F)",
       "evidence": "F', then F back 0.52 s later.",
-      "phrase": "0.8 s lost to an undone move in pair 2",
+      "phrase": "0.8 s lost to an undone turn in pair 2",
       "replay": {
        "fromMs": 3938,
        "toMs": 4758,
@@ -11942,7 +11942,7 @@
       "confidence": "medium",
       "unit": "f2l-4",
       "title": "Pair FR went in twisted and flipped",
-      "evidence": "At R' (move 34). You finished 1 other pair first; taking it out cost 0.81 s.",
+      "evidence": "At R' (turn 34). You finished 1 other pair first; taking it out cost 0.81 s.",
       "phrase": "0.8 s lost to a twisted pair",
       "replay": {
        "fromMs": 7628,
@@ -12818,7 +12818,7 @@
       "confidence": "medium",
       "unit": "f2l-4",
       "title": "Pair FR went in twisted and flipped",
-      "evidence": "At R' (move 34). You finished 1 other pair first; taking it out cost 0.81 s.",
+      "evidence": "At R' (turn 34). You finished 1 other pair first; taking it out cost 0.81 s.",
       "phrase": "0.8 s lost to a twisted pair",
       "replay": {
        "fromMs": 7628,

@@ -20,6 +20,10 @@
  * who knew the place all along ("turn any side"): it was one when another face
  * comes next.
  *
+ * "Not on top" is said with a turn of the bottom, and four of those the same way
+ * mean giving up (retryGesture), also here. So that answer stands once another
+ * turn follows or no more of them comes in time: `open` until then.
+ *
  * WHICH PIECE. The easiest shortest cross is what the solver will most likely
  * turn. To begin with: a corner this cross moves once or not at all. Later: the
  * one that leads to the easiest first pair, however far it travels. The moves
@@ -28,13 +32,15 @@
  * Pure.
  */
 
-import { type Frame, type Move, type State, applyMoves, checks, reframe, solvedState, toCubies, view } from "@wodzik/cubecore/core";
+import { type Frame, type State, applyMoves, checks, reframe, view } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import type { Followed, TrainerAttempt, TrainerType } from "../../types/trainer";
-import { type CrossState, MOVES, crossKey, faceOf, isCrossDone, readCross, turn } from "../crossCoach/crossModel";
+import { type CrossState, crossKey, faceOf, isCrossDone, readCross, turn } from "../crossCoach/crossModel";
 import { effortOf } from "../crossCoach/effort";
 import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
 import { BOTTOM_COLOURS } from "../trainerCatalog";
+import { type Pieces, SLOTS, cornerTurn, edgeTurn, piecesOf } from "./pieces";
+import { GESTURE_GAP_MS, GESTURE_TURNS } from "./retryGesture";
 import { crossTable } from "./shortScramble";
 
 export const FOLLOW_TYPES: readonly TrainerType[] = ["cross-corner", "cross-edge"];
@@ -43,39 +49,10 @@ export const follows = (type: TrainerType): boolean => FOLLOW_TYPES.includes(typ
 export const NEAR_UP_TO = 3;
 export const SLIP_MS = 250;
 
-const SLOTS: readonly F2LSlot[] = ["FR", "FL", "BL", "BR"];
 /** Places in cubecore's order (Kociemba's); the top four of each in the order a U turn moves them. */
 export const CORNER_PLACES = ["UFR", "UFL", "UBL", "UBR", "FR", "FL", "BL", "BR"] as const;
 export const EDGE_PLACES = ["UR", "UF", "UL", "UB", "DR", "DF", "DL", "DB", "FR", "FL", "BL", "BR"] as const;
 
-// ─── a corner and an edge under turns, as numbers: place × 3 (2) + twist (flip) ───
-
-const CORNER_NEXT = new Uint8Array(24 * 18);
-const EDGE_NEXT = new Uint8Array(24 * 18);
-MOVES.forEach((move: Move, m) => {
-  const c = toCubies(applyMoves(solvedState(), [move]))!;
-  c.cp.forEach((from, to) => {
-    for (let o = 0; o < 3; o++) CORNER_NEXT[(from * 3 + o) * 18 + m] = to * 3 + ((o + c.co[to]) % 3);
-  });
-  c.ep.forEach((from, to) => {
-    for (let o = 0; o < 2; o++) EDGE_NEXT[(from * 2 + o) * 18 + m] = to * 2 + ((o + c.eo[to]) % 2);
-  });
-});
-const cornerTurn = (v: number, m: number) => CORNER_NEXT[v * 18 + m];
-const edgeTurn = (v: number, m: number) => EDGE_NEXT[v * 18 + m];
-
-interface Pieces {
-  corner: number;
-  edge: number;
-}
-/** Where a slot's corner and edge are (`held`: cross down). */
-function piecesOf(held: State, slot: F2LSlot): Pieces | null {
-  const c = toCubies(held);
-  if (!c) return null;
-  const i = SLOTS.indexOf(slot);
-  const [cp, ep] = [c.cp.indexOf(4 + i), c.ep.indexOf(8 + i)];
-  return { corner: cp * 3 + c.co[cp], edge: ep * 2 + c.eo[ep] };
-}
 const onTop = (p: Pieces, edge: boolean) => p.corner < 12 && (!edge || p.edge < 8);
 
 // ─── how easy a pair is ───
@@ -189,8 +166,10 @@ export const targetOf = ({ slot, asked }: Pick<FollowChoice, "slot" | "asked">):
 export interface Following {
   /** Raw turns until the cross was done; null: not yet. */
   crossTurns: number | null;
-  /** The answer, once there is one: turns up to and with it. */
-  answer: { turns: number; place: string; said: string; right: boolean } | null;
+  /** The answer, once there is one: turns up to and with it. `open`: it may still become giving up. */
+  answer: { turns: number; place: string; said: string; right: boolean; open?: true } | null;
+  /** Where the piece was when the cross was done. */
+  place?: string;
 }
 
 /** What the turns so far say. */
@@ -212,7 +191,11 @@ export function readFollowing(moves: readonly Turn[], caseState: State, frame: F
         const places: readonly string[] = (follow.asked === "corner" ? CORNER_PLACES : EDGE_PLACES).slice(0, 4);
         const low = !places.includes(place);
         const said = move[0] === bottom ? "low" : places[(places.indexOf(targetOf(follow)) - quarters + 8) % 4];
-        return { crossTurns, answer: { turns: i + 1, place, said, right: low ? said === "low" : said === place } };
+        let alike = 1;
+        while (said === "low" && alike < GESTURE_TURNS && moves[i + alike]?.move === move && moves[i + alike].timestamp - moves[i + alike - 1].timestamp <= GESTURE_GAP_MS) alike++;
+        if (alike === GESTURE_TURNS) return { crossTurns, answer: null, place };
+        const open = said === "low" && !move.includes("2") && i + alike === moves.length;
+        return { crossTurns, answer: { turns: i + 1, place, said, right: low ? said === "low" : said === place, ...(open ? { open } : {}) }, place };
       }
     } else if (crossTurns !== null) quarters = (quarters + (move.includes("2") ? 2 : move.includes("'") ? 3 : 1)) % 4;
     state = next;
@@ -222,19 +205,20 @@ export function readFollowing(moves: readonly Turn[], caseState: State, frame: F
       place = placeOf(state, frame, follow);
     }
   }
-  return { crossTurns, answer: null };
+  return { crossTurns, answer: null, ...(crossTurns === null ? {} : { place }) };
 }
 
-/** What is stored of it. Given up before the answer: only which piece it was. */
-export function followRecord(moves: readonly Turn[], caseState: State, frame: Frame, follow: FollowChoice): Followed {
-  const { crossTurns, answer } = readFollowing(moves, caseState, frame, follow);
-  if (!answer || crossTurns === null) return { slot: follow.slot, asked: follow.asked, right: false };
+/** What is stored of it. Given up: no answer, and before the cross was done only which piece it was. */
+export function followRecord(moves: readonly Turn[], caseState: State, frame: Frame, follow: FollowChoice, gaveUp = false): Followed {
+  const { crossTurns, answer: said, place } = readFollowing(moves, caseState, frame, follow);
+  const answer = gaveUp ? null : said;
+  if (crossTurns === null || !place || (!answer && !gaveUp)) return { slot: follow.slot, asked: follow.asked, right: false };
   return {
     slot: follow.slot,
     asked: follow.asked,
-    right: answer.right,
-    place: answer.place,
-    said: answer.said,
+    right: !!answer?.right,
+    place,
+    ...(answer ? { said: answer.said } : {}),
     crossTurns,
     crossMoves: collapseIdenticalMoves(oneFaceAtATime(moves.slice(0, crossTurns).map((m) => m.move))).length,
     crossMs: moves[crossTurns - 1].timestamp - moves[0].timestamp,
@@ -263,5 +247,5 @@ export function followText(a: Pick<TrainerAttempt, "follow">, frame: Frame): str
   if (!f?.place) return "";
   const text = pieceText(frame, f.slot, f.asked);
   const was = `${text[0].toUpperCase()}${text.slice(1)} was ${placeText(frame, f.place)}`;
-  return f.right ? `${was}.` : `${was}. You said ${placeText(frame, f.said!)}.`;
+  return f.right || !f.said ? `${was}.` : `${was}. You said ${placeText(frame, f.said)}.`;
 }

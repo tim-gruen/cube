@@ -7,7 +7,10 @@
  * Pure.
  */
 
-import type { Face } from "@wodzik/cubecore/core";
+import { type Face, applyMoves, invert, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { inTwoSteps, statesOf } from "../algDrill/flow";
+import { heldMove } from "../algDrill/hold";
+import { compareAlg } from "../insights/algCompare";
 import { heldSlot } from "../f2lPatterns/held";
 import { heldAt } from "../insights/f2lFlow";
 import type { PairSlot } from "../lookahead/turns";
@@ -103,6 +106,24 @@ function stopsInside(f2l: readonly UnitFacts[], moves: RowRecord["moves"]): numb
   return gaps.map((g) => Math.max(0, ...g.filter((ms) => ms > least)));
 }
 
+/**
+ * One algorithm or two: only where the turns can tell. A case counts as done
+ * with its algorithm by what the turns did, and two others can happen to do
+ * exactly the same: then the turns themselves are looked at.
+ */
+function stepsOf(u: UnitFacts, moves: RowRecord["moves"], down: Face | undefined): Pick<LastLayerRow, "steps"> {
+  if (u.alg?.kind === "twoLook") return { steps: 2 };
+  if (!u.case?.done || u.alg || !down || u.startMove === null || u.endMove === null) return {};
+  const frame = frameForBottom(down);
+  const kind = u.group as "oll" | "pll";
+  const raw = moves.slice(u.startMove, u.endMove + 1).map((m) => ({ move: m.move, at: m.relativeMs }));
+  const names = raw.map((m) => m.move);
+  if (compareAlg(kind, u.case.name, names.map((m) => heldMove(m, frame)))?.full) return { steps: 1 };
+  // the state they began from, as far as they changed it
+  const start = applyMoves(solvedState(), invert(parseAlg(names.join(" "))));
+  return inTwoSteps(kind, u.case.name, statesOf(start, names, frame), raw, frame) ? { steps: 2 } : {};
+}
+
 /** Null: not a CFOP solve. */
 export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
   if (!facts.population.startsWith("CFOP|") || facts.isDNF) return null;
@@ -150,7 +171,7 @@ export function rowOf(facts: SolveFacts, rec: RowRecord): CoachRow | null {
     const u = us[0];
     if (!u) return { case: null, look: 0, exec: 0, ok: false };
     const real = !!u.case && u.case.name !== "skip" && u.case.name !== "other";
-    return { case: real ? u.case!.name : null, look: u.lookMs, exec: u.turnMs + u.pauseMs, ok: real && usable(u) && !isSkip(u) && u.mistakeMs === 0 };
+    return { case: real ? u.case!.name : null, look: u.lookMs, exec: u.turnMs + u.pauseMs, ok: real && usable(u) && !isSkip(u) && u.mistakeMs === 0, ...(real && stepsOf(u, rec.moves, down as Face | undefined)) };
   };
   const wrong = { undo: 0, pair: 0, alg: 0, auf: 0 };
   for (const m of f.mistakes) wrong[m.kind === "undo" ? "undo" : m.kind === "auf" ? "auf" : m.kind === "alg" || m.kind === "broken" ? "alg" : "pair"] += m.ms;

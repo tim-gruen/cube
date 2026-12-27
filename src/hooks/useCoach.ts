@@ -25,7 +25,7 @@ export interface CoachView {
   /** Nothing is known yet: draw nothing rather than an empty state that is wrong. */
   loading: boolean;
   /** Reading: solves done, of how many. Null: all read. */
-  reading: { done: number; total: number; /** All of them, only their F2Ls are still being compared. */ f2l: boolean } | null;
+  reading: { done: number; total: number; /** All of them: what is still being looked at. */ rest: "f2l" | "turning" | null } | null;
   level: Level;
   choice: GoalChoice | null;
   progress: Progress;
@@ -96,5 +96,5 @@ export function useCoach(): CoachView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, whole]);
 
-  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total, f2l: data.ready && data.done >= data.total }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
+  return { loading: !data.ready, reading: whole ? null : { done: data.done, total: data.total, rest: data.ready && data.done >= data.total ? (f2lWhole ? "turning" : "f2l") : null }, level, choice, progress, times: data.times, usable: data.rows.length, unreadable: data.unreadable, plan: whole ? todaysPlan() : null, ...read, ...review };
 }

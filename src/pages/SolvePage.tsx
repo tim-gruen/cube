@@ -417,7 +417,7 @@ function SolvePageInner({
   function applyCustomScramble() {
     const tokens = pasteInput.trim().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) {
-      setPasteError("Enter at least one move.");
+      setPasteError("Enter at least one turn.");
       return;
     }
     const invalid = tokens.filter((t) => !parseMove(t));

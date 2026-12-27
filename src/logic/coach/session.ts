@@ -167,10 +167,11 @@ function tried(b: StoredBlock): string {
     case "f2l-cases":
       return "F2L cases the short way, without help";
     case "ll-flow":
-      return `times the OLL came within ${s1(x.maxMs)} of the last pair`;
+      return x.into ? `times the PLL came within ${s1(x.maxMs)} of the OLL` : `times the OLL came within ${s1(x.maxMs)} of the last pair`;
     case "turns":
       return `times ${x.sequence.join(" ")}, evenly`;
     case "drill":
+      if (x.learn) return `times ${caseName(x.kind, x.name)} from memory`;
       return x.maxMs >= MINUTE ? `times ${caseName(x.kind, x.name)} without a mistake` : `times ${caseName(x.kind, x.name)} under ${s1(x.maxMs)}, without a mistake`;
     case "alike":
       return "times the right algorithm at the first go";

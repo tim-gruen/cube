@@ -29,6 +29,8 @@ const WEAK: Record<string, Plants> = {
   "some-olls": { cases: Object.fromEntries(["OLL 33", "OLL 45", "OLL 27", "OLL 21"].map((n) => [`oll:${n}`, { ms: 1800, see: true }])) },
   "pll-late": { cases: Object.fromEntries(Object.entries(late).filter(([k]) => k.startsWith("pll:")).map(([k, v]) => [k, { ...v, ms: 1400 }])) },
   "oll-late": { cases: Object.fromEntries(Object.entries(late).filter(([k]) => k.startsWith("oll:")).map(([k, v]) => [k, { ...v, ms: 2600 }])) },
+  // nobody knows all of them: every OLL with its edges wrong and three PLLs take two algorithms
+  "two-steps": { twoSteps: { ms: 700, cases: [...["Ga", "Gc", "V"].map((n) => `pll:${n}`), ...casesOf("oll").flatMap((c) => (Number(c.name.slice(4)) >= 5 && Number(c.name.slice(4)) <= 18 ? [`oll:${c.name}`] : []))] } },
   cross: { crossPauseMs: 900 },
   "back-slots": { slots: { BL: 700, BR: 700 } },
   mistakes: { mistakeShare: 0.6, mistakeMs: 2600 },

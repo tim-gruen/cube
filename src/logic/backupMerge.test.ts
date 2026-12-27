@@ -62,7 +62,7 @@ test("the last-layer exercises are in a backup whole, and added once", () => {
 
 test("a lookahead try keeps its step and what it asked for, one from before there were steps stays as it is", () => {
   const base = { type: "lookahead", endedAt: T, scramble: "R U", timeMs: 9000, moves: [] };
-  const steps = [{ ...base, id: "a", step: "find", passed: false, missedFor: "asked", askedAt: [6], hintUsed: true }, { ...base, id: "b", step: "two", passed: true }, { ...base, id: "c", pace: 120, passed: true }];
+  const steps = [{ ...base, id: "a", step: "find", passed: false, missedFor: "asked", askedAt: [6], hintUsed: true }, { ...base, id: "b", step: "find", passed: true, shown: [{ at: 0, slot: "FR", ms: -400 }], hadNext: { had: 2, n: 3 } }, { ...base, id: "c", pace: 120, passed: true }];
   expect(newAttempts<{ id: string }>([], JSON.parse(JSON.stringify(steps)))).toEqual(steps);
   expect(newAttempts([{ id: "a" }], steps).map((a) => a.id)).toEqual(["b", "c"]);
 });

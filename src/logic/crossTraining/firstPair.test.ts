@@ -117,7 +117,7 @@ describe("the mark and the words", () => {
   test("a pause in the cross and a long cross still count, and come with the cross's number", () => {
     expect(misses(make("F' D R2 D' R:700 U R'", { longestPauseMs: 900 }), DEFAULT_PASS_MARK)).toEqual(["pause"]);
     const long = make("F' D R2 D' R:700 U R'", { overhead: 3 });
-    expect(verdict(long, DEFAULT_PASS_MARK).why).toBe("The cross was 3 moves longer than needed.");
+    expect(verdict(long, DEFAULT_PASS_MARK).why).toBe("The cross was 3 turns longer than needed.");
   });
   test("an xcross passes however long its cross was, unless it was looked up", () => {
     const a = make("F' D R2 D' R:700 U R'", { overhead: 5, longestPauseMs: 900 });
@@ -198,7 +198,7 @@ describe("given up", () => {
     const a = gaveUp("F' D");
     expect(misses(a, DEFAULT_PASS_MARK)).toEqual(["gaveUp"]);
     expect(countsAsPass(a, DEFAULT_PASS_MARK)).toBe(false);
-    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Not passed", why: "You gave up after 2 moves.", passed: false });
+    expect(verdict(a, DEFAULT_PASS_MARK)).toEqual({ head: "Not passed", why: "You gave up after 2 turns.", passed: false });
     expect(crossPart(a)).toMatchObject({ type: "cross", isDNF: true });
     expect(crossPart(a).moves.length).toBe(2);
   });
@@ -236,21 +236,21 @@ describe("how long the wait may be", () => {
 
 describe("the coach never argues with the verdict", () => {
   const sol = (moves: number, reasons: string[] = []) => ({ moves, reasons, tokens: Array(moves).fill("R"), alg: `sol${moves}` }) as unknown as CoachedSolution;
-  const c = (over: Partial<CrossComparison>): CrossComparison => ({ closest: 0, divergedAt: 0, solutionFrom: 0, moves: 9, solved: true, right: false, advice: "Start with R instead of L: 4 moves fewer in all.", ...over });
+  const c = (over: Partial<CrossComparison>): CrossComparison => ({ closest: 0, divergedAt: 0, solutionFrom: 0, moves: 9, solved: true, right: false, advice: "Start with R instead of L: 4 turns fewer in all.", ...over });
   const miss = { missed: true, long: true, told: false };
   test("too long, though easy: the shorter way, not 'keep it' nor 'should be easier'", () => {
     const s = coachSays(c({ right: true, advice: "keep it" }), [sol(6), sol(5)], miss);
-    expect(s).toMatchObject({ text: null, caption: "5 moves are enough" });
+    expect(s).toMatchObject({ text: null, caption: "5 turns are enough" });
     expect(s.solution!.moves).toBe(5);
   });
   test("too long only for turns taken back: nothing else to learn", () => {
-    expect(coachSays(c({ divergedAt: null }), [sol(5)], miss)).toEqual({ text: "The way itself was right. Without the 4 extra moves it takes 5.", caption: null, solution: null });
+    expect(coachSays(c({ divergedAt: null }), [sol(5)], miss)).toEqual({ text: "The way itself was right, only with 4 extra turns in it. Say each turn with its direction in your head before you start.", caption: null, solution: null });
   });
   test("too long another way: the coach's sentence and its solution", () => {
-    expect(coachSays(c({}), [sol(5)], miss)).toMatchObject({ text: expect.stringContaining("4 moves fewer"), caption: null });
+    expect(coachSays(c({}), [sol(5)], miss)).toMatchObject({ text: expect.stringContaining("4 turns fewer"), caption: null });
   });
   test("one over where none is allowed, exactly a coached way: the shortest", () => {
-    expect(coachSays(c({ divergedAt: null, moves: 6 }), [sol(6), sol(5)], miss)).toMatchObject({ caption: "5 moves are enough", text: null });
+    expect(coachSays(c({ divergedAt: null, moves: 6 }), [sol(6), sol(5)], miss)).toMatchObject({ caption: "5 turns are enough", text: null });
   });
   test("only a pause: the way was good, or an easier one", () => {
     const pause = { missed: true, long: false, told: true };

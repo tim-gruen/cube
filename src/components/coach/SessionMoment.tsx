@@ -17,7 +17,7 @@
  * of a solve.
  */
 
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Face } from "@wodzik/cubecore/core";
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { isRound, roundTurn } from "../../logic/coach/roundTurn";
@@ -117,11 +117,18 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
     };
   }, []);
 
+  // Escape, and the browser's back button (hooks/usePageHistory): skips a question, else the same as "Later"
+  const onKey = (e: KeyboardEvent) => {
+    e.nativeEvent.stopPropagation();
+    if (e.key !== "Escape") return;
+    if (ask) ask.skip();
+    else leave();
+  };
   const hint = !connected ? "" : ask ? `Turn the side of that colour all the way round. Any other side goes straight to the exercise.` : "Or turn one side of the cube all the way round.";
   return (
     <>
       {looking && m.kind === "lesson" && <GoThrough moments={m.moments} follow={connected} onClose={goOn} />}
-      <div ref={box} role="dialog" aria-modal="true" aria-label="Today's session" tabIndex={-1} onKeyDown={(e) => e.nativeEvent.stopPropagation()} className="app-bg fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none">
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Today's session" tabIndex={-1} data-dialog onKeyDown={onKey} className="app-bg fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none">
         <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-8 sm:gap-10 sm:px-8" aria-live="polite">
           {m.kind === "end" ? (
             <div className="flex max-w-3xl flex-col gap-5">

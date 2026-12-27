@@ -47,6 +47,11 @@
   --insight-fast: #a3e635; /* lime-400 — not a stage colour (OLL is sky, AUF emerald) */
   --insight-slow: #fb923c; /* orange-400 */
   /* The turns of a scramble or algorithm: done, half of a half turn, to take back. */
+/* Versus: players 1 to 4 (sky, orange, emerald, fuchsia) */
+  --player-1: #38bdf8;
+  --player-2: #fb923c;
+  --player-3: #34d399;
+  --player-4: #e879f9;
   --seq-done: #34d399;
   --seq-partial: #fcd34d;
   --seq-undo: #f87171;
@@ -90,6 +95,10 @@
    both themes. */
 [data-theme="light"] {
   color-scheme: light;
+  --player-1: #0369a1;
+  --player-2: #c2410c;
+  --player-3: #047857;
+  --player-4: #a21caf;
   --color-gray-950: #e9ebed;
   --color-gray-900: #f4f5f6;
   --color-gray-800: #d6dade;

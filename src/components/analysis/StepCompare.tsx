@@ -303,7 +303,7 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
 
   const altCount = shown ? shown.moves : null;
   const diff = altCount !== null ? yours.moves - altCount : null;
-  const plural = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
+  const plural = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
   const atEnd = applied >= shownMoves.length && yours.done >= yours.total;
 
   return (
@@ -317,7 +317,7 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
             onClick={() => onMode("optimal")}
             aria-pressed={mode === "optimal"}
             className={segment(mode === "optimal")}
-            title={`The fewest moves for this ${cross ? "cross" : "pair"} from where it started`}
+            title={`The fewest turns for this ${cross ? "cross" : "pair"} from where it started`}
           >
             Optimal
           </button>
@@ -346,7 +346,7 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
           <span
             className="ml-auto text-[13px] font-semibold tabular-nums text-gray-400"
             style={diff !== 0 ? { color: diff > 0 ? "var(--insight-slow)" : "var(--insight-fast)" } : undefined}
-            title={diff === 0 ? `As many moves as the ${altName.toLowerCase()}` : `${plural(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${altName.toLowerCase()}`}
+            title={diff === 0 ? `As many turns as the ${altName.toLowerCase()}` : `${plural(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the ${altName.toLowerCase()}`}
           >
             {diff === 0 ? "same count" : `${diff > 0 ? "+" : "−"}${plural(Math.abs(diff))}`}
           </span>
@@ -406,7 +406,7 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
           <button className={ctrlBtn} onClick={restart} title="Both cubes back to the step's start">
             <RotateCcw size={14} />
           </button>
-          <button className={ctrlBtn} onClick={() => step(-1)} title="One move back, both cubes (←)">
+          <button className={ctrlBtn} onClick={() => step(-1)} title="One turn back, both cubes (←)">
             <SkipBack size={14} />
           </button>
           <button
@@ -418,12 +418,12 @@ export function StepCompare({ job, jobKey, mode, onMode, onClose, stepName, rawS
           >
             {playing ? <Pause size={15} /> : <Play size={15} className="translate-x-px" />}
           </button>
-          <button className={ctrlBtn} onClick={() => step(1)} title="One move forward, both cubes (→)">
+          <button className={ctrlBtn} onClick={() => step(1)} title="One turn forward, both cubes (→)">
             <SkipForward size={14} />
           </button>
         </div>
         <div className="justify-self-end flex items-center gap-0.5 bg-white/[0.04] rounded-lg p-0.5" role="group" aria-label="Pace of yours">
-          <button onClick={() => setPace(true)} aria-pressed={uniform} className={segment(uniform)} title={`Both cubes at ${COMPARE_TPS} moves a second — compare the moves, not the speed`}>
+          <button onClick={() => setPace(true)} aria-pressed={uniform} className={segment(uniform)} title={`Both cubes at ${COMPARE_TPS} turns a second — compare the turns, not the speed`}>
             Even pace
           </button>
           <button onClick={() => setPace(false)} aria-pressed={!uniform} className={segment(!uniform)} title="Yours at your recorded timing, pauses included">

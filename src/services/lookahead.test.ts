@@ -15,7 +15,10 @@ beforeEach(() => {
 test("who has never drilled begins with finding, also after a mere visit", () => {
   expect(lookaheadSettings().step).toBe("find");
   localStorage.setItem("nact_lookahead", JSON.stringify({ pace: null, streak: 0, sound: false, volume: 0.3, light: true, bottom: null }));
-  expect(lookaheadSettings()).toMatchObject({ step: "find", sound: false, volume: 0.3 });
+  expect(lookaheadSettings()).toMatchObject({ step: "find", sound: false, volume: 0.3, show: true });
+  // turned off, it stays off
+  saveLookaheadSettings({ ...lookaheadSettings(), show: false });
+  expect(lookaheadSettings().show).toBe(false);
 });
 test("who has turned to the beat before keeps the beat, the pace and the tries", () => {
   localStorage.setItem("nact_lookahead", JSON.stringify({ pace: 135, streak: 1, sound: true, volume: 0.5, light: true, bottom: "D" }));

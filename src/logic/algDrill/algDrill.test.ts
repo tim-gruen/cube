@@ -4,8 +4,8 @@ import { SKINS } from "@wodzik/cubecore/skin";
 import { buildCaseSetupAlg } from "../moveParser";
 import { followHold, heldMove, holdAfter, skinAsHeld, withoutUndone } from "./hold";
 import { isRealPart, partAround, partText, readTurns, tokensOf, turnNumber, withoutOldGaps } from "./turns";
-import { slowTurn } from "./slowTurn";
-import { MIN_TRIES, weakTurn } from "./weakTurn";
+import { slowTurn, toPractise } from "./slowTurn";
+import { MIN_TRIES, type WeakTurn, weakTurn } from "./weakTurn";
 
 const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
 const WHITE_DOWN = frameFor("U", "F");
@@ -125,6 +125,11 @@ describe("the slow turn", () => {
     const s = slowTurn(played(6, () => ({ 9: 420 })), t);
     expect(s).toMatchObject({ state: "slow", at: 9, tries: 6 });
     if (s.state === "slow") expect(s.gaps[9]).toBe(420);
+    // the turns offered for practice alone: around that one; around a slip instead, when there is one; none while the solves are read
+    expect(toPractise(t, { state: "clear" } as WeakTurn, s)).toEqual({ part: partAround(t, 9), at: 9 });
+    expect(toPractise(t, { state: "slip", at: 3 } as WeakTurn, s)?.at).toBe(3);
+    expect(toPractise(t, { state: "spread" } as WeakTurn, s)).toBeNull();
+    expect(toPractise(t, null, s)).toBeNull();
   });
   test("even; one long gap once; a half turn a little longer: nothing stands out", () => {
     expect(slowTurn(played(6, () => ({})), t).state).toBe("even");

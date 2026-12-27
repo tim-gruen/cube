@@ -66,6 +66,7 @@ export const PRACTICE_IDS = [
   "pair-end",
   "pair-choice",
   // one case or algorithm
+  "case-new",
   "case-slow",
   "case-long",
   "case-late",
@@ -73,6 +74,7 @@ export const PRACTICE_IDS = [
   "misread",
   // the last layer
   "oll-before",
+  "pll-before",
   "oll-see",
   "pll-see",
   "auf-before",
@@ -528,6 +530,21 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "You pass over an easier pair less often.",
     basis: "thumb",
   }),
+  "case-new": (r) => {
+    const it = r.name ? caseText(r.kind, r.name) : "the case";
+    return {
+      kind: "drill",
+      how: [
+        "Look what the case looks like. Then turn its algorithm slowly while you read it, three times without a mistake.",
+        "Now the turns are hidden: do it from memory. After a mistake you see them once more.",
+        "It comes back tomorrow, then after three days and after a week. One new case at a time.",
+      ],
+      cue: `When ${it} comes up, use its one algorithm, even if it is slower at first.`,
+      exercise: r.name && r.kind ? { skill: `learn:${r.kind}:${r.name}` } : { skill: "recog:oll" },
+      check: `In your solves, ${it} takes one algorithm.`,
+      basis: "thumb",
+    };
+  },
   "case-slow": (r) => ({
     kind: "drill",
     how: [
@@ -613,6 +630,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     exercise: { skill: "ll-flow" },
     check: "The wait before your OLL gets shorter, and the last pair no slower.",
     basis: "source",
+  }),
+  "pll-before": () => ({
+    kind: "drill",
+    how: [
+      "Start the OLL and let your hands do it. In its last three turns, look at the top layer in front.",
+      "As it ends, look for headlights on the front, then on the right. Say it: corners solved, adjacent swap or diagonal swap.",
+      "Do not turn the top to look. Go straight into the PLL.",
+    ],
+    cue: "In the last three turns of the OLL, look at the corners in front.",
+    exercise: { skill: "ll-flow:pll" },
+    check: "The wait before your PLL gets shorter, and the OLL no slower.",
+    basis: "thumb",
   }),
   "oll-see": () => ({
     kind: "drill",
@@ -781,12 +810,12 @@ export const NOW = {
   backSlots: "Before a pair goes in, check what is in the back slots.",
   planAgain: "Plan it once more without looking.",
   toTheEnd: "Go through it in your head to the last turn before you start.",
-  goThrough: (move: number, last: number) => (move < last ? `Go through moves ${move} and ${move + 1} in your head first.` : `Go through move ${move} in your head first.`),
+  goThrough: (move: number, last: number) => (move < last ? `Go through turns ${move} and ${move + 1} in your head first.` : `Go through turn ${move} in your head first.`),
   // 10 s, and 5 as the limit for saying it (crossTraining/passMark), are rules of thumb
   lookLonger: (s: number) => `You looked for ${s.toFixed(1)} s. Take 10 s. Do not turn before you can say the last turn.`,
   followCorner: "Follow that corner in your head through one cross turn after the other.",
   followEdge: "Follow that edge in your head through one cross turn after the other.",
-  halfSpeed: "Next time turn at half speed from the first move on, so that you need no stop.",
+  halfSpeed: "Next time turn at half speed from the first turn on, so that you need no stop.",
   halfTime: "When half the time is over, stop looking for a better way and go through the one you have.",
 };
 
@@ -843,6 +872,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "slots:all") return { id: "f2l-speed" };
   if (skill === "f2l-cases") return { id: "case-long", kind: "f2l" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
+  if (skill === "ll-flow:pll") return { id: "pll-before" };
   if (skill === "ll-flow") return { id: "oll-before" };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };
@@ -850,6 +880,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "last-turn") return { id: "auf-last" };
   if (skill.startsWith("turns:")) return { id: "slow-turns", sequence: skill.slice(6).split(" ") };
   const [what, kind, ...rest] = skill.split(":");
+  if (what === "learn") return { id: "case-new", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "drill" || what === "fix") return { id: what === "drill" ? "case-slow" : "alg-wrong", kind: kind as DrillKind, name: rest.join(":") };
   if (what === "alike") {
     const [name, did] = rest.join(":").split("+");

@@ -38,17 +38,20 @@ import { doneTokens, sequenceProgress, sequenceTarget } from "../logic/cubecoreS
 import { buildCaseSetupAlg, finalOrientationAfterAlg, identityOrientation, stripLeadingRotations } from "../logic/moveParser";
 import { followHold, heldMove, holdAfter, holdWithin } from "../logic/algDrill/hold";
 import { type Part, type TurnTrace, isRealPart, partAround, partText, readTurns, tokensOf, turnNumber } from "../logic/algDrill/turns";
-import { slowTurn } from "../logic/algDrill/slowTurn";
+import { slowTurn, toPractise } from "../logic/algDrill/slowTurn";
+import { whoseTurn } from "../logic/algDrill/compare";
 import { weakTurn } from "../logic/algDrill/weakTurn";
-import { type Family, frameForBottom } from "../logic/trainerCatalog";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
+import { BOTTOM_COLOURS, type Family, frameForBottom } from "../logic/trainerCatalog";
 import type { Orientation } from "../types/cube";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { attemptsForSource } from "../logic/statistics";
-import { loadAlgGroup, recordAttempt, setCaseSelected } from "../services/algorithmStore";
+import { loadAlgGroup, recordAttempt, updateCase, setCaseSelected } from "../services/algorithmStore";
 import { getGroupMeta, getSubgroupCases, recordSubgroupAttempt, resolveDisplayConfig, resolveStickeringProps, setSubgroupCaseSelected } from "../services/algGroupRegistry";
 import { readSolveTraces } from "../services/algTurns";
 import { activeCubeId } from "../services/cubeRegistry";
-import { coachProgressChanged, drillBlockOf, drillPace } from "../services/coachPlan";
+import { READ_FIRST, hiddenNext } from "../logic/coach/lessons";
+import { blockSpec, blockTries, coachProgressChanged, drillBlockOf, drillPace } from "../services/coachPlan";
 import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
@@ -76,6 +79,7 @@ import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
 import { TurnDrill } from "../components/turning/TurnDrill";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
+import { CompareChooser, CompareRound } from "../components/algDrill/CompareAlgs";
 import { DrillResults } from "../components/algDrill/DrillResults";
 import type { SessionConfig } from "../types/session";
 import type { AlgGroup, AlgGroupMeta, AlgorithmCase } from "../types/algorithm";
@@ -195,7 +199,11 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   const currentCase = selectedCases[caseIdx] ?? null;
   const overridden = currentCase && variantOverride?.caseName === currentCase.name ? currentCase.algList.find((v) => v.id === variantOverride.variantId) : undefined;
-  const variant = currentCase ? (overridden ?? getDefaultVariant(currentCase)) : undefined;
+  /** Two algorithms of this case in turn; `clean`: how many without a mistake so far. */
+  const [versus, setVersus] = useState<{ mine: string; other: string; clean: number; wrong: boolean } | null>(null);
+  const inVersus = versus && whoseTurn(versus.clean);
+  const pair = versus && currentCase ? [versus.mine, versus.other].map((id) => currentCase.algList.find((v) => v.id === id)) : [];
+  const variant = currentCase ? ((inVersus ? pair[inVersus === "mine" ? 0 : 1] : versus ? pair[0] : undefined) ?? overridden ?? getDefaultVariant(currentCase)) : undefined;
   const displayConfig = resolveDisplayConfig(groupMeta, activeSubgroup?.displayConfig, currentCase?.displayConfigOverride);
   const choosing = library || !currentCase || !variant;
   const choosingRef = useRef(choosing);
@@ -207,6 +215,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const leaveCase = () => {
     setPart(null);
     setPartWanted(false);
+    setVersus(null);
     setCaseIdx(0);
     moveBuffer.clear();
   };
@@ -325,7 +334,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (choosingRef.current) return;
       // an attempt has just ended and the next is not set up: kept for that one
       if (moveBuffer.capture(move, timestamp)) return;
-      feed(move, timestamp);
+      if (feed(move, timestamp)) moveBuffer.ended();
     },
   });
   /**
@@ -349,8 +358,22 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (setup) view.setSetupAlgorithm(setup, "");
     }
   };
+  /** Asked for with the cube, the bottom face four times: only the turns named, and back to the whole. */
+  const asked = useRef({ gesture: createRetryGesture(), hold }).current;
+  const changePart = () => {
+    changeHold(asked.hold);
+    if (part) {
+      moveBuffer.clear();
+      setPart(null);
+    } else if (offer) startPart(offer.part, offer.at);
+    else again();
+  };
   /** One turn of the cube into the attempt. True: it was the last one. */
   const feed = (move: string, at: number): boolean => {
+    if (asked.gesture.push(move, at)) {
+      changePart();
+      return true;
+    }
     turns.current.push({ move, at });
     const moves = turns.current.map((m) => m.move);
     const next = followHold({ notation: alg, orientation, moves, current: holdRef.current, proved: proved.current, likely: likely.current });
@@ -370,6 +393,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   useEffect(() => {
     turns.current = [];
+    asked.hold = holdRef.current;
+    asked.gesture.arm(holdWithin(holdRef.current, orientation).face.D);
     if (choosing || !alg) return reset();
     arm();
     // Turns made while the attempt before was ending belong to this one. Those
@@ -382,6 +407,21 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     moveBuffer.clear();
     setRound((r) => r + 1);
   };
+
+  // ─── learning a case ───
+
+  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
+  const blockDone = useBlockDone(coachBlock);
+  const spec = coachBlock ? blockSpec(coachBlock) : null;
+  const learn = spec?.type === "drill" && !blockDone ? spec.learn : undefined;
+  /** Looked at the turns in this round, although they were hidden. */
+  const [peeked, setPeeked] = useState<number | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hidden = useMemo(() => !!learn && hiddenNext(learn, blockTries(coachBlock!)), [learn, coachBlock, round, cases]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const readSoFar = useMemo(() => (learn ? blockTries(coachBlock!).filter((t) => !t.wrong).length : 0), [learn, coachBlock, round, cases]);
+  const fromMemory = hidden && peeked !== round;
+  const masked = learn ? fromMemory : maskMoves;
 
   // ─── the end of an attempt ───
 
@@ -427,7 +467,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         cube: activeCubeId(),
       });
     } else {
-      const attempt = { time: ms / 1000, hadErrors: wrong, source: "training" as const, cube: activeCubeId(), ...(trace && { turns: trace }) };
+      const attempt = { time: ms / 1000, hadErrors: wrong, source: "training" as const, cube: activeCubeId(), ...(trace && { turns: trace }), ...(fromMemory && { memory: true as const }), ...(versus && inVersus && { versus: inVersus === "mine" ? versus.other : versus.mine, at: Date.now() }) };
       if (activeSubgroupId) recordSubgroupAttempt(group, activeSubgroupId, currentCase.name, variant.id, attempt);
       else recordAttempt(group, currentCase.name, variant.id, attempt);
       reload();
@@ -439,7 +479,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
       if (part) {
         const clean = part.clean + (wrong ? 0 : 1);
         setPart(clean >= PART_TIMES ? null : { ...part, clean });
-      } else setCaseIdx((i) => (i + 1) % Math.max(selectedCases.length, 1));
+      } else if (versus) setVersus({ ...versus, clean: versus.clean + (wrong || !inVersus ? 0 : 1), wrong: wrong && !!inVersus });
+      else setCaseIdx((i) => (i + 1) % Math.max(selectedCases.length, 1));
       setRound((r) => r + 1);
     }, NEXT_AFTER_MS);
     return () => clearTimeout(timer);
@@ -481,6 +522,25 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     const s = slowTurn(here, fullTokens);
     return s.state === "few" ? slowTurn([...(solveTraces ?? []), ...here], fullTokens) : s;
   }, [times, solveTraces, fullTokens]);
+  /** `solveTraces` null: the solves are still being read, and would say more. */
+  const weakShown = solveTraces || weak.state !== "few" ? weak : null;
+  const offer = versus ? null : toPractise(fullTokens, weakShown, slow);
+  const compare = (other: string) => {
+    const own = currentCase && getDefaultVariant(currentCase);
+    if (!own) return;
+    moveBuffer.clear();
+    setLast(null);
+    setVersus({ mine: own.id, other, clean: 0, wrong: false });
+    setRound((r) => r + 1);
+  };
+  /** The user's own choice from now on, also in their solves' statistics: the default of the case. */
+  const useAlgorithm = (id: string) => {
+    if (!currentCase) return;
+    updateCase(group, { ...currentCase, algList: currentCase.algList.map((v) => ({ ...v, isDefault: v.id === id })) });
+    setVersus(null);
+    setVariantOverride(null);
+    reload();
+  };
   const startPart = (p: Part, at: number) => {
     moveBuffer.clear();
     proved.current = false;
@@ -495,10 +555,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partWanted, solveTraces, weak]);
 
-  const coachBlock = focusCase ? drillBlockOf(group, focusCase) : null;
-  const blockDone = useBlockDone(coachBlock);
   // the coach's drill: one slowly, one fast, and so on
-  const pace = coachBlock && !part ? drillPace(coachBlock) : null;
+  const pace = coachBlock && !part && !learn ? drillPace(coachBlock) : null;
   useEffect(() => {
     if (pace) say(pace === "slow" ? "Now slowly." : "Now fast.", undefined, true);
   }, [pace]);
@@ -528,6 +586,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   const active = state.phase === "active";
   const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
+  const bottomName = BOTTOM_COLOURS.find(([f]) => f === holdWithin(hold, orientation).face.D)![1].toLowerCase();
   const partName = part && `turns ${turnNumber(fullTokens, part.from)} to ${turnNumber(fullTokens, part.to)}`;
   // its time stays until the next first turn; with one case only when it is this one's
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
@@ -573,7 +632,10 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
-          <button className={`${QUIET} -mx-3`} onClick={() => setShowPlayback(true)}>
+          <button className={`${QUIET} -mx-3`} onClick={() => {
+              setShowPlayback(true);
+              setPeeked(round);
+            }}>
             <Play size={16} /> Show me how
           </button>
           {focusCase && !coachBlock && ticked > 0 && (
@@ -597,9 +659,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             tracking={selectTracking(state)}
             arrowTarget={() => cubeRef.current?.arrowTarget()}
             onTooFarOff={again}
-            showMaskToggle
-            maskMoves={maskMoves}
-            onToggleMask={toggleMaskMoves}
+            showMaskToggle={!learn || hidden}
+            maskMoves={masked}
+            onToggleMask={learn ? () => setPeeked(hidden && peeked !== round ? round : null) : toggleMaskMoves}
             completeText=""
           />
         </div>
@@ -617,13 +679,13 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               <NoCube lost={null} virtual error={cube.error} onConnect={() => void cube.connect()} />
             ) : active || state.phase === "done" ? (
               <SolveClock startTime={state.startTime} endTime={state.endTime} running={active} />
-            ) : shownLast ? (
+            ) : versus ? null : shownLast ? (
               <StillClock ms={shownLast.ms} />
-            ) : (
-              !pace && <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
+            ) : learn || pace ? null : (
+              <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
-            {cube.connected && pace && !active && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
-            {cube.connected && !active && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
+            {cube.connected && pace && !active && !versus && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
+            {cube.connected && !active && !versus && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
               <p className="mt-3 text-[18px] text-gray-300" data-testid="last">
                 {selectedCases.length > 1 ? `${shownLast.name}${shownLast.wrong ? ", with a wrong turn" : ""}` : "With a wrong turn"}
               </p>
@@ -634,7 +696,20 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               </button>
             )}
           </div>
-          {part ? (
+          {learn && !active && cube.connected && (
+            <p className="text-[22px] max-w-[40ch] text-pretty text-gray-200" data-testid="lesson">
+              {fromMemory
+                ? "Now from memory. Stuck? The eye shows the turns, then this try does not count as passed."
+                : hidden || readSoFar >= READ_FIRST || learn === "again"
+                  ? "Read it once more. After one without a mistake it is hidden again."
+                  : `Read it and turn it slowly. ${readSoFar} of ${READ_FIRST} without a mistake, then the turns are hidden.`}
+            </p>
+          )}
+          {versus && pair[0] && pair[1] ? (
+            <div className={active ? "invisible" : ""}>
+              <CompareRound mine={pair[0]} other={pair[1]} clean={versus.clean} wrong={versus.wrong} onUse={() => useAlgorithm(versus.other)} onEnd={() => setVersus(null)} />
+            </div>
+          ) : part ? (
             <div className={`flex flex-col items-start gap-3 ${active ? "invisible" : ""}`} data-testid="part">
               <p className="text-[22px] max-w-[40ch] text-pretty text-gray-200">
                 {part.clean === 0 ? `${PART_TIMES} times without a wrong turn, then the whole algorithm.` : `${part.clean} of ${PART_TIMES} without a wrong turn. Then the whole algorithm.`}
@@ -648,12 +723,26 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               >
                 The whole algorithm now
               </button>
+              {cube.connected && <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>}
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
-              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} />}
+              <DrillResults key={variant.id} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} withCube={cube.connected ? bottomName : undefined} />
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
+              {(group === "oll" || group === "pll") && !coachBlock && currentCase.algList.length > 1 && (
+                <CompareChooser
+                  key={`${currentCase.name}|${variant.id}`}
+                  variants={currentCase.algList}
+                  mine={getDefaultVariant(currentCase) ?? variant}
+                  onCompare={compare}
+                  onPractise={(id) => {
+                    leaveCase();
+                    setFocusCase(currentCase.name);
+                    setVariantOverride({ caseName: currentCase.name, variantId: id });
+                  }}
+                />
+              )}
             </div>
           )}
         </div>

@@ -18,14 +18,22 @@ const LOOK_MS = 1000;
 
 const running = new Set<object>();
 let lastTurn = -Infinity;
+let lastBegun = -Infinity;
+/** A clock that runs on this long without a turn was forgotten. */
+const FORGOTTEN_MS = 60_000;
 
 /** `who` (a session) has its clock running, or not any more. */
 export function setAttemptRunning(who: object, on: boolean): void {
-  if (on) running.add(who);
-  else running.delete(who);
+  if (on) {
+    if (!running.has(who)) lastBegun = performance.now();
+    running.add(who);
+  } else running.delete(who);
 }
 
 export const attemptRunning = (): boolean => running.size > 0;
+
+/** Someone is at it: leaving the page now would cost the attempt. */
+export const attemptGoingOn = (now: number): boolean => running.size > 0 && now - Math.max(lastTurn, lastBegun) < FORGOTTEN_MS;
 
 /** The cube was turned (performance.now()). */
 export function noteTurn(at: number): void {

@@ -3,6 +3,7 @@ import { applyMoves, formatMove, frameFor, invertMove, reframe, solvedState, sta
 import { randomState, seededRandom } from "@wodzik/cubecore/solve";
 import { crossKey, readCross } from "../crossCoach/crossModel";
 import { LENGTHS } from "./mixed";
+import { SLOTS, piecesOf } from "./pieces";
 import { SHORT_LENGTH, crossTable, joined, shortScramble } from "./shortScramble";
 
 setDefaultTimeout(180_000); // many scrambles, and other work may share the machine
@@ -56,7 +57,42 @@ describe("short scramble", () => {
     const like = randomState({ random });
     const r = shortScramble(randomState({ random }), frame, 0, { like, random });
     expect(cross(r.state, frame)).toEqual(cross(like, frame));
+    expect(r.moves!.length).toBeLessThanOrEqual(11);
     expect(shortScramble(like, frame, 0, { like }).moves).toEqual([]);
+  });
+  test("with a piece that was followed, or a pair: that is where it was too, after as few turns", () => {
+    const random = seededRandom(8);
+    const { distance } = crossTable();
+    let [short, tries, other] = [0, 0, 0];
+    for (const bottom of ["U", "D", "R"] as const)
+      for (const pieces of ["corner", "both"] as const)
+        for (const slot of SLOTS)
+          for (let length = 1; length <= 7; length += 2) {
+            const frame = frameFor(bottom);
+            const like = shortScramble(randomState({ random }), frame, length, { random }).state;
+            const from = randomState({ random });
+            const r = shortScramble(from, frame, length, { like, keep: { slot, pieces }, random });
+            tries++;
+            expect(cross(r.state, frame)).toEqual(cross(like, frame));
+            const [is, was] = [r.state, like].map((s) => piecesOf(reframe(s, frame), slot)!);
+            expect(is.corner).toBe(was.corner);
+            if (pieces === "both") expect(is.edge).toBe(was.edge);
+            if (!r.moves) continue;
+            short++;
+            if (!statesEqual(r.state, like)) other++;
+            expect(r.moves.length).toBeLessThanOrEqual(13);
+            expect(statesEqual(applyMoves(from, r.moves), r.state)).toBe(true);
+            let back = r.state;
+            [...r.moves].reverse().forEach((m, k) => {
+              back = applyMoves(back, [invertMove(m)]);
+              expect(k + 1 + distance[crossKey(cross(back, frame))]).toBeGreaterThan(length);
+            });
+          }
+    expect(short / tries).toBeGreaterThan(0.85);
+    expect(other).toBeGreaterThan(0);
+    // The cross alone at the same place is not enough.
+    const like = randomState({ random });
+    expect(shortScramble(like, frameFor("U"), 0, { like, keep: { slot: "FR", pieces: "both" } }).moves).toEqual([]);
   });
   test("a solved cube needs a full scramble, to a random cube with such a cross", () => {
     const r = shortScramble(solvedState(), frameFor("U"), 5, { random: seededRandom(1) });
