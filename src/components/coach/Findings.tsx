@@ -37,6 +37,14 @@ function One({ f }: { f: Finding }) {
   );
 }
 
+export const FindingList = ({ findings }: { findings: readonly Finding[] }) => (
+  <ul className="flex flex-col gap-7 pt-1">
+    {findings.map((f) => (
+      <One key={f.id} f={f} />
+    ))}
+  </ul>
+);
+
 export function Findings({ findings, plan, whys }: { findings: readonly Finding[]; plan: StoredPlan | null; whys: ReadonlyMap<string, string> }) {
   // what the plan already works on is not said twice on one page. Seeing the OLL and
   // seeing the PLL are one thing to it: the solves after either ask for both.
@@ -47,11 +55,7 @@ export function Findings({ findings, plan, whys }: { findings: readonly Finding[
   if (!others.length) return null;
   return (
     <More label="What else costs you time">
-      <ul className="flex flex-col gap-7 pt-1">
-        {others.map((f) => (
-          <One key={f.id} f={f} />
-        ))}
-      </ul>
+      <FindingList findings={others} />
     </More>
   );
 }

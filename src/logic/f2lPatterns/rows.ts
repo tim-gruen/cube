@@ -28,7 +28,7 @@ import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read"
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `6.${STAGES_VERSION}`;
+export const ROW_VERSION = `7.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */

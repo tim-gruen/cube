@@ -126,8 +126,34 @@ const inSlot = (slots: readonly F2LSlot[]) => {
   return (p: readonly number[]) => slots.some((s) => p[0] === at[s][0] && p[2] === at[s][1]);
 };
 
+/** The cross; with a followed piece ("FR corner", "FR": corner and edge) that one in colour as well. */
+function crossMask(follow: string): MaskRule {
+  if (!follow) return CFOP_MASKS.cross;
+  const [slot, only] = follow.split(" ");
+  const its = inSlot([slot as F2LSlot]);
+  return (f, c) => (c.pos[1] <= 0 && c.kind !== "center" && its(c.pos) ? (only === "corner" && c.kind === "edge" ? "ignored" : "regular") : CFOP_MASKS.cross(f, c));
+}
+
 export const TRAINERS: readonly TrainerDef[] = [
-  { id: "cross", family: "cross", label: "Cross", goal: "Solve the cross!", levels: { min: 1, max: 8, default: 5 }, stage: () => CFOP_TRAINERS.cross(), mask: () => CFOP_MASKS.cross },
+  { id: "cross", family: "cross", label: "Cross", goal: "Solve the cross!", levels: { min: 1, max: 8, default: 5 }, stage: () => CFOP_TRAINERS.cross(), mask: crossMask },
+  {
+    id: "cross-corner",
+    family: "cross",
+    label: "Cross + one corner",
+    goal: "Solve the cross and say where the corner is!",
+    levels: { min: 1, max: 8, default: 3 },
+    stage: () => CFOP_TRAINERS.cross(),
+    mask: crossMask,
+  },
+  {
+    id: "cross-edge",
+    family: "cross",
+    label: "Cross + corner and edge",
+    goal: "Solve the cross and say where both pieces are!",
+    levels: { min: 1, max: 8, default: 3 },
+    stage: () => CFOP_TRAINERS.cross(),
+    mask: crossMask,
+  },
   {
     id: "cross-pair",
     family: "cross",

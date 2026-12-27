@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import "../testSetup";
 import { attemptRecords, recordDb, solveRecords } from "./db";
 import { backupContents, buildBackup, clearSolveHistory, clearTrainerHistory, importBackup, mergeBackupFile } from "./dbBackup";
+import { checkups } from "./checkup";
 import { goalChoice, setGoal } from "./coachPlan";
 import { getSessions, getSolves, saveSession, saveSolve } from "./solveStore";
 import { getTrainerAttempts, saveTrainerAttempt } from "./trainerStore";
@@ -54,6 +55,20 @@ describe("backup", () => {
     expect(getSolves()).toEqual([solve("a"), solve("b", { endedAt: T + 1 })]);
     expect(getTrainerAttempts()).toEqual([attempt("x")]);
     expect(getSessions()).toHaveLength(1);
+  });
+
+  it("repetitions of the fingertrick drill go along, whole and merged", async () => {
+    const rep = { ...attempt("t"), type: "turns", slot: "faster", caseName: "R U2 R'", passed: true } as TrainerAttempt;
+    saveTrainerAttempt(rep);
+    const text = JSON.stringify(await buildBackup());
+    localStorage.clear();
+    await importBackup(text);
+    expect(getTrainerAttempts()).toEqual([rep]);
+    await clearTrainerHistory();
+    saveTrainerAttempt(attempt("x"));
+    await mergeBackupFile(text);
+    await mergeBackupFile(text);
+    expect(getTrainerAttempts().filter((a) => a.id === "t")).toEqual([rep]);
   });
 
   it("the coach's goal and plans go along; an import is seen at once; merging keeps the ones here", async () => {
@@ -172,5 +187,17 @@ describe("backup", () => {
     expect(getTrainerAttempts()).toEqual([]);
     expect(recordDb.mode).toBe("local");
     expect(solveRecords.size + attemptRecords.size).toBe(0);
+  });
+
+  it("check-ups are in a backup, and an import adds those that are not here", async () => {
+    const made = (id: string, at: number) => ({ id, at, level: 12, solves: 50, skills: {}, facts: {}, limit: null, how: null, trials: [], cases: [] });
+    localStorage.setItem("nact_checkup", JSON.stringify({ v: 1, done: [made("here", 2)], run: null }));
+    const text = JSON.stringify(await buildBackup());
+    expect(text).toContain('"here"');
+    localStorage.setItem("nact_checkup", JSON.stringify({ v: 1, done: [made("later", 3)], run: null }));
+    await mergeBackupFile(text);
+    expect(checkups().map((c) => c.id)).toEqual(["here", "later"]);
+    await mergeBackupFile(text);
+    expect(checkups().length).toBe(2);
   });
 });

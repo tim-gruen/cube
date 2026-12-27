@@ -6,6 +6,7 @@
  * PURE FUNCTIONS — no React hooks.
  */
 
+import { keep } from "./keep";
 import type { AlgGroup } from "../types/algorithm";
 
 export interface AttackCaseTime {
@@ -43,5 +44,5 @@ export function getAttackSessions(group: AlgGroup): AttackSession[] {
 export function saveAttackSession(session: AttackSession): void {
   const sessions = getAttackSessions(session.group);
   sessions.push(session);
-  localStorage.setItem(key(session.group), JSON.stringify(sessions));
+  keep(key(session.group), JSON.stringify(sessions));
 }

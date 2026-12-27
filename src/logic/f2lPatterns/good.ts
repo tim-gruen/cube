@@ -59,6 +59,26 @@ export function withAuf(auf: string, alg: string): string {
   return tokens.join(" ");
 }
 
+/**
+ * Pieces of an algorithm put behind each other, as it is then turned: "F F" is
+ * F2, "R' R" nothing, also for turns of the top with a y between them. Else
+ * more turns are shown than are counted.
+ */
+export function joinWritten(parts: readonly string[]): string {
+  const out: string[] = [];
+  for (const t of parts.join(" ").split(/\s+/).filter(Boolean)) {
+    let i = out.length - 1;
+    while (t[0] === "U" && out[i]?.[0] === "y") i--;
+    if (out[i]?.[0] !== t[0]) {
+      out.push(t);
+      continue;
+    }
+    const n = (quarters(out[i]) + quarters(t)) % 4;
+    out.splice(i, 1, ...(n ? [t[0] + ["", "", "2", "'"][n]] : []));
+  }
+  return out.join(" ");
+}
+
 interface Way {
   written: string;
   moves: Move[];
@@ -109,7 +129,7 @@ function find(v: State, slot: F2LSlot, depth: number): { caseId: string | null; 
           const rest = find(s, slot, depth - 1);
           if (!rest) continue;
           const moves = simplify([...(pre ? [moveOf(pre)] : []), moveOf(out), moveOf(u), moveOf(back), ...rest.moves]);
-          if (!best || moves.length < best.moves.length) best = { moves, written: [pre, out, u, back, rest.written].filter(Boolean).join(" ") };
+          if (!best || moves.length < best.moves.length) best = { moves, written: joinWritten([pre, out, u, back, rest.written]) };
         }
     }
   }

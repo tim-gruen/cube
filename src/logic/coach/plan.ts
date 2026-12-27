@@ -65,6 +65,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, CASE_WINDOW_SOLVES, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, currentRows, dayOf, targetParts, waitBefore } from "./goal";
 import type { CoachAttempt } from "./progress";
+import type { Limit } from "../checkup/types";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
@@ -76,6 +77,7 @@ import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
+import { TRIES as TURN_TRIES } from "../turning/judge";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
 
 const ALL: Slot[] = ["FR", "FL", "BR", "BL"];
@@ -117,6 +119,8 @@ export interface PlanInput {
   attempts?: readonly CoachAttempt[];
   /** The step the lookahead drill is at; absent: to the beat. */
   step?: Step;
+  /** What the last check-up named (services/checkup), while it holds. */
+  limit?: Limit;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -147,6 +151,17 @@ const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
 /** Seeing the OLL or the PLL. */
 const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill.startsWith("ll-flow");
+/** A check-up named it: a second, separate reason. It settles close calls and no more. A rule of thumb. */
+const TESTED = 1.25;
+/** Whether practising this works on what the check-up named. */
+function isLimit({ skill, part }: Pick<Subject, "skill" | "part">, limit: Limit): boolean {
+  const plan = part === "cross" || skill === "first-pair";
+  const pairs = part === "f2l_wait" && !plan;
+  const last = part === "auf" || part.endsWith("_recog");
+  if (limit === "eyes") return plan || pairs || last;
+  if (limit === "hands") return part.endsWith("_exec") || (part === "f2l_turn" && skill !== "slots:moves");
+  return limit === "plan" ? plan : limit === "pairs" ? pairs : limit === "last" && last;
+}
 
 /** Tries of the picture exercise that say whether the PLLs are known by sight. */
 const KNOWN_TRIES = 12;
@@ -164,7 +179,7 @@ function seesPllIn(attempts: readonly CoachAttempt[] = [], level: Level): number
 }
 
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "attempts">): Subject[] {
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "attempts">): Subject[] {
   const { gap, findings, rows, level } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
@@ -243,8 +258,15 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
+  const ft = findings.find((f) => f.id.startsWith("fingers:") && f.skill);
+  if (ft) add({ skill: ft.skill!, part: ft.part ?? "f2l_turn", stage: "fingers", reachMs: lift(0, ft), why: ft.title }, ft);
+  // the tier goes by what the solves show; what a check-up named only sorts within it
   const tier = (s: Subject) => (s.proven && s.reachMs >= PROVEN_MS ? 2 : s.stage === "f2l" && !s.proven ? 1 : 0);
-  return out.filter((s) => s.reachMs >= 30).sort((a, b) => tier(b) - tier(a) || b.reachMs - a.reachMs);
+  return out
+    .filter((s) => s.reachMs >= 30)
+    .map((s) => ({ tier: tier(s), s: isLimit(s, input.limit ?? null) ? { ...s, reachMs: s.reachMs * TESTED } : s }))
+    .sort((a, b) => b.tier - a.tier || b.s.reachMs - a.s.reachMs)
+    .map((x) => x.s);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
 const caseWhy = (c: CaseItem) => `${caseName(c.kind, c.name)} takes you ${s1(c.meanMs)}. No other ${c.kind.toUpperCase()} costs you more, for how often it comes up.`;
@@ -304,6 +326,20 @@ function cleanNeed(rows: readonly CoachRow[], count: number): number {
 
 const SLOTS_IN_WORDS: Record<string, string> = { "BR+BL": "both back slots", FR: "the front right slot", FL: "the front left slot", BR: "the back right slot", BL: "the back left slot" };
 
+/**
+ * The first pair one step at a time: when the shortest crosses with a whole
+ * pair went badly, a corner and its edge come first, and one corner before
+ * that; passed, it goes back up (logic/crossTraining/climb does the same in the
+ * trainer itself). Null: the whole pair.
+ */
+function easierFirst(history: readonly StoredPlan[]): "first-corner" | "first-edge" | null {
+  const last = lastMark((b) => ["first-pair", "first-edge", "first-corner"].includes(b.skill), history);
+  if (last?.spec.type === "cross-pair") return last.move === "back" && last.spec.level <= 2 ? "first-edge" : null;
+  if (last?.spec.type === "cross-edge") return last.move === "on" ? null : last.move === "back" && last.spec.level <= 3 ? "first-corner" : "first-edge";
+  if (last?.spec.type === "cross-corner") return last.move === "on" ? "first-edge" : "first-corner";
+  return null;
+}
+
 type Draft = Omit<StoredBlock, "id" | "skill" | "part" | "why" | "startedAt" | "done" | "passed">;
 
 /** Tries that set the mark of an algorithm. */
@@ -336,7 +372,12 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
   /** By the exercise's own tries where there are enough, but never easier than what the shown average asks for. */
   const underShown = (here: readonly number[], goal: number, solves: number) => (here.length >= FEWEST ? Math.min(own(here, goal), solves) : solves);
   const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed && !a.isDNF).sort((a, b) => b.endedAt - a.endedAt);
-  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
+  if (skill === "first-pair") {
+    const before = easierFirst(history);
+    if (before) return draftBlock(before, input, long, how);
+  }
+  const followed = skill === "first-corner" ? "cross-corner" : skill === "first-edge" ? "cross-edge" : null;
+  const last = lastMark((b) => followed ? b.spec.type === followed : b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
   /** So many tries in so many minutes: short, long. */
@@ -353,7 +394,17 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const stops = rows.flatMap((r) => (r.cross.ok ? [gapOfWait(r.cross.pause)] : []));
     const { max, level: moves } = ladder(last, prev, Math.min(800, own(stops, 400)), 400, { first: 5, min: 3, max: 7 });
     const x = n([15, 8], [20, 11]);
-    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most 8 moves, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves: 8 } };
+    // like the cross trainer's own mark: a fixed number judges nothing where the shortest way is much shorter
+    const maxMoves = moves + 1;
+    return { title: `${x.target} crosses`, goal: `No stop over ${s1(max)} and at most one move more than the shortest way, ${inOf(x)}`, ...x, spec: { type: "cross", level: moves, bottom, maxPauseMs: max, maxMoves } };
+  }
+  if (skill === "first-corner" || skill === "first-edge") {
+    const type = followed!;
+    // passed on two days: longer crosses; not half of it: shorter ones
+    const prev = last?.spec.type === type ? last.spec.level : null;
+    const level = Math.min(6, Math.max(3, (prev ?? 3) + (last?.move === "on" ? 1 : last?.move === "back" ? -1 : 0)));
+    const x = n([10, 7], [15, 10]);
+    return { title: `${x.target} crosses with one ${skill === "first-corner" ? "corner" : "corner and its edge"}`, goal: `You know where ${skill === "first-corner" ? "the corner" : "it"} is after the cross, ${inOf(x)}`, ...x, spec: { type, level, bottom } };
   }
   if (skill === "first-pair") {
     const prev = last?.spec.type === "cross-pair" ? { max: last.spec.maxWaitMs, level: last.spec.level } : null;
@@ -478,6 +529,13 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     const x = n([15, 5], [25, 8]);
     return { title: `${x.target} PLLs with the last turn`, goal: `The last turn without a stop before it, ${inOf(x)}`, ...x, spec: { type: "last-turn" } };
   }
+  if (skill.startsWith("turns:")) {
+    // ten slow, fifteen faster, five in an algorithm: the drill has its own order, longer days do not stretch it
+    const name = skill.slice(6);
+    const target = TURN_TRIES;
+    const need = Math.ceil(target * NEED - 1e-9);
+    return { title: `${target} times ${name}`, goal: `Evenly, first slowly and then faster, ${inOf({ need, target })}`, target, need, minutes: 5, spec: { type: "turns", sequence: name.split(" ") } };
+  }
   // clean: solving is the drill
   const tries = n([8, 7], [12, 10]);
   const x = { ...tries, need: cleanNeed(rows, tries.target) };
@@ -488,7 +546,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
 /** The mark that asks a timed solve for what a skill is about; null: there is none. */
 export function markFor(skill: SkillId): Exclude<SolveMark, "any" | "time" | "clean"> | null {
   if (skill === "cross") return "cross_flow";
-  if (skill === "first-pair") return "first_pair";
+  if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return "first_pair";
   if (skill === "lookahead" || skill === "two-pairs") return "f2l_flow";
   return isSeeing(skill) ? "last_layer" : null;
 }

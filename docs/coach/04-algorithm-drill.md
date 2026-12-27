@@ -20,7 +20,8 @@ What `pages/TrainingPage` does and what others can open. The why of each part is
 | `openAlgPart(group, caseName, subgroup?)` | first the weak turns, 10 without a slip, then the whole; without a known weak turn the whole | `partTries(attempts, since, group, caseName)` |
 | `openLastTurn(block?)` | any PLL and the U turn after it | `lastTurnTries(attempts, since)` |
 | `openAlikes(kind, cases?, block?)` | cases that look alike, mixed; without `cases` the set the user's solves speak for | `alikeTries(attempts, since, kind, names?)` |
+| `openTurns(sequence?, block?)` | a few turns for the fingers alone (`components/turning/TurnDrill`, `09-turning.md`) | attempts of type `turns` with that `caseName` |
 | `openSee(kind, block?)` | all cases from two sides, those seen late or confused more often | attempts of type `ll-see` |
 | `openFlow(block?)` | the last pair, then the OLL, without a stop | attempts of type `ll-flow` |
 
-Coach's blocks that open these: `recog:oll`, `recog:pll` (20 cases), `ll-flow` (12, later 18), `fix:pll:T` (part, then whole), `last-turn`, `alike:pll:Ja+Jb`. `block` is the id of such a block: its line is shown on the page. The counters give `{ done, passed }`; the repeat of a case that went wrong is not counted. Every try is saved once and calls `coachProgressChanged()`.
+Coach's blocks that open these: `recog:oll`, `recog:pll` (20 cases), `ll-flow` (12, later 18), `fix:pll:T` (part, then whole), `last-turn`, `alike:pll:Ja+Jb`, `turns:R U2 R'`. `block` is the id of such a block: its line is shown on the page. The counters give `{ done, passed }`; the repeat of a case that went wrong is not counted. Every try is saved once and calls `coachProgressChanged()`.

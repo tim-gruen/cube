@@ -1,6 +1,21 @@
 import { describe, it, expect } from "bun:test";
-import { ao5, ao50, ao100, attemptsForSource, computeVariantStatsForSource, trimOf, wcaAverage } from "./statistics";
+import { ao5, ao50, ao100, averagesOf, attemptsForSource, computeVariantStatsForSource, trimOf, wcaAverage } from "./statistics";
 import type { AlgorithmAttempt } from "../types/algorithm";
+
+describe("averagesOf", () => {
+  it("is the average after each time, over the last n only", () => {
+    const times = Array.from({ length: 130 }, (_, i) => 10_000 + ((i * 7919) % 5000));
+    times[60] = Infinity;
+    for (const n of [5, 12, 100]) expect(averagesOf(times, n)).toEqual(times.map((_, i) => wcaAverage(times.slice(0, i + 1), n) ?? undefined));
+  });
+
+  it("does not take longer and longer with a long history", () => {
+    const times = Array.from({ length: 20_000 }, (_, i) => i);
+    const t0 = performance.now();
+    averagesOf(times, 5);
+    expect(performance.now() - t0).toBeLessThan(500); // a copy of all the times before, for each, took seconds
+  });
+});
 
 describe("attemptsForSource / computeVariantStatsForSource", () => {
   it("keeps Training and Attack attempts of the same variant separate", () => {

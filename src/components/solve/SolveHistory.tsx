@@ -104,6 +104,8 @@ const HistoryBody = memo(function HistoryBody({ solves, sessions, moveCountOnly,
     return solves.map((record, i) => ({ record, nr: i + 1, v: value(record, i + 1) })).sort((a, b) => (a.v - b.v) * (asc ? 1 : -1));
   }, [solves, by, asc]);
   const counted = useMemo(() => solves.filter((s) => !s.excluded && !s.isDNF).map((s) => (moveCountOnly ? s.moveCount : s.timeMs)), [solves, moveCountOnly]);
+  // The averages under the chart are those at the top of the page: a DNF counts.
+  const withDnf = useMemo(() => solves.filter((s) => !s.excluded).map((s) => (moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)), [solves, moveCountOnly]);
   const pages = size === "all" ? 1 : Math.max(1, Math.ceil(sorted.length / size));
   const at = Math.min(page, pages);
   const rows = size === "all" ? sorted : sorted.slice((at - 1) * size, at * size);
@@ -121,7 +123,7 @@ const HistoryBody = memo(function HistoryBody({ solves, sessions, moveCountOnly,
 
   return (
     <div className="flex flex-col gap-6 pt-4">
-      {counted.length > 1 && (moveCountOnly ? <StatsChart values={counted} formatValue={turnCount} height={260} /> : <StatsChart values={counted} height={260} />)}
+      {counted.length > 1 && (moveCountOnly ? <StatsChart values={counted} withDnf={withDnf} formatValue={turnCount} height={260} /> : <StatsChart values={counted} withDnf={withDnf} height={260} />)}
       <div className="overflow-x-auto pb-2">
         <table className="w-full border-collapse">
           <thead>

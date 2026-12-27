@@ -16,9 +16,11 @@ export interface DrillRequest {
    * "see", any case from two sides; "flow", the last pair into the OLL, or the OLL into the PLL. All but
    * the first are about a whole `group` ("pll", "oll"), `caseName` stays "".
    */
-  exercise?: "part" | "last-turn" | "alike" | "see" | "flow";
+  exercise?: "part" | "last-turn" | "alike" | "see" | "flow" | "turns";
   /** "alike": these cases, else the ones the user needs most. */
   cases?: string[];
+  /** "turns": the fingertrick drill with these turns, else with what is slowest. `group` and `caseName` stay "". */
+  sequence?: string[];
   /** Id of the coach's block it is opened for: its line is shown (BlockLine). */
   block?: string;
 }
@@ -45,3 +47,5 @@ export const openSee = (kind: "oll" | "pll", block?: string): void => openDrill(
 export const openFlow = (block?: string, into: "oll" | "pll" = "oll"): void => openDrill({ group: into, caseName: "", exercise: "flow", block });
 /** One algorithm, beginning with the turns it usually goes wrong at. */
 export const openAlgPart = (group: string, caseName: string, subgroup?: string): void => openDrill({ group, subgroup, caseName, exercise: "part" });
+/** A few turns again and again (components/turning/TurnDrill); without `sequence` the user's slowest. */
+export const openTurns = (sequence?: string[], block?: string): void => openDrill({ group: "", caseName: "", exercise: "turns", sequence, block });

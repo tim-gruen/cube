@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
 import { type CornerShape, type EdgeShape, type FlowTry, type PllFlowTry, cornersOf, flowParts, flowPasses, seamOf, sideDoneFrom } from "../../logic/algDrill/flow";
+import { judgedTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { viewOf } from "../../logic/recognition/cues";
 import { openDrill } from "../../services/drillNav";
@@ -13,7 +14,7 @@ import { QUIET } from "../crossTraining/ui";
 import { CueCube } from "./CueCube";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const EDGES: Record<EdgeShape, string> = { none: "none", line: "a line", corner: "a corner", all: "all" };
+const EDGES: Record<EdgeShape, string> = { none: "a dot, no edge", line: "a line", corner: "an L", all: "a cross" };
 const CORNERS: Record<CornerShape, string> = { right: "right", neighbours: "two neighbours to change", diagonal: "diagonal" };
 const PART = { f2l: "Last pair", oll: "OLL", pll: "PLL" } as const;
 /** The stickers to look at: the edges on top; the corners in front and on the right. */
@@ -45,11 +46,11 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
     <div className="flex flex-col gap-6" data-testid="result" data-passed={passed}>
       <div>
         <p className="text-[40px] font-semibold leading-tight max-w-[20ch] text-balance">
-          {name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : passed ? `Straight into the ${PART[kind]}` : `${seconds(waitMs!)} before the ${PART[kind]}`}
+          {name === null ? (kind === "oll" ? "The pair did the OLL as well" : "The OLL did the PLL as well") : `${judgedTime(waitMs!, mark)} before the ${PART[kind]}`}
         </p>
         {title && (
           <p className="mt-2 text-[18px] text-gray-300 tabular-nums">
-            {title}. Up to {seconds(mark)} counts.
+            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {title}. Up to {seconds(mark)} counts.
           </p>
         )}
       </div>
@@ -71,7 +72,7 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
       )}
       <div className="flex max-w-xl flex-col gap-2">
         <SolveLine
-          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: seconds(waitMs!) }) }))}
+          parts={parts.map((p) => ({ from: p.from, to: p.to, ...(p.stage && { colour: shadesOf(p.stage)[0] }), ...(p.theStop && { label: judgedTime(waitMs!, mark) }) }))}
           description={`${seconds(parts.at(-1)!.to)} in all${waitMs === null ? "" : `, ${seconds(waitMs)} between the ${stages[0] === "f2l" ? "pair" : "OLL"} and the ${PART[kind]}`}`}
         />
         <ul className="flex flex-wrap gap-x-5 text-[15px] text-gray-400">

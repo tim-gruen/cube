@@ -49,6 +49,7 @@ import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { useRotationCounting } from "../hooks/useRotationCounting";
 import { useSmartCube } from "../hooks/useSmartCube";
 import { isDone } from "../logic/coach/progress";
+import { createRetryGesture } from "../logic/crossTraining/retryGesture";
 import { passesThrough } from "../logic/crossTraining/doneWatch";
 import { rotationSpans } from "../logic/insights/rotations";
 import { frameQuaternion } from "../logic/frameView";
@@ -157,10 +158,14 @@ function Lookahead() {
   // ─── the cube ───
 
   const lastMoveAt = useRef(0);
+  /** After four missed the hands are still on the cube: the sign for help takes what is easier. */
+  const [gesture] = useState(createRetryGesture);
+  const easierRef = useRef(() => {});
   const cube = useSmartCube({
     onMove: (move, t) => {
       lastMoveAt.current = performance.now();
       submitCubeMove(move, t);
+      if (gesture.push(move, t)) easierRef.current();
     },
   });
   const sessionRef = useRef(cube.session);
@@ -409,6 +414,13 @@ function Lookahead() {
     void nextTry(bottom);
   };
 
+  const takeEasier = () => (easier(step) ? choose(easier(step)!) : goOn());
+  easierRef.current = takeEasier;
+  useEffect(() => {
+    if (halted) gesture.arm(bottom);
+    return () => gesture.disarm();
+  }, [halted, bottom, gesture]);
+
   const judged = useRef<Try | null>(null);
   useEffect(() => {
     if (state.phase !== "done" || !current || judged.current === current || state.startTime === null) return;
@@ -582,7 +594,7 @@ function Lookahead() {
               <p className="text-[28px] font-semibold leading-tight text-white">Four missed in a row. Stop here for a moment.</p>
               <p className="max-w-prose text-[22px] leading-snug text-gray-200">{haltText(step, bottomName)}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button className={PRIMARY} onClick={() => (easier(step) ? choose(easier(step)!) : goOn())}>
+                <button className={PRIMARY} onClick={takeEasier}>
                   {easier(step) ? `Go to "${STEP_NAME[easier(step)!]}"` : "Go on"}
                 </button>
                 {easier(step) && (
@@ -591,13 +603,14 @@ function Lookahead() {
                   </button>
                 )}
               </div>
+              <p className="text-[15px] text-gray-400">With the cube: turn the {bottomName} face four times the same way.</p>
             </div>
           ) : (
           <div className="flex min-h-28 flex-col gap-4 sm:min-h-32">
             <p className="text-[22px] leading-snug text-gray-200">
               {colour(frame.face.U)} on top, {colour(frame.face.F).toLowerCase()} in front
             </p>
-            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={() => void nextTry(bottom)} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
+            <MoveSequenceDisplay moves={scramble} progress={progress} tracking={tracking} displayFrame={frame} onTooFarOff={() => void nextTry(bottom)} shorterAnew={scramble.length} loading={!current} loadingText="Next scramble" completeText="" className="-ml-3 sm:-ml-4 [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!" />
           </div>
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}

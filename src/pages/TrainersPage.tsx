@@ -17,8 +17,10 @@
  * 2. Scrambled = planning. The first turn starts the execution, and it ends
  *    the moment the practised step is done — not when the whole cube is.
  * 3. The verdict, against the pass mark (logic/crossTraining). The next
- *    scramble is already up: scrambling it is what moves on. Four turns of the
- *    bottom face bring the same case back.
+ *    scramble is already up: scrambling it is what moves on. After a miss in
+ *    plan mode that is the same case once more, with the one thing to do
+ *    differently; four turns of the bottom face ask for another one instead.
+ *    After a pass they bring the same case back.
  *
  * One hold at a time (logic/crossTraining/grip): the scramble's letters, the
  * drawn cube and the words all come from `hold`.
@@ -29,6 +31,14 @@
  * "Cross + first pair" and "Cross + two pairs" are one attempt up to the last
  * pair; where the cross ended and each pair began is read from its turns
  * afterwards (logic/crossTraining/firstPair).
+ *
+ * "Cross + one corner" and "Cross + corner and edge" end with a question: where is
+ * the piece now (logic/crossTraining/follow)? From the first turn on the drawn
+ * cube is grey, and the answer, given with the cube, brings the picture back.
+ * These, the first pair and two pairs are steps to climb (crossTraining/climb).
+ *
+ * The big cube can show another position for a moment (`peek`): where the piece
+ * was, or the place in a better way to look at. The next turn ends that.
  *
  * Four turns of the bottom face mean "this case, but help me": while planning
  * the first move and then a solution, while turning giving up, afterwards the
@@ -82,12 +92,15 @@ import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
 import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
-import { type Habit, habits, telling } from "../logic/crossTraining/habits";
+import { type Habit, costlyKind, habits, telling } from "../logic/crossTraining/habits";
+import { arrive, climbTo } from "../logic/crossTraining/climb";
+import { type FollowChoice, NEAR_UP_TO, chooseFollow, followRecord, follows, readFollowing } from "../logic/crossTraining/follow";
+import type { SituationId } from "../logic/crossTraining/situations";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
 import { canMix } from "../logic/crossTraining/mixed";
-import { passes } from "../logic/crossTraining/passMark";
+import { passes, rushed } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
-import { inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
+import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
 import { shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
@@ -114,22 +127,24 @@ import { CubeVisualisation, type CubeVisualisationRef } from "../components/Cube
 import { MoveSequenceDisplay } from "../components/MoveSequenceDisplay";
 import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
+import type { SeenIdea } from "../logic/crossTraining/seen";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
 import { BlockLine, useBlockDone } from "../components/crossTraining/BlockLine";
 import { BlockSteps } from "../components/practice/HowTo";
 import { Way } from "../components/crossTraining/CoachedWay";
+import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
 import { PlanClock, SolveClock } from "../components/crossTraining/Clocks";
 import { TrainerOptions } from "../components/crossTraining/TrainerOptions";
 import { TrainerProgress } from "../components/crossTraining/TrainerProgress";
-import { QUIET, SECONDARY, SELECT, choice } from "../components/crossTraining/ui";
+import { QUIET, SECONDARY, SELECT } from "../components/crossTraining/ui";
 import type { MoveRecord, SessionConfig } from "../types/session";
 import type { TrainerAttempt, TrainerType } from "../types/trainer";
 
 const STORAGE_KEY = "nact_trainers";
 /** Settings that can change while a coach block runs. */
-const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "knowsGesture"]);
+const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "knowsGesture", "repeat", "climbs"]);
 /** The last request opened: App keeps handing it over whenever this page is opened again. */
 let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
@@ -139,6 +154,8 @@ const OPTIMAL_SOLUTIONS_SHOWN = 8;
 const ANALYSIS_MS = 8000;
 /** A turn the cube has to send again may come this long after the state report that already holds it. */
 const LOST_TURN_MS = 1500;
+/** From this cross length on the waits are brought down: length comes first, time second. */
+const LONG_ENOUGH = 6;
 
 const TRAINER_CONFIG: SessionConfig = {
   mode: "solve",
@@ -173,6 +190,7 @@ function recentWaits(pair: 0 | 1): number[] {
   }
 }
 
+const ended = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
 const slotLabel = (slots: readonly string[]) => slots.join("+");
 
 /** "Insert the FR pair", "…the FR+FL pairs". */
@@ -207,6 +225,16 @@ interface Attempt {
   scramble: Move[];
   virtual: boolean;
   caseName?: string;
+  /** The piece to follow, and which one is asked for: not said before the cross is done. */
+  follow?: FollowChoice;
+}
+
+/** Another position on the big cube, until the next turn. */
+interface Peek {
+  state: State;
+  frame: Frame;
+  mask: ReturnType<typeof buildMask>;
+  caption: string;
 }
 
 /** A case asked for: an attempt's again, or one from a solve. */
@@ -218,6 +246,8 @@ interface WantedCase {
   whole?: boolean;
   /** Its solution has been looked at already. */
   hinted?: boolean;
+  /** It comes by itself after a miss: nobody is looking for it yet. */
+  auto?: boolean;
 }
 
 interface Summary {
@@ -227,6 +257,12 @@ interface Summary {
   note: string | null;
   /** After every tenth try: what stands out in the last ones. */
   habits: Habit[];
+  /** The kind of cross this was, when that kind keeps costing moves and did so here. */
+  costly: SituationId | null;
+  /** One of several planned too briefly. */
+  short: boolean;
+  /** The same case is up next. */
+  repeats: boolean;
 }
 
 export default function TrainersPage({ request }: { request?: TrainerRequest | null }) {
@@ -279,10 +315,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const bottom = settings.bottom[def.family];
 
   const [current, setCurrent] = useState<Attempt | null>(null);
-  // Dev only: the case on the screen (encoded) — lets tests check which case a link opened.
+  // Dev only: the case on the screen (encoded) and the turns to it — lets tests check which case a link opened, and scramble it.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    (window as unknown as { __nactTrainerCase?: string | null }).__nactTrainerCase = current ? (encodeState(current.caseState) ?? null) : null;
+    const w = window as unknown as { __nactTrainerCase?: string | null; __nactTrainerScramble?: string | null };
+    w.__nactTrainerCase = current ? (encodeState(current.caseState) ?? null) : null;
+    w.__nactTrainerScramble = current ? formatAlg(current.scramble) : null;
   }, [current]);
   const currentRef = useRef(current);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -333,25 +371,38 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const flatCubeRef = useRef<CubeVisualisationRef>(null);
   const holdRef = useRef(hold);
   const shownState = useRef<State>(solvedState());
+  const peekRef = useRef<Peek | null>(null);
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const draw = (s: State, frame: Frame) => {
+    cubeRef.current?.setState(s);
+    flatCubeRef.current?.setState(viewOf(s, frame));
+  };
+  /** null: back to the cube as it is. */
+  const showPeek = useCallback((p: Peek | null) => {
+    if (!p && !peekRef.current) return;
+    peekRef.current = p;
+    setPeek(p);
+    draw(p?.state ?? shownState.current, p?.frame ?? holdRef.current);
+  }, []);
   // The 3D cube takes the cube's own moves and is turned as a whole; the flat one can't be turned, so it gets the cube as held.
   const view = useMemo(
     () => ({
       setState: (s: State) => {
         shownState.current = s;
-        cubeRef.current?.setState(s);
-        flatCubeRef.current?.setState(viewOf(s, holdRef.current));
+        if (!peekRef.current) draw(s, holdRef.current);
       },
       addMove: (move: string) => {
         shownState.current = applyMoves(shownState.current, move);
+        if (peekRef.current) return showPeek(null);
         cubeRef.current?.addMove(move);
         flatCubeRef.current?.addMove(heldAlg(parseAlg(move), holdRef.current));
       },
     }),
-    []
+    [showPeek]
   );
   useEffect(() => {
     holdRef.current = hold;
-    flatCubeRef.current?.setState(viewOf(shownState.current, hold));
+    if (!peekRef.current) flatCubeRef.current?.setState(viewOf(shownState.current, hold));
   }, [hold]);
 
   // ─── moves ───
@@ -361,7 +412,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const lastTurnAt = useRef(-Infinity);
   const gesture = useMemo(createRetryGesture, []);
   const lastAttempt = useRef<TrainerAttempt | null>(null);
-  const retryRef = useRef<(a: TrainerAttempt) => void>(() => {});
+  /** The gesture after an attempt: the same case again, or another one when that is coming anyway. */
+  const againRef = useRef<() => void>(() => {});
+  const repeating = useRef(false);
   const revealRef = useRef<() => void>(() => {});
   /** The gesture during a case, by the time of its last turn: handled below, once the turns are in the log. */
   const [stuck, setStuck] = useState<number | null>(null);
@@ -374,7 +427,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const again = gesture.push(move, timestamp);
       if (coveredRef.current) {
         // Only the face of the retry gesture leaves the case covered.
-        if (again && lastAttempt.current) retryRef.current(lastAttempt.current);
+        if (again && lastAttempt.current) againRef.current();
         else if (move[0] !== currentRef.current?.frame.face.D) revealRef.current();
         return;
       }
@@ -383,7 +436,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       if (!(currentRef.current?.virtual && (phaseRef.current === "done" || phaseRef.current === "idle"))) view.addMove(move);
       if (!again) return;
       if (phaseRef.current === "ready" || phaseRef.current === "active") setStuck(timestamp);
-      else if (lastAttempt.current) retryRef.current(lastAttempt.current);
+      else if (lastAttempt.current) againRef.current();
     },
     [submitCubeMove, view, gesture]
   );
@@ -433,6 +486,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** Show the case and make it ready to solve, without a scramble. */
   const present = useCallback(
     (a: Attempt) => {
+      showPeek(null);
       if (a.virtual) view.setState(a.caseState);
       const now = performance.now();
       shownAtRef.current = now;
@@ -441,7 +495,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       setTargetRef.current("");
       confirmRef.current();
     },
-    [view]
+    [view, showPeek]
   );
   const cover = (on: boolean) => {
     coveredRef.current = on;
@@ -481,7 +535,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         const from = s.virtual ? solvedState() : (sessionRef.current?.state ?? solvedState());
         let next: Attempt;
         try {
-          next = await makeCase(s, from, wanted);
+          next = await makeCase(s, from, wanted, currentRef.current?.follow?.slot);
         } catch (err) {
           console.error("Trainer: no case", err);
           if (stale()) return;
@@ -517,7 +571,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         shownAtRef.current = performance.now();
         planFrom.current = null;
         // A case someone asked for is wanted now.
-        const hide = !wanted && next.virtual && connectedRef.current && (afterAttempt || trainModeOf(next.def, settingsRef.current) === "plan");
+        const hide = (!wanted || !!wanted.auto) && next.virtual && connectedRef.current && (afterAttempt || trainModeOf(next.def, settingsRef.current) === "plan");
         cover(hide);
         if (hide) setTargetRef.current("");
         // Already there (the same case asked for twice): nothing to scramble.
@@ -573,6 +627,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       gesture.disarm();
       lastAttempt.current = null;
     }
+    if (pending || startedKey.current !== choiceKey) repeating.current = false;
     if (pending) {
       pendingCase.current = null;
       startedKey.current = choiceKeyOf(settingsRef.current);
@@ -648,12 +703,19 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const caseState = a.caseState ? decodeState(a.caseState) : null;
       if (!caseState) return;
       setSummary(null);
-      setInfo("The same case again");
+      repeating.current = false;
+      if (said.current?.id !== a.id) said.current = null;
+      setInfo(SAME);
       void startNextAttempt({ caseState, attempt: a, retry: true });
     },
     [startNextAttempt]
   );
-  retryRef.current = retryAttempt;
+  /** What to do differently, of the last try: said once more when it is tried again. */
+  const said = useRef<{ id: string; text: string } | null>(null);
+  // It belongs to the verdict beside it.
+  useEffect(() => {
+    if (!summary) showPeek(null);
+  }, [summary, showPeek]);
 
   // A dialog took the cube and turned it (useSmartCube captureMoves). A waiting scramble is made again above (resyncs),
   // but an attempt under way no longer matches the cube: the same case again. A case on the screen isn't on the cube.
@@ -679,10 +741,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   };
 
   const newCase = () => {
+    repeating.current = false;
     setSummary(null);
     setInfo(null);
     void startNextAttempt();
   };
+
+  againRef.current = () => (repeating.current ? newCase() : retryAttempt(lastAttempt.current!));
 
   // ─── done? ───
 
@@ -713,7 +778,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const first = moves[0].timestamp;
     const s = settingsRef.current;
     const written = moves.map((m) => m.move);
-    const moveCount = (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
+    const follow = a.follow && (gaveUp ? { ...a.follow, right: false } : followRecord(moves, a.caseState, a.frame, a.follow));
+    const moveCount = follow?.crossMoves ?? (a.def.stm ? collapseToStm(written) : collapseIdenticalMoves(oneFaceAtATime(written))).length;
     const times = timing(moves, a.virtual ? shownAtRef.current : (planFrom.current ?? plannedSince(first)));
     const limit = mode === "plan" ? planLimit(a.def, s) : 0;
     // Read now: turns made while the solver works must not leak into this attempt's replay.
@@ -736,6 +802,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         if (secondPair) secondPair.maxWaitMs = secondWait(s);
       }
     }
+    if (follow?.crossTurns) {
+      times.longestPauseMs = longestPause(moves.slice(0, follow.crossTurns))?.ms ?? 0;
+      times.execMs = follow.crossMs!;
+    }
     const base: TrainerAttempt = {
       id: crypto.randomUUID(),
       endedAt: Date.now(),
@@ -753,6 +823,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       overhead: optimalLength && !gaveUp ? measured - optimalLength : 0,
       ...(firstPair ? { firstPair } : {}),
       ...(secondPair ? { secondPair } : {}),
+      ...(follow ? { follow } : {}),
       hintUsed: hintUsedRef.current || undefined,
       caseState: encodeState(a.caseState) ?? undefined,
       frameId: a.frame.id,
@@ -779,21 +850,36 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const list = [...attemptsRef.current, base];
     attemptsRef.current = list;
     setAttempts(list);
-    setInfo(null);
-    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: lookBack(base, list, s), note: adapt(a.def, s, list) });
+    settledAt.current = performance.now();
+    said.current = null;
+    const { found, costly } = lookBack(base, list, s);
+    const note = adapt(a.def, s, list);
+    // Once. And not when it goes on with another step: that was said just now.
+    const again = s.repeat && base.passed === false && !a.retry && !note && a.def.id === s.type;
+    repeating.current = again;
+    setInfo(again ? SAME : null);
+    setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again });
+    if (base.follow?.crossTurns) {
+      const at = applyMoves(a.caseState, base.moves.slice(0, base.follow.crossTurns).map((m) => m.move).join(" "));
+      showPeek({ state: at, frame: a.frame, mask: buildMask(a.def.mask(followMask(a), a.slots), a.frame), caption: "When the cross was done" });
+    }
     // The next case first: nothing below may keep it from coming.
-    void startNextAttempt(undefined, true);
+    void startNextAttempt(again ? { caseState: a.caseState, attempt: base, retry: true, auto: true } : undefined, true);
     void analyse(a, base);
   };
 
-  /** What stands out, after every tenth try that says something. */
-  const lookBack = (a: TrainerAttempt, list: TrainerAttempt[], s: TrainerSettings): Habit[] => {
+  /** What stands out, said after every tenth try that says something; and whether this one lost its moves in the same way. */
+  const lookBack = (a: TrainerAttempt, list: TrainerAttempt[], s: TrainerSettings): { found: Habit[]; costly: SituationId | null } => {
     try {
       const same = telling(list.filter((x) => x.type === a.type && !!x.virtual === !!a.virtual && x.slot === a.slot));
-      return same.at(-1) === a && same.length % LOOK_EVERY === 0 ? habits(same, s.passMark) : [];
+      const tenth = same.at(-1) === a && same.length % LOOK_EVERY === 0;
+      const lost = a.trainMode === "plan" && !a.isDNF && !a.follow && a.overhead > 0;
+      if (!tenth && !lost) return { found: [], costly: null };
+      const all = habits(same, s.passMark);
+      return { found: tenth ? all : [], costly: lost ? costlyKind(all, a) : null };
     } catch (err) {
       console.error("Trainer: habits", err);
-      return [];
+      return { found: [], costly: null };
     }
   };
 
@@ -804,12 +890,23 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const now = difficultyOf(d, s) === "auto" ? autoState(d, s) : null;
     const mode = trainModeOf(d, s);
     if (now) {
-      const change = stepChange(stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark));
+      const results = stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark);
+      const change = stepChange(results);
       const step = now.steps[now.index + change];
+      const next = s.climbs && mode === "plan" ? climbTo(d.id, now.steps, now.index, change) : null;
+      const to = next && trainerById(next);
+      if (to) {
+        const there = autoState(to, s)!.at;
+        setSettings({ type: to.id, lastByFamily: { ...s.lastByFamily, [to.family]: to.id }, autoSteps: { ...s.autoSteps, [d.id]: { ...now.at, since: Date.now() }, [to.id]: arrive(there, Date.now()) } });
+        // This is no choice of the user's: the verdict stays, and the next case comes from settle.
+        startedKey.current = choiceKeyOf(settingsRef.current);
+        return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${to.label.toLowerCase()}.`;
+      }
       if (change && step) {
         setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
-        said.push(`${change > 0 ? "Next step" : "One step back"}: ${stepText(step, mode === "plan")}.`);
+        return changeText(now.at, step, results);
       }
+      if (now.at.length !== null && now.at.length < LONG_ENOUGH) return null;
     }
     const mine = d.pairs ? list.filter((a) => a.type === d.id) : [];
     if (d.pairs && s.pairWaitMs === null && s.autoWait) {
@@ -859,6 +956,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             optimalSolutions: attempt.optimalSolutions ?? [],
             note: was.note,
             habits: was.habits,
+            costly: was.costly,
+            short: was.short,
+            repeats: was.repeats,
           }
         : was
     );
@@ -867,6 +967,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   useEffect(() => {
     const a = currentRef.current;
     if (!a || state.phase !== "active" || !state.moveLog.length || finished.current === a) return;
+    if (a.follow) {
+      const { answer } = readFollowing(state.moveLog, a.caseState, a.frame, a.follow);
+      if (answer) finish(a, state.moveLog.slice(0, answer.turns));
+      return;
+    }
     if (checked.current.attempt !== a) checked.current = { attempt: a, turns: 0 };
     const log = state.moveLog;
     const stage = a.def.stage(a.variant, a.slots);
@@ -916,7 +1021,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       helpShown.current = whole ? 2 : 1;
       if (!whole) return setHint(way);
       setRevealed({ ...way, attempt: {
-        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.pairs ? "cross" : current.def.id,
+        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.pairs || current.follow ? "cross" : current.def.id,
         face: current.frame.face.D as TrainerAttempt["face"], slot: current.variant || undefined, slots: current.slots,
         targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
         optimalLength: byAlgorithm(current.def.id) ? 0 : way.tokens.length,
@@ -1027,10 +1132,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const pairs = shownDef.pairs ?? 0;
   const active = state.phase === "active";
   const ready = state.phase === "ready" && !covered;
-  const blind = active && planning && settings.hideStickers;
+  const follow = current?.follow;
+  const both = shownDef.id === "cross-edge";
+  const asking = useMemo(() => !!current?.follow && active && readFollowing(state.moveLog, current.caseState, current.frame, current.follow).crossTurns !== null, [current, active, state.moveLog]);
+  useEffect(() => {
+    if (asking && settingsRef.current.sounds) playTrainerSound("ready");
+  }, [asking]);
+  // What was to be followed must not be read off the picture.
+  const blind = active && (!!follow || (planning && settings.hideStickers));
   const mask = useMemo(
-    () => buildMask(blind ? (_f, c) => (c.kind === "center" ? "regular" : "ignored") : shownDef.mask(current?.variant ?? variant, current?.slots ?? settings.slots), solveFrame),
-    [blind, shownDef, current, variant, settings.slots, solveFrame]
+    () => buildMask(blind ? (_f, c) => (c.kind === "center" ? "regular" : "ignored") : shownDef.mask(follow ? (ready ? followMask(current!) : "") : (current?.variant ?? variant), current?.slots ?? settings.slots), solveFrame),
+    [blind, shownDef, current, follow, ready, variant, settings.slots, solveFrame]
   );
   const roux = shownDef.family === "roux";
   const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
@@ -1045,18 +1157,28 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setSettings(n ? { difficulty: { ...settings.difficulty, [def.id]: "fixed" }, levels: { ...settings.levels, [def.id]: n } } : { difficulty: { ...settings.difficulty, [def.id]: value as Difficulty } });
   };
 
-  const goal = current ? goalText(current.def, current.variant, current.slots) : "";
-  // Help shows the way to the cross; once that may be done there is none.
-  const helpButtons = canHelp && !(active && pairs > 0) && (
-    <>
-      <button className={`${QUIET} -ml-3`} disabled={helping} onClick={() => void help(false)}>
-        Show the first move
-      </button>
-      <button className={QUIET} disabled={helping} onClick={() => void help(true)}>
-        Show a solution
-      </button>
-    </>
+  /** The place in a better way that its sentence is about, on the big cube, while the hands have not gone on yet. */
+  const settledAt = useRef(0);
+  const showIdea = useCallback(
+    (idea: SeenIdea | null) => {
+      if (idea && lastTurnAt.current > settledAt.current) return;
+      showPeek(idea && { ...idea, mask: buildMask((_f, c) => (c.kind === "center" || (c.kind === "edge" && idea.sides.some((s) => c.pos[1] === -1 && AT[s][0] === c.pos[0] && AT[s][1] === c.pos[2])) ? "regular" : "ignored"), idea.frame) });
+    },
+    [showPeek]
   );
+
+  const goal = current ? goalText(current.def, current.variant, current.slots) : "";
+  // Help shows the way to the cross, its first move and then all of it; once that may be done there is none.
+  const helpButtons = canHelp && !revealed && !(active && pairs > 0) && (
+    <button className={`${QUIET} -ml-3`} disabled={helping} onClick={() => void help(!!hint)}>
+      {hint ? "Show all of it" : "Help"}
+    </button>
+  );
+  /** The one line for the moment that is for looking. */
+  const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
+  const limit = planning ? planLimit(shownDef, settings) : 0;
+  const lesson = current?.retry && info === SAME ? said.current?.text : undefined;
+  const waits = pairs === 2 ? ` The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s.` : pairs ? ` It has to start within ${pairWait(settings) / 1000}\u00a0s of the cross.` : "";
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
@@ -1110,29 +1232,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </optgroup>
           ))}
         </select>
-        {canPlan(def.id) ? (
-          <div role="group" aria-label="How to practise" className="flex rounded-lg bg-white/[0.06]">
-            {(
-              [
-                ["plan", "Plan first"],
-                ["free", "Free"],
-              ] as [TrainMode, string][]
-            ).map(([mode, label]) => (
-              <button key={mode} aria-pressed={trainMode === mode} onClick={() => setSettings({ trainMode: mode })} className={choice(trainMode === mode)}>
-                {label}
-              </button>
+        {def.variants && !canPlan(def.id) && (
+          <select aria-label={def.variants.label} className={SELECT} value={variant} onChange={(e) => setSettings({ variants: { ...settings.variants, [def.id]: e.target.value } })}>
+            {def.variants.options.map(([v, label]) => (
+              <option key={v} value={v}>
+                {def.variants!.label}: {label}
+              </option>
             ))}
-          </div>
-        ) : (
-          def.variants && (
-            <select aria-label={def.variants.label} className={SELECT} value={variant} onChange={(e) => setSettings({ variants: { ...settings.variants, [def.id]: e.target.value } })}>
-              {def.variants.options.map(([v, label]) => (
-                <option key={v} value={v}>
-                  {def.variants!.label}: {label}
-                </option>
-              ))}
-            </select>
-          )
+          </select>
         )}
         {def.levels ? (
           <select aria-label="Difficulty" className={SELECT} value={difficulty === "fixed" ? String(fixedLevel(def, settings)) : difficulty!} onChange={(e) => pickDifficulty(e.target.value)}>
@@ -1157,7 +1264,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         </div>
       </header>
 
-      {!active && <BlockLine running={block?.block?.id ?? null} trainer={def.id} />}
+      {/* Its room stays, so that nothing moves when planning or turning begins. */}
+      <div className={active || (ready && planning && connected) ? "invisible" : ""}>
+        <BlockLine running={block?.block?.id ?? null} trainer={def.id} />
+      </div>
 
       {/* How to hold it, and the next turn. */}
       <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
@@ -1199,7 +1309,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <div className="min-w-0 lg:min-h-[27rem]" data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
-              <SolveClock startTime={state.startTime} endTime={state.endTime} running />
+              {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
                 {!planning && <p className="w-full text-[22px] mb-2">{goal}</p>}
                 {!planning && helpButtons}
@@ -1210,18 +1320,19 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </>
           ) : ready && !summary ? (
             <>
-              {!connected ? null : planning ? (
-                <PlanClock startedAt={readyAt} limit={planLimit(shownDef, settings)} beeps={settings.sounds} />
+              {connected && planning ? (
+                <div className="flex flex-col gap-3" data-testid="cue">
+                  {info && <p className="text-[22px] text-gray-300">{ended(info)}</p>}
+                  {follow ? <FollowPlan frame={solveFrame} follow={follow} both={both} /> : <h2 className="text-[28px] font-semibold leading-tight max-w-[30ch] text-balance">{lesson ?? cue}</h2>}
+                  {limit > 0 && <PlanClock startedAt={readyAt} limit={limit} beeps={settings.sounds} />}
+                </div>
+              ) : connected ? (
+                <>
+                  <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
+                  <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}Your first turn starts the time.</p>
+                </>
               ) : (
-                <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]">{goal}</h2>
-              )}
-              {connected ? (
-                <p className={`text-[22px] ${planning ? "mt-5" : "mt-2"} max-w-[36ch] text-gray-200`}>
-                  {info && `${info}. `}
-                  {planning && (pairs === 2 ? `Plan the cross and your first pair, and find the second. The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s. ` : pairs ? `Plan the cross and find a pair, to start it within ${pairWait(settings) / 1000}\u00a0s of the cross. ` : `${current?.variant ? `${goal} ` : ""}Plan all of it. `)}Your first turn starts the time.
-                </p>
-              ) : (
-                <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? `${info}.` : goal}</p>
+                <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? ended(info) : goal}</p>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-1">
                 {helpButtons}
@@ -1231,17 +1342,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   </button>
                 )}
               </div>
-              {connected && canHelp && !settings.knowsGesture && (
-                <p className="mt-2 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
-                  With the cube: turn the {bottomName} face four times. While you plan it shows the first move, once you have started it gives up.
-                </p>
-              )}
             </>
           ) : (
             <>
               {covered && (
                 <div className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <p className="text-[22px] font-semibold">Turn the top to see the next case.</p>
+                  <p className="text-[22px] font-semibold">{current?.retry ? "Turn the top to see it again." : "Turn the top to see the next case."}</p>
                   <button className={QUIET} onClick={() => revealRef.current()}>
                     Show it
                   </button>
@@ -1254,7 +1360,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   mark={settings.passMark}
                   main={connected && !blockDone}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
-                  retryHint={connected && (scrambling || covered) ? `Turn the ${bottomName} face four times to try it again` : undefined}
+                  retryHint={connected && (scrambling || covered) ? `Or turn the ${bottomName} face four times` : undefined}
+                  onOther={settings.repeat ? newCase : undefined}
+                  onWatch={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt, mine: true }) : undefined}
+                  onSaid={(text) => (said.current = { id: summary.attempt.id, text })}
+                  onPeek={showIdea}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
                   onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
                   onFollow={connected && !virtual ? setFollowing : undefined}
@@ -1262,20 +1372,28 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               ) : (
                 !covered &&
                 (connected || info) && (
-                  <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200">
-                    {info ? `${info}. ` : ""}
-                    {connected && (planning ? `Do the scramble. Then plan ${pairs === 2 ? "the cross and your first pair, and find the second" : pairs ? "the cross and find your first pair" : "all of it"} before you turn.` : "Do the scramble.")}
-                  </p>
+                  <>
+                    <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200">
+                      {info ? `${ended(info)} ` : ""}
+                      {connected && (planning ? `Do the scramble. Then plan ${pairs === 2 ? "the cross and your first pair, and find the second" : pairs ? "the cross and find your first pair" : follows(def.id) ? "the cross and follow the piece you are shown" : "all of it"} before you turn.${waits}` : "Do the scramble.")}
+                    </p>
+                    {connected && canHelp && !settings.knowsGesture && (
+                      <p className="mt-3 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
+                        Without the mouse: turn the {bottomName} face four times. While you plan it shows the first move, once you have started it gives up.
+                      </p>
+                    )}
+                  </>
                 )
               )}
             </>
           )}
           {/* on a phone the cube is below: once it is to be planned from, it comes first */}
-          {connected && !active && !summary && <BlockSteps block={block?.block?.id ?? null} className={`mt-8 ${ready && !virtual ? "max-lg:hidden" : ""}`} />}
+          {connected && !active && !summary && <BlockSteps block={block?.block?.id ?? null} className={`mt-8 ${ready && planning ? "hidden" : ready && !virtual ? "max-lg:hidden" : ""}`} />}
           {(ready || active) && hint && !revealed && (
             <p className="mt-4 text-[22px]">
               Start with <strong className="font-semibold tabular-nums">{hint.tokens[0]}</strong>
               {hint.front && `, with ${hint.front} in front`}
+              {connected && <span className="mt-1 block text-[15px] text-gray-400">Turning the {bottomName} face four times does the same as the button.</span>}
             </p>
           )}
           {(ready || active) && revealed && (
@@ -1290,20 +1408,24 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
-              mask={mask}
-              orientation={hold}
+              mask={peek?.mask ?? mask}
+              orientation={peek?.frame ?? hold}
               followGyro
               hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}
-              backView={viewPrefs.backView}
+              // What it is about can lie at the back or at the bottom.
+              backView={peek && viewPrefs.backView === "none" ? "top-right" : viewPrefs.backView}
               cameraLatitude={roux ? -25 : undefined}
               cameraLongitude={roux ? -35 : undefined}
             />
-            {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+            {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
+          <p className={`-mt-4 min-h-7 text-center text-[18px] text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
+            {peek?.caption}
+          </p>
           <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView ? "" : "hidden"}`}>
-            <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={mask} dragInput="none" />
-            {covered && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+            <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
+            {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
         </div>
       </div>
@@ -1327,6 +1449,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   );
 }
 
+const SAME = "The same scramble again";
+/** Where the bottom edge of a side is (x, z). */
+const AT: Record<string, readonly [number, number]> = { R: [1, 0], F: [0, 1], L: [-1, 0], B: [0, -1] };
+/** For the crosses' mask: the followed piece in colour as well. */
+const followMask = (a: Attempt): string => (a.follow ? `${a.follow.slot}${a.def.id === "cross-corner" ? " corner" : ""}` : "");
+
 function choiceKeyOf(s: TrainerSettings): string {
   const def = trainerById(s.type) ?? TRAINERS[0];
   const difficulty = difficultyOf(def, s);
@@ -1337,11 +1465,11 @@ function choiceKeyOf(s: TrainerSettings): string {
 const sameCase = (a: Attempt): WantedCase => ({
   caseState: a.caseState,
   retry: a.retry,
-  attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id, caseName: a.caseName, difficulty: a.difficulty ?? undefined } as TrainerAttempt,
+  attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id, caseName: a.caseName, difficulty: a.difficulty ?? undefined, ...(a.follow && { follow: { ...a.follow, right: false } }) } as TrainerAttempt,
 });
 
 /** A new case (or the wanted one), and the way to it from `from`. */
-async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): Promise<Attempt> {
+async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, lastSlot?: string): Promise<Attempt> {
   const solver = cubecoreSolver();
   /** Moves shown must lead to the case: a scramble that does not is worse than none. */
   const checkedWay = (moves: Move[] | null, target: State): Move[] => {
@@ -1373,6 +1501,8 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
       scramble: again?.scramble ?? (await to(wanted.caseState)),
       virtual: s.virtual,
       caseName: a.caseName,
+      // Which of the two pieces is asked for is open again.
+      ...(follows(def.id) && { follow: { slot: (a.follow?.slot ?? "FR") as F2LSlot, asked: def.id === "cross-edge" && Math.random() < 0.5 ? "edge" as const : "corner" as const } }),
     };
   }
   const def = trainerById(s.type) ?? TRAINERS[0];
@@ -1389,6 +1519,12 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase): P
   if (def.id === "oll" || def.id === "pll") {
     const ll = llCase(def.id, variant, frame);
     return { ...base, caseState: ll.state, scramble: await to(ll.state), caseName: ll.caseId };
+  }
+  if (follows(def.id)) {
+    const kase = await toCross(frame, level!, 1);
+    // By the step, not by the length drawn: a short cross among mixed ones is no beginner's.
+    const near = (currentLevel(def, s) ?? Infinity) <= NEAR_UP_TO;
+    return { ...base, ...kase, follow: chooseFollow(kase.caseState, frame, { edge: def.id === "cross-edge", near, last: lastSlot }) };
   }
   if (def.id === "cross" || def.pairs) return { ...base, ...(await toCross(frame, level!, def.pairs ?? 0)) };
   const r =
@@ -1408,7 +1544,7 @@ interface WayIn {
 
 /** The way to show when asked for help: the coach's easiest, else the shortest. */
 async function wayIn(a: Attempt, from: State): Promise<WayIn | null> {
-  if (canCoach(a.def.id) || a.def.pairs) {
+  if (canCoach(a.def.id) || a.def.pairs || a.follow) {
     const [easiest] = await coachCross(from, a.frame, { limit: 1 });
     if (easiest) return easiest;
   }

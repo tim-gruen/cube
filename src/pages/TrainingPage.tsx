@@ -24,9 +24,11 @@
  * coach's timed blocks count whole ones.
  *
  * The exercises about a whole set ("Say the last turn", look-alikes) are
- * components/algDrill/LastLayerDrill.
+ * components/algDrill/LastLayerDrill, a few turns for the fingers alone
+ * components/turning/TurnDrill.
  */
 
+import { keep } from "../services/keep";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
@@ -71,6 +73,7 @@ import { CaseLibrary } from "../components/algDrill/CaseLibrary";
 import { ExerciseSelect, GroupSelect, type LastLayerRequest } from "../components/algDrill/ExerciseSelect";
 import { HowItLooks } from "../components/algDrill/HowItLooks";
 import { LastLayerDrill } from "../components/algDrill/LastLayerDrill";
+import { TurnDrill } from "../components/turning/TurnDrill";
 import { DrillCube } from "../components/algDrill/DrillCube";
 import { DrillOptions } from "../components/algDrill/DrillOptions";
 import { DrillResults } from "../components/algDrill/DrillResults";
@@ -125,11 +128,14 @@ const startHold = (meta: AlgGroupMeta | undefined): Frame => {
 export default function TrainingPage({ request }: { request?: DrillRequest | null }) {
   const [exercise, setExercise] = useState<LastLayerRequest | null>(() => lastLayerOf(request));
   const [seen, setSeen] = useState(request);
+  const [turns, setTurns] = useState(request?.exercise === "turns");
   if (request !== seen) {
     setSeen(request);
+    setTurns(request?.exercise === "turns");
     setExercise(lastLayerOf(request));
   }
   const [group, setGroup] = useState<string | null>(null);
+  if (turns) return <TurnDrill key={`${request?.block}|${request?.sequence}`} sequence={request?.sequence} block={request?.block} onAlgorithms={() => setTurns(false)} />;
   if (exercise)
     return (
       <LastLayerDrill
@@ -150,7 +156,7 @@ export default function TrainingPage({ request }: { request?: DrillRequest | nul
 }
 
 const lastLayerOf = (r: DrillRequest | null | undefined): LastLayerRequest | null =>
-  !r?.exercise || r.exercise === "part" ? null : { kind: r.group === "oll" ? "oll" : "pll", exercise: r.exercise, cases: r.cases, block: r.block };
+  !r?.exercise || r.exercise === "part" || r.exercise === "turns" ? null : { kind: r.group === "oll" ? "oll" : "pll", exercise: r.exercise, cases: r.cases, block: r.block };
 
 /** `group`: come back from one of the exercises about this whole group. */
 function AlgorithmDrill({ request, group: backTo, onExercise }: { request: DrillRequest | null; group: string | null; onExercise: (e: LastLayerRequest) => void }) {
@@ -698,7 +704,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           centres={{
             on: trackingEnabled,
             toggle: () => {
-              localStorage.setItem(trackingStorageKey(group), String(!trackingEnabled));
+              keep(trackingStorageKey(group), String(!trackingEnabled));
               setTrackingEnabled(!trackingEnabled);
               setCentres(identityOrientation());
               again();

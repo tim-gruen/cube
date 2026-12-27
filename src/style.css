@@ -461,6 +461,22 @@
 .rotation-mark-bg {
   background: rgb(251 191 36 / 0.15); /* amber-400 */
 }
+/* The pale text colours are made for the dark page: on the light one they were next to unreadable (1.1 to 2.4 against 1). */
+[data-theme="light"] :is(.text-emerald-300, .text-emerald-400, .text-emerald-300\/80) {
+  color: #047857; /* emerald-700 */
+}
+[data-theme="light"] :is(.text-red-300, .text-red-400) {
+  color: #b91c1c; /* red-700 */
+}
+[data-theme="light"] :is(.text-amber-300, .text-amber-400, .text-amber-400\/70, .text-amber-400\/80) {
+  color: #92400e; /* amber-800 */
+}
+[data-theme="light"] :is(.text-orange-400) {
+  color: #c2410c; /* orange-700 */
+}
+[data-theme="light"] :is(.text-sky-300, .text-sky-300\/80) {
+  color: #0369a1; /* sky-700 */
+}
 [data-theme="light"] .rotation-mark {
   color: #92400e; /* amber-800 */
 }
