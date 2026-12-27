@@ -54,6 +54,8 @@ export interface F2lOptions {
   plants?: F2lPlants;
   /** Another way to solve a pair than the good one (letters with the cross down); null: the good one. */
   way?: (v: State, slot: Slot, next: () => number) => string[] | null;
+  /** Which open pair is next (nearest first); default: the nearest, or any of them. */
+  choose?: (v: State, open: readonly Slot[], next: () => number) => Slot;
 }
 
 const DETOUR: Record<Slot, string[]> = { FR: ["R", "U", "R'"], FL: ["L'", "U'", "L"], BR: ["R'", "U'", "R"], BL: ["L", "U", "L'"] };
@@ -104,7 +106,7 @@ export function syntheticF2ls(o: F2lOptions = {}): MadeF2l[] {
     let before = 0;
     for (let k = 1; k <= 4 && !checks.f2lSolved(v); k++) {
       const open = checks.SLOTS.filter((s) => !checks.pairSolved(v, s)).sort((a, b) => goodSolution(v, a)!.turns - goodSolution(v, b)!.turns);
-      const slot = open[r.next() < 0.6 ? 0 : Math.floor(r.next() * open.length)];
+      const slot = o.choose?.(v, open, r.next) ?? open[r.next() < 0.6 ? 0 : Math.floor(r.next() * open.length)];
       let p = miss + (plants.slots?.[slot] ?? 0) + (plants.order?.[k] ?? 0);
       const planted = plants.cases?.[goodSolution(v, slot)?.caseId ?? ""];
       p += planted?.more ?? 0;

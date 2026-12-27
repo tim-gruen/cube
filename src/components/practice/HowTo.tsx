@@ -55,7 +55,7 @@ const usedAlg = (name: string) => {
   return (algs?.find((a) => a.isDefault) ?? algs?.[0])?.alg;
 };
 
-function Steps({ how }: { how: readonly string[] }) {
+export function Steps({ how }: { how: readonly string[] }) {
   if (how.length === 1) return <p>{how[0]}</p>;
   return (
     <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-gray-500">

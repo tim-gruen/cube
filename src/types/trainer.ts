@@ -110,6 +110,12 @@ export interface TrainerAttempt {
   frameId?: number;
   /** Lookahead: its beat in turns a minute. */
   pace?: number;
+  /** Lookahead without a beat (logic/lookahead/steps): which step it was. Absent: to the beat. */
+  step?: "find" | "two";
+  /** Lookahead: what a missed one was missed for (logic/lookahead/next). */
+  missedFor?: string;
+  /** Lookahead: help was asked for after so many of `moves` (`hintUsed` then; the turns that asked are left out). */
+  askedAt?: number[];
   /** Practised on the screen only (no scramble on the cube) — "Recognize". */
   virtual?: boolean;
   /** Time from the case being there (shown, or scrambled) to the first turn — how fast it was recognised. */

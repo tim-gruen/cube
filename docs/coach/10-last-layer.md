@@ -40,7 +40,7 @@ On the cube model, for all cases and all four positions of the top:
 | Last turn late | `last-turn` |
 | One algorithm slow | `drill:…`, with the slow turn named after 5 tries |
 
-When OLL and PLL are both late, the one with more to gain comes first. The mark starts at the user's own time in solves; the exercise with the picture on the screen gets 0.4 s more, a rule of thumb. 20 cases a block instead of 40.
+When OLL and PLL are both late, the one with more to gain comes first. The first mark is a fifth of the way from the shown average to the goal, both said as the gap between two turns, and never easier than that average, however slow the tries in the exercise are. The picture on the screen gets no extra time. 20 cases a block instead of 40.
 
 ## What it does not know
 

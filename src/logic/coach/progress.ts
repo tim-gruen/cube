@@ -11,12 +11,13 @@ import type { TrainerAttempt } from "../../types/trainer";
 import { flowPasses } from "../algDrill/flow";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
+import { stepOf } from "../lookahead/steps";
 import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "firstPair" | "secondPair" | "flow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair" | "flow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -77,7 +78,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "drill") return !!spec.parts && partTries([a], 0, caseLocation(spec.kind).group, spec.name).done > 0;
   if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
   if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
-  if (spec.type === "lookahead") return a.type === "lookahead";
+  if (spec.type === "lookahead") return a.type === "lookahead" && stepOf(a) === (spec.step ?? "beat");
   if (spec.type === "ll-flow") return a.type === "ll-flow";
   // whatever colour it was held on: the case is the same
   if (spec.type === "recog" && a.type === "ll-see") return a.slot === spec.kind;
@@ -118,7 +119,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     .sort((a, b) => a.endedAt - b.endedAt)
     .map(good);
   // the parts come first, as in the drill (its own tries carry no date)
-  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t) => !t.wrong && t.ms <= spec.maxMs)] : tries;
+  return spec.type === "drill" ? [...tries, ...(ev.drill?.(block) ?? []).map((t, i) => !t.wrong && (i < (spec.first ?? 0) || t.ms <= spec.maxMs))] : tries;
 }
 
 /**
