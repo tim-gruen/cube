@@ -88,7 +88,7 @@ import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockAttempts, blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
 import { afterBlock } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
-import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
+import { gripRecorder, scrambledIn } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { say } from "../services/voice";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
@@ -508,14 +508,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const cube = useSmartCube({ onMove: handleMove });
   const rotationCounting = useRotationCounting();
   const countRotations = rotationCounting.active ? cube.session : null;
-  useEffect(() => {
-    if (state.phase === "active" && countRotations) countRotations.alignToGrip();
-  }, [state.phase, countRotations]);
-  // Where the picture does not follow the cube nothing has said how it is held, and no turn of the whole cube would be
-  // understood. The scramble was just turned in the grip the page asks for (as LookaheadPage).
+  // The scramble was just turned in the grip the page asks for: that tells the front, which a gyroscope loses in time
+  // (as LookaheadPage).
   const scrambledAs = state.phase === "ready" && !virtual ? holdFrame("scramble", settings.grip, solveFrame) : null;
   useEffect(() => {
-    if (countRotations && scrambledAs && !isCalibrated(countRotations)) calibrateAs(countRotations, frameQuaternion(scrambledAs));
+    if (countRotations && scrambledAs) scrambledIn(countRotations, frameQuaternion(scrambledAs));
   }, [countRotations, scrambledAs]);
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;

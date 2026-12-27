@@ -28,7 +28,7 @@ export function useOrientationTrack(
     if (!recording || !session || startTime === null) return;
     const sampler = new TrackSampler();
     ref.current = { sampler, startTime };
-    // How it is held as the timer starts (after the start's alignToGrip), then each reading.
+    // How it is held as the timer starts, then each reading.
     const now = session.orientation;
     if (now) sampler.push(Math.max(0, performance.now() - startTime), now);
     return session.on("orientation", (q) => sampler.push(performance.now() - startTime, q));

@@ -58,7 +58,7 @@ import { type State, decodeState, encodeState, formatMove, statesEqual } from "@
 import { SKINS } from "@wodzik/cubecore/skin";
 import type { DeviceConnection } from "../types/hardware";
 import { findCube, listCubes, rememberCube, setActiveCube, updateCube } from "../services/cubeRegistry";
-import { applyAxes, gripRecorder } from "../services/gyroOrientation";
+import { followHold } from "../services/gyroOrientation";
 import { awaitReport, guardTurns, stateReported } from "../services/turnGuard";
 import { cubeConnected, noteWaking } from "../services/wakingTurns";
 import { attemptRunning, noteTurn } from "../services/attemptState";
@@ -304,9 +304,8 @@ export function SmartCubeProvider({ children }: { children: ReactNode }) {
     const { cubeId: knownId, off: keepBase } = trackKnownCube(conn);
     setActiveCube(knownId);
     setCubeId(knownId);
-    // This cube's gyro axis correction (Debug → Gyroscope axes), and its grips followed from now.
-    applyAxes(conn, listCubes().find((c) => c.id === knownId)?.gyroAxes);
-    gripRecorder(conn);
+    // This cube's gyro axis correction (Debug → Gyroscope axes), how it was held before, and its grips followed from now.
+    followHold(conn, knownId, listCubes().find((c) => c.id === knownId)?.gyroAxes);
 
     setState({
       connected: true,

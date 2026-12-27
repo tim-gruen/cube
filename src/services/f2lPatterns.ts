@@ -59,7 +59,7 @@ import { getSubgroupCases } from "./algGroupRegistry";
 import { attemptRunning } from "./attemptState";
 import { coachSolves, rowOfSolve } from "./coachData";
 import { algsFingerprint } from "./insightStore";
-import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
+import { heldSolve, loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
 
 /** The page's own part of it, at a time. */
@@ -201,7 +201,7 @@ function load(): Promise<void> {
 
 // ─── reading ───
 
-const toRead = (i: Item): ToRead => (i.src === "drill" ? i : { ...i, boundaries: currentBoundaries(i.record), spans: rotationSpansOf(i.record) });
+const toRead = (i: Item): ToRead => (i.src === "drill" ? i : { ...i, record: heldSolve(i.record), boundaries: currentBoundaries(i.record), spans: rotationSpansOf(i.record) });
 
 let worker: Worker | null = null;
 /** The worker could not be loaded or broke: the page does it. */

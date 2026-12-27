@@ -68,7 +68,7 @@ import { drillCase } from "../logic/caseStats";
 import { openDrill } from "../services/drillNav";
 import { openTrainer } from "../services/trainerNav";
 import { CaseAlgorithmsModal } from "./CaseAlgorithmsModal";
-import { useSolveInsights } from "../hooks/useSolveInsights";
+import { useHeldSolve, useSolveInsights } from "../hooks/useSolveInsights";
 import { useSolverFacts } from "../hooks/useSolverFacts";
 import { resolveDrill } from "../services/insightDrill";
 import { crossDownFrame, crossFaceOf, heldLetter, heldName } from "../logic/insights/held";
@@ -308,7 +308,7 @@ function StageTimingRow({
 const isPhone = () => typeof window !== "undefined" && !window.matchMedia("(min-width: 640px)").matches;
 
 export function SolveAnalysis({
-  record,
+  record: recorded,
   onClose,
   onUseScramble,
   moveTargets,
@@ -321,6 +321,7 @@ export function SolveAnalysis({
   notice,
   initialFocus,
 }: SolveAnalysisProps) {
+  const record = useHeldSolve(recorded)!;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   // Shown when the clipboard is unavailable, so the link can still be copied by hand.

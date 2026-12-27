@@ -34,11 +34,11 @@ import { parseMove } from "../logic/moveParser";
 import { sessionMethodsForInput } from "../logic/inputMethod";
 import { useSmartCube, useSmartCubeConnection } from "../hooks/useSmartCube";
 import { useRotationCounting } from "../hooks/useRotationCounting";
-import { gripRecorder } from "../services/gyroOrientation";
+import { crossWasDown, gripRecorder, scrambledIn } from "../services/gyroOrientation";
 import { useOrientationTrack } from "../hooks/useOrientationTrack";
 import { encodeTrack } from "../logic/orientationTrack";
 import { saveOrientationTrack } from "../services/orientationTracks";
-import { addSolveTrack } from "../services/solveTracks";
+import { addSolveTrack, f2lOf } from "../services/solveTracks";
 import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
@@ -59,6 +59,7 @@ import { SolveResult } from "../components/solve/SolveResult";
 import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
+import { frameQuaternion } from "../logic/frameView";
 import { gripChoice, scrambleHold, setGripChoice, solveHold, usualGrip } from "../services/holdColour";
 import { gripMatters, holdText, scrambleFrame } from "../logic/crossTraining/grip";
 import { useOpened } from "../hooks/usePractising";
@@ -551,6 +552,8 @@ function SolvePageInner({
     if (state.phase !== "ready") return;
     planFromRef.current = manualSetupRef.current ? null : (state.moveLog.at(-1)?.timestamp ?? null);
     manualSetupRef.current = false;
+    // Turned to its end in the hold the page asks for: that tells the front, which a gyroscope loses in time.
+    if (planFromRef.current !== null && cube.session?.info.capabilities.gyroscope) scrambledIn(cube.session, frameQuaternion(hold));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase]);
   useEffect(() => {
@@ -564,13 +567,9 @@ function SolvePageInner({
   // Persist exactly once per completed attempt. `method` comes straight
   // from the session's configured solveMethod (see StoredSession) — no
   // auto-detection happens here, that's future work (methodResolvers.ts).
-  // Cube rotations (gyroscope): at the start the cube is held square — snap
-  // the gyro's drift onto that grip; the rotations are read back at the end.
+  // Cube rotations (gyroscope): read back at the end.
   const rotationCounting = useRotationCounting();
   const countRotations = rotationCounting.active ? cube.session : null;
-  useEffect(() => {
-    if (state.phase === "active" && countRotations) countRotations.alignToGrip();
-  }, [state.phase, countRotations]);
   // …and the gyro's orientation through the solve, kept apart (IndexedDB) for a closer look later.
   const takeOrientationTrack = useOrientationTrack(countRotations, state.phase === "active", state.startTime);
 
@@ -669,6 +668,8 @@ function SolvePageInner({
       void saveOrientationTrack(record.id, encodeTrack(track));
       // the analysis reads it from memory (its regrips' time) before IndexedDB has it
       addSolveTrack(record.id, track);
+      const f2l = method === "CFOP" ? f2lOf(record) : null;
+      if (f2l && countRotations) crossWasDown(countRotations, track, f2l.cross, f2l.from, f2l.to);
     }
 
     const calmly = calmAt();

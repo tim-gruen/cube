@@ -26,7 +26,7 @@ import { useCubeLook } from "../hooks/useCubeLook";
 import { type Frame, type Mask, type State, isSolved, parseAlg } from "@wodzik/cubecore/core";
 import { frameQuaternion } from "../logic/frameView";
 import { IDENTITY } from "@wodzik/cubecore/bluetooth";
-import { calibrateAs, isCalibrated, setShownView } from "../services/gyroOrientation";
+import { setShownView, startAs } from "../services/gyroOrientation";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import { useGyro } from "../hooks/useGyro";
 import { useTurnArrows } from "../hooks/useTurnArrows";
@@ -189,7 +189,7 @@ export const CubeVisualisation = forwardRef<CubeVisualisationRef, CubeVisualisat
       if (!gyroActive || !session) return;
       const painted = paintedFor ? frameQuaternion(paintedFor) : null;
       const base = orientation ? frameQuaternion(orientation) : (painted ?? IDENTITY);
-      if (!isCalibrated(session)) calibrateAs(session, base); // as held now = as shown
+      startAs(session, base); // nothing known yet: held as shown
       const unshow = setShownView(base);
       const off = session.on("orientation", (q) => playerRef.current?.renderer?.setOrientation(painted ? turnedBack(q, painted) : q, 0.6));
       return () => {

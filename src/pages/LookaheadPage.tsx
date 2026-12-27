@@ -88,7 +88,7 @@ import { Beat } from "../services/beat";
 import { blockHow, blockStep, openLookaheadBlock, todaysBlock } from "../services/coachPlan";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
+import { crossWasDown, gripRecorder, isCalibrated, scrambledIn } from "../services/gyroOrientation";
 import { f2lReport, haltingCases, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
 import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { keepTry } from "../services/lookaheadTry";
@@ -379,16 +379,11 @@ function Lookahead() {
 
   // ─── the end of a try ───
 
-  // Connected on this page no view has said how the cube is held, and every slot would be named from however it lay
-  // then. The scramble was just turned in the grip the page asks for: that is how it is held now.
+  // The scramble was just turned in the grip the page asks for: that tells the front, and every slot is named from it.
   const heldAs = state.phase === "ready" ? current?.frame : undefined;
   useEffect(() => {
-    if (gyro && heldAs && !isCalibrated(gyro)) calibrateAs(gyro, frameQuaternion(heldAs));
+    if (gyro && heldAs) scrambledIn(gyro, frameQuaternion(heldAs));
   }, [gyro, heldAs]);
-  const alignTo = state.phase === "active" ? gyro : null;
-  useEffect(() => {
-    alignTo?.alignToGrip();
-  }, [alignTo]);
 
   useEffect(() => {
     if (!current || state.phase !== "active" || !state.moveLog.length) return;
@@ -518,6 +513,8 @@ function Lookahead() {
     const log = recorder && first !== null ? recorder.forMoves(first, all.length, state.startTime) : null;
     const timeMs = moves.at(-1)!.relativeMs;
     const track = gyro ? takeTrack(state.startTime, all.at(-1)!.timestamp - state.startTime) : null;
+    // the whole try has its cross down
+    if (gyro && track) crossWasDown(gyro, track, current.bottom, 0, Infinity);
     const rotations = (log && track ? rotationSpans(log.rotations, tiltsAndRotations(track, all).grips, track) : []).map((r) => ({ fromMs: r.fromMs - off, toMs: r.toMs - off }));
     // the grip says what was out of sight only if it is known, and the cross is where it has to be
     const sure = recorder && first !== null && gyro && rotationCounting.active && isCalibrated(gyro);
