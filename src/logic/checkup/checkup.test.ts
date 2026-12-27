@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { checks, decodeState, view } from "@wodzik/cubecore/core";
+import { applyMoves, checks, decodeState, formatAlg, invert, parseAlg, view } from "@wodzik/cubecore/core";
 import { type Solver, madeUpCheckup } from "../../testing/checkupSolver";
 import { rng } from "../../testing/syntheticHistory";
 import { casesOf, meanLength } from "../coach/cases";
 import { frameForBottom } from "../trainerCatalog";
-import { knownCross, measure } from "./measure";
+import { lastLayerMatters, lookSays, knownCross, measure } from "./measure";
 import { CROSSES, PER_KIND, REPS, SETS, TURNS_OFF, USUAL_TURNS, drawF2l, drawLastLayer, f2lTurns, leftText, minutesLeft, nextOf, resumed } from "./tasks";
 import type { Limit, Run, Trial } from "./types";
 import { checkupOf, comparedWith, limitOf } from "./verdict";
@@ -83,6 +83,31 @@ describe("like for like", () => {
   });
 });
 
+describe("the last layer is asked only where it may be the limit", () => {
+  const asked = (s: Solver) => {
+    let n = 0;
+    for (let i = 0; i < 200; i++) if (lastLayerMatters(madeUpCheckup(s, i + 1).rows, 12)) n++;
+    return n / 200;
+  };
+  test("it is: always", () => {
+    expect(asked(solver(300, 150, 300, 2000))).toBe(1);
+    expect(asked(solver(300, 150, 300, 1300))).toBe(1);
+  });
+  test("it is not: hardly ever", () => {
+    expect(asked(solver(3000, 150, 300, 150))).toBeLessThan(0.05);
+    expect(asked(solver(300, 150, 2500, 150))).toBeLessThan(0.05);
+    expect(asked(solver(300, 2000, 300, 150))).toBeLessThan(0.05);
+  });
+});
+
+describe("why the last layer is seen late", () => {
+  const says = (lookMs: number, spread: number) =>
+    lookSays(Array.from({ length: 8 }, (_, c) => [false, true].map((again) => ({ task: "ll" as const, at: 0, case: c, again, ok: true, ms: 1, lookMs: 400 + (again ? 0 : lookMs + (c % 2 ? spread : -spread)) }))).flat());
+  test("only when it is sure", () => {
+    expect([says(1300, 300), says(250, 200), says(750, 300), lookSays([])]).toEqual(["unknown", "late", null, null]);
+  });
+});
+
 describe("the attempts", () => {
   const frame = frameForBottom("U");
   const ll = drawLastLayer(frame, new Set(), rng(1).next);
@@ -115,7 +140,15 @@ describe("the attempts", () => {
   test("F2Ls are equally long: cross in, no pair in, the usual number of turns", () => {
     const r = rng(7);
     for (let i = 0; i < 4; i++) {
-      const v = view(drawF2l(frame, r.next), frame);
+      const { state, way } = drawF2l(frame, r.next);
+      const v = view(state, frame);
+      // from any last layer the same turns lead to the same F2L: what solves the one, solves the other
+      expect(parseAlg(way).length).toBeLessThanOrEqual(13);
+      const other = applyMoves(decodeState(ll[i].state)!, way);
+      const solution = formatAlg(invert(parseAlg(way)));
+      expect(checks.f2lSolved(view(applyMoves(other, solution), frame))).toBe(true);
+      expect(checks.crossSolved(view(other, frame))).toBe(true);
+      expect(f2lTurns(view(other, frame))).toBe(f2lTurns(v));
       expect(checks.crossSolved(v)).toBe(true);
       expect(checks.solvedPairs(v)).toEqual([]);
       expect(Math.abs(f2lTurns(v)! - USUAL_TURNS)).toBeLessThanOrEqual(TURNS_OFF);
