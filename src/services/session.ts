@@ -46,7 +46,7 @@ import { type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/type
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
-import { stop as putSetAway } from "./focusSet";
+import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -269,12 +269,19 @@ export const warmingUp = (): boolean => {
   const b = onNow();
   return !!b && isWarmUp(b);
 };
-/** …or slow on purpose, in a session or not: they have a mark, but no time. */
-export const slowSolves = (): boolean => !!todaysPlan()?.blocks.some((b) => isSlowSet(b) && b.startedAt !== null && !isDone(b));
+/** …or slow on purpose, in a session or not: they have a mark, but no time. Whoever stopped for today, or solves in between, has put their set away and solves as always: those count. */
+export const slowSolves = (): boolean => {
+  const p = todaysPlan();
+  return !!p?.blocks.some((b) => isSlowSet(b) && b.startedAt !== null && !isDone(b) && (!p.session || setOnShow()?.block?.id === b.id));
+};
 /** What the solves are for now, where a time says the wrong thing: to get warm, or slow on purpose. */
 export type Calm = "warm" | "slow" | null;
 export const calmNow = (): Calm => (warmingUp() ? "warm" : slowSolves() ? "slow" : null);
-export const useCalm = (): Calm => useSyncExternalStore(onCoachPlanChange, calmNow);
+const onCalm = (fn: () => void) => {
+  const offs = [onCoachPlanChange(fn), onSet(fn)];
+  return () => offs.forEach((off) => off());
+};
+export const useCalm = (): Calm => useSyncExternalStore(onCalm, calmNow);
 
 /** Blocks known to be done, of which day: only one that has just become done is news. */
 let known: { day: string; done: Set<string> } | null = null;

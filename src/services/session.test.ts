@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, readOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
@@ -112,6 +112,18 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
+
+test("stopped in the middle of the slow solves: the ones after that are solves as always", async () => {
+  const slow: StoredBlock = { ...solves, id: "s", skill: "solves:f2l_inside", title: "8 slow solves", target: 8, need: 5, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 } };
+  store([{ ...cross, startedAt: 1, done: 20, passed: 15 }, { ...slow, startedAt: Date.now() - 1000, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 2000, on: "s" } });
+  await startSession();
+  expect(calmNow()).toBe("slow");
+  end();
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("slow");
+});
 
 test("done in another tab: that one leads on, this one keeps still", async () => {
   store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 4 }], { session: { startedAt: Date.now() - 1000, on: "x" } });

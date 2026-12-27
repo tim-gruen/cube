@@ -211,7 +211,7 @@ function SessionOffer({ plan, next, lastSolveAt }: { plan: StoredPlan; next: Sto
   }, [lastSolveAt, since]);
   const begun = plan.blocks.some((b) => b.startedAt !== null);
   const drill = drillOf(plan) ?? next;
-  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? ", then timed solves" : "";
+  const then = !isSolves(drill.skill) && plan.blocks.some((b) => isSolves(b.skill)) ? `, then ${plan.blocks.some(isSlowSet) ? "slow" : "timed"} solves` : "";
   return (
     <section aria-label="Today's session" className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <p className="text-[18px] text-gray-300">
