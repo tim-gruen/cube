@@ -575,7 +575,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         </div>
 
         {/* on a phone the case comes first: it is the question. Covered, it would only push the result down */}
-        <div className={`w-full max-w-[18rem] ${block ? "sm:max-w-[min(27rem,calc(100vh-22rem))]" : "sm:max-w-[27rem]"} mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
+        <div className={`w-full max-w-[18rem] ${block ? "sm:max-w-[min(27rem,calc(100vh-25rem))]" : "sm:max-w-[27rem]"} mx-auto ${covered && !turning ? "" : "max-lg:order-first"}`} data-testid="cube">
           <div className={`relative w-full ${!see && viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}

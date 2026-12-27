@@ -22,7 +22,7 @@ export function DrillCube({ cubeRef, flatCubeRef, viewPrefs, hold, only = false,
   const painted = useMemo(() => skinAsHeld(skin, hold), [skin, hold]);
   const mask = { stickering, stickeringMaskOrbits };
   return (
-    <div className={`w-full mx-auto lg:-mt-16 flex flex-col gap-6 ${only ? "max-w-[min(27rem,calc(100vh-22rem))]" : "max-w-[27rem]"}`} data-testid="cube">
+    <div className={`w-full mx-auto lg:-mt-16 flex flex-col gap-6 ${only ? "max-w-[min(27rem,calc(100vh-25rem))]" : "max-w-[27rem]"}`} data-testid="cube">
       <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
         <CubeVisualisation
           // a mask once set stays with the player: another way of masking needs a new one

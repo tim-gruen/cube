@@ -1359,7 +1359,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       )}
 
       {inBlock ? (
-        <SessionLine block={inBlock} turning={active} looking={ready && planning && connected} bottom={bottomSide} />
+        <SessionLine block={inBlock} turning={active} looking={ready && connected} bottom={bottomSide} />
       ) : (
         // Its room stays, so that nothing moves when planning or turning begins.
         <div className={active || (ready && planning && connected) ? "invisible" : ""}>
@@ -1399,7 +1399,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </div>
 
       <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className={`min-w-0 ${inBlock ? "lg:min-h-[min(27rem,calc(100vh-22rem))]" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
+        <div className={`min-w-0 ${inBlock ? "lg:min-h-[min(27rem,calc(100vh-25rem))]" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
               {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : f2lMark?.mark !== "moves" && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
@@ -1515,7 +1515,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           )}
         </div>
 
-        <div className={`w-full ${inBlock ? "max-w-[min(27rem,calc(100vh-22rem))]" : "max-w-[27rem]"} mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
+        <div className={`w-full ${inBlock ? "max-w-[min(27rem,calc(100vh-25rem))]" : "max-w-[27rem]"} mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
           <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}
