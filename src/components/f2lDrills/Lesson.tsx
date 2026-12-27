@@ -22,7 +22,7 @@ export function Lesson({ pair, of, result, onEnd }: LessonRequest & { onEnd: (ri
   const task = useMemo(() => pairTask(pair.hold, pair.slot, pair.way!), [pair]);
   const why = useMemo(() => whyShorter({ ...pair, way: pair.way! }), [pair]);
   return (
-    <PairRun task={task} skip="Next F2L" onEnd={(run) => onEnd(!run.skipped)}>
+    <PairRun task={task} skip="Next" onEnd={(run) => onEnd(!run.skipped)}>
       <ResultLine result={result} />
       <h2 className="mt-5 max-w-[42ch] text-balance text-[28px] font-semibold leading-tight text-white" data-testid="lesson">
         {lessonHead(pair, of)}

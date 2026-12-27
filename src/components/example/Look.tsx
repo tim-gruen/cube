@@ -8,7 +8,7 @@
  *   <LookAtChoices examples={…} />      pairs passed over
  *   <Moments moments={…} />             for a page that asked services/exampleSolve
  *                                       `momentsFor` itself: the list, dearest thing first
- *   <WithoutStops of={…} />             that F2L at the own speed, the next pair lit ahead (its own file)
+ *   useWithoutStops()                   that F2L at the own speed, the next pair lit ahead (its own file)
  *   <GoThrough moments={…} follow />    straight into them (the session's opening)
  */
 

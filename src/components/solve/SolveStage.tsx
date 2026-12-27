@@ -76,7 +76,7 @@ export interface SolveStageProps {
   /** How the solve starts, in words. */
   startHint: string;
   /** The focus set's goal and the one thing to think of. */
-  focus: { title: string; cue: string } | null;
+  focus: { title: string | null; cue: string } | null;
   /** Instead of a clock: the solve is to get warm, or slow on purpose. */
   calm: string | null;
   /** A session that hides times: the turns so far. */
@@ -105,18 +105,18 @@ export function SolveStage({ phase, startTime, inspection, press, startHint, foc
         ) : (
           <>
             {inspection ? <Countdown startTime={inspection.startTime} seconds={inspection.seconds} wca={inspection.wca} /> : calm !== null ? <p className={CALM}>{calm}</p> : <div className={`${HERO} text-white`}>0.00</div>}
-            <p className="text-[22px] text-gray-300">{startHint}</p>
+            {startHint && <p className="text-[22px] text-gray-300">{startHint}</p>}
           </>
         )}
         {!solving && focus && (
           <div className="mt-6 max-w-3xl">
-            <p className="text-[28px] font-semibold text-balance text-white">{focus.title}</p>
-            <p className="mt-2 text-[22px] text-balance text-gray-300">{focus.cue}</p>
+            {focus.title && <p className="text-[28px] font-semibold text-balance text-white">{focus.title}</p>}
+            <p className={`mt-2 text-[22px] text-balance ${focus.title ? "text-gray-300" : "text-gray-100"}`}>{focus.cue}</p>
           </div>
         )}
       </div>
       <button onClick={onCancel} className="mx-auto mb-6 min-h-11 px-6 text-[15px] text-gray-500 hover:text-white">
-        Cancel this solve
+        Skip
       </button>
     </div>
   );

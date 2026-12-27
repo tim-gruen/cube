@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { usePractising } from "../hooks/usePractising";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 
 const MAIN = "min-h-12 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white";
@@ -14,6 +15,7 @@ const LINK = "min-h-11 text-[16px] text-gray-300 underline decoration-gray-600 u
 /** `ownError`: the page says itself why connecting failed. */
 export function CubeBar({ ownError }: { ownError: boolean }) {
   const cube = useSmartCubeConnection();
+  const practising = usePractising();
   const [hidden, setHidden] = useState<string | null>(null);
   const error = cube?.error ?? null;
   useEffect(() => setHidden(null), [error]);
@@ -21,7 +23,7 @@ export function CubeBar({ ownError }: { ownError: boolean }) {
   const held = cube.link === "held";
   if (!held && (!error || cube.connected || cube.link === "connecting" || ownError || hidden === error)) return null;
   return (
-    <div role="status" className="fixed inset-x-0 top-16 z-40 border-b border-white/10 bg-gray-900 px-4 py-3 shadow-lg shadow-black/20 sm:px-6">
+    <div role="status" className={`fixed inset-x-0 ${practising ? "top-0" : "top-16"} z-40 border-b border-white/10 bg-gray-900 px-4 py-3 shadow-lg shadow-black/20 sm:px-6`}>
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2">
         <p className="min-w-0 text-[22px] leading-snug text-white">
           {held ? "The cube disconnected. Turn it once to wake it." : error}

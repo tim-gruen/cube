@@ -27,9 +27,11 @@ interface Props {
   state: State;
   frame: Frame;
   mark: number;
+  /** In a block of the coach: nothing that leads away from it. */
+  bare?: boolean;
 }
 
-export function FlowResult({ t, moves, state, frame, mark }: Props) {
+export function FlowResult({ t, moves, state, frame, mark, bare = false }: Props) {
   const passed = flowPasses(t, mark);
   const { first, stages, name, waitMs, afterTop, twoSteps } = useMemo(() => seamOf(t), [t]);
   const kind = stages[1];
@@ -86,9 +88,11 @@ export function FlowResult({ t, moves, state, frame, mark }: Props) {
       {twoSteps && name && (
         <p className="flex flex-wrap items-center gap-x-3 text-[18px] text-gray-300">
           You did {title} in two steps. One algorithm does it.
-          <button className={QUIET} onClick={() => openDrill({ group: kind, caseName: name })}>
-            Learn {title}
-          </button>
+          {!bare && (
+            <button className={QUIET} onClick={() => openDrill({ group: kind, caseName: name })}>
+              Learn {title}
+            </button>
+          )}
         </p>
       )}
     </div>
