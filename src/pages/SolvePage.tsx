@@ -236,6 +236,16 @@ function SolvePageInner({
   const isCustomScrambleRef = useRef(false);
 
   const [solves, setSolves] = useState<SolveRecord[]>(() => getSolvesForSession(session.id));
+  // Solves made meanwhile in another tab of the site: seen on coming back to this one.
+  useEffect(() => {
+    const back = () => {
+      if (document.hidden) return;
+      const now = getSolvesForSession(session.id);
+      setSolves((shown) => (now.length === shown.length ? shown : now));
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [session.id]);
   // The full-screen analysis modal — opened by clicking a PAST solve in the
   // history list (or the expand button on the inline summary), never
   // automatically.
