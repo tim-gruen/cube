@@ -108,7 +108,14 @@ export function Today({ plan, goal }: { plan: StoredPlan; goal: ReactNode }) {
         </button>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg text-gray-200">
-          That was today's practice.
+          {/* reloaded before the end was seen */}
+          {plan.session && plan.session.endedAt === undefined ? (
+            <button className={PRIMARY} onClick={start} disabled={opening}>
+              Finish today's session
+            </button>
+          ) : (
+            "That was today's practice."
+          )}
           <button className={`${QUIET} max-sm:-ml-3`} onClick={() => openTab("solve")}>
             Solve some more
           </button>
@@ -142,7 +149,7 @@ export function WhyAndHow({ plan }: { plan: StoredPlan }) {
             <span className="flex min-w-0 max-w-prose flex-col gap-0.5 text-[15px] leading-snug text-gray-400">
               <span className="text-gray-200">{b.title}</span>
               <span>{b.goal}.</span>
-              {b.id !== about?.id && b.why && <span>{b.why}</span>}
+              {b.why && <span>{b.why}</span>}
             </span>
             <button onClick={() => only(b.id)} disabled={opening} className={`${QUIET} shrink-0`} aria-label={`Only this: ${b.title}`}>
               Only this

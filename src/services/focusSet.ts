@@ -53,8 +53,11 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** The set before this one: its last solve is still on show when the coach has already begun the next. */
+let before: FocusSet | null = null;
 function put(next: FocusSet | null): void {
   if (next === set) return;
+  if (set && set.id !== next?.id) before = (set.block && counted(set)) ?? set;
   set = next;
   write(KEY, next);
   listeners.forEach((fn) => fn());
@@ -70,6 +73,12 @@ if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.k
 export function current(): FocusSet | null {
   if (set === undefined) set = parseSet(read(KEY));
   return set;
+}
+
+/** The set a solve was judged in: the one in progress, or the one just before it. */
+export function setOf(solveId: string): FocusSet | null {
+  const has = (s: FocusSet | null) => (s?.results.some((r) => r.solveId === solveId) ? s : null);
+  return has(current()) ?? has(before);
 }
 
 export function subscribe(fn: () => void): () => void {

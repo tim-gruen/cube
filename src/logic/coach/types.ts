@@ -10,10 +10,11 @@ import type { Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
 import type { TrainerType } from "../../types/trainer";
 import type { Step } from "../lookahead/steps";
+import type { TurnTrace } from "../turnSpeed";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 4;
+export const ROW_VERSION = 5;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -113,6 +114,8 @@ export interface CoachRow {
   lastAuf: number;
   /** Gyroscope solves: ms and number of y regrips in cross and F2L; null: not recorded. */
   rotation: { ms: number; n: number } | null;
+  /** Its turns after the cross, for asking how one short sequence went (turnSpeed paceIn). Absent: how the cube was held was not recorded. */
+  turns?: TurnTrace;
   /** SolveRecord.planMs. */
   planMs: number | null;
 }
@@ -244,6 +247,8 @@ export interface StoredPlan {
   own?: true;
   /** The Solve page has offered the session: once a day is enough. */
   offered?: true;
+  /** When its practice was left ("Stop") and gone on with, epoch ms; without `to`: it still is. Solves of that time are the user's own and count for no block. */
+  away?: { from: number; to?: number }[];
   session?: StoredSession;
   blocks: StoredBlock[];
 }
@@ -268,3 +273,5 @@ export interface PracticeBlock {
   note?: string;
   open: () => void;
 }
+/** Slow on purpose: there is no time to show, and they count for nothing else. */
+export const isSlowSet = (b: Pick<StoredBlock, "spec" | "title">) => b.spec.type === "solves" && b.spec.mark === "f2l_inside" && / slow solves$/.test(b.title);

@@ -14,7 +14,7 @@ import type { TrainerType } from "../../types/trainer";
 import { cueFor } from "../../logic/practice/howTo";
 import { blockHow, coachPlanVersion, currentBlock, onCoachPlanChange, todaysBlock } from "../../services/coachPlan";
 import { practise } from "../../services/practising";
-import { leave } from "../../services/session";
+import { afterBlock, afterWords, leave } from "../../services/session";
 import { QUIET } from "../crossTraining/ui";
 import { NextButton } from "./NextButton";
 
@@ -69,7 +69,7 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
       {done && (
         <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-3">
           <p className="py-2 text-[22px] text-gray-100 tabular-nums">Done, {block.passed} passed.</p>
-          <NextButton label="Back to the plan" onClick={leave} bottom={bottom} main />
+          <NextButton label={afterWords()} onClick={afterBlock} bottom={bottom} main />
         </div>
       )}
     </div>
@@ -78,7 +78,8 @@ export function SessionLine({ block: id, turning = false, looking = false, brief
 
 function Row({ count = "", goal = "", onStop }: { count?: string; goal?: string; onStop?: () => void }) {
   return (
-    <div className="flex min-h-10 items-start gap-x-4 sm:gap-x-6">
+    // on a phone what counts takes one to three lines: the same room for all
+    <div className={`session-line flex min-h-10 items-start gap-x-4 sm:gap-x-6 ${goal ? "max-sm:min-h-[4.625rem]" : ""}`}>
       <p className="shrink-0 whitespace-nowrap py-1.5 text-[18px] leading-7 font-semibold text-gray-100 tabular-nums">{count}</p>
       <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-7 text-gray-400 max-sm:leading-snug">{goal}</p>
       {onStop && (

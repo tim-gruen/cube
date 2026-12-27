@@ -41,8 +41,8 @@
  * was, or the place in a better way to look at. The next turn ends that.
  *
  * Four turns of the bottom do what the page's button says (practice/NextButton):
- * "Skip" while scrambling and while turning, "Help" while planning, "Again" or
- * "Next" after a try (logic/crossTraining/retryGesture).
+ * "Skip" while scrambling and while turning, "Help" while planning, the same
+ * scramble or another one after a try (logic/crossTraining/retryGesture).
  *
  * In a block of the coach nothing is around it: no choices, no progress, only
  * the block's line (practice/SessionLine) and the way out.
@@ -54,6 +54,7 @@
  * (NoCube) and keeps the case it had for when the cube is back.
  */
 
+import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import {
@@ -85,7 +86,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
-import { leave } from "../services/session";
+import { afterBlock } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
@@ -138,7 +139,7 @@ import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerR
 import type { SeenIdea } from "../logic/crossTraining/seen";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
 import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
-import { NextButton } from "../components/practice/NextButton";
+import { ANOTHER_CASE, NextButton, SAME, SAME_CASE } from "../components/practice/NextButton";
 import { Way } from "../components/crossTraining/CoachedWay";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
@@ -646,6 +647,15 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
+  /** Something else is practised now, and its first case may take seconds: the old one is not to be begun meanwhile. */
+  const forget = () => {
+    if (!currentRef.current) return;
+    currentRef.current = null;
+    setCurrent(null);
+    cover(false);
+    setTargetRef.current("");
+  };
+
   // First case, and a new one whenever what's practised changes (or a requested case).
   // "Adapts to you" changes its own length: finish() has the next case under way by then.
   const choiceKey = [def.id, variant, difficulty, difficulty === "fixed" ? level : "", settings.slots.join(), bottom, settings.virtual, settings.virtual ? trainMode : ""].join("|");
@@ -663,13 +673,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (pending) {
       pendingCase.current = null;
       startedKey.current = choiceKeyOf(settingsRef.current);
-      if (!request?.block?.again) setSummary(null);
+      if (!request?.block?.again) {
+        setSummary(null);
+        forget();
+      }
       setInfo(request?.block || pending === "new" ? null : pending.attempt.caseName ? `${pending.attempt.caseName} from your solve` : "The case from your solve");
       void startNextAttempt(pending === "new" ? undefined : pending);
     } else if (startedKey.current !== choiceKey) {
       startedKey.current = choiceKey;
       setSummary(null);
       setInfo(null);
+      forget();
       void startNextAttempt();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -738,7 +752,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       setSummary(null);
       repeating.current = false;
       if (said.current?.id !== a.id) said.current = null;
-      setInfo(SAME);
+      setInfo(SAID_SAME);
       void startNextAttempt({ caseState, attempt: a, retry: true });
     },
     [startNextAttempt]
@@ -894,7 +908,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     if (pair?.way?.caseId) saveCaseTry({ caseId: pair.way.caseId, slot: pair.slot }, pair.hold, pair.way, null, true);
     const again = !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && !a.retry && !note && a.def.id === s.type;
     repeating.current = again;
-    setInfo(again ? SAME : null);
+    setInfo(again ? SAID_SAME : null);
     setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), repeats: again, pairs: read?.pairs });
     setLesson(read?.lesson ?? null);
     if (base.follow?.crossTurns) {
@@ -903,7 +917,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     }
     // The next case first (after a lesson, when that is over): nothing below may keep it from coming.
     if (!pair) void startNextAttempt(again ? { caseState: a.caseState, attempt: base, retry: true, auto: true } : undefined, true);
-    void analyse(a, base);
+    void analyse(a, base, !!pair);
   };
 
   /** The pairs of an F2L just done, and the one to stop for: in a block that counts turns always, in one on time when it was missed. */
@@ -928,6 +942,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setInfo(right ? "Three times right" : null);
     void startNextAttempt(undefined, true);
   }, [startNextAttempt]);
+  // An F2L with a lesson is told when that is over: the coach's session leaves this page with the last of a block.
+  useEffect(() => (lesson ? () => coachProgressChanged(true) : undefined), [lesson]);
   // The page's own cube was not there meanwhile.
   useEffect(() => {
     if (!lesson && !currentRef.current?.virtual && sessionRef.current) view.setState(sessionRef.current.state);
@@ -997,9 +1013,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [def.pairs, setSettings]);
 
   /** Saving (which never throws), then the solver's part: the page may be closed before that is there. */
-  const analyse = async (a: Attempt, base: TrainerAttempt) => {
+  const analyse = async (a: Attempt, base: TrainerAttempt, lessonFirst: boolean) => {
     saveTrainerAttempt(base);
-    coachProgressChanged();
+    if (!lessonFirst) coachProgressChanged();
     // F2L is read by its pairs (logic/f2lDrills). The solver's shortest way of a slot or two is slow to find, and the next case would wait for it.
     if (a.def.id === "f2l") return;
     let attempt = base;
@@ -1253,18 +1269,20 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const bottomSide = connected ? solveFrame.face.D : null;
   /** Scrambled the other way up, the side of the gesture is the top, and turning that round and round is a habit. */
   const heard = hold.face.D === solveFrame.face.D;
-  const canRetry = !blockDone && !!summary?.attempt.caseState;
-  const press = blockDone ? leave : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
+  /** Missed for the second time: the page says to leave it at that, so it does not offer it either. */
+  const enough = !!summary && !f2lResult && settings.repeat && !summary.repeats && !!summary.attempt.retry && verdict(summary.attempt, settings.passMark).passed === false;
+  const canRetry = !blockDone && !enough && !!summary?.attempt.caseState;
+  const press = blockDone ? afterBlock : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
   pressRef.current = () => press?.();
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
   const limit = planning ? planLimit(shownDef, settings) : 0;
-  const sameAgain = current?.retry && info === SAME ? said.current?.text : undefined;
+  const sameAgain = current?.retry && info === SAID_SAME ? said.current?.text : undefined;
   const waits = pairs === 2 ? ` The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s.` : pairs ? ` It has to start within ${pairWait(settings) / 1000}\u00a0s of the cross.` : "";
 
   if (lesson)
     return (
-      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16 text-white">
+      <div className={`${PAGE} pb-16 text-white`}>
         {inBlock && <SessionLine block={inBlock} bottom={bottomSide} />}
         <div className="mt-6">
           <Lesson key={summary?.attempt.id} {...lesson} onEnd={endLesson} />
@@ -1273,7 +1291,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     );
 
   return (
-    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"} text-white`}>
+    <div className={`${PAGE} ${inBlock ? "pb-4" : "pb-16"} text-white`}>
       {review && reviewed && (
         <TrainerReview
           key={review.attempt.id}
@@ -1370,8 +1388,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       )}
 
       {/* How to hold it, and the next turn. */}
-      <div className={`mt-6 ${scrambling || active ? "min-h-[7rem]" : ""} sm:min-h-[9.25rem] flex flex-col gap-3 ${active ? "invisible" : ""}`}>
-        {connected && <HoldLabel frame={hold} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} known={!fresh} />}
+      <div className={`mt-6 ${SETUP} ${scrambling || active ? "min-h-[7rem]" : ""} ${active ? "invisible" : ""}`}>
+        {connected && <HoldLabel frame={hold} title={scrambling && summary && !blockDone ? (summary.repeats ? SAME : "Next scramble") : undefined} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} known={!fresh} />}
         {!connected ? (
           <NoCube lost={lost} virtual={settings.virtual} error={cube.error} onConnect={() => void cube.connect()} />
         ) : genError ? (
@@ -1381,8 +1399,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               Try again
             </button>
           </div>
+        ) : scrambling && isGenerating && !tokens.length ? (
+          <p className="py-2 text-[22px] text-gray-300" role="status">Getting a case. The first one takes a moment.</p>
         ) : scrambling ? (
-          <div className="sm:w-fit max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-center! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence::part(undo-label)]:normal-case!">
+          <div className={SCRAMBLE}>
             <MoveSequenceDisplay
               displayFrame={hold}
               moves={tokens}
@@ -1394,7 +1414,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               shorterAnew={current?.wanted && current.def.id !== "cross" ? FULL_LENGTH : tokens.length}
               completeText=""
               loading={isGenerating}
-              loadingText={isGenerating && !tokens.length ? "Getting a case. The first one takes a moment." : undefined}
             />
           </div>
         ) : null}
@@ -1408,7 +1427,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
                 {!planning && <p className={`w-full mb-2 ${f2lMark?.mark === "moves" ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
                 {f2lMark?.mark === "moves" && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
-                {/* asked for the piece, a turn of the bottom is an answer */}
+                {/* asked for the piece, one turn of the bottom is an answer: four still give up, but the line would confuse */}
                 <NextButton label="Skip" onClick={giveUp} bottom={asking ? null : bottomSide}>
                   {!planning && helps && (
                     <button className={QUIET} disabled={helping} onClick={() => void help(!!hint)}>
@@ -1450,10 +1469,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             <>
               {covered && (
                 <div className="mb-10">
-                  <NextButton label="Next" onClick={() => revealRef.current()} bottom={bottomSide} main={!!summary && !blockDone} top>
+                  <NextButton label={!summary ? "Show the case" : summary.repeats ? SAME_CASE : "Next case"} onClick={() => revealRef.current()} bottom={bottomSide} main={!!summary && !blockDone} top>
                     {canRetry && (
                       <button className={QUIET} onClick={summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)}>
-                        {summary!.repeats ? "Skip" : "Again"}
+                        {summary!.repeats ? ANOTHER_CASE : SAME_CASE}
                       </button>
                     )}
                   </NextButton>
@@ -1464,7 +1483,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   result={f2lResult}
                   fact={factText(summary.pairs ?? [], (block?.block && blockHow(block.block.id)?.id) ?? null)}
-                  main={connected}
                   bare={!!inBlock}
                   bottom={bottomSide}
                   onPractise={worstPair && connected ? () => setLesson({ pair: worstPair, of: summary.pairs!.length, result: f2lResult }) : undefined}
@@ -1478,7 +1496,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   key={summary.attempt.id}
                   {...summary}
                   mark={settings.passMark}
-                  main={connected}
                   bare={!!inBlock}
                   bottom={bottomSide}
                   button={canRetry && !covered}
@@ -1493,6 +1510,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                 />
               ) : (
                 !covered &&
+                (tokens.length > 0 || !scrambling || !connected) &&
                 (connected || info) && (
                   <>
                     <p className="text-[22px] max-w-[42ch] text-pretty text-gray-200 empty:hidden">
@@ -1568,7 +1586,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   );
 }
 
-const SAME = "The same scramble again";
+const SAID_SAME = "The same scramble again";
 /** Where the bottom edge of a side is (x, z). */
 const AT: Record<string, readonly [number, number]> = { R: [1, 0], F: [0, 1], L: [-1, 0], B: [0, -1] };
 /** For the crosses' mask: the followed piece in colour as well. */

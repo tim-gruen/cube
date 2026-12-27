@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { type Frame, type State, applyMoves } from "@wodzik/cubecore/core";
 import { type CornerShape, type EdgeShape, type FlowTry, type PllFlowTry, cornersOf, flowParts, flowPasses, seamOf, sideDoneFrom } from "../../logic/algDrill/flow";
-import { judgedTime } from "../../logic/algDrill/judged";
+import { judgedTime, markTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { viewOf } from "../../logic/recognition/cues";
 import { openDrill } from "../../services/drillNav";
@@ -52,7 +52,7 @@ export function FlowResult({ t, moves, state, frame, mark, bare = false }: Props
         </p>
         {title && (
           <p className="mt-2 text-[18px] text-gray-300 tabular-nums">
-            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {title}. Up to {seconds(mark)} counts.
+            <span className="font-semibold text-white">{passed ? "Passed." : "Not passed."}</span> It was {title}. Up to {markTime(mark)} counts.
           </p>
         )}
       </div>

@@ -15,6 +15,7 @@ import { openDrill } from "../services/drillNav";
 import { getSolves } from "../services/solveStore";
 import { type CaseKind, CASE_KIND_LABEL, caseLocation, caseTitle } from "../logic/solveCases";
 import { type CaseRecognizeStats, type CaseSolveStats, caseKey, collectCaseStats, drillCase, fmtMs, fmtSec, recognizeStats, variantStats } from "../logic/caseStats";
+import { longIn, longLast, longText, toPractise } from "../logic/f2lPatterns/long";
 import { getTrainerAttempts } from "../services/trainerStore";
 import { formatRelativeTime } from "../logic/statistics";
 
@@ -63,6 +64,10 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
   };
   const indexOf = (id: string) => kase?.algList.findIndex((v) => v.id === id) ?? -1;
   const listed = variants ? variants.rows.filter((r) => showAll || r.count > 0 || r.variant.isDefault || solveUse(indexOf(r.variant.id)) !== null) : [];
+  const long = useMemo(() => (kase ? longIn(location.group, location.subgroup, kase) : null), [kase, location.group, location.subgroup]);
+  const rows = longLast(listed, (r) => !!long?.has(r.variant.id) && !r.variant.isDefault);
+  /** The way to the shorter one stands once, at the first that is too long. */
+  const offeredAt = rows.find((r) => long?.has(r.variant.id))?.variant.id;
   const ownWay = solveUse(null);
   const hidden = variants ? variants.rows.length - listed.length : 0;
 
@@ -104,7 +109,7 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
             </div>
           )}
           {kase && (
-            <button onClick={() => drill()} className="btn-primary text-xs w-full justify-center" title="Drill this case in Algorithms">
+            <button onClick={() => drill(kase ? toPractise(location.group, location.subgroup, kase)?.id : undefined)} className="btn-primary text-xs w-full justify-center" title="Drill this case in Algorithms">
               <Dumbbell size={13} /> Drill this case
             </button>
           )}
@@ -148,9 +153,9 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
               <p className="text-xs text-gray-500">This case isn't in your Algorithms set.</p>
             ) : (
               <div className="flex flex-col gap-1">
-                {listed.map((r) => (
-                  <div key={r.variant.id} className="flex items-center gap-3 px-2.5 py-2 rounded-lg bg-white/[0.03]">
-                    <div className="flex-1 min-w-0">
+                {rows.map((r) => (
+                  <div key={r.variant.id} className="flex flex-wrap items-center gap-3 px-2.5 py-2 rounded-lg bg-white/[0.03] sm:flex-nowrap">
+                    <div className="min-w-0 flex-1 basis-full sm:basis-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs text-gray-300 truncate">{r.variant.name}</span>
                         {r.variant.isDefault && <span className="text-[9px] uppercase tracking-wider text-gray-500">default</span>}
@@ -166,6 +171,16 @@ export function CaseAlgorithmsModal({ kind, name, onClose, solveStats, recognize
                         )}
                       </div>
                       <p className="text-[11px] font-mono text-gray-100 break-words">{r.variant.alg}</p>
+                      {long?.has(r.variant.id) && (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[15px] text-gray-200">
+                          {longText(long.get(r.variant.id)!)}.
+                          {r.variant.id === offeredAt && (
+                            <button onClick={() => drill(long.get(r.variant.id)!.instead.id)} className="min-h-8 font-semibold text-white underline underline-offset-4">
+                              Drill {long.get(r.variant.id)!.instead.alg.replace(/[()]/g, "")}
+                            </button>
+                          )}
+                        </p>
+                      )}
                       {(() => {
                         const u = solveUse(indexOf(r.variant.id));
                         return u ? (

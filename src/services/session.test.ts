@@ -3,8 +3,10 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { answerVoice, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
+import { deleteSolve, saveSolve } from "./solveStore";
+import type { SolveRecord } from "../types/solve";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
 import { syntheticHistory } from "../testing/syntheticHistory";
@@ -135,6 +137,81 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
 
+test("stopped in the middle of the slow solves: the ones after that are solves as always", async () => {
+  const slow: StoredBlock = { ...solves, id: "s", skill: "solves:f2l_inside", title: "8 slow solves", target: 8, need: 5, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 } };
+  store([{ ...cross, startedAt: 1, done: 20, passed: 15 }, { ...slow, startedAt: Date.now() - 1000, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 2000, on: "s" } });
+  await startSession();
+  expect(calmNow()).toBe("slow");
+  end();
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("slow");
+});
+
+test("stopped in the middle of the warm-up: the solves after that show their times", async () => {
+  store([{ ...warm, startedAt: null, done: 0, passed: 0 }, cross, solves], { session: { startedAt: Date.now() } });
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  Object.assign(todaysPlan()!.blocks[0], { done: 3, passed: 3 });
+  expect(calmNow()).toBeNull();
+});
+
+test("stopped while the opening is looked for: it does not come up over the plan", async () => {
+  withSolves();
+  forgetLesson();
+  store([{ ...warm, startedAt: Date.now() - 1000, done: 0, passed: 0 }, pauses, solves], { session: { startedAt: Date.now() - 1000, on: "w" } });
+  // the warm-up's last solve
+  const ids = ["new-0", "new-1", "new-2"];
+  const some = Object.values(JSON.parse(localStorage.getItem("nact_solves")!) as Record<string, SolveRecord>)[0];
+  ids.forEach((id, k) => saveSolve({ ...some, id, endedAt: Date.now() - 3 + k }));
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0].done).toBe(3);
+  expect(sessionMoment()).toBeNull();
+  leave();
+  await new Promise((r) => setTimeout(r, 1500));
+  ids.forEach(deleteSolve);
+  expect(sessionMoment()).toBeNull();
+  forgetLesson();
+}, 120_000);
+
+test("done in another tab: that one leads on, this one keeps still", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 4 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  const plan = structuredClone(todaysPlan()!);
+  Object.assign(plan.blocks[0], { done: 4, passed: 4, lastAt: Date.now() });
+  localStorage.setItem(COACH_KEY, JSON.stringify({ v: 1, goal: 12, minutes: 30, plans: [plan] }));
+  opened.length = 0;
+  heardFromOtherTab();
+  await settle();
+  expect(todaysPlan()!.blocks[0].done).toBe(4);
+  expect(sessionMoment()).toBeNull();
+  expect(opened).toEqual([]);
+});
+
+test("reloaded before the end was seen: it can still be had", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 20, passed: 15 }, { ...solves, startedAt: Date.now() - 900, done: 15, passed: 12 }], { session: { startedAt: Date.now() - 1000 } });
+  expect(sessionState(todaysPlan()!)).toBe("done");
+  expect(sessionMoment()).toBeNull();
+  await startSession();
+  expect(sessionMoment()).toMatchObject({ kind: "end" });
+  expect(todaysPlan()!.session!.endedAt).toBeGreaterThan(0);
+});
+
+test("made easier at the last try of its round: the solves are open, not the crosses again", async () => {
+  // four rounds: after 4, 8, 12 and 15 crosses it is the solves' turn
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 15, need: 9 }, { ...solves, target: 8, need: 5, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  for (let i = 0; i < 7; i++) await tryCross(i === 3);
+  opened.length = 0;
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].changed).toMatchObject({ done: 8, harder: false });
+  expect(todaysPlan()!.session!.on).toBe("y");
+  expect(opened).toEqual([{ type: "act-open-tab", detail: "solve" }]);
+}, 120_000);
+
 const pauses: StoredBlock = { ...cross, id: "l", skill: "lookahead", part: "f2l_wait", title: "12 F2Ls", why: "You stop too often.", target: 12, need: 8, spec: { type: "lookahead" } };
 const warm: StoredBlock = { ...solves, id: "w", skill: "solves:warm-up", title: "3 solves to warm up", why: "", target: 3, need: 0, spec: { type: "solves", mark: "any", maxMs: 0 }, startedAt: 1, done: 3, passed: 3 };
 const withSolves = () => {
@@ -154,18 +231,87 @@ test("the opening: two solves of one's own with today's subject, skipped with on
   expect(m).toMatchObject({ kind: "lesson", why: "You stop too often.", title: "Two of your newest solves show it." });
   if (m.kind !== "lesson") throw new Error();
   expect(m.moments).toHaveLength(2);
-  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
-  goOn();
-  // the reason has been said
-  expect(sessionMoment()).toMatchObject({ kind: "next", id: "l", name: "Finding pairs" });
-  goOn();
+  // a reload in the middle of it: it is still to be had
+  expect(todaysPlan()!.session!.lesson).toBeUndefined();
+  resetSession();
+  while (!(await lessonFor(pauses, true)).moments.length) await settle();
+  await startSession();
+  expect(sessionMoment()?.kind).toBe("lesson");
+  skipLesson();
   await settle();
   expect(sessionMoment()).toBeNull();
   expect(todaysPlan()!.blocks[1].startedAt).not.toBeNull();
+  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
   // stopped and gone on with: straight to the exercise
   await startSession();
   expect(sessionMoment()).toBeNull();
 }, 120_000);
+
+test("the opening gone through: then what comes next, with its goal", async () => {
+  withSolves();
+  forgetLesson();
+  while (!(await lessonFor(pauses, true)).moments.length) await settle();
+  store([warm, pauses, solves], { session: { startedAt: Date.now() - 60_000 } });
+  await startSession();
+  goOn();
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "l", name: "Finding pairs" });
+  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
+}, 120_000);
+
+test("the last try of a block was missed: its page keeps saying why until the user goes on", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 2, need: 1 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  await tryCross(true);
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].done).toBe(2);
+  expect(sessionMoment()).toBeNull();
+  expect(afterWords()).toBe("Go on");
+  // another try there changes nothing
+  await tryCross(true);
+  expect(sessionMoment()).toBeNull();
+  afterBlock();
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "y" });
+  expect(afterWords()).toBe("Back to the plan");
+});
+
+test("practised right after the miss already: nothing left to read", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 1, need: 1 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  await new Promise((r) => setTimeout(r, 3));
+  saveTrainerAttempt({ id: "gone-through", endedAt: Date.now(), type: "cross", face: "U", targetLength: 5, timeMs: 1500, moveCount: 6, moves: [], longestPauseMs: 900, isDNF: false } as unknown as TrainerAttempt);
+  coachProgressChanged(true);
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "y" });
+});
+
+test("solves after Stop are the user's own, those after going on count again", async () => {
+  withSolves();
+  const some = Object.values(JSON.parse(localStorage.getItem("nact_solves")!) as Record<string, SolveRecord>)[0];
+  const ids: string[] = [];
+  const solve = async () => {
+    await new Promise((r) => setTimeout(r, 4));
+    ids.push(`own-${ids.length}`);
+    saveSolve({ ...some, id: ids.at(-1)!, endedAt: Date.now() });
+    await new Promise((r) => setTimeout(r, 4));
+    coachProgressChanged();
+  };
+  store([{ ...solves, skill: "solves", title: "5 normal solves", target: 5, need: 5, spec: { type: "solves", mark: "any", maxMs: 0 } }]);
+  try {
+    await startSession();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    leave();
+    await solve();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    // kept over a reload
+    reloadCoach();
+    coachProgressChanged();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    await startSession();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(2);
+  } finally {
+    ids.forEach(deleteSolve);
+  }
+});
 
 test("stopped at the opening of a session: nothing to sum up", async () => {
   withSolves();

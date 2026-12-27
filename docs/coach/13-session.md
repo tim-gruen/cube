@@ -13,7 +13,7 @@ How today's practice runs, when it changes, and what is said. Code: `logic/coach
 | Drill and solves | One weakness, in rounds of about 4 tries and 2 to 5 solves with the same mark. An algorithm: the drill whole, then the solves | 06, recommendation 6: what happens at once in a solve carries over badly when trained apart |
 | Five minutes, one algorithm | From 30 minutes on, before the drill of the day: a slow or failing algorithm, the last turn or a turn sequence. Only what is proven and costs 0.05 s a solve or more; the three dearest take turns. Never the exercise of the day. Ten slowly and ten fast in turn, only the fast ones count. A case being learned has its own days and takes this place (`lessons.ts`), also in 15 minutes | 11, finding 9; [14](14-critique-2.md), 2 and 8. In the simulation a plan with whole days on single algorithms was no better than random drills ([07](07-simulated-learners.md)). The limits are ours |
 | Every set of solves has a mark | Of the drill just done; for one algorithm that of finding pairs. "Normal solves" only at the goal, or before there are enough solves for a plan | 14, 5 |
-| Slow solves | While finding the next pair is practised without the beat: 8 slow solves, no stop inside a pair in 5 of them. No time is shown or said, before, during or after, and they stay out of the averages ("Count it again" is in the list of solves) | 14, 3. A mark on the wait would call wrong what was just practised |
+| Slow solves | While finding the next pair is practised without the beat: 4 slow solves between the tries of the drill, then 4 at full speed with the same mark, no stop inside a pair. Of the slow ones no time is shown or said and they stay out of the averages ("Count it again" is in the list of solves); the others count | 14, 3 and [15](15-critique-3.md), 4. A mark on the wait would call wrong what was just practised. Only slow ones left 3 timed solves an evening, and nothing was tried at full speed |
 | End | What was done, what it showed, what comes next | 06, recommendation 4 |
 
 ## Changing the exercise
@@ -32,14 +32,38 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 - **Nothing moves** after 4 days of practice *and* 60 solves: the easier exercise. 4 more days without a change: another weakness. The critique asks for 4 days *or* 60 solves. We take both, because four days with three solves each show nothing. With 60 solves on each side a change of about 0.15 s in one wait can be seen.
 - **The part got better, the solves did not**, for 300 solves: another part. Ours.
 - **It came back** without practice, or the test failed: it goes first again.
-- The page leads with the largest change that is no luck (95 % interval). It never says the practice caused it.
+- The page leads with the largest change that may be said (`stats.ts` `clearly`: 1 in 100, read every evening). It never says the practice caused it.
 
 ## When practice is judged
 
-- "Did it help?" is answered after 3 days and 60 solves with the exercise, not before. Until then: "Day 1 on the cross. I compare after three evenings."
+- "Did it help?" is answered after 3 days and 15 solves with the exercise, not before: that is the third evening, also with 15 minutes and slow solves. Until then: "Day 1 on the cross. I compare after three evenings."
+- **How sure that is.** It compares again every evening, so a comparison that is wrong in 1 of 20 does not stay at 1 of 20. `bun scripts/compare-noise.ts`: made-up solvers at 15 s ([07](07-simulated-learners.md)), 100 solves before, then 14 evenings with 7 or 15 solves, five things measured, form from day to day ±2 or ±10 % (a guess). Average, and in brackets the lowest and highest of the 40 cases:
+
+| Said when luck does it in | Nothing changed, heard "better" or "worse" at least once in 14 evenings | on so many evenings | 30 % less: "better" heard by evening 7 | by evening 14 | 15 % less: by evening 14 |
+|---|---|---|---|---|---|
+| 1 of 20 | 35 of 100 people (23 to 55) | 1.4 | 78 % (54 to 100) | 87 % (64 to 100) | 59 % (37 to 89) |
+| 1 of 50 | 21 (13 to 39) | 0.7 | 71 % (44 to 100) | 81 % (54 to 100) | 48 % (27 to 81) |
+| 1 of 100 | 14 (8 to 26) | 0.5 | 65 % (36 to 100) | 75 % (47 to 100) | 41 % (22 to 75) |
+| **1 of 200** | **10 (5 to 20)** | 0.3 | 60 % (29 to 99) | 70 % (37 to 100) | 34 % (16 to 68) |
+| 1 of 500 | 6 (3 to 15) | 0.2 | 53 % (21 to 98) | 63 % (28 to 100) | 27 % (12 to 59) |
+
+  **1 of 200 would do**: about one false word in ten people over two weeks. This is a measurement with the plain 95 % comparison, not a rule: the one rule for all comparisons is in `coach/review`, and the session uses it. The cross of the solver whose times scatter more stays above it (14 to 20 of 100). The price is paid by the short waits (first pair, seeing the OLL): a third less is heard within two weeks in only 4 to 6 of 10. The waits in F2L and the cross are hardly touched (90 % and more). Comparing only at 15, 30, 60 and 100 solves was tried too: at 1 of 100 it is as calm, and sees a little less. So "too close to tell" does not mean that nothing happened. Longer than two weeks was not measured; the share goes on rising.
 - Finding pairs and two pairs make solves slower at first. A rise in the first week is not reported as one: "It is slow at first, and meant to be."
-- The end of a session keeps to it too: in the first evenings it says when it will compare, not today against last week.
+- The end of a session keeps to it too: in the first evenings it says when it will compare, then the same judged comparison as on the Coach page. Today's average next to last week's is not shown: on any good day it looks like a change. It says that something works in the solves only where drill and solves were both passed, by the share of what was done.
 - "Enough" is only said when the part is within 0.05 s of the goal in the chart as well.
+
+## Does the evening change?
+
+Played with a made-up solver, 15 to 20 evenings each. The simulator fills the half hour with solves that count, more than the seven or so of a real evening. "Stuck" (4 days and 60 solves) therefore comes later for a person, after up to about nine evenings if the slow solves are never passed.
+
+| Weakness | The drill works | The drill does nothing |
+|---|---|---|
+| Waits between pairs | 1 to 2 find the next pair, 3 to 5 two pairs, 6 to 14 to the beat, 15 to 16 cross, 17 to 18 last pair into the OLL, 19 to 20 cross | 1 to 6 the same, 7 to 10 made smaller, 11 to 13 cross, 14 beat, 15 to 16 fewer turns, 17 clean solves |
+| Stops in the cross | 1 to 6 cross, from 5 to 3 turns long, 7 to 12 finding pairs, 13 a test, 14 cross again because the test failed | 5 made easier, 9 another weakness, 16 the cross again |
+
+So it moves on when an evening is passed, and changes when nothing helps. The longest stretch of one exercise is the beat: nine evenings, where only the mark gets tighter (0.7 to 0.4 s).
+
+**The plan as a whole is neither better nor worse** for it, simulated with these steps and the slow solves, on solvers 1 to 72 (not tuned on them). Seconds won per solve in 56 days, against the plan before: plain 2.10 and 2.11 (difference -0.01 ± 0.02), other 2.71 and 2.71 (0.00 ± 0.03, 95 %). A random drill without fast F2Ls wins 1.95 and 2.45.
 
 ## What the user is asked
 
@@ -47,16 +71,39 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 **Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
+## The five minutes of an algorithm, and a new one
+
+Slow and fast take turns, and the voice says which: "Now slowly.", "Now fast." A fast one that does not count has its reason first ("1.9 seconds. Under 1.4 counts."). A slow one has no clock, and there is no average, which would mix the two. A new algorithm is read three times and then done from memory; no clock at all there, and a mistake is "A wrong turn. Read it once more."
+
+## Why it is the same again
+
+The end says what comes next time. Where the lookahead drill stays the same after a good day, it says what is missing: one more good day, or the next pair 4 times in 5.
+
 ## One gesture
 
 The bottom turned four times does what the big button says, in every moment of the session. Any other side does the same, except where the question has a no. The hint under the button is the only explanation. Coloured sides for answers went with the questions.
 
 ## Where the session is offered
 
-- **Coach page**: the average and its distance to the goal, the line, the one gap, today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
-- **The check-up** is offered there in one line before a session when: one is begun, two weeks of the day's exercise brought no clear change, or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
+- **Coach page**: the average and its distance to the goal, the line, one sentence (what you do, what it is at the goal, what to do today: `today.ts`), today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
+- **The check-up** is offered there in one line before a session when: one is begun, an exercise of the last two weeks was begun at least two weeks ago and brought no clear change (it need not be today's: the plan leaves it earlier), or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
 - **Six names** for all exercises (`logic/coach/names.ts`): Cross and first pair, Finding pairs, Shorter pairs, Seeing the last layer, One algorithm, Solves with one task.
 - **Solve page**: one line, once a day (`StoredPlan.offered`). The next solve or "Not today" puts it away until tomorrow, and "Stop for today" means today as well. Sets with a goal stay there on request.
+
+## What it is "at 12 s"
+
+| Subject | At 20, 15, 12, 10 s | From |
+|---|---|---|
+| Cross | 2.6, 1.9, 1.5, 1.2 s | The stage is Zemdegs' estimate ([01](01-research.md), S1; 20 s goes on from there), less our share for mistakes |
+| All waits before the pairs | 2.2, 1.4, 1.1, 0.7 s | Rule of thumb: our split of his F2L, falling as in S3 |
+| Stops inside the pairs | 0.7, 0.5, 0.4, 0.2 s | The same |
+| Turning the pairs, and the number of turns | 6.6, 5.4, 4.3, 4.0 s; 36, 34, 32, 30 turns | What is left of the stage; turns: 01, sections 1.2 and 8 |
+| Gap before the first pair | 1.0, 0.8, 0.5, 0.3 s | Rule of thumb, 01, section 3 |
+| Gap before the second pair | 0.8, 0.6, 0.5, 0.3 s | The same |
+| Gap before the OLL, the PLL | 0.9, 0.7, 0.6, 0.5 s; 1.1, 0.9, 0.8, 0.6 s | The same |
+| Mistakes | 0.9, 0.6, 0.4, 0.2 s | Ours, a guess |
+
+All are "about" on the page. Subjects without a figure (one slot, cases that look alike), and users less than 15 % over it, get the reason the plan gives.
 
 ## Feedback and voice
 

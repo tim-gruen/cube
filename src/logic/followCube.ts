@@ -133,11 +133,28 @@ const quarterOf = (arrow: TurnArrow): Move =>
     return a.axis === arrow.axis && a.quarters === arrow.quarters && a.layers[0] === arrow.layers[0];
   })!;
 
+/**
+ * One's own turns can have R' L2 R in them. The tracker takes what is on one
+ * axis together, there only L2, and does not know the cube halfway through it:
+ * the first quarter would be a wrong turn, each time it is tried again.
+ */
+function halfBegun(leg: Leg, frame: Frame, back: Move): Pick<FollowView, "kind" | "turn" | "token" | "arrows" | "frame"> | null {
+  const before = followSequence(leg.tokens.join(" "), { start: leg.start, frame }, leg.turns.slice(0, -1));
+  if (!before || before.progress.undo.length || before.next?.kind === "finish" || before.dueToken === null) return null;
+  const due = heldAlg([back], before.dueFrame)[0];
+  const written = formatMove(before.written[before.dueToken]);
+  if (written !== `${due}2`) return null;
+  const again = invert([back])[0];
+  return { kind: "finish", turn: heldAlg([again], before.dueFrame), token: before.dueToken, arrows: [turnArrow(again)], frame: before.dueFrame };
+}
+
 export function followView(leg: Leg, frame: Frame): FollowView {
   const f = followSequence(leg.tokens.join(" "), { start: leg.start, frame }, leg.turns);
   if (!f) return { tokens: leg.tokens, status: [], done: 0, kind: null, turn: null, token: null, undo: [], wrong: null, arrows: [], frame };
   const { progress: p, next, dueToken, dueFrame } = f;
   const base = { tokens: leg.tokens, status: p.tokens, done: p.tokens.filter((t) => t === "done").length, token: dueToken, undo: [] as string[], wrong: null, frame: dueFrame };
+  const half = p.undo.length === 1 ? halfBegun(leg, frame, p.undo[0]) : null;
+  if (half) return { ...base, ...half };
   if (p.undo.length) {
     // The turn back, even where the tracker would offer back-and-on in one go (U for U': "U2"): one thing at a time.
     const last = leg.turns[leg.turns.length - 1];

@@ -50,6 +50,19 @@ describe("following a solution", () => {
     }
   });
 
+  test("a half turn between two turns that cancel (R' L2 R): half of it is not wrong", () => {
+    const c = kase("R' L2 R U2");
+    for (const q of ["L", "L'"]) {
+      let s = turnHeld(turnHeld(atCase(c), c, "R'"), c, q);
+      expect(view(s, c)).toMatchObject({ kind: "finish", turn: q, token: 1, undo: [] });
+      s = turnHeld(s, c, q);
+      expect(view(s, c)).toMatchObject({ kind: "next", turn: "R", token: 2 });
+      expect(turnHeld(turnHeld(s, c, "R"), c, "U2").leg!.turns.length).toBe(5);
+    }
+    // another turn there is as wrong as anywhere
+    expect(view(turnHeld(turnHeld(atCase(c), c, "R'"), c, "U"), c)).toMatchObject({ kind: "undo", wrong: "U" });
+  });
+
   test("a wrong turn shows itself and its way back; undone, the solution goes on", () => {
     const c = kase("R' D");
     let s = turnHeld(atCase(c), c, "U");

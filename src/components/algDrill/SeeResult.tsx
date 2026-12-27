@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import type { Frame } from "@wodzik/cubecore/core";
+import { markTime } from "../../logic/algDrill/judged";
 import { trend } from "../../logic/crossTraining/trends";
 import { type LastLayer, type View, notThe, recognise } from "../../logic/recognition/cues";
 import type { TrainerAttempt } from "../../types/trainer";
@@ -29,7 +30,7 @@ interface ResultProps {
 export function SeeResult({ name, right, seenMs, mark, did, own, twoSteps, front }: ResultProps) {
   const passed = right && seenMs <= mark;
   const why = right
-    ? `${passed ? "" : `The mark is ${seconds(mark)}. `}It was ${name}.`
+    ? `${passed ? "" : `The mark is ${markTime(mark)}. `}It was ${name}.`
     : own
       ? `The right algorithm for ${name}, from the wrong side. Hold ${front} in front, as in the picture.`
       : did

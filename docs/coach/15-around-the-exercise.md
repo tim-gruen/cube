@@ -16,8 +16,11 @@ on it, and one line offers to go on with today's block (`GoOnLine`).
 
 | Word | When |
 | --- | --- |
-| Next | after a try: another one |
-| Again | the same one once more |
+| Same scramble again, Same case again | after a result: the one just done, instead of the new one |
+| Another scramble, Another case | after a result, where the same one comes by itself: a new one instead |
+| Next case | on the screen only: uncovers it, the first one as well where the look is timed |
+| Go on | after a block whose last try was missed: to the next exercise |
+| Again | the running one from the start |
 | Skip | this one not, before it or in the middle of it |
 | Help | the way, or a part of it |
 | Stop | leave the exercise |
@@ -25,6 +28,24 @@ on it, and one line offers to go on with today's block (`GoOnLine`).
 The coach calls the exercises by six names (`logic/coach/names`): Cross and first pair, Finding pairs, Shorter pairs,
 Seeing the last layer, One algorithm, Solves with one task. Which step it is and how many tries stands below, small.
 Solves without a task are "Warm up" or "Solves".
+
+After a result the next scramble is there already, above it. The line over it says which one it is, "Next scramble" or
+"Same scramble again", and how to hold it; the button always offers the other one. So the result says nothing about it,
+and the button is not the main one: the main thing is the scramble. Missed twice, the page says to leave it at that, and
+there is no button.
+
+When the last try of a block was missed, its page stays until the user goes on: the button says "Go on" and leads to the
+next exercise. An F2L with a pair to practise counts when that is over. "Stop" ends what counts: solves after it are the
+user's own until a block is opened again.
+
+The opening before the drill: the bottom four times goes through it, any other side four times goes straight to the
+exercise. It counts as shown only then, so a reload in the middle of it brings it again.
+
+## Where things stand
+
+The same place in every exercise (`components/practice/layout`): the session's line, under it how to hold the cube, the
+scramble, always in one size, and the result. A page that joins a session takes `PAGE`, `SETUP` and `SCRAMBLE` from there.
+Two are different on purpose: F2L cases show one large turn at a time, and Lookahead has no large number.
 
 ## Four turns of the bottom
 
@@ -37,19 +58,19 @@ both.
 | Cross, Steps | scramble | Skip |
 | | before the first turn | Help, then Show all of it, then Skip |
 | | turning | Skip |
-| | asked for the followed piece | nothing: a turn of the bottom is an answer |
-| | after a try | Next where the same scramble comes by itself, else Again |
-| | the next case is covered | Next |
+| | asked for the followed piece | Skip, but the line is not shown: one turn of the bottom is an answer there |
+| | after a try | Same scramble again; where it comes by itself, Another scramble; missed twice, nothing |
+| | the next case is covered | Next case, or Same case again |
 | Pair cases | setting up, turning | Skip or Help, as the button says |
 | Lookahead | first page | Start |
 | | scramble | Skip |
 | | finding and turning | Help, then Show the way |
-| | after a missed try | See it without the stops |
+| | after a try | Another scramble; after a missed one See it without the stops |
 | | after four missed | the easier step, or Go on |
 | | after a free set | See your F2L patterns |
 | Last layer | looking, scramble | Skip |
 | | turning | Again |
-| | after a try | Next, or Again |
+| | after a try | Next case; scrambled on the cube Same case again, or Another case where it comes by itself |
 | Algorithms | turning | Again; after a mistake seen often, only those turns |
 | | between two tries | nothing: the next one starts with its first turn |
 | Any | the block is done | Back to the plan |

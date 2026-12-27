@@ -22,10 +22,11 @@
  * A case that went wrong comes again at once, and that is not counted.
  *
  * Four turns of the bottom do what the button says (practice/NextButton):
- * "Next" uncovers, "Skip" takes another case instead of one not begun, "Again"
- * brings back the one being turned, or on the cube the one just done.
+ * uncover the next case, take another one instead of one not begun, bring back
+ * the one being turned, or on the cube the one just done.
  */
 
+import { PAGE, SCRAMBLE, SETUP } from "../practice/layout";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { type Face, IDENTITY_FRAME, type State, applyMove, applyMoves, buildMask, checks, encodeState, formatAlg, isSolved, parseAlg, statesEqual, view as viewOf } from "@wodzik/cubecore/core";
@@ -50,7 +51,7 @@ import { alikeData, alikeResults } from "../../services/alikeData";
 import { isWakingTurn } from "../../services/wakingTurns";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
 import { blockSpec, coachProgressChanged, practiceDraft, todaysBlock } from "../../services/coachPlan";
-import { leave } from "../../services/session";
+import { afterBlock } from "../../services/session";
 import { setAttemptRunning } from "../../services/attemptState";
 import { activeCubeId } from "../../services/cubeRegistry";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
@@ -66,7 +67,7 @@ import { StillClock } from "../crossTraining/Clocks";
 import { HoldLabel } from "../crossTraining/HoldLabel";
 import { NoCube } from "../crossTraining/NoCube";
 import { QUIET, SELECT } from "../crossTraining/ui";
-import { NextButton } from "../practice/NextButton";
+import { ANOTHER_CASE, NextButton, SAME_CASE } from "../practice/NextButton";
 import { SessionLine, useBlockDone } from "../practice/SessionLine";
 import { DrillOptions } from "./DrillOptions";
 import { FlowResult, FlowTrend } from "./FlowResult";
@@ -272,7 +273,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
     const whole = flow ? (kind === "oll" ? readFlow : readPllFlow)(c.state, timed, frame) : null;
     const twoSteps = see && outcome === "solved" && inTwoSteps(kind, c.name, statesOf(c.state, timed.map((m) => m.move), frame), timed, frame);
-    const seenMs = see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current);
+    // whole milliseconds, as they are shown: what is judged is what is read
+    const seenMs = Math.round(see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current));
     const passed = flow ? whole !== null && flowPasses(whole, mark) : outcome === "solved" && !twoSteps && (!lastTurn || (turn !== null && inOneGo(turn)));
     const shown = lastTurn && outcome === "solved" ? shownOf(c, timed.map((m) => m.move)) : null;
     const timeMs = list.at(-1)!.timestamp - list[0].timestamp;
@@ -354,10 +356,10 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   /** What the button says and does now, and four turns of the bottom with it. */
   const press = (): { label: string; act: () => void } | null => {
     const p = phaseRef.current;
-    if (blockDone && p !== "turning") return { label: "", act: leave };
-    if (p === "covered") return currentRef.current && { label: "Next", act: reveal };
+    if (blockDone && p !== "turning") return { label: "", act: afterBlock };
+    if (p === "covered") return currentRef.current && { label: !result ? "Show the case" : currentRef.current.retry ? SAME_CASE : "Next case", act: reveal };
     if (p === "turning") return { label: "Again", act: again };
-    if (p === "scramble" && result) return currentRef.current?.retry ? { label: "Next", act: skip } : { label: "Again", act: () => void next({ state: result.state, name: result.name }) };
+    if (p === "scramble" && result) return currentRef.current?.retry ? { label: ANOTHER_CASE, act: skip } : { label: SAME_CASE, act: () => void next({ state: result.state, name: result.name }) };
     return { label: "Skip", act: skip };
   };
 
@@ -398,7 +400,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         setPhase("turning");
       }
       // nothing but the four turns: the case was not begun
-      if (gesture.push(move, timestamp)) return blockDone ? leave() : list.length <= GESTURE_TURNS ? skip() : again();
+      if (gesture.push(move, timestamp)) return blockDone ? afterBlock() : list.length <= GESTURE_TURNS ? skip() : again();
       setStuck(false);
       clearTimeout(rest.current);
       const s = viewOf(stateRef.current!, frame);
@@ -411,7 +413,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   useEffect(() => {
     setResult(null);
     gone.current = [];
-    void next(undefined, true);
+    // what is judged is the look: it begins with a sign of the user, not with the page
+    void next(undefined, !see);
     return () => {
       clearTimeout(rest.current);
       asking.current++;
@@ -452,7 +455,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const covered = phase === "covered";
   /** How the last one went, until the next one is there: beside a new question its number and its cues would be taken for this one's. */
   const told = phase === "case" ? null : result;
-  const nextText = current?.retry ? "The same one again." : "The next one.";
+  const nextText = current?.retry ? `${SAME_CASE}.` : "The next one.";
   const side = cube.connected ? frame.face.D : null;
   const button = press();
   /** Nothing of this block was tried yet. */
@@ -460,7 +463,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? FLOW_TYPE[kind] : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
   return (
-    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${block ? "pb-4" : "pb-16"}`} data-testid="last-layer-drill">
+    <div className={`${PAGE} ${block ? "pb-4" : "pb-16"}`} data-testid="last-layer-drill">
       {block ? (
         <SessionLine block={block} turning={turning} bottom={side} />
       ) : (
@@ -482,8 +485,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       </header>
       )}
 
-      <div className={`mt-6 flex flex-col gap-3 ${onCube ? "sm:min-h-[9.25rem]" : ""} ${turning ? "invisible" : ""}`}>
-        {cube.connected ? <HoldLabel frame={frame} known={!fresh} /> : <NoCube lost={null} virtual={!onCube} error={cube.error} onConnect={() => void cube.connect()} />}
+      <div className={`mt-6 ${onCube || block ? SETUP : "flex flex-col gap-3"} ${turning ? "invisible" : ""}`}>
+        {cube.connected ? <HoldLabel frame={frame} title={phase === "scramble" && result && !blockDone ? (current?.retry ? SAME_CASE : "Next case") : undefined} known={!fresh} /> : <NoCube lost={null} virtual={!onCube} error={cube.error} onConnect={() => void cube.connect()} />}
         {cube.connected && failed && (
           <div role="alert" className="flex flex-wrap items-center gap-4">
             <p className="text-[22px]">No scramble. The solver did not answer in time.</p>
@@ -493,7 +496,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
           </div>
         )}
         {cube.connected && phase === "scramble" && current?.scramble && (
-          <div className="sm:w-fit max-w-full [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.scramble-card]:px-0! [&_.act-sequence::part(undo-label)]:normal-case!">
+          <div className={SCRAMBLE}>
             <MoveSequenceDisplay
               displayFrame={frame}
               moves={current.scramble.text.split(" ")}
@@ -503,13 +506,12 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               onTooFarOff={() => void next(current)}
               completeText=""
             />
-            {current.retry && <p className="text-[15px] text-gray-400">The same one again.</p>}
           </div>
         )}
       </div>
 
       <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className="min-w-0 lg:min-h-[27rem] flex flex-col gap-8" data-testid="panel" data-phase={phase}>
+        <div className={`min-w-0 flex flex-col gap-8 ${block ? "" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={phase}>
           {turning ? (
             <div>
               {/* what counts is the look, and that is over */}
@@ -554,7 +556,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                 <NextButton label={button.label} onClick={button.act} bottom={side} main={covered && !!result} top={covered}>
                   {covered && result && !block && (
                     <button className={QUIET} onClick={current?.retry ? skip : () => void next({ state: result.state, name: result.name }, true)}>
-                      {current?.retry ? "Skip" : "Again"}
+                      {current?.retry ? ANOTHER_CASE : SAME_CASE}
                     </button>
                   )}
                 </NextButton>

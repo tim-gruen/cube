@@ -28,10 +28,13 @@
  * components/turning/TurnDrill.
  */
 
+import { PAGE, SETUP } from "../components/practice/layout";
 import { keep } from "../services/keep";
 import { isWakingTurn } from "../services/wakingTurns";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, Play, SlidersHorizontal } from "lucide-react";
+import { isFast } from "../logic/coach/progress";
+import { judgedTime, markTime } from "../logic/algDrill/judged";
+import { Check, ListChecks, Play, SlidersHorizontal, X } from "lucide-react";
 import { type Face, type Frame, formatMove, invert, toFaceTurns } from "@wodzik/cubecore/core";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
@@ -56,7 +59,7 @@ import { blockSpec, blockTries, coachProgressChanged, drillBlockOf, drillPace } 
 import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
-import { leave } from "../services/session";
+import { afterBlock } from "../services/session";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
 import { saveTrainerAttempt } from "../services/trainerStore";
 import { useBackLeaves } from "../hooks/usePageHistory";
@@ -380,7 +383,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   /** One turn of the cube into the attempt. True: it was the last one. */
   const feed = (move: string, at: number): boolean => {
     if (asked.gesture.push(move, at)) {
-      if (inBlock && blockDone) leave();
+      if (inBlock && blockDone) afterBlock();
       else if (turns.current.length < GESTURE_TURNS) changePart();
       else {
         // begun already: once more from the start
@@ -451,7 +454,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     if (recordedEnd.current === state.endTime) return;
     recordedEnd.current = state.endTime;
 
-    const ms = state.endTime - state.startTime;
+    const ms = Math.round(state.endTime - state.startTime);
     const progress = state.target ? sequenceProgress(state.targetNotation, state.target, state.moveLog.map((m) => m.move)) : null;
     const trace = readTurns(alg, state.moveLog.map((m) => ({ move: m.move, at: m.timestamp })), orientation);
     const wrong = progress?.hadErrors ?? false;
@@ -572,9 +575,35 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
 
   // the coach's drill: one slowly, one fast, and so on
   const pace = coachBlock && !part && !learn ? drillPace(coachBlock) : null;
+  /** What kept the last fast one from counting; "": it counted, or the first ones still show how fast. */
+  const over =
+    pace === "slow" && last?.key === practised && spec?.type === "drill"
+      ? last.wrong
+        ? "A wrong turn."
+        : blockTries(coachBlock!).length > (spec.first ?? 0) && last.ms > spec.maxMs
+          ? `${judgedTime(last.ms, spec.maxMs)}. Under ${markTime(spec.maxMs)} counts.`
+          : ""
+      : "";
+  /** The last one that counted, in a block of the coach, in the words of the other drills; null: it only shows how fast, or was slow on purpose. */
+  const verdict = ((): { passed: boolean; why: string } | null => {
+    if (spec?.type !== "drill" || part || learn || last?.key !== practised) return null;
+    const done = blockTries(coachBlock!).length;
+    if (!done || !isFast(spec, done - 1)) return null;
+    if (last.wrong) return { passed: false, why: "A wrong turn." };
+    if (done <= (spec.first ?? 0)) return null;
+    return last.ms > spec.maxMs ? { passed: false, why: `Under ${markTime(spec.maxMs)} counts.` } : { passed: true, why: "" };
+  })();
+  // the result first, then what comes: one sentence each, and none after a pass
   useEffect(() => {
-    if (pace) say(pace === "slow" ? "Now slowly." : "Now fast.", undefined, true);
+    if (pace) say([over, pace === "slow" ? "Now slowly." : "Now fast."].filter(Boolean).join(" "), over ? "missed" : undefined, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pace]);
+  // learning: only when the turns go or come back
+  const wasHidden = useRef(false);
+  useEffect(() => {
+    if (learn && hidden !== wasHidden.current) say(hidden ? "Now from memory." : "A wrong turn. Read it once more.", undefined, true);
+    wasHidden.current = hidden;
+  }, [learn, hidden]);
 
   // ─── on screen ───
 
@@ -603,11 +632,13 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const recede = active ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
   const bottomSide = cube.connected ? holdWithin(hold, orientation).face.D : null;
   const partName = part && `turns ${turnNumber(fullTokens, part.from)} to ${turnNumber(fullTokens, part.to)}`;
+  // slowly, or learning it: a clock would only ask for hurry
+  const noClock = !!learn || (pace !== null && (active ? pace === "slow" : pace === "fast"));
   // its time stays until the next first turn; with one case only when it is this one's
   const shownLast = last && (last.key === practised || (!part && selectedCases.length > 1)) ? last : null;
 
   return (
-    <div className={`w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
+    <div className={`${PAGE} ${inBlock ? "pb-4" : "pb-16"}`} data-testid="algorithm-drill">
       {inBlock ? (
         <SessionLine block={inBlock} turning={active && !blockDone} bottom={bottomSide} />
       ) : (
@@ -640,8 +671,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
         </div>
       )}
 
-      <div className="mt-6 flex flex-col gap-3">
-        <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 ${recede}`}>
+      <div className={`mt-6 ${inBlock ? SETUP : "flex flex-col gap-3"}`}>
+        <div className={`flex flex-wrap gap-x-4 gap-y-1 ${inBlock ? "min-h-11 items-center" : "items-baseline"} ${recede}`}>
           <h1 className="text-[28px] font-semibold leading-tight">
             {nameOf(group, currentCase.name)}
             {partName && `, ${partName}`}
@@ -651,6 +682,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               {caseIdx + 1} of {selectedCases.length}
             </p>
           )}
+          {inBlock && cube.connected && !active && <HoldLabel frame={holdWithin(hold, orientation)} known={!!last} />}
           {!inBlock && (
             <button className={`${QUIET} -mx-3`} onClick={() => {
               setShowPlayback(true);
@@ -672,7 +704,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             </button>
           )}
         </div>
-        <div className="max-w-full sm:-ml-2 [--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem] [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!" data-testid="algorithm">
+        <div className={`${inBlock ? "" : "[--scramble-size:1.75rem] sm:[--scramble-size:2.5rem] sm:min-h-[4rem]"} max-w-full [&_.scramble-layout]:flex-row! [&_.scramble-layout]:items-start! [&_.scramble-layout]:justify-start! [&_.scramble-display]:flex-none! [&_.scramble-display]:max-w-[calc(100%-3.5rem)]! [&_.scramble-card]:px-0! [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start! [&_.act-sequence::part(undo-label)]:normal-case!`} data-testid="algorithm">
           <MoveSequenceDisplay
             kind="alg"
             moves={tokens}
@@ -686,9 +718,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             completeText=""
           />
         </div>
-        {cube.connected && (
+        {cube.connected && !inBlock && (
           <div className={active ? "invisible" : ""}>
-            <HoldLabel frame={holdWithin(hold, orientation)} known={!!inBlock && !!last} />
+            <HoldLabel frame={holdWithin(hold, orientation)} />
           </div>
         )}
       </div>
@@ -698,15 +730,24 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
           <div>
             {!cube.connected ? (
               <NoCube lost={null} virtual error={cube.error} onConnect={() => void cube.connect()} />
-            ) : active || state.phase === "done" ? (
+            ) : noClock ? null : active || state.phase === "done" ? (
               <SolveClock startTime={state.startTime} endTime={state.endTime} running={active} />
             ) : versus ? null : shownLast ? (
               <StillClock ms={shownLast.ms} />
             ) : learn || pace ? null : (
               <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
+            {verdict && cube.connected && !active && !versus && (
+              <div className="mt-5" data-testid="verdict">
+                <p className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white">
+                  {verdict.passed ? <Check size={28} strokeWidth={3} style={{ color: "var(--insight-fast)" }} aria-hidden /> : <X size={28} strokeWidth={3} style={{ color: "var(--insight-slow)" }} aria-hidden />}
+                  {verdict.passed ? "Passed" : "Not passed"}
+                </p>
+                {verdict.why && <p className="mt-1 text-[22px] leading-snug text-gray-200 tabular-nums">{verdict.why}</p>}
+              </div>
+            )}
             {cube.connected && pace && !active && !versus && <p className="mt-3 text-[28px] font-semibold leading-tight text-white" data-testid="pace">{pace === "slow" ? "Now slowly, without a stop." : "Now fast. This one counts."}</p>}
-            {cube.connected && !active && !versus && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
+            {cube.connected && !active && !versus && !verdict && !learn && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
               <p className="mt-3 text-[18px] text-gray-300" data-testid="last">
                 {selectedCases.length > 1 ? `${shownLast.name}${shownLast.wrong ? ", with a wrong turn" : ""}` : "With a wrong turn"}
               </p>
@@ -746,7 +787,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             </div>
           ) : (
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
-              <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} bottom={bottomSide ?? undefined} />
+              {!learn && <DrillResults key={variant.id} bare={!!inBlock} times={times} alg={variant.alg} weak={weakShown} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} bottom={bottomSide ?? undefined} />}
               {(!inBlock || learn === "new") && (group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
               {(group === "oll" || group === "pll") && !coachBlock && currentCase.algList.length > 1 && (
                 <CompareChooser

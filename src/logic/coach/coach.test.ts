@@ -191,10 +191,11 @@ describe("the plan", () => {
       expect(first({ step: "two" })).toMatchObject({ how: { id: "two-in-one" }, spec: { type: "lookahead", step: "two" }, title: "8 F2Ls two pairs at a time" });
       expect(first({ step: "beat" }).spec).toEqual({ type: "lookahead" });
       expect(first({ step: "beat" })).toEqual(first({}));
-      expect(first({ step: "find" }).goal).toMatch(/in 6 of 8$/);
+      expect(first({ step: "find" }).goal).toBe("No stop inside a pair and no turns for nothing, in 6 of 8");
+      expect(first({ step: "find", show: true }).goal).toBe("The next pair found, and no stop inside this one, in 6 of 8");
       // looking is free while finding is new: the solves are slow and ask for no wait
       const after = (step: "find" | "two" | "beat") => makePlan({ ...input(rs, { minutes: 15 }), step }).blocks[1];
-      for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "8 slow solves", goal: "No stop inside a pair, in 5 of 8", why: "While a pair goes in, look for the next corner.", spec: { mark: "f2l_inside" } });
+      for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "4 slow solves", goal: "No stop inside a pair, in 3 of 4", why: "Do not stop inside a pair, and look for the next corner while it goes in.", spec: { mark: "f2l_inside" } });
       expect(after("beat").spec).toMatchObject({ mark: "f2l_flow" });
       const set = blockSet({ ...after("find"), startedAt: 1 }, { id: "s", level: 12, usualMs: null })!;
       expect(set.title).toBe("No stop inside a pair");
@@ -335,7 +336,7 @@ describe("the plan", () => {
   );
   test("an algorithm alone: a slow one before each fast one; only those count, and the first three set the mark", () => {
     const d = draftBlock("drill:pll:T", { rows: [], level: 12, history: [] });
-    expect(d).toMatchObject({ title: "T perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, goal: "The first 3 fast ones show how fast you are. Then faster than that without a mistake, in 6 of the 10 fast ones" });
+    expect(d).toMatchObject({ title: "T perm, 10 slow and 10 fast", target: 10, need: 6, minutes: 5, goal: "Faster than your first 3 fast ones and without a mistake, in 6 of the 10 fast ones" });
     const inTurn = (fast: number[], wrong = -1) => fast.flatMap((ms, i) => [{ ms: 6000, wrong: i === 0 }, { ms, wrong: i === wrong }]);
     const tries = inTurn([2400, 2200, 3000, 2300], 2);
     expect(tuned(d, tries.slice(0, 6))).toBeNull();
