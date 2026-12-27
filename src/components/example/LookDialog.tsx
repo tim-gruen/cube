@@ -51,7 +51,7 @@ function Frame({ still = false, title, count, onClose, back, next, children }: {
     <OverlayModal
       onClose={onClose}
       layerClassName="z-[90]"
-      className="w-[min(97vw,64rem)]"
+      className="h-full w-[min(97vw,64rem)] sm:h-[min(100%,48rem)]"
       bodyClassName="flex flex-col"
       header={
         <p className="text-[18px] tabular-nums text-gray-300 sm:px-3">

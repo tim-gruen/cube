@@ -19,7 +19,7 @@
  * of SLICE_MS; nothing is stored, stored solves are only read.
  */
 
-import { type Face, type State, applyMoves, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { FRAMES, type Face, type State, applyMoves, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import type { ExampleAsked, ExampleFound } from "../logic/example/solver";
@@ -27,6 +27,7 @@ import { type SolveParts, type Stop, type Wanted, type Weakness, rankOf, shows, 
 import { type Step, exampleSteps, ownSteps } from "../logic/example/side";
 import type { ExampleSolve, LastLayerAlgs } from "../logic/example/types";
 import { type RawF2l, rawOfAttempt, rawOfSolve } from "../logic/f2lPatterns/rows";
+import { heldSlot } from "../logic/f2lPatterns/held";
 import type { PairSlot } from "../logic/lookahead/turns";
 import { solveCases } from "../logic/solveCases";
 import { frameForBottom } from "../logic/trainerCatalog";
@@ -251,9 +252,11 @@ export async function choiceMoments(examples: readonly { id: string; src: "drill
     if (out.length >= max) break;
     const record = e.src === "solve" ? solves.get(e.id) : undefined;
     const attempt = e.src === "drill" ? tries.find((t) => t.id === e.id) : undefined;
-    const raw = attempt ? rawOfAttempt(attempt) : null;
-    const stops = record ? await stopsIn(record, a, false) : raw ? stopsOf({ f2l: raw, scrambled: raw.start, cross: [] }) : [];
-    const stop = stops.find((s) => s.kind === "choice");
+    const raw = attempt ? rawOfAttempt(attempt) : record ? (partsOf(record)?.f2l ?? null) : null;
+    if (!raw) continue;
+    const stops = record ? await stopsIn(record, a, false) : stopsOf({ f2l: raw, scrambled: raw.start, cross: [] });
+    // the pair it is about: another one of the same F2L may not show the habit
+    const stop = stops.find((s) => s.kind === "choice" && heldSlot(s.own!.watch!, FRAMES[s.frameId], raw.frame) === e.slot);
     if (stop) out.push({ ...stop, solveId: e.id, at: (record ?? attempt)!.endedAt, timeMs: record?.timeMs ?? null });
   }
   return out;

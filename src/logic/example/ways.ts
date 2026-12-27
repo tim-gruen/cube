@@ -12,7 +12,7 @@
 import { type State, applyMove, applyMoves, checks, formatAlg, simplify, toFaceTurns } from "@wodzik/cubecore/core";
 import { algEffort } from "../crossCoach/algEffort";
 import { F2L_WAYS } from "../f2lPatterns/cases";
-import { goodSolution, solves, withAuf } from "../f2lPatterns/good";
+import { goodSolution, joinWritten, solves, withAuf } from "../f2lPatterns/good";
 import { type PairAt, pairAt } from "../f2lPatterns/where";
 import { type PairSlot, moveOf } from "../lookahead/turns";
 import { indexOf } from "./pieces";
@@ -79,7 +79,7 @@ function find(v: State, slot: PairSlot): Way[] {
           const s = applyMoves(a, `${open} ${u} ${close}`);
           const rest = goodSolution(s, slot);
           if (!rest?.caseId || !INSERTS.has(rest.caseId)) continue;
-          const written = [pre, open, u, close, rest.written].filter(Boolean).join(" ");
+          const written = joinWritten([pre, open, u, close, rest.written]);
           const tokens = faceTokens(written);
           if (tokens.length > good.turns - TRICK_SAVES || !solves(v, slot, tokens)) continue;
           const w = way(written, tokens, good.caseId, free);
