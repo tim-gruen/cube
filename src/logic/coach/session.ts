@@ -279,5 +279,5 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string):
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
   return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
 }
-/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText; `step`: what it takes to move on. */
+/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review weeksText; `step`: what it takes to move on. */
 export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = "", step = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan, step)].filter(Boolean);
