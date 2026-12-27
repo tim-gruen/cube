@@ -27,7 +27,7 @@ const WHAT: Record<Lost, string> = {
 export function NoCube({ lost, virtual, first, error, onConnect }: Props) {
   const reachable = "bluetooth" in navigator;
   return (
-    <div data-testid="no-cube" className="flex flex-col items-start gap-4">
+    <div data-testid="no-cube" data-now="no-cube" className="flex flex-col items-start gap-4">
       <p role="status" className="text-[22px] leading-snug text-white max-w-[48ch] text-pretty">
         {lost
           ? `The cube disconnected. ${WHAT[lost]}`
