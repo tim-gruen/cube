@@ -14,7 +14,7 @@ import type { TurnTrace } from "../turnSpeed";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 5;
+export const ROW_VERSION = 6;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -100,7 +100,8 @@ export interface CoachRow {
   parts: PartTimes;
   /** The cross colour's face (what goes down). */
   face: string | null;
-  cross: { moves: number; pause: number; ok: boolean };
+  /** `from`: where its four edges began (crossCoach/crossModel crossKey, cross at the bottom), so that the shortest way can be looked up. Absent: no scramble. */
+  cross: { moves: number; pause: number; ok: boolean; from?: number };
   /** In the order they were solved. */
   pairs: PairRow[];
   oll: LastLayerRow;
@@ -161,7 +162,8 @@ export const isSmall = (skill: SkillId) => /^(drill|learn|fix|turns):/.test(skil
 export const isSolves = (skill: SkillId) => skill === "solves" || skill.startsWith("solves:");
 
 /** What each solve of a timer block must show to pass (progress.ts `solveTry`). */
-export type SolveMark = "any" | "first_pair" | "f2l_flow" | "f2l_inside" | "f2l_turns" | "cross_flow" | "last_layer" | "clean" | "time";
+/** `f2l_flow`: only waits before a pair, in plans from before 27 December 2026; `f2l_stops` counts one inside a pair as well. */
+export type SolveMark = "any" | "first_pair" | "f2l_flow" | "f2l_stops" | "f2l_inside" | "f2l_turns" | "cross_flow" | "last_layer" | "clean" | "time";
 
 /** How a block opens and what counts. Plain data: it is stored. */
 export type BlockSpec =
@@ -177,8 +179,8 @@ export type BlockSpec =
   /** Crosses that need one idea (logic/crossTraining/ideaDrill): the drill keeps its own steps, of 6 turns and then of 7 too, and judges. */
   | { type: "cross-along"; level: number; bottom: string }
   | { type: "cross-bottom"; level: number; bottom: string }
-  /** Pairs into these slots; `max` ms, or moves. */
-  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** Pairs into these slots; `max` ms, or moves. "stops": the longest stop inside a pair, and `even`, the usual time between two turns (logic/f2lDrills/stops). */
+  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves" | "stops"; max: number; even?: number }
   /** Single pairs, asked without the way: right in the fewest turns, without help. */
   | { type: "f2l-cases"; bottom: string }
   /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */

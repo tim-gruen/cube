@@ -35,7 +35,7 @@ import { STEP_NAME, stepOf } from "../src/logic/lookahead/steps";
 import { collapseIdenticalMoves } from "../src/logic/moveReduction";
 import { checkups } from "../src/services/checkup";
 import { coachSnapshot, coachSolves, onCoachData, openCoachData, rowOfSolve } from "../src/services/coachData";
-import { blockTries, ensurePlan, goalChoice, levelFor, planAfterToday, planMinutes, reloadCoach, storedPlans, todaysPlan } from "../src/services/coachPlan";
+import { blockTries, ensurePlan, goalChoice, levelFor, planAfterToday, stopsToday, planMinutes, reloadCoach, storedPlans, todaysPlan } from "../src/services/coachPlan";
 import { storageReady } from "../src/services/db";
 import { importBackup } from "../src/services/dbBackup";
 import { f2lPatternsSnapshot, onF2lPatterns, openF2lPatterns } from "../src/services/f2lPatterns";
@@ -358,7 +358,7 @@ if (checked.length) {
 
 if (plan?.session || plan?.blocks.some((b) => b.done > 0)) {
   title("What the coach says at the end of it");
-  const end = endText(plan, Math.max(0, last - (plan.session?.startedAt ?? Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? [])))), planAfterToday());
+  const end = endText(plan, Math.max(0, last - (plan.session?.startedAt ?? Math.min(...plan.blocks.flatMap((b) => b.startedAt ?? [])))), planAfterToday(), stopsToday(plan));
   line(`Made again with these rules, breaks counted as practice: ${end.join(" ")}`);
 }
 const said = (input.backup.nact_solve_feedback as { said?: Record<string, { at: number }> } | undefined)?.said ?? {};

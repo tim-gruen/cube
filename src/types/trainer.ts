@@ -9,6 +9,7 @@
  */
 
 import type { FlowTry, PllFlowTry } from "../logic/algDrill/flow";
+import type { PairStops } from "../logic/f2lDrills/stops";
 import type { LastTurn } from "../logic/algDrill/lastTurn";
 import type { MoveRecord } from "./session";
 import type { RotationRecord } from "./solve";
@@ -163,6 +164,9 @@ export interface TrainerAttempt {
   flow?: FlowTry;
   /** ll-flow-pll: the stop before the PLL. */
   pllFlow?: PllFlowTry;
+
+  /** F2L: the longest stop inside its pairs and how evenly they were turned (logic/f2lDrills/stops). Absent: an older record, or the turns could not be read. */
+  pairStops?: PairStops;
 
   /** Cross + first pair: where the one ended and the other began. `overhead` is the cross's; `timeMs`, `moves` and `moveCount` are both. */
   firstPair?: FirstPair;

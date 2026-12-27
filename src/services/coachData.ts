@@ -23,6 +23,7 @@
 import { computeFacts, populationOf } from "../logic/insights/facts";
 import { INSIGHTS_VERSION } from "../logic/insights/types";
 import { STAGES_VERSION } from "../logic/stageDetection/lastLayerShared";
+import { tableInSteps } from "../logic/crossTraining/shortScramble";
 import { warmMatchers } from "../logic/solveCases";
 import { mainRows, rowOf } from "../logic/coach/rows";
 import { type CoachRow, ROW_VERSION } from "../logic/coach/types";
@@ -54,6 +55,8 @@ let queue: SolveRecord[] = [];
 let later: SolveRecord[] = [];
 let startsOf: () => number[] = () => [];
 let warm: Generator<void> | null = null;
+/** How long each cross could have been (the findings ask): the table is made here, in slices, and counts as one more solve to read until it is there. */
+let lengths: Generator<void> | null = tableInSteps();
 let total = 0;
 let users = 0;
 let running = false;
@@ -198,11 +201,15 @@ let lastNotify = 0;
 function slice(): void {
   running = false;
   if (!users || paused) return;
-  const first = queue.length > 0;
+  const first = queue.length > 0 || !!lengths;
   const until = performance.now() + SLICE_MS;
   while (performance.now() < until) {
     if (warm) {
       if (warm.next().done) warm = null;
+      continue;
+    }
+    if (lengths && !queue.length) {
+      if (lengths.next().done) lengths = null;
       continue;
     }
     const next = queue.shift() ?? later.shift();
@@ -221,6 +228,8 @@ function slice(): void {
   }
   schedule();
 }
+/** Without solves there is nothing to ask about. */
+const needsLengths = () => !!lengths && solves.length > 0;
 let paused = false;
 /** Nothing is read while a solve is running (services/planAhead reads behind the Solve page). */
 export function pauseCoachData(on: boolean): void {
@@ -228,7 +237,7 @@ export function pauseCoachData(on: boolean): void {
   schedule();
 }
 function schedule(): void {
-  if (running || paused || !users || !(queue.length || later.length)) return;
+  if (running || paused || !users || !(queue.length || later.length || needsLengths())) return;
   running = true;
   // a timer, not requestIdleCallback: this page has nothing better to do, and 12 ms leave every frame its room
   setTimeout(slice, 4);
@@ -300,6 +309,6 @@ export function coachSnapshot(): CoachSnapshot {
         .map((s) => ({ at: s.endedAt, ms: s.timeMs }))
         .reverse()
     : [];
-  return (snapshot = { ready, done: total - queue.length, total, rows: main, all, allRead: !later.length, unreadable, times });
+  return (snapshot = { ready, done: total - Math.max(queue.length, needsLengths() ? 1 : 0), total, rows: main, all, allRead: !later.length, unreadable, times });
 }
 export const coachDataVersion = () => version;

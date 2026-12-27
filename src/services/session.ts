@@ -44,7 +44,7 @@ import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, changedElsewhere, isAway, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, stepAway, storedPlans, todaysPlan, wasRead } from "./coachPlan";
+import { changePlan, changedElsewhere, isAway, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, stepAway, stopsToday, storedPlans, todaysPlan, wasRead } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
 import { onPractising, opened, setOpened } from "./practising";
@@ -300,7 +300,7 @@ export function end(): void {
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
-  const sentences = endText(p, ms, planAfterToday(), numbersNow(p), stepNote(p));
+  const sentences = endText(p, ms, planAfterToday(), [stopsToday(p), numbersNow(p)].filter(Boolean).join(" "), stepNote(p));
   show({ kind: "end", sentences });
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }

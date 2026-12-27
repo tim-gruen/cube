@@ -90,9 +90,11 @@ export function useCoach(): CoachView {
     const plans = storedPlans();
     // which parts moved waits until all are read: from half of them the answer would change a second later
     const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
-    const subjects = [...subjectsOf({ ...read, f2l, rows: data.rows, level }), ...smallOf({ ...read, f2l, rows: data.rows, level })];
+    const did = practised(plans, data.all);
+    const moved = did.some((p) => p.skill === "lookahead" && !!p.moved);
+    const subjects = [...subjectsOf({ ...read, f2l, rows: data.rows, level, history: plans, moved }), ...smallOf({ ...read, f2l, rows: data.rows, level })];
     const whys = new Map(subjects.map((s) => [practiceKey(s), s.why]));
-    return { week, practised: practised(plans, data.all), whys, proven: new Set(subjects.filter((s) => s.proven).map(practiceKey)) };
+    return { week, practised: did, whys, proven: new Set(subjects.filter((s) => s.proven).map(practiceKey)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, planV, read, whole]);
 

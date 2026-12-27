@@ -85,7 +85,7 @@ import { isWakingTurn } from "../services/wakingTurns";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
-import { blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
+import { blockAttempts, blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
 import { afterBlock } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { algsOf } from "../logic/solveCases";
@@ -164,7 +164,9 @@ import { CasesDrill } from "../components/f2lDrills/CasesDrill";
 import { F2lResult } from "../components/f2lDrills/F2lResult";
 import { Lesson, type LessonRequest } from "../components/f2lDrills/Lesson";
 import { type PairRead, easiestPair, mostWasteful, rawOfDrill, readPairs as readF2lPairs } from "../logic/f2lDrills/read";
-import { factText, markText, missedF2l, resultText, taskText } from "../logic/f2lDrills/words";
+import { readStops } from "../logic/f2lDrills/stops";
+import { slotColours } from "../logic/stepFocus";
+import { factText, markText, missedF2l, resultText, stopFact, taskText, trendText } from "../logic/f2lDrills/words";
 import { saveCaseTry } from "../services/f2lCases";
 import { goodWay, knownWays } from "../services/f2lPatterns";
 import type { MoveRecord, SessionConfig } from "../types/session";
@@ -938,6 +940,13 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       cube: activeCubeId(),
     };
     if (mode === "plan") base.passed = passes(base, s.passMark);
+    if (a.def.id === "f2l" && !gaveUp)
+      try {
+        const raw = rawOfDrill(base);
+        base.pairStops = (raw && readStops(raw, knownWays())) ?? undefined;
+      } catch (err) {
+        console.error("Trainer: stops", err);
+      }
     return base;
   };
 
@@ -963,7 +972,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const flows = flowSays(base);
     setFlow(flows?.next ?? null);
     const story = flows ? null : storyOf(base);
-    const again = flows ? !!flows.next : !pair && s.repeat && (base.passed === false || missedF2l(base, f2l)) && (!a.retry || story?.kind === "again") && !note && a.def.id === s.type;
+    const again = flows ? !!flows.next : !pair && f2l?.mark !== "stops" && s.repeat && (base.passed === false || missedF2l(base, f2l)) && (!a.retry || story?.kind === "again") && !note && a.def.id === s.type;
     repeating.current = again;
     setInfo(again ? SAID_SAME : null);
     setSummary({ attempt: base, analysis: [], optimalSolutions: [], habits: found, costly, note, short: rushed(base, list, s.passMark), story, flow: flows, repeats: again, pairs: read?.pairs });
@@ -985,7 +994,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       if (!raw) return null;
       const pairs = readF2lPairs(raw, goodWay, knownWays());
       const result = resultText(a, mark);
-      const pair = mark && (mark.mark === "moves" || !result.passed) && connectedRef.current ? mostWasteful(pairs) : null;
+      // stops are looked at over the whole block: no pair is taken out for them
+      const pair = mark && mark.mark !== "stops" && (mark.mark === "moves" || !result.passed) && connectedRef.current ? mostWasteful(pairs) : null;
       return { pairs, lesson: pair && { pair, of: pairs.length, result } };
     } catch (err) {
       console.error("Trainer: F2L", err);
@@ -1319,6 +1329,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   const f2lMark = (shownDef.id === "f2l" && block?.block?.f2l) || null;
   const f2lResult = summary?.attempt.type === "f2l" && !summary.attempt.isDNF && resultText(summary.attempt, f2lMark);
+  const untimed = f2lMark?.mark === "moves" || f2lMark?.mark === "stops";
+  const stopWords = f2lMark?.mark === "stops" && summary ? { fact: stopFact(summary.attempt, f2lMark, (slot) => slotColours(slot, FRAMES[summary.attempt.frameId!]).join("-")), trend: trendText(block?.block ? blockAttempts(block.block.id) : [], f2lMark) } : null;
   const worstPair = useMemo(() => mostWasteful(summary?.pairs ?? []), [summary]);
   /** The place in a better way that its sentence is about, on the big cube, while the hands have not gone on yet. */
   const settledAt = useRef(0);
@@ -1541,10 +1553,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <div className={`min-w-0 max-md:order-last ${inBlock ? "" : "pb-5"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
-              {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : f2lMark?.mark !== "moves" && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
+              {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : !untimed && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
               <div className={`mt-6 flex flex-wrap items-center gap-1 ${planning ? recede : ""}`}>
-                {!planning && <p className={`w-full mb-2 ${f2lMark?.mark === "moves" ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
-                {f2lMark?.mark === "moves" && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
+                {!planning && <p className={`w-full mb-2 ${untimed ? "text-[28px] font-semibold" : "text-[22px]"}`}>{goal}</p>}
+                {untimed && <p className="w-full text-[22px] mb-2 text-gray-200">{markText(f2lMark)}</p>}
                 {/* asked for the piece, one turn of the bottom is an answer: four still give up, but the line would confuse */}
                 <NextButton label="Skip" onClick={giveUp} bottom={asking ? null : bottomSide}>
                   {!planning && helps && (
@@ -1567,7 +1579,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               ) : connected ? (
                 <>
                   <h2 className="text-[28px] font-semibold leading-tight max-w-[24ch]"><Named>{goal}</Named></h2>
-                  <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}{f2lMark && `${markText(f2lMark)} `}{f2lMark?.mark !== "moves" && "Your first turn starts the time."}</p>
+                  <p className="text-[22px] mt-2 max-w-[36ch] text-gray-200">{info && `${ended(info)} `}{f2lMark && `${markText(f2lMark)} `}{!untimed && "Your first turn starts the time."}</p>
                 </>
               ) : (
                 <p className="text-[22px] max-w-[36ch] text-gray-200">{info ? ended(info) : goal}</p>
@@ -1595,7 +1607,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                 <F2lResult
                   key={summary.attempt.id}
                   result={f2lResult}
-                  fact={factText(summary.pairs ?? [], (block?.block && blockHow(block.block.id)?.id) ?? null)}
+                  fact={stopWords ? stopWords.fact : factText(summary.pairs ?? [], (block?.block && blockHow(block.block.id)?.id) ?? null)}
+                  trend={stopWords?.trend}
                   bare={!!inBlock}
                   bottom={bottomSide}
                   onPractise={worstPair && connected ? () => setLesson({ pair: worstPair, of: summary.pairs!.length, result: f2lResult }) : undefined}

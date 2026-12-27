@@ -3,6 +3,7 @@ import type { SolveFacts, UnitFacts } from "../insights/types";
 import { countBlock } from "../coach/progress";
 import type { CoachRow, SolveMark, StoredBlock } from "../coach/types";
 import { addSolve, blockSet, createSet, judge, judged, parseSet, rankGoals, removeSolve, startMark, summarise, withBlockSolves } from "./focusSet";
+import { longestStop } from "../coach/progress";
 import { GOALS, goalById, MEASURES } from "./goals";
 
 const unit = (id: string, gapMs: number, x: Partial<UnitFacts> = {}): UnitFacts => ({
@@ -126,10 +127,12 @@ describe("the set", () => {
 
 describe("goals", () => {
   it("the one with the most room comes first; the session focus's goal wins if it has room", () => {
-    expect(rankGoals(GOALS, 12, recent)[0].id).toBe("f2l_flow");
-    const cross = recent.map((f) => ({ ...f, units: f.units.map((u) => (u.id === "cross" ? { ...u, pauseMs: 200 } : u)) }));
+    // as services/focusSet hands them over
+    const stops = recent.map((f, i) => ({ ...f, f2lStop: 700 + i * 50 }));
+    expect(rankGoals(GOALS, 12, stops)[0].id).toBe("f2l_stops");
+    const cross = stops.map((f) => ({ ...f, units: f.units.map((u) => (u.id === "cross" ? { ...u, pauseMs: 200 } : u)) }));
     expect(rankGoals(GOALS, 12, cross, "cross")[0].id).toBe("cross_flow");
-    expect(rankGoals(GOALS, 12, recent, "cross")[0].id).toBe("f2l_flow");
+    expect(rankGoals(GOALS, 12, stops, "cross")[0].id).toBe("f2l_stops");
   });
   it("every goal only uses known measures and says its mark", () => {
     for (const g of GOALS) {
@@ -154,7 +157,7 @@ describe("a block of the coach's plan", () => {
   });
   it("normal solves have no set", () => expect([make(block("any")), make(block("time")), make({ ...block("first_pair"), startedAt: null })]).toEqual([null, null, null]));
   it("counts the same solves the same way as the plan, whatever the mark", () => {
-    for (const mark of ["first_pair", "f2l_flow", "cross_flow", "last_layer", "clean"] as const)
+    for (const mark of ["first_pair", "f2l_flow", "f2l_stops", "cross_flow", "last_layer", "clean"] as const)
       for (const target of [2, 3, 10]) {
         const b = block(mark, 400, target);
         const s = withBlockSolves(make(b)!, solved, 9);
@@ -162,6 +165,18 @@ describe("a block of the coach's plan", () => {
         expect([judged(s).length, judged(s).filter((r) => r.pass).length]).toEqual([c.done, c.passed]);
         expect(s.endedAt !== null).toBe(c.done >= target);
       }
+  });
+  it("a stop is a stop, before the pair or inside it; a block from before is judged as it was", () => {
+    const pair = { slot: null, held: null, case: null, pause: 0, turn: 900, moves: 8, ok: true };
+    const moved = row(0, { pairs: [{ ...pair, look: 300, stop: 0 }, { ...pair, look: 100, stop: 1100 }] as CoachRow["pairs"] });
+    const of = (mark: SolveMark) => withBlockSolves(make(block(mark, 600, 1))!, [{ id: "a", timeMs: 14000, row: moved }], 9);
+    expect(of("f2l_flow").results[0]).toMatchObject({ pass: true, value: 600 });
+    expect(of("f2l_stops").results[0]).toMatchObject({ pass: false, value: 1100 });
+    expect(of("f2l_stops").title).toBe("No stop over 0.9 s in F2L");
+    expect(longestStop(moved)).toEqual({ ms: 800, pair: 2, inside: true });
+    // a row from before stops were read still tells its waits
+    expect(longestStop({ pairs: [{ ...pair, look: 300 }] })).toEqual({ ms: 300, pair: 1, inside: false });
+    expect(longestStop({ pairs: [{ ...pair, look: 300, moves: 0 }] })).toBeNull();
   });
   it("a deleted solve is made up for by the next one", () => {
     const s = withBlockSolves(make(block("first_pair", 400, 2))!, solved, 9);

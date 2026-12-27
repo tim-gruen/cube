@@ -81,12 +81,12 @@ describe("the page opened again", () => {
     const h = history(35, 20);
     primeInsights([], [h.session]);
     h.solves.forEach((s) => addSolveInsights(s, [h.session]));
-    standsOutFrom(() => ({ id: "f2l:BR", what: "The back right slot is seen late in 9 of your last 12 solves.", how: { id: "slot-unseen", slots: ["BR"] }, goal: "f2l_flow" }));
+    standsOutFrom(() => ({ id: "f2l:BR", what: "The back right slot is seen late in 9 of your last 12 solves.", how: { id: "slot-unseen", slots: ["BR"] }, goal: "f2l_stops" }));
     const end = h.solves[19].endedAt;
     noteOpened(end + 60_000);
     expect(sessionSummary()).toBeNull();
     noteOpened(end + 3 * 3600_000);
-    expect(sessionSummary()).toMatchObject({ n: 20, goal: "f2l_flow", finding: "f2l:BR" });
+    expect(sessionSummary()).toMatchObject({ n: 20, goal: "f2l_stops", finding: "f2l:BR" });
     resetSolveFeedback();
     noteOpened(end + 4 * 3600_000);
     expect(sessionSummary()).toBeNull();
@@ -104,11 +104,11 @@ describe("once the coach's ranking is known", () => {
     return out.filter((x) => x.trim());
   };
   it("another habit is not said, however clear: today's practice is about something else", () => {
-    standsOutFrom(() => ({ id: "coach:x", what: "The back left pair often comes late.", how: { id: "slot-unseen", slots: ["BL"] }, goal: "f2l_flow", topics: [] }));
+    standsOutFrom(() => ({ id: "coach:x", what: "The back left pair often comes late.", how: { id: "slot-unseen", slots: ["BL"] }, goal: "f2l_stops", topics: [] }));
     const words = spoken(history(31, 30, { firstPairMs: 900 }));
     expect(words.filter((w) => w.includes("first pair"))).toEqual([]);
     expect(words.filter((w) => w.includes("back left")).length).toBe(1);
-    expect(saidTrains()).toMatchObject({ how: { id: "slot-unseen" }, goal: "f2l_flow" });
+    expect(saidTrains()).toMatchObject({ how: { id: "slot-unseen" }, goal: "f2l_stops" });
   }, 20_000);
   it("its own topic is said, and trained as the plan trains it", () => {
     const first = { id: "first_pair", what: "You wait 1.5 s after the cross before the first pair.", how: { id: "first-pair" as const }, goal: "first_pair", topics: ["first_pair" as const] };

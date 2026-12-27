@@ -30,7 +30,8 @@ import { cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
 import { IN_OF } from "./kept";
 import type { Step } from "../lookahead/steps";
-import type { StoredBlock, StoredPlan } from "./types";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
+import type { CoachRow, StoredBlock, StoredPlan } from "./types";
 import { type SkillId, isSlowSet, isSmall, isSolves } from "./types";
 import { isDone, isPassed } from "./progress";
 
@@ -84,7 +85,7 @@ export function nextBlock(plan: StoredPlan, spentMs: number): StoredBlock | null
 /** Tries and solves in a round, about. */
 const ROUND = { tries: 4, solves: 2 };
 /** The marks of solves in which looking and turning happen at once, as in their drill. */
-const AT_ONCE = ["cross_flow", "first_pair", "f2l_flow", "f2l_inside"];
+const AT_ONCE = ["cross_flow", "first_pair", "f2l_flow", "f2l_stops", "f2l_inside"];
 /**
  * The day's drill and its solves, where they alternate in short rounds instead
  * of one after the other: what happens at the same time in a solve carries
@@ -162,7 +163,7 @@ function tried(b: StoredBlock): string {
     case "cross-pairs":
       return "times both pairs came in time";
     case "f2l":
-      return x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
+      return x.mark === "stops" ? `F2Ls without a stop over ${s1(x.max)} inside a pair` : x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
       // in the words of its goal, which the drill sets (lookahead/words askedOf)
       return `F2Ls with ${lower(goalOf(b))}`;
@@ -187,6 +188,7 @@ function tried(b: StoredBlock): string {
       if (x.mark === "clean") return "solves without a mistake";
       if (x.mark === "f2l_inside") return `${isSlowSet(b) ? "slow " : ""}solves without a stop inside a pair`;
       if (x.mark === "f2l_turns") return `solves with ${blockTitle(x)}`;
+      if (x.mark === "f2l_stops") return `solves without a stop over ${max} in F2L`;
       if (x.mark === "f2l_flow") return `solves without a wait over ${max} before a pair`;
       if (x.mark === "first_pair") return `solves with the first pair within ${max} of the cross`;
       if (x.mark === "cross_flow") return `solves with at most ${max} of waiting inside the cross`;
@@ -233,7 +235,7 @@ const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.
 export const shortTitle = (b: Pick<StoredBlock, "title">) => b.title.split(",")[0];
 
 /** The same once it is done: how it was meant to be is no more than asked for, what came of it is said after it. */
-const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
+const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|without a stop inside a pair|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
 
 function doneText(plan: StoredPlan, ms: number): string {
   const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? didTitle(b) : `${b.done} of ${didTitle(b)}`));
@@ -282,7 +284,33 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string):
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${goalOf(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
-  return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
+  // the name is that of the fewer turns: what it is for this time
+  const task = main.how?.id === "pair-stop" ? ": decide the whole pair before its first turn" : "";
+  return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}${task}.`;
 }
+/** A share of the solves worth a sentence. */
+const OFTEN = 0.25;
+/**
+ * Where the long stops of a set about the F2L were, once they were inside the
+ * pairs in many of its solves: the count of a mark says how many, not where,
+ * and the old mark did not count these at all. It describes this evening and
+ * claims no change: one evening shows none (coach/review). "" : nothing to add.
+ */
+export function stopsText(b: Pick<StoredBlock, "spec">, rows: readonly CoachRow[]): string {
+  if (b.spec.type !== "solves" || (b.spec.mark !== "f2l_flow" && b.spec.mark !== "f2l_stops") || rows.length < ENOUGH) return "";
+  const { maxMs } = b.spec;
+  const over = (inside: boolean) => rows.filter((r) => r.pairs.some((p) => p.moves > 0 && (inside ? (p.stop ?? 0) - TURN_ALLOWANCE_MS : p.look) > maxMs)).length;
+  const [inside, before] = [over(true), over(false)];
+  if (inside < rows.length * OFTEN) return "";
+  const long = `over ${s1(maxMs + TURN_ALLOWANCE_MS)}`;
+  return inside > before
+    ? `Today's long stops were mostly inside the pairs: ${long} in ${inside} of ${rows.length} solves, and before a pair in ${before}.`
+    : b.spec.mark === "f2l_flow"
+      ? `But in ${inside} of these ${rows.length} solves you stopped ${long} inside a pair.`
+      : `The long stops were before a pair in ${before} solves and inside one in ${inside}.`;
+}
+/** The solves of the day that speak for its drill: the last set, at full speed. */
+export const mainSolves = (plan: Pick<StoredPlan, "blocks">): StoredBlock | undefined => plan.blocks.filter((b) => b.spec.type === "solves" && b.spec.mark !== "any" && b.done > 0).at(-1);
+
 /** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review weeksText; `step`: what it takes to move on. */
 export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = "", step = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan, step)].filter(Boolean);

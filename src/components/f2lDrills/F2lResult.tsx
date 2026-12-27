@@ -32,6 +32,8 @@ export function ResultLine({ result }: { result: F2lResultText }) {
 interface F2lResultProps {
   result: F2lResultText;
   fact: string | null;
+  /** What the tries of the block have in common, now and then. */
+  trend?: string | null;
   /** Its button is shown (not after the last one of a block, whose way back is the button then). */
   button?: boolean;
   /** In a block of the coach: the result, one sentence, one button. */
@@ -44,7 +46,7 @@ interface F2lResultProps {
   bottom: string | null;
   onReplay?: () => void;
 }
-export function F2lResult({ result, fact, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
+export function F2lResult({ result, fact, trend, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
   const next = onOther ?? onRetry;
   const more = !bare && (onPractise || onReplay) && (
     <div className="flex flex-wrap items-center gap-x-1">
@@ -74,6 +76,11 @@ export function F2lResult({ result, fact, button = true, bare = false, onPractis
           {fact && (
             <p className="mt-1 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="fact" data-now="fact">
               <Named>{fact}</Named>
+            </p>
+          )}
+          {trend && (
+            <p className="mt-3 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="trend" data-now="fact">
+              <Named>{trend}</Named>
             </p>
           )}
         </div>

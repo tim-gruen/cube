@@ -374,6 +374,24 @@ This lead comes from a simulator whose learners share the coach's idea of what a
 - **The plan picks what looks worst**, and that is partly luck. At 1 in 50 it raised false claims after two weeks to 4 and 5.5 %. Not measured again with the stricter rule.
 - Not tried: a cure that comes slowly, other sizes of a fault, wait before the third or fourth pair, mistakes in the cross alone, the top turned back and forth, OLLs. A slow sequence needs solves with recorded rotations.
 
+## Long crosses
+
+The learner of this file makes its cross from random turns, so it cannot lose more on the long ones. The finding "a cross of 6 turns or more costs you more than a short one" has its own small check: `bun scripts/long-crosses.ts 1000`. A made-up solver loses a given number of turns on short and on long crosses, with made-up slips, stops and uneven speed. Percent who are told:
+
+| turns too many, short / long | 50 solves | 100 | 200 |
+|---|---|---|---|
+| 0.5 / 0.5 (no difference) | 1.1 | 0.7 | 0.2 |
+| 1.5 / 1.5 (no difference) | 0.9 | 0.7 | 0.0 |
+| 0.5 / 0.8 | 2.4 | 3.2 | 3.0 |
+| 0.5 / 1 | 3.9 | 7.2 | 9.4 |
+| 0.5 / 1.5 | 10.7 | 24.3 | 46.6 |
+| 0.5 / 2 | 25.9 | 55.9 | 83.8 |
+
+- **It is seldom wrong and often silent.** One whole turn more on long crosses is found in half of the people after 200 solves.
+- Turning slowly is no reason: each solver's own time per turn is taken out first.
+- The other false statements of the first question (`coach-check calm`, 60 solvers without a weakness) are the same as before this finding.
+- **Following the plan** (`coach-check plans`, 24 learners, 56 days) after stops inside pairs decide the exercise and gaps under 0.15 s get no block: 2.12 s won a solve, 2.04 before, solving alone 1.59, a random plan 2.10. So it is no worse; a gain is not shown.
+
 ## What this cannot tell
 
 - Whether real practice works, or how fast. Every learning number is assumed. Differences between plans are worth more than their seconds.

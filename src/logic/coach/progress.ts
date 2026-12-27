@@ -9,15 +9,17 @@
 
 import type { TrainerAttempt } from "../../types/trainer";
 import { flowPasses } from "../algDrill/flow";
+import { evenLimit, judgeStops } from "../f2lDrills/stops";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { stepOf } from "../lookahead/steps";
 import { caseLocation } from "../solveCases";
 import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair" | "flow" | "pllFlow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "pairStops" | "secondPair" | "flow" | "pllFlow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -53,6 +55,17 @@ const longest = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
 /** Whether the try of this number (from 0) of an algorithm is one of the fast ones: a slow one first, then in turn. */
 export const isFast = (spec: StoredBlock["spec"], i: number): boolean => spec.type !== "drill" || !spec.alternate || i % 2 === 1;
 
+/**
+ * The longest stop in the F2L, wherever it is. Counting only the waits before
+ * the pairs paid for moving one: a wait of 1.0 s that became a stop of 1.0 s
+ * inside the pair was "goal met" (docs/coach/13-session.md). `ms`: over the
+ * turn allowance, as the row has a wait. Null: every pair was a skip.
+ */
+export function longestStop(r: Pick<CoachRow, "pairs">): { ms: number; pair: number; inside: boolean } | null {
+  const stops = r.pairs.flatMap((p, k) => (p.moves > 0 ? [{ ms: p.look, pair: k + 1, inside: false }, { ms: Math.max(0, (p.stop ?? 0) - TURN_ALLOWANCE_MS), pair: k + 1, inside: true }] : []));
+  return stops.length ? stops.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
+}
+
 /** What a mark looks at, ms (turns for f2l_turns); null: this solve cannot say (every pair or both last-layer steps were skips). */
 const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> = {
   time: (r) => r.ms,
@@ -60,6 +73,7 @@ const MARKED: Record<Exclude<SolveMark, "any">, (r: CoachRow) => number | null> 
   // the first pair with turns of its own: after an xcross the next one
   first_pair: (r) => r.pairs.find((p) => p.moves > 0)?.look ?? null,
   f2l_flow: (r) => longest(r.pairs.filter((p) => p.moves > 0).map((p) => p.look)),
+  f2l_stops: (r) => longestStop(r)?.ms ?? null,
   // pairs are where one knows the way: a stop there is none for looking. A row from before it was read cannot say.
   f2l_inside: (r) => longest(r.pairs.flatMap((p) => (p.moves > 0 && p.stop !== undefined ? [p.stop] : []))),
   f2l_turns: (r) => r.pairs.reduce((a, p) => a + p.moves, 0) || null,
@@ -98,7 +112,8 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "cross-corner" || spec.type === "cross-edge") return a.type === spec.type && a.targetLength === spec.level;
   if (spec.type === "cross-along" || spec.type === "cross-bottom") return a.type === spec.type;
   if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
-  return isF2lTry(a, spec.slots);
+  // turns that cannot be read say nothing about stops: one more to do
+  return isF2lTry(a, spec.slots) && (spec.mark !== "stops" || !!a.pairStops);
 }
 
 /** Every try of the block so far, oldest first: passed or not. */
@@ -127,6 +142,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     // the older trainer says nothing about which algorithm it was
     if (spec.type === "recog" && a.type === "ll-see" && !a.passed) return false;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
+    if (spec.mark === "stops") return !!a.pairStops && judgeStops(a.pairStops, { max: spec.max, even: spec.even ?? evenLimit(null) }) === "passed";
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };
   const tries = ev.attempts

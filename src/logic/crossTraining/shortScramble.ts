@@ -66,13 +66,20 @@ let table: { distance: Int8Array; byLength: CrossState[][] } | null = null;
 
 /** Breadth first from the solved cross; about a tenth of a second, once. */
 export function crossTable() {
-  if (table) return table;
+  if (!table) for (const _ of tableInSteps());
+  return table!;
+}
+/** The same in steps of well under a frame, for a page that must not stand still. */
+export function* tableInSteps(): Generator<void> {
+  if (table) return;
   const distance = new Int8Array(24 ** 4).fill(-1);
   const byLength: CrossState[][] = [[CROSS_HOME]];
   distance[crossKey(CROSS_HOME)] = 0;
   for (let d = 1; byLength[d - 1].length; d++) {
     byLength[d] = [];
-    for (const s of byLength[d - 1])
+    let n = 0;
+    for (const s of byLength[d - 1]) {
+      if (++n % 500 === 0) yield;
       for (let m = 0; m < 18; m++) {
         const next = turn(s, m);
         const key = crossKey(next);
@@ -80,9 +87,10 @@ export function crossTable() {
         distance[key] = d;
         byLength[d].push(next);
       }
+    }
   }
   byLength.pop();
-  return (table = { distance, byLength });
+  table = { distance, byLength };
 }
 
 // ─── how mixed the rest is ───

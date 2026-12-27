@@ -17,7 +17,7 @@ export interface Advice {
 export const ADVICE = {
   cross_wait: { how: { id: "cross-stops" }, set: "cross_flow" },
   first_pair: { how: { id: "first-pair" }, set: "first_pair" },
-  f2l_wait: { how: { id: "f2l-pauses" }, set: "f2l_flow" },
+  f2l_wait: { how: { id: "f2l-pauses" }, set: "f2l_stops" },
   f2l_turn: { how: { id: "f2l-moves" }, set: null },
   oll_look: { how: { id: "oll-before" }, set: "last_layer" },
   pll_look: { how: { id: "pll-see" }, set: "last_layer" },

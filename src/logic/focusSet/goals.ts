@@ -14,18 +14,21 @@
 
 import { groupOf } from "../insights/baselines";
 import { gapBefore, pairUnits } from "../insights/f2lFlow";
-import { CROSS_GAP_MS, GAP_TARGETS } from "../insights/gapTargets";
+import { CROSS_GAP_MS, GAP_TARGETS, INSIDE_STOP_MS } from "../insights/gapTargets";
 import { type Level, LEVEL_MOVES, LEVEL_TARGETS } from "../insights/levels";
 import { howTo, type PracticeId } from "../practice/howTo";
 import type { CostId } from "../insights/takeaway";
 import { type SolveFacts, TURN_ALLOWANCE_MS } from "../insights/types";
+
+/** `f2lStop`: the longest stop in its F2L, before a pair or inside one, as the coach's row has it (services/focusSet adds it); the facts have no single stops inside a pair. */
+export type JudgedFacts = SolveFacts & { f2lStop?: number | null };
 
 export interface Measure {
   /** Counted, not timed: "38 turns". */
   unit?: "turns";
   /** As in "Longest wait before a pair 0.8 s". */
   name: string;
-  value: (f: SolveFacts) => number | null;
+  value: (f: JudgedFacts) => number | null;
 }
 
 const unit = (f: SolveFacts, id: string) => f.units.find((u) => u.id === id);
@@ -47,6 +50,10 @@ export const MEASURES = {
   f2l_gap: {
     name: "Longest wait before a pair",
     value: (f) => max(pairUnits(f).map(gapBefore)),
+  },
+  f2l_stop: {
+    name: "Longest stop in F2L",
+    value: (f) => f.f2lStop ?? null,
   },
   f2l_time: {
     name: "F2L",
@@ -106,16 +113,17 @@ const over = (gap: number) => Math.max(0, gap - TURN_ALLOWANCE_MS);
 /** The goals the Solve page offers; order is the one used when nothing stands out. */
 export const GOALS: readonly FocusGoal[] = [
   {
-    id: "f2l_flow",
-    button: "without long waits in F2L",
-    title: "No wait over {mark} before a pair",
-    next: "no wait over {mark} before a pair",
+    id: "f2l_stops",
+    button: "without long stops in F2L",
+    title: "No stop over {mark} in F2L",
+    next: "no stop over {mark} in F2L",
     cue: cue("f2l-pauses"),
-    measure: "f2l_gap",
+    measure: "f2l_stop",
     guards: ["f2l_time"],
-    costs: ["pair_gap", "first_pair"],
+    costs: ["pair_gap", "first_pair", "pair_stop"],
     levers: ["f2l_between", "f2l_inside", "rotation"],
-    target: (l) => GAP_TARGETS[l].first,
+    // a shorter gap inside a pair is not counted as a stop, so no shorter one may be asked before it either
+    target: (l) => Math.max(INSIDE_STOP_MS, GAP_TARGETS[l].first),
   },
   {
     id: "first_pair",
@@ -154,6 +162,20 @@ export const GOALS: readonly FocusGoal[] = [
     target: (l) => GAP_TARGETS[l].pll,
   },
 ];
+
+/** What F2L sets were about until 27 December 2026: a stop inside a pair passed. Kept for sets, marks and plans of before; a new set is about GOALS[0]. */
+const FLOW: FocusGoal = {
+  ...GOALS[0],
+  id: "f2l_flow",
+  button: "without long waits in F2L",
+  title: "No wait over {mark} before a pair",
+  next: "no wait over {mark} before a pair",
+  measure: "f2l_gap",
+  costs: ["pair_gap", "first_pair"],
+  target: (l) => GAP_TARGETS[l].first,
+};
+/** The goal a new set has instead of an old one. */
+export const goalNow = (g: FocusGoal): FocusGoal => (g.id === FLOW.id ? GOALS[0] : g);
 
 /** Only as a block of the coach's plan: it has no mark to tighten, so the Solve page does not offer it. */
 const CLEAN: FocusGoal = {
@@ -195,7 +217,7 @@ const TURNS: FocusGoal = {
   target: (l) => LEVEL_MOVES[l].f2l,
 };
 
-export const goalById = (id: string): FocusGoal | null => [...GOALS, CLEAN, INSIDE, TURNS].find((g) => g.id === id) ?? null;
+export const goalById = (id: string): FocusGoal | null => [...GOALS, FLOW, CLEAN, INSIDE, TURNS].find((g) => g.id === id) ?? null;
 
 /** What a guard may take at a level, when there is no history to take it from. */
 export function guardTarget(m: MeasureId, level: Level): number | null {

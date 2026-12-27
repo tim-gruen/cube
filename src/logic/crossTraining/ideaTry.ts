@@ -103,6 +103,9 @@ function drillPassed(attempts: readonly TrainerAttempt[], idea: DrillIdea): bool
   return last.filter((a) => a.passed).length >= PASSES_UP;
 }
 
+/** The ideas whose exercise is behind somebody. */
+export const passedIdeas = (attempts: readonly TrainerAttempt[]): DrillIdea[] => (["along", "bottom"] as const).filter((i) => drillPassed(attempts, i));
+
 /** In how many of the last crosses that need it, with nothing said, it was found; null: too few to tell. (The shortest way of such a cross has it.) */
 function found(attempts: readonly TrainerAttempt[], idea: DrillIdea): number | null {
   const tries: boolean[] = [];

@@ -34,7 +34,7 @@ const MIN_JOINED = 2;
 /** The usual wait between two turns of a pair; more than this is a stop (insights: F2L waits). */
 const STOP_MS = 800;
 /** Even turning: close enough for a half turn, too far apart for a slip of the hand (f2lPatterns/read SLIP_MS). */
-const EVEN_MS = 300;
+export const EVEN_MS = 300;
 /** Turning the whole cube, where only its moment is known. */
 const TURNING_MS = 400;
 
