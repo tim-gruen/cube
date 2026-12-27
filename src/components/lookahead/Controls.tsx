@@ -12,14 +12,14 @@ import { StepChoice } from "./StepChoice";
 const ICON = "inline-flex size-10 items-center justify-center rounded-lg text-gray-300 hover:bg-white/[0.06] hover:text-white disabled:opacity-40";
 const TEXT = "inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[15px] text-gray-300 hover:bg-white/[0.06] hover:text-white";
 
-/** `onStep`: names of the steps to choose from; absent: they are on the page already. */
+/** `onStep`: names of the steps to choose from; absent: before the start, where they are on the page already and all the rest is under "Options". */
 export function Controls({ step, onStep, settings, pace, bottom, onPace, onChange }: { step: Step; onStep?: (step: Step) => void; settings: LookaheadSettings; pace: number | null; bottom: Face; onPace: (pace: number) => void; onChange: (patch: Partial<LookaheadSettings>) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-3">
       {onStep && <StepChoice small step={step} onStep={onStep} />}
       <div className="-ml-3 flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-4">
-        {step === "beat" && (
+        {onStep && step === "beat" && (
         <div role="group" aria-label="Beat" className="flex items-center">
           <button className={ICON} onClick={() => onPace(pace! - 5)} disabled={pace === null || pace <= MIN_PACE} aria-label="Slower beat">
             <Minus size={18} aria-hidden />
@@ -30,12 +30,14 @@ export function Controls({ step, onStep, settings, pace, bottom, onPace, onChang
           </button>
         </div>
         )}
+        {(onStep || open) && (
         <button className={TEXT} onClick={() => onChange({ sound: !settings.sound })}>
           {settings.sound ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}
           <span>
             Sound <span className="max-sm:sr-only">{settings.sound ? "on" : "off"}</span>
           </span>
         </button>
+        )}
         <button className={TEXT} onClick={() => setOpen(!open)} aria-expanded={open}>
           Options
         </button>
@@ -51,6 +53,12 @@ export function Controls({ step, onStep, settings, pace, bottom, onPace, onChang
             Page lights up on the beat
             <input type="checkbox" checked={settings.light} onChange={(e) => onChange({ light: e.target.checked })} className="size-5 accent-gray-100" />
           </label>
+          )}
+          {step === "find" && (
+            <label className="flex min-h-10 items-center justify-between gap-4">
+              Show the next pair with the cube
+              <input type="checkbox" checked={settings.show} onChange={(e) => onChange({ show: e.target.checked })} className="size-5 accent-gray-100" />
+            </label>
           )}
           <label className="flex min-h-10 items-center justify-between gap-4">
             Cross colour

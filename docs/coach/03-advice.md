@@ -161,6 +161,23 @@ From `06-coaching-evidence.md` 1 (Zemdegs' framework: find, then turn; then two 
 - Up: 6 of the newest 8 of a day passed, on two days, no day under half in between. Down: under half on a day; from the beat only on two days in a row, because the beat passes about 7 in 10 by design. Four missed in a row end the set; the bottom face four times then takes the easier step, so no mouse is needed. All of these are rules of thumb; `ladder.test.ts` has what they do to solvers of known skill.
 - Whoever has turned to the beat before there were steps stays there.
 - Help (the bottom face four times) counts as missed: first where the pair is, then the way.
+- "Find first" asks for the next pair with the cube, see below. Not having had it does not fail a try: that is what the step is there to teach.
 - After a miss: one fact, one sentence (`logic/lookahead/next`). "Often", "you keep" only for a proven pattern, or the same miss three times in the newest ten.
 - The cube does not see eyes. No text says "you did not look".
 - "Your F2L patterns" compares solves before and since the first try from 14 days and 30 solves on each side on. Shorter waits with an F2L that is not faster are never called a win.
+
+### Showing the next pair with the cube
+
+Code: `logic/lookahead/shown`; the numbers are in `shown.test.ts`. Before a pair the slot of the pair after it is lifted and put back, one quarter turn of a side: `R R'` is front right. Default in "Find first", off under Options; who does not do it loses nothing.
+
+| Sign | For | Against |
+|---|---|---|
+| Lift the slot and put it back | Points at the slot, nothing to translate. Eight there-and-backs name four slots by the cube's colours, however it is held, with no gyroscope. Two turns | The column of that side swings away and back, about a third of a second |
+| Bottom to the side and back, once for front, twice for back | Top and slots stay where they are | A code to learn, up to four turns, depends on how the cube is held, one turn away from the sign for help |
+| Tilt the cube to the slot | No turn at all | The same movement as peeking into a back slot; needs a gyroscope |
+
+What counts is what follows, never the showing. The pair was had when it is the next one in, without help, and without a new search (1 s more than an own turn, a rule of thumb) where only turning was left: after the pair behind it was shown too, or before the last pair.
+
+- Proven: another pair was taken, help was asked, the last pair was looked for.
+- Not seen: looking again before the next showing, because looking is free there. "Had" can be a little too kind, "not had" is sure.
+- Up to three answers in an F2L. They go before the waits in "Your F2L patterns", as a group of their own: a slot is named by the same test as before.
