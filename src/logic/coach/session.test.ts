@@ -127,6 +127,8 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(end[0]).toBe("You did 12 F2Ls and 15 timed solves in 28 minutes.");
   expect(end[1]).toBe("In the drill it works, in a solve not yet: 5 of 15 solves without a wait over 1.0 s before a pair.");
   expect(end[2]).toBe("Next time: the same once more.");
+  // the drill missed, the solves passed: nothing "too"
+  expect(endText(plan([did(drill, 2), did(solves, 15)]), 28 * MIN, null)[1]).toBe("The drill is still hard, but in your solves it worked: 15 of 15 solves without a wait over 1.0 s before a pair.");
   expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: 25 PLLs to recognise, then 15 timed solves.");
   expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
   // stopped after four tries: nothing learned from four

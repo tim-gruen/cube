@@ -342,7 +342,7 @@ function learnedText(plan: StoredPlan): string {
   const k = plan.blocks.indexOf(drill);
   const solves = plan.blocks.slice(k + 1).find((b) => b.spec.type === "solves" && b.spec.mark !== "any" && b.done >= ENOUGH);
   if (!solves) return isPassed(drill) ? `The drill works now: ${lower(reachedText(drill))}` : `The drill is still hard: ${lower(reachedText(drill))}`;
-  if (isPassed(solves)) return `It showed in your solves too: ${lower(reachedText(solves))}`;
+  if (isPassed(solves)) return `${isPassed(drill) ? "It showed in your solves too" : "The drill is still hard, but in your solves it worked"}: ${lower(reachedText(solves))}`;
   return isPassed(drill) ? `In the drill it works, in a solve not yet: ${lower(reachedText(solves))}` : `Neither the drill nor the solves are there yet: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
