@@ -40,7 +40,8 @@ export function limitOf(m: Measured): Limit {
   if (eye <= -SURE) return "hands";
   if (eye < SURE) return null;
   const [top, second] = [...SEEING].sort((a, b) => over(m.skills[b]) - over(m.skills[a]));
-  return ahead([top], [second]) >= SURE ? top : "eyes";
+  // "pairs, not your hands" has to hold for the pairs alone, not only for all of seeing
+  return ahead([top], [second]) >= SURE && ahead([top], ["hands"]) >= SURE ? top : "eyes";
 }
 
 /** The largest part of seeing: what to begin with when it is not clear which. */

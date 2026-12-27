@@ -50,7 +50,7 @@ export interface Estimate {
   /** What the goal leaves for it. */
   goalMs: number;
 }
-/** "eyes": seeing, but not which of the three. null: not clear yet. "none": at the goal. */
+/** "eyes": seeing in all, but none of the three alone. null: not clear yet. "none": at the goal. */
 export type Limit = Skill | "eyes" | "none" | null;
 
 export interface Checkup {

@@ -102,7 +102,7 @@ export function resumed(run: Run, now: number): Run {
   return half ? { ...run, trials: run.trials.slice(0, -half) } : run;
 }
 
-/** Seconds each attempt takes, scramble and thinking included: for "about 6 minutes left". Measured by playing it through. */
+/** Seconds each attempt takes, scramble and thinking included: for "about 6 minutes left". A script that turns every 170 ms and hardly thinks takes 12, 13 and 4; the rest is planning and reading, estimated. */
 export const SECONDS: Record<TaskId, number> = { cross: 27, f2l: 21, ll: 6 };
 export function minutesLeft(run: Pick<Run, "trials" | "ll"> | null): number {
   const n = (task: TaskId) => (run ? of(run, task).length : 0);

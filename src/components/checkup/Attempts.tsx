@@ -97,12 +97,15 @@ export function Attempts({ run, onTrial, onStop }: Props) {
   /** Counts the preparations: what was found for an older one is thrown away. */
   const asking = useRef(0);
 
+  const getReady = () => {
+    setPhase("ready");
+    gesture.arm(frame.face.D);
+  };
   const uncoverSoon = () => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      setPhase("ready");
       shownAt.current = performance.now();
-      gesture.arm(frame.face.D);
+      getReady();
     }, COVER_MS + Math.random() * COVER_MORE_MS);
   };
 
@@ -116,7 +119,8 @@ export function Attempts({ run, onTrial, onStop }: Props) {
     if (n.task === "ll") {
       const start = decodeState(run.ll[n.case].state)!;
       setCurrent({ next: n, start, scramble: null });
-      cubeRef.current?.setState(start);
+      // not at once: the cube on the screen may only just have been put there
+      setTimeout(() => ticket === asking.current && cubeRef.current?.setState(start));
       setPhase("covered");
       return uncoverSoon();
     }
@@ -129,14 +133,18 @@ export function Attempts({ run, onTrial, onStop }: Props) {
     const solver = cubecoreSolver();
     const short = n.task === "cross" ? shortScramble(from, frame, CROSS_LENGTH) : null;
     const start = short?.state ?? decodeState(run.f2l[n.task === "f2l" ? n.set : 0])!;
-    const way = short?.moves ?? (await solver.solveBetween(from, start).catch(() => null));
+    const to = (options?: { maxLength: number }) => solver.solveBetween(from, start, options).catch(() => null);
+    // 21 turns or fewer turn up in milliseconds; on a machine too busy for that, a slightly longer way does
+    const way = short?.moves ?? (await to()) ?? (await to({ maxLength: 25 }));
     await untilStill(() => lastTurnAt.current, dropped);
     if (dropped()) return;
     const now = session.current?.state;
     // turned meanwhile: from where it is now
     if (now && !statesEqual(now, from)) return void prepare(n);
-    if (!way?.length) return setFailed(true);
+    if (!way) return setFailed(true);
     setCurrent({ next: n, start, scramble: { text: formatAlg(way), from } });
+    // "once more" before anything was turned: it is there already
+    if (!way.length) getReady();
   };
 
   const finish = (ok = true) => {
@@ -194,9 +202,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
         if (!sequenceProgress(c.scramble!.text, { start: c.scramble!.from, frame: IDENTITY_FRAME }, list.map((m) => m.move))?.complete) return keep(list);
         keep([]);
         shownAt.current = timestamp;
-        setPhase("ready");
-        gesture.arm(frame.face.D);
-        return;
+        return getReady();
       }
       if (c.next.task === "ll") cubeRef.current?.addMove(move);
       else {

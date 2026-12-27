@@ -27,7 +27,7 @@ export function headline(c: Checkup): string {
   }
 }
 
-const against = (ms: number, level: number) => (Math.abs(ms) < 50 ? `just what sub-${level} allows` : `${s1(Math.abs(ms))} ${ms > 0 ? "more" : "less"} than sub-${level} allows`);
+const more = (ms: number) => (Math.abs(ms) < 50 ? null : `${s1(Math.abs(ms))} ${ms > 0 ? "more" : "less"}`);
 
 /** The numbers it rests on. */
 export function because(c: Checkup): string {
@@ -47,9 +47,9 @@ export function because(c: Checkup): string {
       return "What is left is putting it together, solve after solve.";
     default: {
       const seeing = over(skills.plan) + over(skills.pairs) + over(skills.last);
-      const text = `Turning takes you ${against(over(skills.hands), c.level)}, planning and seeing ${against(seeing, c.level)}.`;
+      const text = `Turning takes you ${more(over(skills.hands))?.concat(" than") ?? "what"} sub-${c.level} allows, planning and seeing ${more(seeing) ?? "just as much as it allows"}.`;
       return c.limit === "eyes"
-        ? `${text} Which part of seeing is not clear yet. ${SKILL_LABEL[largestSeeing(skills)]} costs most so far.`
+        ? `${text} ${SKILL_LABEL[largestSeeing(skills)]} is the largest part of that.`
         : `${text} That is too close to call after one check-up.`;
     }
   }
