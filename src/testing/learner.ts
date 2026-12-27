@@ -16,6 +16,7 @@
  * really losing most on is known. The coach is never told.
  */
 
+import { TURN_ALLOWANCE_MS } from "../logic/insights/types";
 import { F2L_CASES } from "@wodzik/cubecore/cfop";
 import type { Slot } from "../logic/insights/types";
 import { FLOW_MS } from "../logic/algDrill/lastTurn";
@@ -152,7 +153,8 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
   const pair = () => {
     const c = r.pick(F2L_CASES);
     const moves = Math.max(3, Math.round(8.3 + r.normal() * 2.2)) + (r.next() < s.choice / 4 ? 4 : 0);
-    return { moves, ms: moves * r.spread(s["turn:f2l"], 0.1) * 1.05 + (s[`f2l:${c.id}`] ?? 0) + (r.next() < 0.5 ? r.spread(s.inside * 2, 0.8) : 0) };
+    const inside = r.next() < 0.5 ? r.spread(s.inside * 2, 0.8) : 0;
+    return { moves, inside, ms: moves * r.spread(s["turn:f2l"], 0.1) * 1.05 + (s[`f2l:${c.id}`] ?? 0) + inside };
   };
   for (let i = 0; i < block.target; i++) {
     const base = { endedAt: at + (i + 1) * 20_000, face: "U", targetLength: 0, timeMs: 5000, moveCount: 8, isDNF: false } as CoachAttempt;
@@ -164,7 +166,7 @@ export function triesFor(block: StoredBlock, s: HumanSkills, r: Rng, at: number)
     else if (spec.type === "lookahead") attempts.push({ ...base, type: "lookahead", ...(spec.step && spec.step !== "beat" && { step: spec.step }), passed: r.next() < 0.7 });
     else if (spec.type === "f2l") {
       const ps = spec.slots.map((x, k) => ({ ...pair(), look: k ? wait(s[`look:${x}`]) : 0 }));
-      attempts.push({ ...base, type: "f2l", slots: spec.slots, moveCount: ps.reduce((a, p) => a + p.moves, 0), timeMs: Math.round(ps.reduce((a, p) => a + p.ms + p.look, 0)) });
+      attempts.push({ ...base, type: "f2l", slots: spec.slots, moveCount: ps.reduce((a, p) => a + p.moves, 0), timeMs: Math.round(ps.reduce((a, p) => a + p.ms + p.look, 0)), pairStops: { longestMs: Math.round(Math.max(...ps.map((p) => p.inside + TURN_ALLOWANCE_MS))), evenMs: Math.round(s["turn:f2l"]), of: ps.length, stops: [] } });
     } else if (spec.type === "recog") {
       const c = r.pick(casesOf(spec.kind));
       attempts.push({ ...base, type: spec.kind, virtual: true, recognitionMs: PICTURE_MS + wait(s[`see:${spec.kind}`] + (s[`see:${spec.kind}:${c.name}`] ?? 0)) });

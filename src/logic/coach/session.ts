@@ -163,7 +163,7 @@ function tried(b: StoredBlock): string {
     case "cross-pairs":
       return "times both pairs came in time";
     case "f2l":
-      return x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
+      return x.mark === "stops" ? `F2Ls without a stop over ${s1(x.max)} inside a pair` : x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
       // in the words of its goal, which the drill sets (lookahead/words askedOf)
       return `F2Ls with ${lower(goalOf(b))}`;
@@ -235,7 +235,7 @@ const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.
 export const shortTitle = (b: Pick<StoredBlock, "title">) => b.title.split(",")[0];
 
 /** The same once it is done: how it was meant to be is no more than asked for, what came of it is said after it. */
-const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
+const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|without a stop inside a pair|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
 
 function doneText(plan: StoredPlan, ms: number): string {
   const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? didTitle(b) : `${b.done} of ${didTitle(b)}`));

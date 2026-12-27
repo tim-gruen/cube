@@ -325,10 +325,10 @@ describe("the plan", () => {
         const tries = Array.from({ length: 12 }, (_, i) => ({ endedAt: i + 1, type: skill === "ll-flow" ? "ll-flow" : "ll-see", slot: "pll", passed: true, recognitionMs: ms, flow: { waitMs: ms }, timeMs: 1, moveCount: 1 })) as unknown as PlanInput["attempts"];
         return (draftBlock(skill, { rows: rs, level: 12, history: [], attempts: ms ? tries : [] }).spec as { maxMs: number }).maxMs;
       };
-      for (const skill of ["recog:pll", "ll-flow"] as const) {
-        expect(at(skill, 4000)).toBe(at(skill, 0));
-        expect(at(skill, 700)).toBeLessThan(at(skill, 0));
-      }
+      expect(at("recog:pll", 4000)).toBe(at("recog:pll", 0));
+      for (const skill of ["recog:pll", "ll-flow"] as const) expect(at(skill, 700)).toBeLessThan(at(skill, 0));
+      // on the cube it is the same wait as in a solve: from what the drill showed, up to a limit
+      expect([at("ll-flow", 1700), at("ll-flow", 4000)]).toEqual([1700, 2500]);
     },
     SLOW
   );

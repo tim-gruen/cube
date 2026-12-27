@@ -266,6 +266,15 @@ export const blockTries = (id: string): DrillTry[] => {
   return b ? drillTries(b) : [];
 };
 
+/** The same of a block practised in a trainer: what the block has counted, the newest of them too. */
+export function blockAttempts(id: string): CoachAttempt[] {
+  const plan = todaysPlan();
+  const b = plan?.blocks.find((x) => x.id === id);
+  if (!plan || !b || b.startedAt === null) return [];
+  const mine = getTrainerAttempts().filter((a) => a.endedAt >= b.startedAt! && !attemptRecords.isFromElsewhere(a.id)) as CoachAttempt[];
+  return shareAttempts(plan.blocks, mine).get(id) ?? [];
+}
+
 /** Today's practice was left and not gone on with. */
 export const isAway = (p: Pick<StoredPlan, "away">): boolean => !!p.away?.length && p.away.at(-1)!.to === undefined;
 /** "Stop": what is solved from now on is the user's own, until a block is opened again. */
@@ -452,7 +461,7 @@ export async function openBlock(block: StoredBlock, again = false): Promise<void
     const slot = slots?.[0] ?? (name ? weakCase(name)?.slot : undefined);
     return openTrainer({ type: "f2l-case", bottom: open.bottom, virtual: false, block: { id: block.id }, ...(name && !block.done && { first: { caseId: name, slot: slot ?? "FR" } }) });
   }
-  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id, f2l: { mark: spec.mark, max: spec.max } } });
+  if (spec.type === "f2l") return openTrainer({ ...open, type: "f2l", variant: "solved", slots: [...spec.slots], block: { id: block.id, f2l: { mark: spec.mark, max: spec.max, even: spec.even } } });
   const { type, level, bottom: _, ...cross } = spec;
   // following a piece is judged by the answer alone
   openTrainer({ ...open, type, level, block: { id: block.id, ...("maxPauseMs" in cross && { cross }), ...(again && { again }) } });

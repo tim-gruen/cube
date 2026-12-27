@@ -82,6 +82,19 @@ The first real session showed what the mark "no wait over 0.9 s before a pair" p
 - **A success that only moved is none** (`review.ts moved`): the waits clearly shorter and the stops inside clearly longer, by the same rule as every "better" (three evenings, `stats.ts clearly`), is said in one sentence with both numbers, is not told as a success, and the next plan goes to the stops inside.
 - **The end of a session** says where the long stops of today were, when they were inside the pairs in a quarter of the solves or more. That describes an evening. It says no change, for one evening cannot show one.
 
+## No stop inside the pair
+
+"Shorter pairs" against the stops had the goal of the exercise it borrowed: at most so many turns. Since 27 December 2026 it has its own (`mark: "stops"`, `f2lDrills/stops.ts`):
+
+- **What passes:** no time between two turns of one pair over the mark. The wait before a pair is never judged, however long: the looking is to move there.
+- **Not by turning slowly.** Whoever makes every turn slowly hides the looking between all of them. So the usual time between two turns may be twice one's own in solves, 0.4 to 0.5 s. A rule of thumb: slow enough to be no hurry, and under the shortest stop.
+- **After each F2L:** the longest stop, which pair by its colours, and what it was: only the top was turned and then looked (`top`), just before the pair went in (`insert`), or in between (`middle`). No pair is taken out and practised for it. After every fourth try it says what at least three stops and six in ten have in common, with what to do about that.
+- **The mark** is what half of the last 20 tries reached (before there are eight: of one's solves), between 0.6 s, the shortest stop in the solves too, and 1.0 s.
+
+## The mark of the last pair into the OLL
+
+It was a step under the solver's average, and never easier than the average of the solves asked for: people passed four of twelve. Now it is what half of the last 20 tries in the drill reached, rounded up, and never under the gap the goal needs in a solve (0.6 s for sub-12). Drill and solve count the same: the time between two turns. In the drill a stop after a turn of the top counts as well, for there it can be seen. After a passed block it goes a step on; after one that went badly it goes back to what is reached. The same into the PLL.
+
 ## What is worth a block
 
 A part that is only over the goal's typical value, without a finding of one's own solves, needs a gap of **0.15 s** (`LEAST_GAP_MS`). The typical values are estimates in tenths of a second, and Zemdegs himself calls a fifth more or less "not very significant": for seeing a last layer that is 0.1 to 0.16 s. Under it, seven minutes would work on the rounding of a rule of thumb. For the default of the F2L the gap is that of the whole F2L, as slow turning there is mostly a search as well. Is nothing else worth a second exercise in the 45 minutes, its time goes to eight more solves with the day's task.
