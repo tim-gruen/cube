@@ -244,7 +244,7 @@ describe("the coach never argues with the verdict", () => {
     expect(s.solution!.moves).toBe(5);
   });
   test("too long only for turns taken back: nothing else to learn", () => {
-    expect(coachSays(c({ divergedAt: null }), [sol(5)], miss)).toEqual({ text: "The way itself was right. Without the 4 extra moves it takes 5.", caption: null, solution: null });
+    expect(coachSays(c({ divergedAt: null }), [sol(5)], miss)).toEqual({ text: "The way itself was right. Without the 4 extra moves it takes 5. Say each turn with its direction in your head before you start.", caption: null, solution: null });
   });
   test("too long another way: the coach's sentence and its solution", () => {
     expect(coachSays(c({}), [sol(5)], miss)).toMatchObject({ text: expect.stringContaining("4 moves fewer"), caption: null });

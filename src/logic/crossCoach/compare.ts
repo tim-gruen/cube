@@ -36,7 +36,7 @@ export interface CrossComparison {
 }
 
 /** Quarter turns joined and turns taken back removed; `raw`: index of each turn's first move. */
-function joined(moves: readonly number[]): { move: number; raw: number }[] {
+export function joined(moves: readonly number[]): { move: number; raw: number }[] {
   const out: { face: number; quarters: number; raw: number }[] = [];
   moves.forEach((m, raw) => {
     const face = faceOf(m);

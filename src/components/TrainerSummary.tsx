@@ -29,7 +29,7 @@ import { type PassMark, advice, misses, pauseText, verdict } from "../logic/cros
 import { coachSays } from "../logic/crossTraining/coachSays";
 import { crossPart, isXCross, pairLine } from "../logic/crossTraining/firstPair";
 import type { Habit } from "../logic/crossTraining/habits";
-import { type SeenIdea, lookFor, seenIdea } from "../logic/crossTraining/seen";
+import { type SeenIdea, seenIdea } from "../logic/crossTraining/seen";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { suggest } from "../logic/crossTraining/suggestion";
 import { type CoachedSolution, canCoach } from "../services/crossCoach";
@@ -138,8 +138,10 @@ export function TrainerSummary({ attempt: a, mark, analysis, optimalSolutions, m
   const showWay = chosen ?? (a.isDNF || teach);
   // Said for this very case. The second time it was missed as well it is enough of it.
   const enough = v.passed === false && !!a.retry && !!onOther && !repeats;
-  const seen = lookFor(idea);
-  const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (seen ?? says?.text ?? advice(a, mark))) : tip;
+  const seen = idea?.cue ?? null;
+  // The way itself was right, or there is nothing about this very cross that would not tell its first turns: then what to look for in any.
+  const without = says && !says.solution ? says.text : null;
+  const todo = v.passed !== false ? null : enough ? "Leave it at that. The next scramble is a new one." : long ? (coached === null ? null : (seen ?? without ?? advice(a, mark))) : tip;
   const spoken = todo !== null && !enough ? todo : null;
   useEffect(() => {
     if (spoken) onSaid?.(spoken);
