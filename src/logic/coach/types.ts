@@ -179,8 +179,8 @@ export type BlockSpec =
   /** Crosses that need one idea (logic/crossTraining/ideaDrill): the drill keeps its own steps, of 6 turns and then of 7 too, and judges. */
   | { type: "cross-along"; level: number; bottom: string }
   | { type: "cross-bottom"; level: number; bottom: string }
-  /** Pairs into these slots; `max` ms, or moves. */
-  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves"; max: number }
+  /** Pairs into these slots; `max` ms, or moves. "stops": the longest stop inside a pair, and `even`, the usual time between two turns (logic/f2lDrills/stops). */
+  | { type: "f2l"; slots: Slot[]; bottom: string; mark: "time" | "moves" | "stops"; max: number; even?: number }
   /** Single pairs, asked without the way: right in the fewest turns, without help. */
   | { type: "f2l-cases"; bottom: string }
   /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */

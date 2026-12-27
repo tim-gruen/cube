@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import "../../testSetup";
 import { LEVEL_PARTS } from "../insights/levels";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
@@ -7,7 +7,9 @@ import { crossTable, tableInSteps } from "../crossTraining/shortScramble";
 import { crossKey } from "../crossCoach/crossModel";
 import { findingsOf } from "./findings";
 import { gapOf } from "./goal";
-import { type PlanInput, makePlan, subjectsOf } from "./plan";
+import type { PracticeRef } from "../practice/howTo";
+import { type PlanInput, draftBlock, makePlan, stepSpec, subjectsOf } from "./plan";
+import { type CoachAttempt, countBlock } from "./progress";
 import { bestChange, lookBack, practised, weeksText } from "./review";
 import { drillOf, endText, stopsText } from "./session";
 import type { CoachRow, PairRow, StoredBlock, StoredPlan } from "./types";
@@ -190,4 +192,54 @@ test("whoever loses as much on short crosses as on long ones hears nothing of it
   // without scrambles nothing is asked
   const blind = solvesOf(100, 9, () => ({ cross: { least: 6, extra: 3 } })).map((r) => ({ ...r, cross: { ...r.cross, from: undefined } }));
   expect(findingsOf(blind, 12).some((x) => x.id === "cross-long")).toBe(false);
+});
+
+describe("shorter pairs against the stops inside them: a goal of its own", () => {
+  const how = { id: "pair-stop" } as const;
+  const tryOf = (longestMs: number, i: number, evenMs = 200) => ({ endedAt: Date.parse("2026-12-20T18:00Z") + i, type: "f2l", face: "U", slots: ["FR", "FL", "BR", "BL"], slot: "solved", timeMs: 9000, moveCount: 30, isDNF: false, pairStops: { longestMs, evenMs, of: 4, stops: [] } }) as unknown as CoachAttempt;
+  const rows = solvesOf(60, 1, () => ({ before: 900, inside: 900 }));
+  const draft = (over: object = {}, h: PracticeRef = how) => draftBlock("slots:moves", { rows, level: 12, history: [], ...over } as Parameters<typeof draftBlock>[1], true, h);
+
+  it("is named and judged by the stops; too many turns stays its own exercise", () => {
+    const b = draft();
+    expect(b.title).toBe("12 F2Ls without a stop inside a pair");
+    expect(b.goal).toMatch(/^No stop over [\d.]+ s inside a pair, in 8 of 12\. Look as long as you like/);
+    expect(b.spec).toMatchObject({ type: "f2l", mark: "stops" });
+    expect(draft({}, { id: "f2l-moves" }).spec).toMatchObject({ mark: "moves" });
+  });
+  it("starts from what was reached, between 0.6 and 1.0 s", () => {
+    const max = (ms: number) => (draft({ attempts: Array.from({ length: 12 }, (_, i) => tryOf(ms, i)) }).spec as { max: number }).max;
+    expect([max(300), max(610), max(780), max(3000)]).toEqual([600, 700, 800, 1000]);
+  });
+  it("counts what has no stop, at an even turn that is not too slow; what cannot be read is done again", () => {
+    const d = draft({ attempts: Array.from({ length: 12 }, (_, i) => tryOf(300, i)) });
+    const block = { ...d, id: "x", skill: "slots:moves", part: "f2l_wait", why: "", done: 0, passed: 0, startedAt: 1 } as unknown as StoredBlock;
+    const unread = { ...tryOf(300, 4), pairStops: undefined } as CoachAttempt;
+    expect(countBlock(block, { attempts: [tryOf(500, 1), tryOf(900, 2), tryOf(500, 3, 480), unread], solves: [] })).toEqual({ done: 3, passed: 1 });
+    const now = stepSpec({ ...(d.spec as object), max: 1000 } as typeof d.spec, "easier", 12);
+    expect(now).toBeNull();
+    expect(stepSpec(d.spec, "easier", 12)?.words).toBe("a stop inside a pair may last 0.7 s");
+  });
+  it("a mark of the turns is no mark of the stops", () => {
+    const old = { day: "2026-12-26", blocks: [{ ...draft({}, { id: "f2l-moves" }), id: "x", skill: "slots:moves", part: "f2l_wait", why: "", done: 12, passed: 12, startedAt: 1 }] } as unknown as StoredPlan;
+    expect(draft({ history: [old] }).spec).toEqual(draft().spec);
+  });
+});
+
+describe("last pairs into the OLL: a mark one can reach that means something", () => {
+  const rows = solvesOf(60, 1, () => ({ before: 900, inside: 400 }));
+  const tries = (ms: number[]) => ms.map((waitMs, i) => ({ endedAt: 1000 - i, type: "ll-flow", flow: { waitMs }, isDNF: false }) as unknown as CoachAttempt);
+  const max = (attempts: CoachAttempt[], history: StoredPlan[] = []) => (draftBlock("ll-flow", { rows, level: 12, history, attempts }).spec as { maxMs: number }).maxMs;
+  const spread = (mid: number) => tries([-250, -150, -100, -50, 0, 50, 100, 200, 400, 1500].map((d) => mid + d));
+  it("half of the last tries reach it, and it never goes under what the goal needs in a solve", () => {
+    expect([max(spread(1100)), max(spread(700)), max(spread(400))]).toEqual([1200, 800, 600]);
+  });
+  it("a block that went badly does not leave its mark behind", () => {
+    const was = (maxMs: number, passed: number) => [{ day: "2026-12-26", blocks: [{ id: "x", skill: "ll-flow", part: "oll_recog", why: "", startedAt: 1, done: 12, target: 12, need: 8, passed, spec: { type: "ll-flow", maxMs } }] }] as unknown as StoredPlan[];
+    expect(max(spread(700), was(700, 4))).toBe(800);
+    expect(max(spread(700), was(800, 9))).toBe(700);
+  });
+  it("into the PLL it goes no lower than the PLL's own goal", () => {
+    expect(stepSpec({ type: "ll-flow", into: "pll", maxMs: 800 }, "harder", 12)).toBeNull();
+  });
 });

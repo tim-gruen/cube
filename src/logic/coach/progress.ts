@@ -9,6 +9,7 @@
 
 import type { TrainerAttempt } from "../../types/trainer";
 import { flowPasses } from "../algDrill/flow";
+import { evenLimit, judgeStops } from "../f2lDrills/stops";
 import { alikeTries, lastTurnTries, partTries } from "../algDrill/tries";
 import { keepsMark } from "../crossTraining/firstPair";
 import { TURN_ALLOWANCE_MS } from "../insights/types";
@@ -18,7 +19,7 @@ import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair" | "flow" | "pllFlow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "pairStops" | "secondPair" | "flow" | "pllFlow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -111,7 +112,8 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "cross-corner" || spec.type === "cross-edge") return a.type === spec.type && a.targetLength === spec.level;
   if (spec.type === "cross-along" || spec.type === "cross-bottom") return a.type === spec.type;
   if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
-  return isF2lTry(a, spec.slots);
+  // turns that cannot be read say nothing about stops: one more to do
+  return isF2lTry(a, spec.slots) && (spec.mark !== "stops" || !!a.pairStops);
 }
 
 /** Every try of the block so far, oldest first: passed or not. */
@@ -140,6 +142,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     // the older trainer says nothing about which algorithm it was
     if (spec.type === "recog" && a.type === "ll-see" && !a.passed) return false;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;
+    if (spec.mark === "stops") return !!a.pairStops && judgeStops(a.pairStops, { max: spec.max, even: spec.even ?? evenLimit(null) }) === "passed";
     return spec.mark === "time" ? a.timeMs <= spec.max : a.moveCount <= spec.max;
   };
   const tries = ev.attempts

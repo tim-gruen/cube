@@ -163,7 +163,7 @@ function tried(b: StoredBlock): string {
     case "cross-pairs":
       return "times both pairs came in time";
     case "f2l":
-      return x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
+      return x.mark === "stops" ? `F2Ls without a stop over ${s1(x.max)} inside a pair` : x.mark === "moves" ? `F2Ls in at most ${x.max} turns` : x.slots.length === 4 ? `F2Ls in less than ${s1(x.max)}` : `times in less than ${s1(x.max)}`;
     case "lookahead":
       // in the words of its goal, which the drill sets (lookahead/words askedOf)
       return `F2Ls with ${lower(goalOf(b))}`;

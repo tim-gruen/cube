@@ -511,8 +511,8 @@ const ENTRIES: Record<PracticeId, Entry> = {
       ? ["Find both pieces before the first turn of the pair.", `Turn ${caseOf(r)} ten times at half speed without a stop.`, "Then ten times at full speed. It stops again? Go back to half speed."]
       : [
           "Find both pieces, then decide the whole way for the pair, before its first turn.",
-          "Turn it as slowly as you need to get through without a stop.",
-          "A pair took too many turns? A shorter way is shown right after, and you do it three times.",
+          "Then turn it at an easy, even speed, without a stop. Looking before it costs nothing here.",
+          "It says which pair you stopped in, and where. After every fourth F2L it says what most of the stops have in common.",
         ],
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },

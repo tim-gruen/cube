@@ -81,7 +81,8 @@
  */
 
 import { LEVEL_MOVES, LEVEL_PARTS, type Level } from "../insights/levels";
-import { GAP_TARGETS } from "../insights/gapTargets";
+import { evenLimit } from "../f2lDrills/stops";
+import { GAP_TARGETS, INSIDE_STOP_MS } from "../insights/gapTargets";
 import { type Slot, TURN_ALLOWANCE_MS } from "../insights/types";
 import { blockTitle, markTarget } from "../focusSet/focusSet";
 import { goalById } from "../focusSet/goals";
@@ -422,6 +423,23 @@ export function firstMark(avg: number, goal: number): number {
 /** The same from single tries; too few: half as much again as the goal. */
 const own = (xs: readonly number[], goal: number) => (xs.length >= FEWEST ? firstMark(mean(winsor(xs)), goal) : tenth(goal * 1.5));
 
+/**
+ * The mark of a drill whose tries are counted like the solves (one gap between
+ * two turns): what half of the last tries reached, so that 6 in 10 is a
+ * little more than now, and never under what the goal needs in a solve. Passed
+ * last time: at least the usual step on. Too few tries yet: from the solves, then
+ * as every mark.
+ */
+const TRIES_READ = 20;
+function reachedMark(last: ReturnType<typeof lastMark>, prev: number | undefined, tries: readonly number[], solves: readonly number[], goal: number): number {
+  const half = (xs: readonly number[]) => Math.max(goal, tenth(quantile(xs, 0.5)));
+  if (tries.length < FEWEST) return mark(last, prev, solves.length >= FEWEST ? half(solves) : tenth(goal * 1.5), goal);
+  const now = half(tries.slice(0, TRIES_READ));
+  return last?.move === "on" && prev !== undefined ? Math.max(goal, Math.min(now, mark(last, prev, now, goal))) : now;
+}
+/** Longer than this a gap inside a pair is a stop for everybody: no mark allows it. */
+const MOST_STOP = 1000;
+
 /** Crosses this long are like those of a solve (5.8 moves on average). */
 const REAL_CROSS = 6;
 /** Two things to make harder, one at a time: first the crosses grow to a real length, then the time comes down to its goal, then they grow on. Back: shorter first. */
@@ -462,6 +480,7 @@ export function goalText(spec: BlockSpec, x: { need: number; target: number }): 
     case "cross-pairs":
       return `No stop over 0.5 s in the cross, first pair within ${s1(spec.maxWaitMs)} of it, second within ${s1(spec.maxSecondWaitMs)} of the first, ${inOf}`;
     case "f2l":
+      if (spec.mark === "stops") return `No stop over ${s1(spec.max)} inside a pair, ${inOf}. Look as long as you like before each one`;
       return spec.mark === "moves" ? `At most ${spec.max} turns, ${inOf}. Take your time` : `${spec.slots.length === 4 ? "Cross to last pair in" : "In"} less than ${s1(spec.max)}, ${inOf}`;
     case "recog":
       return `The right algorithm, begun within ${s1(spec.maxMs)}, ${inOf}`;
@@ -502,6 +521,10 @@ export function stepSpec(spec: BlockSpec, dir: "easier" | "harder", level: Level
         return { spec: { ...spec, level: x.level, maxSecondWaitMs: x.max }, words: x.level !== spec.level ? `the crosses are ${longer}` : `the second pair has ${s1(x.max)}` };
       }
       case "f2l": {
+        if (spec.mark === "stops") {
+          const max = Math.min(MOST_STOP, mark(last, spec.max, 0, INSIDE_STOP_MS));
+          return { spec: { ...spec, max }, words: `a stop inside a pair may last ${s1(max)}` };
+        }
         if (spec.mark === "moves") {
           const max = dir === "harder" ? Math.max(Math.min(spec.max, LEVEL_MOVES[level].f2l), spec.max - 2) : spec.max + 2;
           return { spec: { ...spec, max }, words: `you have ${max} turns` };
@@ -514,7 +537,7 @@ export function stepSpec(spec: BlockSpec, dir: "easier" | "harder", level: Level
         return { spec: { ...spec, maxMs }, words: `you have ${s1(maxMs)} to see it` };
       }
       case "ll-flow": {
-        const maxMs = Math.min(2500, mark(last, spec.maxMs, 0, tenth(GAP_TARGETS[level].oll)));
+        const maxMs = Math.min(2500, mark(last, spec.maxMs, 0, tenth(GAP_TARGETS[level][spec.into ?? "oll"])));
         return { spec: { ...spec, maxMs }, words: `a stop may last ${s1(maxMs)}` };
       }
       case "drill": {
@@ -571,6 +594,8 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
   const waitMark = (k: number, goal: number) => (kept.length >= FEWEST ? firstMark(gapOfWait(waitBefore(kept, k)), goal) : tenth(goal * 1.5));
   /** The same for the average wait before the OLL or the PLL. */
   const waitBeforeLL = (kind: "oll" | "pll", goal: number) => (kept.length >= FEWEST ? firstMark(gapOfWait(mean(kept.map((r) => r.parts[`${kind}_recog`]))), goal) : tenth(goal * 1.5));
+  /** That wait in each solve, as the drill counts it. */
+  const gapsBeforeLL = (kind: "oll" | "pll") => kept.flatMap((r) => (r[kind].ok ? [gapOfWait(r[kind].look)] : []));
   /** By the exercise's own tries where there are enough, but never easier than what the shown average asks for. */
   const underShown = (here: readonly number[], goal: number, solves: number) => (here.length >= FEWEST ? Math.min(own(here, goal), solves) : solves);
   const attempts = (input.attempts ?? []).filter((a) => isTry(a) && !a.hintUsed && !a.isDNF).sort((a, b) => b.endedAt - a.endedAt);
@@ -581,7 +606,9 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
   }
   // the first pair one step at a time: the cross trainer keeps the rule for moving up and down
   if (skill === "first-pair" && input.climb && input.climb.type !== "cross-pair") return draftOf(input.climb.type === "cross-corner" ? "first-corner" : "first-edge", input, long, how);
-  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair") && (skill !== "cross" || b.spec.type === "cross"), history);
+  /** Shorter pairs, for the stops inside them: an exercise with a goal of its own. */
+  const noStops = skill === "slots:moves" && (how?.id === "pair-stop" || how?.id === "pair-end");
+  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair") && (skill !== "cross" || b.spec.type === "cross") && (skill !== "slots:moves" || (b.spec.type === "f2l" && (b.spec.mark === "stops") === noStops)), history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
   /** So many tries in so many minutes: short, long. */
@@ -654,6 +681,14 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const whole = what === "moves" || what === "all";
     const slots = whole ? ALL : (what.split("+") as Slot[]);
     const prev = last?.spec.type === "f2l" ? last.spec.max : undefined;
+    if (noStops) {
+      const x = n([8, 9], [12, 13]);
+      const tried = attempts.flatMap((a) => (isF2lTry(a, slots) && a.pairStops ? [a.pairStops.longestMs] : []));
+      const solved = kept.flatMap((r) => (r.pairs.some((p) => p.stop !== undefined) ? [Math.max(...r.pairs.map((p) => p.stop ?? 0))] : []));
+      const usual = pairs.length >= FEWEST ? pairs.reduce((a, p) => a + p.turn, 0) / Math.max(1, pairs.reduce((a, p) => a + p.moves, 0)) : null;
+      const max = Math.min(MOST_STOP, reachedMark(last, prev, tried, solved, INSIDE_STOP_MS));
+      return { title: `${x.target} F2Ls without a stop inside a pair`, ...withGoal(x, { type: "f2l", slots, bottom, mark: "stops", max, even: evenLimit(usual) }) };
+    }
     // fewer turns: the pair that took too many turns is done again after each, so an F2L takes twice as long
     const x = what === "moves" ? n([8, 9], [8, 13]) : whole ? n([8, 9], [12, 13]) : n([12, 8], [18, 12]);
     if (what === "moves") {
@@ -692,7 +727,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
     const goal = tenth(GAP_TARGETS[level].pll);
     const here = attempts.flatMap((a) => (a.type === "ll-flow-pll" ? (a.pllFlow?.waitMs ?? []) : [])).slice(0, 30);
-    const maxMs = mark(last, prev, Math.min(2500, underShown(here, goal, waitBeforeLL("pll", goal))), goal);
+    const maxMs = Math.min(2500, reachedMark(last, prev, here, gapsBeforeLL("pll"), goal));
     const x = n([12, 7], [18, 11]);
     return { title: `${x.target} OLLs straight into the PLL`, ...withGoal(x, { type: "ll-flow", into: "pll", maxMs }) };
   }
@@ -700,7 +735,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
     const goal = tenth(GAP_TARGETS[level].oll);
     const here = attempts.flatMap((a) => (a.type === "ll-flow" ? (a.flow?.waitMs ?? []) : [])).slice(0, 30);
-    const maxMs = mark(last, prev, Math.min(2500, underShown(here, goal, waitBeforeLL("oll", goal))), goal);
+    const maxMs = Math.min(2500, reachedMark(last, prev, here, gapsBeforeLL("oll"), goal));
     const x = n([12, 7], [18, 11]);
     return { title: `${x.target} last pairs into the OLL`, ...withGoal(x, { type: "ll-flow", maxMs }) };
   }
