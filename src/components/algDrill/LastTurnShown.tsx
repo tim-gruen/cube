@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { type Face, type Frame } from "@wodzik/cubecore/core";
-import { type LastTurnName, type Reference, colourSide, references, ruleOf, stickerName, viewBefore } from "../../logic/recognition/lastTurn";
+import { type LastTurnName, type Reference, colourSide, references, ruleOf, stickerName, viewBefore, withoutTopTurns } from "../../logic/recognition/lastTurn";
 import type { View } from "../../logic/recognition/cues";
 import { BOTTOM_COLOURS } from "../../logic/trainerCatalog";
 import { CueCube } from "./CueCube";
@@ -17,7 +17,7 @@ const turnText = (t: LastTurnName) => (t ? t : "no last turn");
 export function LastTurnRule({ alg, frame }: { alg: string; frame: Frame }) {
   const seen = useMemo(() => {
     try {
-      const turns = alg.replace(/[()]/g, " ");
+      const turns = withoutTopTurns(alg);
       return { ref: references(turns)[0], view: viewBefore(turns) };
     } catch {
       return null; // an algorithm that cannot be read
@@ -29,7 +29,7 @@ export function LastTurnRule({ alg, frame }: { alg: string; frame: Frame }) {
       <CueCube kind="pll" view={seen.view} frame={frame} marked={[seen.ref.at]} centres className="w-full" />
       <div className="flex max-w-[44ch] flex-col gap-2 text-[15px] leading-snug text-gray-200">
         <p>
-          {cap(stickerName(seen.ref.at))} shows the last turn before you start{seen.ref.shift ? "" : ", in the position this algorithm starts from"}. Whose colour is it?
+          Bring the PLL into its starting position. {cap(stickerName(seen.ref.at))} shows the last turn: which side has its colour?
         </p>
         <dl className="grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-0.5">
           {ruleOf(seen.ref).map((r) => (
