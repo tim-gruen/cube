@@ -51,7 +51,8 @@ const MODE_KEY = "nact_versus_mode";
 const POOL_KEY = "nact_versus_cases";
 const COUNTDOWN_MS = 3000;
 const MAX_PLAYERS = 4;
-const COLOURS = ["#38bdf8", "#fb923c", "#34d399", "#e879f9"] as const; // players 1–4 (sky / orange / emerald / fuchsia)
+const COLOURS = ["var(--player-1)", "var(--player-2)", "var(--player-3)", "var(--player-4)"] as const; // style.css, darker in the light theme
+const faint = (colour: string, percent: number) => `color-mix(in srgb, ${colour} ${percent}%, transparent)`;
 
 type Phase = "idle" | "loading" | "scrambling" | "countdown" | "running" | "done";
 /** Solve: a full scramble, solve the cube. Cases: a step case on the screen (Recognize). */
@@ -692,10 +693,10 @@ function PlayerSide({
       />
 
       <div className="relative flex flex-col items-center">
-        <RoundTimer running={phase === "running" || phase === "done"} startAt={startAt} result={result} countdown={countdown} colour={isWinner ? colour : "#9ca3af"} />
+        <RoundTimer running={phase === "running" || phase === "done"} startAt={startAt} result={result} countdown={countdown} colour={isWinner ? colour : "var(--color-gray-400)"} />
         <p className="text-xs md:text-sm text-gray-500 min-h-5 mt-1 text-center">{status}</p>
         {isWinner && (
-          <div className="absolute -top-9 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest" style={{ color: colour, background: `${colour}1f` }}>
+          <div className="absolute -top-9 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest" style={{ color: colour, background: faint(colour, 12) }}>
             <Trophy size={13} /> Winner
           </div>
         )}
@@ -705,14 +706,14 @@ function PlayerSide({
         <div ref={playerHost} className="size-full" />
       </div>
       {!session && (
-        <button onClick={onConnect} className="btn-secondary text-xs" style={{ color: colour, borderColor: `${colour}55` }} title="Connect this player's cube">
+        <button onClick={onConnect} className="btn-secondary text-xs" style={{ color: colour, borderColor: faint(colour, 33) }} title="Connect this player's cube">
           <Bluetooth size={13} /> Connect cube
         </button>
       )}
 
       {session && (
         <div className="flex flex-wrap items-center justify-center gap-1 md:gap-2">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold max-w-full truncate" style={{ color: colour, background: `${colour}14` }}>
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold max-w-full truncate" style={{ color: colour, background: faint(colour, 8) }}>
             <BluetoothConnected size={12} /> {session.info.name}
             {battery !== null && <span className="text-gray-400 font-normal">· {battery}%</span>}
           </span>
