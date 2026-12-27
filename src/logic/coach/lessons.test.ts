@@ -99,9 +99,9 @@ describe("one at a time, and again", () => {
     const ok = { wrong: false };
     expect([hiddenNext("new", []), hiddenNext("new", [ok, ok]), hiddenNext("new", [ok, ok, ok]), hiddenNext("new", [ok, ok, ok, { wrong: true }]), hiddenNext("again", []), hiddenNext("again", [{ wrong: true }]), hiddenNext("again", [{ wrong: true }, ok])]).toEqual([false, false, true, false, true, false, true]);
     const d = draftBlock("learn:pll:Ga", { rows: [], level: 12, history: [] });
-    expect(d).toMatchObject({ title: "Learn Ga perm with one algorithm", goal: "From memory without a mistake, in 6 of 12" });
+    expect(d).toMatchObject({ title: "Learn the Ga perm, one algorithm instead of two", goal: "From memory without a mistake, in 6 of 12" });
     const b = { ...d, id: "b", skill: "learn:pll:Ga", part: null, why: "", startedAt: 1, done: 0, passed: 0 } as StoredBlock;
     expect(countBlock(b, { attempts: [], solves: [], drill: () => [{ ms: 9000, wrong: false }, { ms: 9000, wrong: false, memory: true }, { ms: 9000, wrong: true, memory: true }] })).toEqual({ done: 3, passed: 1 });
-    expect(draftBlock("learn:pll:Ga", { rows: [], level: 12, history: [did(1, "learn:pll:Ga", true)] })).toMatchObject({ title: "Ga perm again, from memory", target: 8, spec: { learn: "again" } });
+    expect(draftBlock("learn:pll:Ga", { rows: [], level: 12, history: [did(1, "learn:pll:Ga", true)] })).toMatchObject({ title: "The Ga perm again, from memory", target: 8, spec: { learn: "again" } });
   });
 });

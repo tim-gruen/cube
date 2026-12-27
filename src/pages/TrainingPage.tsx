@@ -623,7 +623,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
               <SolveClock startTime={state.startTime} endTime={state.endTime} running={active} />
             ) : shownLast ? (
               <StillClock ms={shownLast.ms} />
-            ) : (
+            ) : learn ? null : (
               <p className="text-[22px] max-w-[36ch] text-gray-200">{partWanted ? "Looking in your solves for the turn it goes wrong at." : `${part ? "Do these turns again and again." : "Do the algorithm."} Your first turn starts the time.`}</p>
             )}
             {cube.connected && !active && shownLast && (selectedCases.length > 1 || shownLast.wrong) && (
@@ -665,7 +665,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
             <div className={`flex flex-col gap-8 ${active ? "invisible" : ""}`}>
               {coachBlock && !blockDone && <BlockSteps block={coachBlock} />}
               <DrillResults key={variant.id} times={times} alg={variant.alg} weak={solveTraces || weak.state !== "few" ? weak : null} slow={slow} withSolves={!!solveTraces?.length} onPart={startPart} />
-              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new"} />}
+              {(group === "oll" || group === "pll") && <HowItLooks key={currentCase.name} kind={group} name={currentCase.name} alg={variant.alg} open={learn === "new" && window.matchMedia("(min-width: 1024px)").matches} />}
             </div>
           )}
         </div>

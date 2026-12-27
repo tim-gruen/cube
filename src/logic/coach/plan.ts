@@ -69,7 +69,7 @@ import { mean, winsor } from "./stats";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
 import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
-import { type PracticeRef, howTo, refOf, skillOf } from "../practice/howTo";
+import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
 import { mistakeCause } from "../practice/mistakes";
 import { defaultSets } from "../algDrill/alikes";
 import { type BlockSpec, type CoachRow, PART_PHRASE, type PartId, type PlanMinutes, type SkillId, isSolves, type StoredBlock, type SolveMark, type StoredPlan } from "./types";
@@ -428,7 +428,7 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     // short: it comes back on other days. New: the first ones are read, and do not count as passed
     const again = wentWell(skill, history);
     const x = again ? { target: 8, need: 6, minutes: 3 } : { target: 12, need: 6, minutes: 4 };
-    return { title: again ? `${caseName(kind, name)} again, from memory` : `Learn ${caseName(kind, name)} with one algorithm`, goal: `From memory without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, learn: again ? "again" : "new" } };
+    return { title: again ? `${caseText(kind, name)[0].toUpperCase()}${caseText(kind, name).slice(1)} again, from memory` : `Learn ${caseText(kind, name)}, one algorithm instead of two`, goal: `From memory without a mistake, ${inOf(x)}`, ...x, spec: { type: "drill", kind, name, maxMs: ANY_SPEED_MS, learn: again ? "again" : "new" } };
   }
   if (skill.startsWith("fix:")) {
     // it goes wrong, so it is not timed: a limit would ask for the very hurry that breaks it
