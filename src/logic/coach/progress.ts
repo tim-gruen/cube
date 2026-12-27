@@ -96,6 +96,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "cross") return a.type === "cross" && a.targetLength === spec.level;
   if (spec.type === "cross-pair" || spec.type === "cross-pairs") return a.type === spec.type && a.targetLength === spec.level;
   if (spec.type === "cross-corner" || spec.type === "cross-edge") return a.type === spec.type && a.targetLength === spec.level;
+  if (spec.type === "cross-along" || spec.type === "cross-bottom") return a.type === spec.type;
   if (spec.type === "recog") return a.type === spec.kind && !!a.virtual;
   return isF2lTry(a, spec.slots);
 }
@@ -115,7 +116,7 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
   const good = (a: CoachAttempt): boolean => {
     if (a.hintUsed || a.isDNF) return false;
     // these drills have one judgement, their own
-    if (spec.type === "lookahead" || spec.type === "f2l-cases" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" || spec.type === "cross-corner" || spec.type === "cross-edge") return a.passed === true;
+    if (spec.type === "lookahead" || spec.type === "f2l-cases" || spec.type === "drill" || spec.type === "alike" || spec.type === "last-turn" || spec.type === "turns" || spec.type === "cross-corner" || spec.type === "cross-edge" || spec.type === "cross-along" || spec.type === "cross-bottom") return a.passed === true;
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);

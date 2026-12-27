@@ -139,8 +139,8 @@ import { FollowOnCube } from "../components/player/FollowOnCube";
 import { TrainerReview, type TrainerReviewRequest } from "../components/TrainerReview";
 import { type SeenIdea, edgesOnly } from "../logic/crossTraining/seen";
 import { drawDrill } from "../logic/crossTraining/ideaDrill";
-import { DRILL_OF, type DrillHelp, isDrill } from "../logic/crossTraining/ideaText";
-import { afterDrill, drillAsk, drillRecord, drillWay } from "../logic/crossTraining/ideaTry";
+import { DRILL_OF, DRILL_TEXT, DRILL_TYPE, type DrillHelp, type DrillIdea, isDrill } from "../logic/crossTraining/ideaText";
+import { afterDrill, drillAsk, drillRecord, drillWay, missingIdea } from "../logic/crossTraining/ideaTry";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
 import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { ANOTHER_CASE, NextButton, SAME, SAME_CASE } from "../components/practice/NextButton";
@@ -174,8 +174,8 @@ const STEP_GROUPS = FAMILIES.filter((f) => f.id !== "cross").map(({ id, label })
   steps: [...TRAINERS.filter((t) => t.family === id), ...(id === "f2l" ? [trainerById("pair")!, trainerById("xxcross")!] : [])],
 }));
 const STORAGE_KEY = "nact_trainers";
-/** Settings that can change while a coach block runs. */
-const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs"]);
+/** Settings that can change while a coach block runs (of the steps only those of the two ideas do). */
+const BLOCK_KEEPS = new Set<string>(["grip", "hideStickers", "sounds", "autoWait", "autoSecondWait", "repeat", "climbs", "autoSteps"]);
 /** The last request opened: App keeps handing it over whenever this page is opened again. */
 let handledRequest: TrainerRequest | null = null;
 /** The Ladder switch of earlier versions (read once, see crossTraining/settings). */
@@ -992,7 +992,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const lost = a.trainMode === "plan" && !a.isDNF && !a.follow && a.overhead > 0;
       if (!tenth && !lost) return { found: [], costly: null };
       const all = habits(same, s.passMark);
-      return { found: tenth ? all : [], costly: lost ? costlyKind(all, a) : null };
+      const missing = tenth && a.type === "cross" ? missingIdea(list) : null;
+      const named: Habit[] = missing ? [{ id: "missing", text: missing.text, how: { id: missing.idea === "along" ? "cross-along" : "cross-bottom-turn" } }] : [];
+      return { found: tenth ? [...named, ...all.filter((h) => h.how.id !== named[0]?.how.id)].slice(0, 2) : [], costly: lost ? costlyKind(all, a) : null };
     } catch (err) {
       console.error("Trainer: habits", err);
       return { found: [], costly: null };
@@ -1009,7 +1011,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       const results = stepResults(list, { type: d.id, variant: variantOf(d, s), virtual: s.virtual, trainMode: mode }, now.at, s.passMark);
       const change = stepChange(results);
       const step = now.steps[now.index + change];
-      if (isDrill(d.id) && change === 1 && !step) {
+      // In a block it stays: what comes next is the coach's to say.
+      if (isDrill(d.id) && change === 1 && !step && !blockRef.current) {
         const to = trainerById(afterDrill(d.id, list))!;
         const cross = autoState(trainerById("cross")!, s)!;
         // Back to one's own crosses, of 6 turns at least: that is where the idea was missing.
@@ -1304,9 +1307,15 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
 
   // One idea: shown before the first try at it, and when asked for.
   const drill = DRILL_OF[def.id];
+  /** The idea one's own crosses miss, offered where they are begun. */
+  const missing = useMemo(() => (def.id === "cross" && !block ? missingIdea(attempts) : null), [def.id, block, attempts]);
   const [teaching, setTeaching] = useState(false);
   const [taught, setTaught] = useState<TrainerType | null>(null);
-  const teach = !!drill && !block && (teaching || (taught !== def.id && !attempts.some((a) => a.type === def.id)));
+  const teach = !!drill && (teaching || (taught !== def.id && !attempts.some((a) => a.type === def.id)));
+  const takeUp = (idea: DrillIdea) => {
+    const d = trainerById(DRILL_TYPE[idea])!;
+    setSettings({ type: d.id, lastByFamily: leftAt(settings.lastByFamily, d) });
+  };
   const endTeaching = useCallback(() => {
     setTeaching(false);
     setTaught(settingsRef.current.type);
@@ -1345,7 +1354,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const sameAgain = current?.retry && info === SAID_SAME ? said.current?.text : undefined;
   const waits = pairs === 2 ? ` The first has to start within ${pairWait(settings) / 1000}\u00a0s, the second within ${secondWait(settings) / 1000}\u00a0s.` : pairs ? ` It has to start within ${pairWait(settings) / 1000}\u00a0s of the cross.` : "";
 
-  if (teach) return <IdeaLesson key={def.id} idea={drill!} bottom={solveFrame.face.D} note={summary?.note} onEnd={endTeaching} />;
+  if (teach) return <IdeaLesson key={def.id} idea={drill!} bottom={solveFrame.face.D} note={summary?.note} onEnd={endTeaching} line={inBlock && <SessionLine block={inBlock} brief />} />;
   if (lesson)
     return (
       <div className={`${PAGE} pb-16 text-white`}>
@@ -1543,7 +1552,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     <button className={QUIET} onClick={newCase}>
                       Skip
                     </button>
-                    {drill && !inBlock && (
+                    {drill && (
                       <button className={QUIET} onClick={() => setTeaching(true)}>
                         Show the idea
                       </button>
@@ -1600,6 +1609,14 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                       {connected && !inBlock && (planning ? `Do the scramble. Then plan ${pairs === 2 ? "the cross and your first pair, and find the second" : pairs ? "the cross and find your first pair" : follows(def.id) ? "the cross and follow the piece you are shown" : "all of it"} before you turn.${waits}` : "Do the scramble.")}
                     </p>
                     {connected && scrambling && <div className={inBlock && !info ? "" : "mt-6"}><NextButton label="Skip" onClick={newCase} bottom={heard ? bottomSide : null} /></div>}
+                    {missing && (
+                      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="missing" data-now="offer">
+                        <p className="max-w-[46ch] text-pretty text-[18px] leading-snug text-gray-200">{missing.text}</p>
+                        <button className={SECONDARY} onClick={() => takeUp(missing.idea)}>
+                          Practise "{DRILL_TEXT[missing.idea].label}"
+                        </button>
+                      </div>
+                    )}
                   </>
                 )
               )}

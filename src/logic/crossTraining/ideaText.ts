@@ -7,6 +7,7 @@ export type DrillIdea = "along" | "bottom";
 export type DrillHelp = "named" | "told" | "none";
 
 export const DRILL_OF: Partial<Record<TrainerType, DrillIdea>> = { "cross-along": "along", "cross-bottom": "bottom" };
+export const DRILL_TYPE = { along: "cross-along", bottom: "cross-bottom" } as const satisfies Record<DrillIdea, TrainerType>;
 export const isDrill = (type: TrainerType): boolean => DRILL_OF[type] !== undefined;
 
 export const DRILL_TEXT: Record<DrillIdea, { label: string; rule: string }> = {

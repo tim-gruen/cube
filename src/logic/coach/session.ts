@@ -154,6 +154,9 @@ function tried(b: StoredBlock): string {
       return "times you knew where the corner was after the cross";
     case "cross-edge":
       return "times you knew where the corner or its edge was after the cross";
+    case "cross-along":
+    case "cross-bottom":
+      return "crosses in the fewest turns, or in one more with the idea in it";
     case "cross-pair":
       return `times the first pair came within ${s1(x.maxWaitMs)} of the cross`;
     case "cross-pairs":
@@ -272,6 +275,8 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string):
     const [a, b] = [now.spec, main.spec];
     if (a.type === "lookahead" && b.type === "lookahead" && a.step !== b.step) return `Next time: ${NEXT_STEP[b.step ?? "beat"]}.`;
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
+    // one idea of the cross, or back to all crosses: neither is harder
+    if (now.skill === "cross" && a.type !== b.type) return `Next time: ${shortTitle(main)}.`;
     // from the pair to the corner before it, or back up: another exercise, so by its title
     if (a.type !== b.type) return `Next time, one step ${isPassed(now) ? "harder" : "easier"}: ${shortTitle(main)}.`;
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${goalOf(main)}.`;

@@ -7,7 +7,7 @@ import { edgeNames } from "../crossCoach/steps";
 import { frameForBottom, trainerById } from "../trainerCatalog";
 import { drawDrill, drillTask, ideaTurns, ideaWay, needsIdea, shortestWays, sideTurns, turnText, wrongEdges } from "./ideaDrill";
 import { DRILL_OF, type DrillHelp, type DrillIdea } from "./ideaText";
-import { afterDrill, drillRecord, ideaKnown, seenDrill } from "./ideaTry";
+import { afterDrill, drillRecord, ideaKnown, missingIdea, seenDrill } from "./ideaTry";
 import { EXAMPLES, lessonExample } from "./ideaLesson";
 import { DEFAULT_PASS_MARK, misses, passes, verdict } from "./passMark";
 import { stepChange, stepIndex, stepResults, stepsFor } from "./progression";
@@ -263,6 +263,13 @@ describe("made-up solvers", () => {
     const own = (way: (s: CrossState, i: number) => number[], n = 30) => Array.from({ length: n }, (_, i) => { const s = byLength[6][Math.floor(random() * byLength[6].length)]; return tried("cross", null, s, way(s, i), i); });
     const [has, never] = [own((s) => shortestWays(s)[0], 40), own((s) => without(s, "bottom"), 40)];
     expect([ideaKnown(has, "along"), ideaKnown(has, "bottom"), ideaKnown(never, "bottom"), ideaKnown(has.slice(0, 8), "bottom")]).toEqual([true, true, false, null]);
+    // Offered by itself: the first of the two that is missing, with its numbers; nothing to who has both, or before there is enough to go by.
+    const bare = own((s) => without(s, "along"), 40);
+    expect([missingIdea(has), missingIdea(never)?.idea, missingIdea(bare)?.idea, missingIdea(bare.slice(0, 8))]).toEqual([null, "bottom", "along", null]);
+    expect(missingIdea(bare)!.text).toMatch(/^One turn for two edges: you found it in (none|\d) of the last 12 crosses that need it\.$/);
+    // Practised through its last step: the other one, or nothing.
+    const done = Array.from({ length: 8 }, (_, i) => { const s = drawDrill("along", "none", 6, random); return tried("cross-along", "none", s, shortestWays(s)[0], 100 + i); });
+    expect(missingIdea([...bare, ...done])?.idea).not.toBe("along");
     expect([afterDrill("cross-along", has), afterDrill("cross-along", never), afterDrill("cross-along", []), afterDrill("cross-bottom", never)]).toEqual(["cross", "cross-bottom", "cross-bottom", "cross"]);
   }, 60_000);
 });

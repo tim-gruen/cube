@@ -36,6 +36,9 @@ export const isCase = (skill: SkillId) => /^(drill|learn|fix|alike):/.test(skill
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
+/** What these change is how many turns it takes, not the stops. */
+const CROSS_TURNS: readonly string[] = ["cross-moves", "cross-along", "cross-bottom-turn"];
+
 export function measureOf(skill: SkillId, how: PracticeRef | null = null, slotOf: (p: PairRow) => PairRow["slot"] = (p) => p.slot): Measure {
   const ms = (of: Measure["of"], what: What | null = null): Measure => ({ of, unit: "ms", what });
   const gap = (of: Measure["of"], what: What | null = null): Measure => ({ of, unit: "gap", what });
@@ -48,7 +51,7 @@ export function measureOf(skill: SkillId, how: PracticeRef | null = null, slotOf
   if (how?.id === "undo-start" || how?.id === "undo-inside") return ms((r) => r.wrongIn.f2l, "f2l-mistakes");
   if (how?.id === "auf-before") return ms((r) => r.wrong.auf, "top-mistakes");
 
-  if (skill === "cross") return how?.id === "cross-moves" ? { of: (r) => (r.cross.ok ? r.cross.moves : null), unit: "turns", what: "cross-turns" } : ms((r) => r.parts.cross);
+  if (skill === "cross") return how && CROSS_TURNS.includes(how.id) ? { of: (r) => (r.cross.ok ? r.cross.moves : null), unit: "turns", what: "cross-turns" } : ms((r) => r.parts.cross);
   // one corner, one edge: the steps to the pair
   if (skill === "first-pair" || skill === "first-corner" || skill === "first-edge") return gap(look(1));
   if (skill === "two-pairs") return gap(look(2));

@@ -102,6 +102,7 @@ import { topicOf } from "./review";
 import type { Report } from "../f2lPatterns/patterns";
 import { drillSetup, drillText, efficiencyText } from "../f2lPatterns/words";
 import type { ClimbStep } from "../crossTraining/climbNow";
+import type { MissingIdea } from "../crossTraining/ideaTry";
 import { askedOf } from "../lookahead/words";
 import { GOOD, STEP_HOW, type Step, TRIES } from "../lookahead/steps";
 import { type PracticeRef, caseText, howTo, refOf, skillOf } from "../practice/howTo";
@@ -176,6 +177,8 @@ export interface PlanInput {
   show?: boolean;
   /** The step before the first pair the solver is at (crossTraining/climbNow); absent: the whole pair. */
   climb?: ClimbStep;
+  /** The idea the solver's own crosses miss (crossTraining/ideaTry): practised first when the cross is the subject. */
+  idea?: MissingIdea | null;
   /** What the last check-up named (services/checkup), while it holds. */
   limit?: Limit;
   /** And what it is sure of between two exercises. */
@@ -415,6 +418,9 @@ export function goalText(spec: BlockSpec, x: { need: number; target: number }): 
   switch (spec.type) {
     case "cross":
       return `No stop over ${s1(spec.maxPauseMs)} and at most ${spec.maxMoves === spec.level + 1 ? "one turn more than the shortest way" : `${spec.maxMoves} turns`}, ${inOf}`;
+    case "cross-along":
+    case "cross-bottom":
+      return `The fewest turns, or one more with the idea in it, ${inOf}`;
     case "cross-corner":
       return `You know where the corner is after the cross, ${inOf}`;
     case "cross-edge":
@@ -511,8 +517,10 @@ const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 type DraftInput = Pick<PlanInput, "rows" | "level" | "history" | "attempts" | "step" | "show" | "climb">;
 
-/** Pauses in F2L and the first pair are trained by the step of the drill the solver is at, and that says how. */
-export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat", climb?: ClimbStep): T | PracticeRef =>
+const IDEA_HOW = { along: "cross-along", bottom: "cross-bottom-turn" } as const;
+/** Pauses in F2L and the first pair are trained by the step of the drill the solver is at, and that says how. So is the cross while an idea is missing: without it a longer plan has nothing to find. */
+export const atStep = <T extends PracticeRef | null>(how: T, step: Step = "beat", climb?: ClimbStep, idea?: MissingIdea | null): T | PracticeRef =>
+  (how?.id === "cross-stops" || how?.id === "cross-moves") && idea ? { id: IDEA_HOW[idea.idea] } :
   how?.id === "f2l-pauses" ? STEP_HOW[step] : how?.id === "first-pair" && climb && climb.type !== "cross-pair" ? { id: climb.type === "cross-corner" ? "first-corner" : "first-edge" } : how;
 
 /** The drill for a skill, with its mark. `long`: from half an hour on. `how`: what the lookahead drill is set up for. */
@@ -541,7 +549,7 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
   }
   // the first pair one step at a time: the cross trainer keeps the rule for moving up and down
   if (skill === "first-pair" && input.climb && input.climb.type !== "cross-pair") return draftOf(input.climb.type === "cross-corner" ? "first-corner" : "first-edge", input, long, how);
-  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair"), history);
+  const last = lastMark((b) => b.skill === skill && (skill !== "first-pair" || b.spec.type === "cross-pair") && (skill !== "cross" || b.spec.type === "cross"), history);
   const bottom = mostFace(rows);
   const P = targetParts(LEVEL_PARTS[level]);
   /** So many tries in so many minutes: short, long. */
@@ -555,6 +563,11 @@ function draftOf(skill: SkillId, input: DraftInput, long: boolean, how: Practice
   /** Whoever solves in 15 s has no trouble with a cross of three moves. */
   const quick = kept.length < FEWEST ? 0 : mean(kept.map((r) => r.ms)) <= 13_000 ? 2 : mean(kept.map((r) => r.ms)) <= 17_000 ? 1 : 0;
 
+  if (skill === "cross" && (how?.id === "cross-along" || how?.id === "cross-bottom-turn")) {
+    const along = how.id === "cross-along";
+    const x = n([10, 8], [15, 12]);
+    return { title: `${x.target} crosses ${along ? "where one turn does two jobs" : "where the bottom turns first"}`, ...withGoal(x, along ? { type: "cross-along", level: 6, bottom } : { type: "cross-bottom", level: 6, bottom }) };
+  }
   if (skill === "cross") {
     const prev = last?.spec.type === "cross" ? { max: last.spec.maxPauseMs, level: last.spec.level } : null;
     // all of a cross's waiting is mostly one stop
@@ -851,6 +864,11 @@ export function makePlan(input: PlanInput): StoredPlan {
   }
 
   const subjects = subjectsOf(input);
+  /** How it is practised at the solver's step; the idea a cross misses, and what shows it. */
+  const onIdea = (s: Subject) => {
+    const how = atStep(s.how, input.step, input.climb, input.idea);
+    return { how, why: s.skill === "cross" && how !== s.how && input.idea ? `${s.why} ${input.idea.text}` : s.why };
+  };
   const before = focusBefore(history, day, rows);
   const stuck = new Set((input.stuck ?? []).map((s) => familyOf(s)));
   const rest = resting(history, day, rows, stuck, input.step);
@@ -863,7 +881,7 @@ export function makePlan(input: PlanInput): StoredPlan {
   const back = open.find((s) => (input.slipped?.some((x) => familyOf(x) === s.skill) || lost.has(s.skill)) && s.reachMs >= best.reachMs * STAY_FIRST);
   const weakest = kept ?? back ?? best;
   const step = weakest && stepOf(weakest.skill, history);
-  const stepped = weakest && (step !== weakest.skill ? { ...weakest, skill: step, how: refOf(step) } : { ...weakest, how: atStep(weakest.how, input.step, input.climb) });
+  const stepped = weakest && (step !== weakest.skill ? { ...weakest, skill: step, how: refOf(step) } : { ...weakest, ...onIdea(weakest) });
   const smaller = stepped && stuck.has(familyOf(stepped.skill)) && familyOf(stepped.skill) === before?.skill ? easierOf(stepped.skill, stepped.how, input.step) : null;
   // nothing left to name, and still over the goal: what most of the time is won by from here
   const usual: Subject | null = gap.overMs >= FAR_MS ? { skill: "lookahead", part: "f2l_wait", stage: "f2l", reachMs: 0, why: `Nothing single is left that costs you much. On the way to sub-${level} most of the time is won by not stopping in F2L.`, how: atStep({ id: "f2l-pauses" }, input.step), proven: false } : null;
@@ -900,7 +918,7 @@ export function makePlan(input: PlanInput): StoredPlan {
     const seenLast = new Set(lastDay?.blocks.filter((b) => b.done > 0 && !isSolves(b.skill) && !b.test && !isSmall(b.skill)).slice(1).map((b) => b.skill));
     const worth = (s: Subject) => s.reachMs * (seenLast.has(s.skill) ? 0.5 : 1);
     const second = open.filter((s) => s.stage !== focus.stage && s.skill !== focus.skill).sort((a, b) => worth(b) - worth(a))[0];
-    if (second) blocks.push(block(second.skill, second.part, second.why, 2, draftBlock(second.skill, input, false, atStep(second.how, input.step, input.climb)), atStep(second.how, input.step, input.climb)));
+    if (second) blocks.push(block(second.skill, second.part, onIdea(second).why, 2, draftBlock(second.skill, input, false, onIdea(second).how), onIdea(second).how));
   }
   return { day, minutes, level, blocks };
 }

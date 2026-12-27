@@ -139,6 +139,8 @@ With the bottom turned only at the end these take 7, 8 and 8.
 - Step 3 has crosses that need the idea in two of three. With crosses as they come, half need it, and who never uses it would pass 7 of 10 by luck sooner or later. On those that do not need it, one turn more passes as on the ladder.
 - "White-green is ready, but its place is not under it" is only true of the scramble when another edge is in already. That holds for 60 % of the 6s that need only the bottom turn; step 1 draws those.
 - Both exercises begin with the first example shown and the second one turned along.
+- An idea is **missing** when it was found in fewer than 8 of the last 12 crosses of 6 or more that need it, with nothing said (`ideaTry` `missingIdea`; the numbers are ours [P]). "Found" is the shortest way, or a way with such a turn. The Cross page says so in one line with the exercise beside it when it is opened, and again after every tenth try. Passing the last step of the exercise settles it. Timed solves are not looked at: there a longer way may only mean that the time was short.
+- When the cross is the day's subject in the coach's plan, the missing idea is practised first (`coach/plan` `atStep`), until it is there. Its block keeps the exercise's own steps and judgement; the marks of the plain crosses wait where they were.
 
 ### Idea 4. Two ways, one hold
 

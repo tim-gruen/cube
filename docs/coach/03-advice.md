@@ -96,7 +96,7 @@ One weakness has one name and one number on every page.
 
 The second pair has its own drill, the cross with two pairs (`second-pair`, skill `two-pairs`).
 
-Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
+Cross trainer (`crossTraining/habits`, over many tries): `cross-flipped-bottom`, `cross-flipped-top`, `cross-swapped`, `cross-along`, `cross-bottom-turn` for a situation that costs moves or a stop, `plan-longer`, `hidden-piece`; where the stops come: `cross-stops`. The turns in these entries were checked on the cube model; that they are the way to practise it is a rule of thumb.
 
 Slow sequences (`logic/turnSpeed`): `slow-turns` (sequence, the turns it is practised in, whether it is one turn or a half turn). The first step depends on the kind of fingertrick (`logic/turning/fingers`); sources in `09-turning.md`.
 Opposite edges that have changed places are left out of `cross-swapped`: they match each other, and a half turn of the bottom takes both home. Only two side by side cost something. (Until December 2026 the entry said so of both.)

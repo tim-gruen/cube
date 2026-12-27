@@ -1,8 +1,9 @@
-import { type State, applyMoves, reframe } from "@wodzik/cubecore/core";
+import { type State, applyMoves, encodeState, reframe, solvedState } from "@wodzik/cubecore/core";
 import { CFOP_TRAINERS } from "@wodzik/cubecore/cfop";
 import { stageSolver } from "@wodzik/cubecore/solve";
 import { easyCross, pieceText, placeOf, targetOf } from "../../src/logic/crossTraining/follow";
 import { TOKENS, bottomOffset, crossKey, readCross, turn as turnCross } from "../../src/logic/crossCoach/crossModel";
+import { shortScramble } from "../../src/logic/crossTraining/shortScramble";
 import { f2lStage, frameForBottom } from "../../src/logic/trainerCatalog";
 import { state } from "./cube";
 import { fresh, now, open, p, page, quarters, rows, start, turn } from "./drive";
@@ -108,6 +109,13 @@ async function wrongAnswer() {
   }
   return [...u, frame.face.R];
 }
+/** Crosses of 6, all of them one turn too long and without either idea. */
+const plainTries = (n: number) => Array.from({ length: n }, (_, i) => {
+  const { state } = shortScramble(solvedState(), frame, 6);
+  const at = Date.now() - (n - i) * 60_000;
+  const moves = ["U", "U'", "U", "U'", "U", "U'", "U"].map((move, k) => ({ move, timestamp: k * 200, relativeMs: k * 200, phase: "active" }));
+  return { id: `plain${i}`, startedAt: at, endedAt: at, type: "cross", face: "U", targetLength: 6, scramble: "", timeMs: 1200, moves, moveCount: 7, optimalLength: 6, overhead: 1, longestPauseMs: 200, planMs: 12_000, trainMode: "plan", difficulty: "auto", passed: true, caseState: encodeState(state), frameId: frame.id, isDNF: false };
+});
 /** After a try: the analysis is there, and the coach's way if he has one. */
 const judged = async () => {
   await Bun.sleep(1500);
@@ -241,6 +249,55 @@ export const crossPhases: Record<string, () => Promise<void>> = {
       await now("passed", RESULT);
       await still();
     }
+  },
+  "cross-missing": async () => {
+    begin("Cross, an idea is missing");
+    await practise({ ...settings("cross", 6), nact_trainer_attempts: JSON.stringify(plainTries(39)) });
+    await scrambled();
+    await now("offered on opening", [...SETUP, "offer"]);
+    await scramble();
+    await turn(longCross());
+    await judged();
+    await now("a try later: only what the try says", WAY);
+    // the fortieth try: said once more with what stands out in all of them, under the page
+    if (!/One turn for two edges: you found it in (none|1) of the last 12/.test(await p.run(() => document.querySelector("[data-testid=habits]")?.textContent ?? ""))) throw new Error(`the idea is not among what stands out: ${await p.run(() => document.body.innerText.slice(0, 1500))}`);
+    await practise({ ...settings("cross", 6), nact_trainer_attempts: JSON.stringify(plainTries(39)) });
+    await scrambled();
+    await p.press(/^Practise "One in, one along"/);
+    await now("taken up", ["cue", "todo", "cube", "next"], 900);
+  },
+  "cross-idea-block": async () => {
+    begin("Session, one idea");
+    await start({ id: "x", skill: "cross", part: "cross", how: { id: "cross-along" }, title: "15 crosses where one turn does two jobs", why: "Your cross takes 8.4 turns. One turn for two edges: you found it in 3 of the last 12 crosses that need it.", goal: "The fewest turns, or one more with the idea in it, in 9 of 15", target: 15, need: 9, minutes: 12, spec: { type: "cross-along", level: 6, bottom: "U" }, startedAt: null, done: 0, passed: 0 });
+    const count = (names: string[]) => ["count", ...names];
+    await now("shown first", count(["cue", "todo", "cube", "next"]), 900);
+    await p.press("Now turn one along");
+    await now("to turn along", count(["cue", "hold", "todo", "time", "cube", "next"]), 500);
+    await p.press("Skip");
+    await scrambled();
+    from = rows.length;
+    await now("scramble", count(SETUP));
+    await scramble();
+    await now("planning, the edge named", count(PLAN));
+    await still();
+    from = rows.length;
+    await turn(longCross());
+    await judged();
+    await now("missed, with the way that has it", count(WAY));
+    await scramble();
+    await turn(goodCross(), 90);
+    await judged();
+    await now("passed", count(RESULT));
+    // seven of ten: without the name, and still in the block
+    for (let i = 0; i < 7; i++) {
+      await scramble();
+      await turn(goodCross(), 90);
+      await judged();
+    }
+    const text = await p.run(() => document.body.innerText);
+    if (!/Now without the name/.test(text) || !text.includes("8 of 15")) throw new Error(`after seven passes in the block: ${text.slice(0, 400)}`);
+    await scramble();
+    await now("planning, not named", count(PLAN));
   },
   "cross-idea-next": async () => {
     begin("One idea to the next");
