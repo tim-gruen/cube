@@ -20,6 +20,8 @@ setTimeout(() => {
   if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 5000 });
   else warm();
 }, 6000);
+// The step practised last: its tables, once the page stands.
+setTimeout(() => void import("./services/stepAhead").then((m) => m.prepareStep(), () => undefined), 500);
 
 // The history (IndexedDB) is in memory before anything reads it; this never fails, at worst it falls back to localStorage.
 void storageReady().then(() => {
