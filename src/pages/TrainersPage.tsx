@@ -140,7 +140,11 @@ import type { SeenIdea } from "../logic/crossTraining/seen";
 import { type CrossMoveAnalysis, type FollowRequest, TrainerSummary } from "../components/TrainerSummary";
 import { GoOnLine, SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { ANOTHER_CASE, NextButton, SAME, SAME_CASE } from "../components/practice/NextButton";
-import { Way } from "../components/crossTraining/CoachedWay";
+import { reviewContext } from "../logic/trainerReview";
+import { Ways } from "../components/crossTraining/CoachedWay";
+import { useStage } from "../components/crossTraining/useStage";
+import { type PlayedWay, useWayPlayer } from "../components/crossTraining/useWayPlayer";
+import { type WaysBeside, turnsOf } from "../logic/crossTraining/beside";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
 import { type Lost, NoCube } from "../components/crossTraining/NoCube";
@@ -351,6 +355,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [attempts, setAttempts] = useState<TrainerAttempt[]>(getTrainerAttempts);
   const attemptsRef = useRef(attempts);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
   const [review, setReview] = useState<(TrainerReviewRequest & { coached?: CoachedSolution[] }) | null>(null);
   /** After cross + first pair only the cross is looked at. One object: the review starts over with a new one. */
   const reviewed = useMemo(() => review && { ...review, attempt: crossPart(review.attempt) }, [review]);
@@ -359,7 +365,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const [following, setFollowing] = useState<FollowRequest | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [hint, setHint] = useState<WayIn | null>(null);
-  const [revealed, setRevealed] = useState<(WayIn & { attempt: TrainerAttempt }) | null>(null);
+  const [revealed, setRevealed] = useState<{ way: Pick<WaysBeside, "state" | "frame" | "better" | "shared">; front?: string } | null>(null);
   const [helping, setHelping] = useState(false);
   /** Why this case and not a new one. */
   const [info, setInfo] = useState<string | null>(null);
@@ -424,6 +430,21 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     }),
     [showPeek]
   );
+  // A way played on this cube, in colour what the step is about.
+  const showWay = useCallback(
+    (way: PlayedWay, s: State) => {
+      const a = summaryRef.current?.attempt;
+      const c = a ? reviewContext(crossPart(a)) : currentRef.current;
+      if (c) showPeek({ state: s, frame: way.frame, caption: way.caption, mask: buildMask(c.def.mask(c.variant, c.slots), way.frame) });
+    },
+    [showPeek]
+  );
+  const player = useWayPlayer(cubeRef, flatCubeRef, showWay, peek !== null);
+  /** The gesture plays the better way where it has nothing else to do. */
+  const playRef = useRef<(() => void) | null>(null);
+  const [below, setBelow] = useState<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useStage(stageRef, !block);
   useEffect(() => {
     holdRef.current = hold;
     if (!peekRef.current) flatCubeRef.current?.setState(viewOf(shownState.current, hold));
@@ -1108,14 +1129,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       hintUsedRef.current = true;
       helpShown.current = whole ? 2 : 1;
       if (!whole) return setHint(way);
-      setRevealed({ ...way, attempt: {
-        id: crypto.randomUUID(), endedAt: Date.now(), type: current.def.pairs || current.follow ? "cross" : current.def.id,
-        face: current.frame.face.D as TrainerAttempt["face"], slot: current.variant || undefined, slots: current.slots,
-        targetLength: 0, scramble: "", timeMs: 0, moves: [], moveCount: 0,
-        optimalLength: byAlgorithm(current.def.id) ? 0 : way.tokens.length,
-        overhead: 0, isDNF: false, caseState: encodeState(from) ?? undefined,
-        frameId: (way.frame ?? current.frame).id, moveAnalysis: [], optimalSolutions: [way.tokens.join(" ")],
-      } });
+      const frame = way.frame ?? current.frame;
+      setRevealed({ way: { state: from, frame, better: turnsOf(way.tokens, frame), shared: 0 }, front: way.front });
     } catch (err) {
       console.error("Trainer: help", err);
     } finally {
@@ -1234,6 +1249,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     () => buildMask(blind ? (_f, c) => (c.kind === "center" ? "regular" : "ignored") : shownDef.mask(follow ? (ready ? followMask(current!) : "") : (current?.variant ?? variant), current?.slots ?? settings.slots), solveFrame),
     [blind, shownDef, current, follow, ready, variant, settings.slots, solveFrame]
   );
+  const flatToo = viewPrefs.flatView && !block?.block;
   const roux = shownDef.family === "roux";
   const tokens = state.targetNotation.trim().split(/\s+/).filter(Boolean);
   const canHelp = !!current && (byAlgorithm(current.def.id) || current.def.id === "f2l" || current.def.stage(current.variant, current.slots) !== null);
@@ -1273,7 +1289,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const enough = !!summary && !f2lResult && settings.repeat && !summary.repeats && !!summary.attempt.retry && verdict(summary.attempt, settings.passMark).passed === false;
   const canRetry = !blockDone && !enough && !!summary?.attempt.caseState;
   const press = blockDone ? afterBlock : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
-  pressRef.current = () => press?.();
+  /** After a miss of the same scramble nothing else waits for it. */
+  const playBottom = !press && summary && connected ? bottomSide : null;
+  pressRef.current = () => (press ?? (summary ? playRef.current : null))?.();
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;
   const limit = planning ? planLimit(shownDef, settings) : 0;
@@ -1323,7 +1341,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       )}
 
       {!inBlock && (
-      <header className={`flex flex-wrap items-center gap-2 ${recede}`}>
+      <header className={`flex flex-wrap items-center gap-2 max-sm:[&>select]:min-w-0 max-sm:[&>select]:flex-1 ${recede}`}>
         <select
           aria-label="What to practise"
           className={SELECT}
@@ -1370,25 +1388,28 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             <option value="true">On the screen only</option>
           </select>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          <button className={QUIET} onClick={() => setShowOptions(true)}>
-            <SlidersHorizontal size={16} /> Options
-          </button>
+        {/* On a wide window in the same line: it takes no height from the exercise. Its room stays, so that nothing moves when planning or turning begins. */}
+        <div className={`max-lg:order-last max-lg:w-full lg:ml-4 [&>div]:mt-0! ${active || (ready && planning && connected) ? "invisible" : ""}`}>
+          <GoOnLine trainer={def.id} />
         </div>
+        <button className={`${QUIET} ml-auto max-sm:px-2.5!`} aria-label="Options" onClick={() => setShowOptions(true)}>
+          <SlidersHorizontal size={16} /> <span className="max-sm:hidden">Options</span>
+        </button>
       </header>
       )}
 
-      {inBlock ? (
-        <SessionLine block={inBlock} turning={active} looking={ready && connected} bottom={bottomSide} />
-      ) : (
-        // Its room stays, so that nothing moves when planning or turning begins.
-        <div className={active || (ready && planning && connected) ? "invisible" : ""}>
-          <GoOnLine trainer={def.id} />
-        </div>
-      )}
+      {inBlock && <SessionLine block={inBlock} turning={active} looking={ready && connected} bottom={bottomSide} />}
 
+      {/* What is read at the left, the cube beside all of it, as large as the window lets it be (crossTraining/useStage). On a phone it stands between the scramble and the result. */}
+      <div
+        ref={stageRef}
+        data-testid="stage"
+        className={`mt-4 grid grid-cols-1 items-start gap-x-12 gap-y-4 [@media(max-height:42rem)]:gap-y-2 md:min-h-[var(--stage)] md:grid-rows-[auto_1fr] lg:gap-x-16 ${
+          viewPrefs.backView === "side-by-side" ? "md:grid-cols-[minmax(0,1fr)_min(calc(var(--stage)*2),44%,38rem)]" : "md:grid-cols-[minmax(0,1fr)_min(var(--stage),42%,32rem)]"
+        }`}
+      >
       {/* How to hold it, and the next turn. */}
-      <div className={`mt-6 ${SETUP} ${scrambling || active ? "min-h-[7rem]" : ""} ${active ? "invisible" : ""}`}>
+      <div className={`min-w-0 ${SETUP} ${virtual && connected ? "sm:min-h-0!" : `max-sm:min-h-[7.25rem] max-sm:[&_[data-testid=hold]]:min-h-[3.4rem]! max-sm:[&_[data-testid=hold]]:flex-nowrap! ${pairs || canPlan(def.id) ? "sm:[@media(max-height:47.5rem)]:min-h-[7.25rem]!" : ""}`} ${active ? "invisible" : ""}`}>
         {connected && <HoldLabel frame={hold} title={scrambling && summary && !blockDone ? (summary.repeats ? SAME : "Next scramble") : undefined} turn={turned && ((scrambling && !!summary && !state.moveLog.length) || state.phase === "ready")} known={!fresh} />}
         {!connected ? (
           <NoCube lost={lost} virtual={settings.virtual} error={cube.error} onConnect={() => void cube.connect()} />
@@ -1419,8 +1440,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         ) : null}
       </div>
 
-      <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] gap-x-16 gap-y-10 items-start">
-        <div className={`min-w-0 ${inBlock ? "lg:min-h-[min(27rem,calc(100vh-25rem))]" : "lg:min-h-[27rem]"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
+        <div className={`min-w-0 max-md:order-last ${inBlock ? "" : "pb-5"}`} data-testid="panel" data-phase={covered ? "covered" : state.phase}>
           {active ? (
             <>
               {follow ? <FollowQuestion frame={solveFrame} follow={follow} both={both} asking={asking} /> : f2lMark?.mark !== "moves" && <SolveClock startTime={state.startTime} endTime={state.endTime} running />}
@@ -1467,17 +1487,6 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             </>
           ) : (
             <>
-              {covered && (
-                <div className="mb-10">
-                  <NextButton label={!summary ? "Show the case" : summary.repeats ? SAME_CASE : "Next case"} onClick={() => revealRef.current()} bottom={bottomSide} main={!!summary && !blockDone} top>
-                    {canRetry && (
-                      <button className={QUIET} onClick={summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)}>
-                        {summary!.repeats ? ANOTHER_CASE : SAME_CASE}
-                      </button>
-                    )}
-                  </NextButton>
-                </div>
-              )}
               {summary && f2lResult ? (
                 <F2lResult
                   key={summary.attempt.id}
@@ -1501,6 +1510,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   button={canRetry && !covered}
                   onRetry={summary.attempt.caseState ? () => retryAttempt(summary.attempt) : undefined}
                   onOther={settings.repeat ? newCase : undefined}
+                  player={player}
+                  playRef={playRef}
+                  playBottom={playBottom}
+                  below={below}
                   onWatch={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt, mine: true }) : undefined}
                   onSaid={(text) => (said.current = { id: summary.attempt.id, text })}
                   onPeek={showIdea}
@@ -1521,6 +1534,17 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   </>
                 )
               )}
+              {covered && (
+                <div className={summary ? "mt-5" : ""} data-testid="actions">
+                  <NextButton label={!summary ? "Show the case" : summary.repeats ? SAME_CASE : "Next case"} onClick={() => revealRef.current()} bottom={bottomSide} main={!!summary && !blockDone} top>
+                    {canRetry && (
+                      <button className={QUIET} onClick={summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)}>
+                        {summary!.repeats ? ANOTHER_CASE : SAME_CASE}
+                      </button>
+                    )}
+                  </NextButton>
+                </div>
+              )}
             </>
           )}
           {(ready || active) && hint && !revealed && (
@@ -1531,19 +1555,23 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           )}
           {(ready || active) && revealed && (
             <div className="mt-4">
-              <Way tokens={revealed.tokens} frame={revealed.frame} front={revealed.front} onStep={() => setReview({ attempt: revealed.attempt, solution: revealed.tokens.join(" "), preview: true })} />
+              <Ways beside={revealed.way} front={revealed.front} player={player} />
             </div>
           )}
         </div>
 
-        <div className={`w-full ${inBlock ? "max-w-[min(27rem,calc(100vh-25rem))]" : "max-w-[27rem]"} mx-auto flex flex-col gap-6 ${active && planning && !virtual ? "opacity-25" : ""}`} data-testid="cube">
-          <div className={`relative w-full ${viewPrefs.backView === "side-by-side" ? "aspect-[2/1]" : "aspect-square"}`}>
+        <div
+          className={`flex w-full gap-4 ${summary ? "max-md:h-[clamp(9rem,calc(100svh-44rem),20rem)]" : "max-md:h-[clamp(9rem,calc(100svh-38.5rem),20rem)]"} md:col-start-2 md:row-span-2 md:row-start-1 md:flex-col ${flatToo ? "md:h-[var(--stage)]" : ""} ${active && planning && !virtual ? "opacity-25" : ""}`}
+          data-testid="cube"
+        >
+          <div className={`relative min-h-0 min-w-0 max-md:h-full max-md:flex-1 ${flatToo ? "md:flex-1" : viewPrefs.backView === "side-by-side" ? "md:aspect-[2/1]" : "md:aspect-square"}`}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
               mask={peek?.mask ?? mask}
               orientation={peek?.frame ?? hold}
-              followGyro
+              // A position that is explained stands as it is spoken of.
+              followGyro={!peek}
               hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
               hintFaceletsElevation={viewPrefs.hintElevation}
               // What it is about can lie at the back or at the bottom.
@@ -1557,7 +1585,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               {peek?.caption}
             </p>
           </div>
-          <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView && !inBlock ? "" : "hidden"}`}>
+          <div className={`relative min-h-0 min-w-0 flex-1 max-md:h-full ${flatToo ? "" : "hidden"}`}>
             <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
@@ -1565,7 +1593,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       </div>
 
       {!inBlock && (
-      <div className={`mt-20 ${recede}`}>
+      <div className={recede}>
+        <div ref={setBelow} />
         {AFTER_CROSS.includes(def.id) && <InSolves attempts={attempts} />}
         <TrainerProgress
           key={`${choiceKey}|${trainMode}`}

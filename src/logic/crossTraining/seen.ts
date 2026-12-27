@@ -16,6 +16,8 @@ import { partingOf } from "./parting";
 export interface SeenIdea {
   /** What to look for, and what the better way does with it. */
   see: string;
+  /** `see` where the two ways stand side by side: how far they go together is seen there. */
+  seeBeside: string;
   text: string;
   /** The position, and how it is held in the picture. */
   state: State;
@@ -37,6 +39,7 @@ function seenParting(a: Pick<TrainerAttempt, "moves" | "isDNF">, held: State, st
   if (!p) return null;
   return {
     see: p.see,
+    seeBeside: p.see.replace(/^Your first .*? the same\. Then you /, "You "),
     text: p.text,
     state: unreframe(own.slice(0, p.shared).reduce((s, m) => applyMoves(s, TOKENS[m]), held), frame),
     frame,
@@ -63,6 +66,7 @@ export function seenIdea(a: Pick<TrainerAttempt, "caseState" | "frameId" | "move
   const before = way.tokens.slice(0, idea.at).join(" ");
   return {
     see: idea.see,
+    seeBeside: idea.see,
     text: idea.text,
     state: before ? unreframe(applyMoves(held, before), frame) : state,
     frame,

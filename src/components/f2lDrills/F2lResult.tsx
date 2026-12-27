@@ -45,38 +45,40 @@ interface F2lResultProps {
 }
 export function F2lResult({ result, fact, button = true, bare = false, onPractise, onRetry, onOther, bottom, onReplay }: F2lResultProps) {
   const next = onOther ?? onRetry;
+  const more = !bare && (onPractise || onReplay) && (
+    <div className="flex flex-wrap items-center gap-x-1">
+      {onPractise && (
+        <button onClick={onPractise} className={QUIET}>
+          Practise that pair
+        </button>
+      )}
+      {onReplay && (
+        <button className={QUIET} onClick={onReplay}>
+          Look at it again
+        </button>
+      )}
+    </div>
+  );
   return (
-    <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-6">
-      <div>
+    <section aria-label="Last F2L" data-testid="summary" className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         <p className={`${HERO} text-white`} data-testid="judged">
           {result.big}
         </p>
-        <h2 className="mt-5 flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict">
-          <Verdict result={result} size={28} />
-          {result.why}
-        </h2>
-        {fact && (
-          <p className="mt-1 max-w-[36ch] text-[22px] leading-snug text-gray-200" data-testid="fact">
-            {fact}
-          </p>
-        )}
+        <div className="min-w-0 max-sm:w-full sm:flex-1 sm:basis-64">
+          <h2 className="flex items-center gap-2 text-[28px] font-semibold leading-tight text-white" data-testid="verdict">
+            <Verdict result={result} size={28} />
+            {result.why}
+          </h2>
+          {fact && (
+            <p className="mt-1 max-w-[52ch] text-[22px] leading-snug text-gray-200" data-testid="fact">
+              {fact}
+            </p>
+          )}
+        </div>
       </div>
-      <div className="flex flex-col items-start gap-4" data-testid="actions">
-        {button && next && <NextButton label={onOther ? ANOTHER : SAME} onClick={next} bottom={bottom} />}
-        {!bare && (onPractise || onReplay) && (
-          <div className="-ml-3 flex flex-wrap items-center gap-x-1">
-            {onPractise && (
-              <button onClick={onPractise} className={QUIET}>
-                Practise that pair
-              </button>
-            )}
-            {onReplay && (
-              <button className={QUIET} onClick={onReplay}>
-                Look at it again
-              </button>
-            )}
-          </div>
-        )}
+      <div className="flex flex-col items-start gap-2" data-testid="actions">
+        {button && next ? <NextButton label={onOther ? ANOTHER : SAME} onClick={next} bottom={bottom}>{more}</NextButton> : more}
       </div>
     </section>
   );
