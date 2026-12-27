@@ -90,6 +90,8 @@ export interface LookaheadRequest {
   block?: string;
   /** At this beat; else where the drill left it. */
   pace?: number | null;
+  /** Not the drill: what the user's F2Ls show. */
+  patterns?: true;
 }
 let asked: LookaheadRequest | null = null;
 let times = 0;
