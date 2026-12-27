@@ -3,13 +3,13 @@
  * page around them does not render again on every frame.
  */
 
+import { HERO } from "../practice/layout";
 import { useEffect, useState } from "react";
 import { useAnimationTimer } from "../../hooks/useAnimationTimer";
 import { useInspectionBeeps } from "../../hooks/useInspectionBeeps";
 import { formatTimeMs } from "../../logic/statistics";
 import { planClock } from "../../logic/crossTraining/planning";
 
-const HERO = "time-hero text-[72px] sm:text-[104px]";
 
 export function SolveClock({ startTime, endTime, running }: { startTime: number | null; endTime: number | null; running: boolean }) {
   const seconds = useAnimationTimer(startTime, endTime, running);

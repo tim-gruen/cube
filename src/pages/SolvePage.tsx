@@ -21,6 +21,7 @@
  * valid while solving.
  */
 
+import { PAGE, SCRAMBLE, SETUP } from "../components/practice/layout";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionProvider, useSession } from "../state/sessionContext";
@@ -40,7 +41,7 @@ import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
 import { useSolveScramble } from "../hooks/useSolveScramble";
-import { solvedState } from "@wodzik/cubecore/core";
+import { IDENTITY_FRAME, solvedState } from "@wodzik/cubecore/core";
 import { useMethodProgress } from "../hooks/useMethodProgress";
 import { ConnectionPanel } from "../components/ConnectionPanel";
 import { SolveAnalysis } from "../components/LazySolveAnalysis";
@@ -56,7 +57,8 @@ import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
 import { useOpened } from "../hooks/usePractising";
-import { SessionLine } from "../components/practice/SessionLine";
+import { HoldLabel } from "../components/crossTraining/HoldLabel";
+import { SessionLine, useBlockDone } from "../components/practice/SessionLine";
 import { useGoalLevel } from "../hooks/useGoalLevel";
 import { pauseF2lPatterns } from "../services/f2lPatterns";
 import { noteSolve } from "../services/solveFeedback";
@@ -454,6 +456,7 @@ function SolvePageInner({
 
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
   const block = useOpened();
+  const blockDone = useBlockDone(block);
 
   // The finished solve stays up until the next one is begun: the first turn
   // of its scramble, or a start by spacebar / timer. (`phase` guards the
@@ -702,7 +705,7 @@ function SolvePageInner({
           onCancel={startNextAttempt}
         />
       )}
-      <div className={`mx-auto flex w-full max-w-[72rem] flex-col gap-5 px-4 pt-3 pb-16 sm:px-8 ${staged ? "invisible" : ""}`}>
+      <div className={`flex flex-col ${block ? `${PAGE} gap-6 pb-4` : "mx-auto w-full max-w-[72rem] gap-5 px-4 pt-3 pb-16 sm:px-8"} ${staged ? "invisible" : ""}`}>
         {block ? (
           <SessionLine block={block} />
         ) : (
@@ -762,7 +765,8 @@ function SolvePageInner({
         </header>
         )}
 
-        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className="min-h-14">
+        <section aria-label={holdingLastResult ? "Next scramble" : "Scramble"} className={block ? SETUP : "min-h-14"}>
+          {block && cube.session && <HoldLabel frame={IDENTITY_FRAME} title={holdingLastResult && !blockDone ? "Next scramble" : undefined} known={!!todaysBlock(block)?.done} />}
           {isPasteOpen ? (
             <form
               onSubmit={(e) => {
@@ -809,7 +813,7 @@ function SolvePageInner({
               {/* always there: the row must not move at the first turn, while it is being read */}
               {!block && <p className="px-2 text-[15px] text-gray-400">{holdingLastResult ? "Next scramble" : "Scramble"}</p>}
               {/* the row reads from the left, like everything else on the page */}
-              <div className="[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!">
+              <div className={block ? SCRAMBLE : "[--scramble-size:1.5rem] sm:[--scramble-size:1.625rem] [&_.act-sequence::part(moves)]:justify-start! [&_.act-sequence::part(undo)]:justify-start!"}>
                 <MoveSequenceDisplay
                   moves={targetTokens}
                   progress={progress}
