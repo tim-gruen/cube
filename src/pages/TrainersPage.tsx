@@ -82,11 +82,11 @@ import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockHow, coachProgressChanged } from "../services/coachPlan";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
-import { gripRecorder } from "../services/gyroOrientation";
+import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
 import { deleteTrainerAttempt, getTrainerAttempts, saveTrainerAttempt } from "../services/trainerStore";
 import { collapseIdenticalMoves, collapseToStm, oneFaceAtATime } from "../logic/moveReduction";
-import { heldAlg } from "../logic/frameView";
+import { frameQuaternion, heldAlg } from "../logic/frameView";
 import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForBottom, llCase, trainerById } from "../logic/trainerCatalog";
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
@@ -455,6 +455,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   useEffect(() => {
     if (state.phase === "active" && countRotations) countRotations.alignToGrip();
   }, [state.phase, countRotations]);
+  // Where the picture does not follow the cube nothing has said how it is held, and no turn of the whole cube would be
+  // understood. The scramble was just turned in the grip the page asks for (as LookaheadPage).
+  const scrambledAs = state.phase === "ready" && !virtual ? holdFrame("scramble", settings.grip, solveFrame) : null;
+  useEffect(() => {
+    if (countRotations && scrambledAs && !isCalibrated(countRotations)) calibrateAs(countRotations, frameQuaternion(scrambledAs));
+  }, [countRotations, scrambledAs]);
   const sessionRef = useRef(cube.session);
   sessionRef.current = cube.session;
   const connectedRef = useRef(cube.connected);
