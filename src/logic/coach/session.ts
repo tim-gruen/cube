@@ -30,7 +30,7 @@ import { cueFor, howOf } from "../practice/howTo";
 import { blockTitle } from "../focusSet/focusSet";
 import { IN_OF } from "./kept";
 import type { StoredBlock, StoredPlan } from "./types";
-import { type SkillId, isSmall, isSolves } from "./types";
+import { type SkillId, isSlowSet, isSmall, isSolves } from "./types";
 import { isDone, isPassed } from "./progress";
 
 export const isWarmUp = (b: Pick<StoredBlock, "skill">) => b.skill === "solves:warm-up";
@@ -108,8 +108,6 @@ export function leftInRound(pair: readonly [StoredBlock, StoredBlock], b: Stored
   for (let done = b.done; done < b.target; done++, n++) if (roundNow([pair[0].id === b.id ? { ...b, done } : pair[0], pair[1].id === b.id ? { ...b, done } : pair[1]])?.id !== b.id) break;
   return n;
 }
-/** Slow on purpose: there is no time to show. */
-export const isSlowSet = (b: Pick<StoredBlock, "spec" | "title">) => b.spec.type === "solves" && b.spec.mark === "f2l_inside" && / slow solves$/.test(b.title);
 const isSecondDrill = (plan: StoredPlan, k: number) => !isSolves(plan.blocks[k].skill) && plan.blocks.slice(0, k).some((b) => isSolves(b.skill) && !isWarmUp(b));
 
 /** Asked to rest: a longer gap than this is a break, not practice. */
@@ -198,8 +196,7 @@ function tried(b: StoredBlock): string {
 export function reachedText(b: StoredBlock): string {
   if (isWarmUp(b)) return "Your hands are warm.";
   if (b.spec.type === "solves" && b.spec.mark === "any") return `${b.done} solves done.`;
-  const done = b.done - (b.changed?.done ?? 0);
-  const passed = b.passed - (b.changed?.passed ?? 0);
+  const { done, passed } = part(b);
   return `${passed} of ${done} ${tried(b)}.`;
 }
 /** The one thing to think of in this block. */
@@ -236,16 +233,25 @@ function doneText(plan: StoredPlan, ms: number): string {
   const min = Math.round(ms / MINUTE);
   return `You did ${list(did)}${min >= 5 ? ` in ${min} minutes` : ""}.`;
 }
-/** Fewer tries say nothing worth taking home. */
+/** Fewer tries say nothing worth taking home, but for a set that is shorter. */
 const ENOUGH = 8;
+const enough = (b: StoredBlock) => b.done >= Math.min(ENOUGH, b.target);
+/** What counts of a block: the part after a change of its mark. Asked for as a share, so that a block stopped early is judged by what was done. */
+function part(b: StoredBlock): { done: number; passed: number; well: boolean } {
+  const c = b.changed && b.changed.done < b.done ? b.changed : { done: 0, passed: 0 };
+  const [done, passed] = [b.done - c.done, b.passed - c.passed];
+  return { done, passed, well: passed * (b.target - c.done) >= (b.need - c.passed) * done };
+}
 function learnedText(plan: StoredPlan): string {
   const drill = drillOf(plan);
-  if (!drill || drill.done < ENOUGH) return "";
+  if (!drill || !enough(drill)) return "";
   const k = plan.blocks.indexOf(drill);
-  const solves = plan.blocks.slice(k + 1).find((b) => b.spec.type === "solves" && b.spec.mark !== "any" && b.done >= ENOUGH);
-  if (!solves) return isPassed(drill) ? `The drill works now: ${lower(reachedText(drill))}` : `The drill is still hard: ${lower(reachedText(drill))}`;
-  if (isPassed(solves)) return `It showed in your solves too: ${lower(reachedText(solves))}`;
-  return isPassed(drill) ? `In the drill it works, in a solve not yet: ${lower(reachedText(solves))}` : `Neither the drill nor the solves are there yet: ${lower(reachedText(solves))}`;
+  // the last of them: at full speed, where there were slow ones first
+  const solves = plan.blocks.slice(k + 1).filter((b) => b.spec.type === "solves" && b.spec.mark !== "any" && enough(b)).at(-1);
+  const works = part(drill).well;
+  if (!solves) return `${works ? "The drill works now" : "The drill is still hard"}: ${lower(reachedText(drill))}`;
+  const [a, b] = works ? ["In the drill it works, and in your solves too", "In the drill it works, in a solve not yet"] : ["The drill is still hard, your solves were fine", "Neither the drill nor the solves are there yet"];
+  return `${part(solves).well ? a : b}: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string): string {

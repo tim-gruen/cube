@@ -26,7 +26,6 @@ import {
   drillOf,
   endText,
   isNew,
-  isSlowSet,
   isWarmUp,
   leftInRound,
   lessonDue,
@@ -43,7 +42,7 @@ import { gapOf } from "../logic/coach/goal";
 import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
 import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
-import { type StoredBlock, type StoredPlan, isSmall, isSolves } from "../logic/coach/types";
+import { type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
@@ -159,8 +158,7 @@ async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Pro
 
 const some = (n: number, b: StoredBlock) => (isSolves(b.skill) ? `${n} ${isSlowSet(b) ? "slow" : "timed"} ${n === 1 ? "solve" : "solves"}` : shortTitle({ title: b.title.replace(/^\d+/, String(n)) }));
 /** The other one's turn. */
-function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): void {
-  const n = leftInRound(pair, b);
+function nextRound(b: StoredBlock, n: number, last: StoredBlock): void {
   // made easier or harder at its last try: said now, when it is that one's turn again
   const changed = b.changed?.done === b.done ? b.changed.said : "";
   const think = changed || thinkOf(b);
@@ -168,7 +166,7 @@ function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): v
   void open(b, { kind: "round", id: `${b.id}-${b.done}`, text, think }).then(
     () => say(`${text}${(changed || isSolves(b.skill)) && think ? ` ${think}` : ""}`, "ready", true),
     // it could not be opened: the full moment has a button to try again
-    () => between(todaysPlan()!, pair[0].id === b.id ? pair[1] : pair[0])
+    () => between(todaysPlan()!, last)
   );
 }
 /** The first turn after a change of rounds, or its time is over. */
@@ -225,7 +223,10 @@ function comesNext(p: StoredPlan, b: StoredBlock, reached: string): void {
 function finished(p: StoredPlan, b: StoredBlock): void {
   const pair = roundsOf(p);
   const now = pair?.some((x) => x.id === b.id) ? roundNow(pair) : null;
-  if (pair && now) return nextRound(now, pair);
+  if (pair && now) return nextRound(now, leftInRound(pair, now), b);
+  // the slow solves are over and those at full speed come: nothing to read, nothing to press
+  const then = next(p);
+  if (then && isSlowSet(b) && isSolves(then.skill)) return nextRound(then, then.target - then.done, b);
   between(p, b);
 }
 
@@ -249,8 +250,7 @@ function numbersNow(p: StoredPlan): string {
   const soFar = drill && practised([...before(p), p], coachSnapshot().all).find((x) => x.skill === drill.skill);
   if (soFar?.verdict === "wait") return soFar.nBefore < MIN_SIDE ? "" : weeksText(soFar);
   const since = p.blocks.find((b) => isSolves(b.skill) && !isWarmUp(b))?.startedAt;
-  // solves that were slow on purpose are no measure
-  if (!drill || !since || p.blocks.some(isSlowSet)) return "";
+  if (!drill || !since) return "";
   const rowsOf = (from: number, to: number) => coachSolves().filter((s) => s.endedAt >= from && s.endedAt < to).slice(0, 100).flatMap((s) => rowOfSolve(s) ?? []);
   return numbersText(drill.skill, rowsOf(since, Infinity), rowsOf(p.session!.startedAt - WEEK_MS, p.session!.startedAt));
 }
@@ -320,7 +320,8 @@ function look(): void {
   const pair = roundsOf(p);
   const now = pair && roundNow(pair);
   const on = p.session.on;
-  if (pair && now && on !== now.id && pair.some((x) => x.id === on)) nextRound(now, pair);
+  const last = pair?.find((x) => x.id === on);
+  if (pair && now && last && on !== now.id) nextRound(now, leftInRound(pair, now), last);
 }
 onCoachPlanChange(look);
 /** Exercises whose page says nothing itself (the cross, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */

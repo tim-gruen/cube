@@ -104,11 +104,11 @@ test("two weeks in one sentence, and whether it held", () => {
   expect(told(880)).toMatch(/^Two weeks on the first pair: the wait went from 1\.2 to \d\.\d s\. Without the drill it went back to 1\.2 s\.$/);
   const p: Practised = { skill: "recog:pll", name: "Seeing the PLL", since: now - DAY, last: now - DAY, later: null, days: 1, passed: 1, before: 900, after: 850, nBefore: 40, nAfter: 9, change: null, verdict: "wait", restMs: null };
   expect(weeksText(p)).toBe("Day 1 on seeing the PLL. I compare after three evenings.");
-  expect(weeksText({ ...p, days: 3, waits: 12 })).toBe("Day 3 on seeing the PLL. I compare after 12 more timed solves.");
+  expect(weeksText({ ...p, days: 3 })).toBe("Day 3 on seeing the PLL. There are too few timed solves to compare yet.");
   expect(weeksText({ ...p, skill: "drill:pll:T", name: "T perm", verdict: "noise", nAfter: 40 })).toBe("One day on T perm: it was 0.9 s and is 0.8 s. No clear change yet.");
 });
 
-test("no comparison before three evenings and sixty solves, and no rise while finding pairs is new", () => {
+test("no comparison before three evenings and twenty solves, and no rise while finding pairs is new", () => {
   const now = Date.parse(TODAY);
   const solve = (daysAgo: number, k: number, wait: number) => ({ id: `${daysAgo}-${k}`, at: now - daysAgo * DAY + k * 60_000, ms: 15_000, parts: { f2l_wait: wait + 80 * Math.sin(k * 7 + daysAgo) }, pairs: [] }) as unknown as CoachRow;
   const rowsOf = (from: number, to: number, each: number, wait: number) => Array.from({ length: from - to + 1 }, (_, i) => Array.from({ length: each }, (_, k) => solve(from - i, k + 1, wait))).flat();
@@ -117,7 +117,7 @@ test("no comparison before three evenings and sixty solves, and no rise while fi
     return practised(plans, [...rowsOf(days + 10, days + 1, 10, 1700), ...rowsOf(days, 1, each, wait)].sort((a, b) => b.at - a.at), now)[0];
   };
   expect(at(1, 80, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
-  expect(at(3, 15, 600, "beat")).toMatchObject({ verdict: "wait", waits: 15 });
+  expect(at(3, 6, 600, "beat")).toMatchObject({ verdict: "wait", change: null });
   expect(at(3, 20, 600, "beat").verdict).toBe("faster");
   expect(at(4, 20, 3400, "find")).toMatchObject({ verdict: "wait", waits: "week", change: null });
   expect(weeksText(at(4, 20, 3400, "find"))).toBe("Day 4 on finding the next pair. It is slow at first, and meant to be. I compare after a week.");

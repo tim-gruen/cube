@@ -15,7 +15,7 @@ import { type CoachAttempt, countBlock, isPassed } from "../logic/coach/progress
 import { lookBack } from "../logic/coach/review";
 import { mainRows, rowOf } from "../logic/coach/rows";
 import { drillOf } from "../logic/coach/session";
-import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
+import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSlowSet, isSolves } from "../logic/coach/types";
 import { type Report, patterns } from "../logic/f2lPatterns/patterns";
 import { type F2lRow, rawOfSolve, rowOf as f2lRowOf } from "../logic/f2lPatterns/rows";
 import { knownWays } from "../services/f2lPatterns";
@@ -138,7 +138,9 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
       view = look(saved);
       const plan = planOf(saved, view, now);
       block = drillOf(plan) ?? null;
-      after = plan.blocks.find((b) => isSolves(b.skill)) ?? null;
+      const slowly = plan.blocks.find(isSlowSet);
+      // of slow ones and those at full speed the second: those count
+      after = plan.blocks.filter((b) => isSolves(b.skill)).at(-1) ?? null;
       focus = block?.skill ?? null;
       minutes = 0;
       count = after?.target ?? 0;
@@ -156,6 +158,12 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
         drillFor(l, b.skill, b.minutes);
         minutes += b.minutes;
         at += b.minutes * 60_000;
+      }
+      // slow on purpose: practice, and no solve of the history
+      for (let i = 0; i < (slowly?.target ?? 0); i++) solveOnce(l, focus);
+      if (slowly) {
+        minutes += slowly.minutes;
+        at += slowly.minutes * 60_000;
       }
       // the rest of the half hour goes into solves as well: everybody has the same time
       count = Math.max(count, Math.round((MINUTES - minutes) / PER_SOLVE));

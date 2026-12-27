@@ -194,7 +194,7 @@ describe("the plan", () => {
       expect(first({ step: "find" }).goal).toMatch(/in 6 of 8$/);
       // looking is free while finding is new: the solves are slow and ask for no wait
       const after = (step: "find" | "two" | "beat") => makePlan({ ...input(rs, { minutes: 15 }), step }).blocks[1];
-      for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "8 slow solves", goal: "No stop inside a pair, in 5 of 8", why: "While a pair goes in, look for the next corner.", spec: { mark: "f2l_inside" } });
+      for (const step of ["find", "two"] as const) expect(after(step)).toMatchObject({ skill: "solves:f2l_inside", title: "4 slow solves", goal: "No stop inside a pair, in 3 of 4", why: "While a pair goes in, look for the next corner.", spec: { mark: "f2l_inside" } });
       expect(after("beat").spec).toMatchObject({ mark: "f2l_flow" });
       const set = blockSet({ ...after("find"), startedAt: 1 }, { id: "s", level: 12, usualMs: null })!;
       expect(set.title).toBe("No stop inside a pair");
