@@ -91,7 +91,7 @@ import { BOTTOM_COLOURS, FAMILIES, TRAINERS, type TrainerDef, f2lKeep, frameForB
 import { forBlock, requested } from "../logic/crossTraining/block";
 import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
-import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
+import { crossPart, firstWait, isXCross, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
 import { type Habit, costlyKind, habits, telling } from "../logic/crossTraining/habits";
 import { arrive, climbTo, exerciseBeside } from "../logic/crossTraining/climb";
 import { type FollowChoice, NEAR_UP_TO, chooseFollow, followRecord, follows, readFollowing } from "../logic/crossTraining/follow";
@@ -101,7 +101,7 @@ import { canMix } from "../logic/crossTraining/mixed";
 import { passes, rushed } from "../logic/crossTraining/passMark";
 import { type TrainMode, canPlan } from "../logic/crossTraining/planning";
 import { changeText, inScope, stepChange, stepResults, stepText } from "../logic/crossTraining/progression";
-import { shortScramble } from "../logic/crossTraining/shortScramble";
+import { type ShortOptions, shortScramble } from "../logic/crossTraining/shortScramble";
 import { FULL_LENGTH, afterSlip, untilStill } from "../logic/crossTraining/scrambling";
 import { GESTURE_GAP_MS, aroundGesture, createRetryGesture } from "../logic/crossTraining/retryGesture";
 import {
@@ -1546,6 +1546,14 @@ const sameCase = (a: Attempt): WantedCase => ({
   attempt: { type: a.def.id, slot: a.variant, slots: a.slots, targetLength: a.level ?? 0, frameId: a.frame.id, caseName: a.caseName, difficulty: a.difficulty ?? undefined, ...(a.follow && { follow: { ...a.follow, right: false } }) } as TrainerAttempt,
 });
 
+/** What has to come back with the cross when a case is done once more. Null: every piece (which ones were looked at is not known). */
+function keptPieces(def: TrainerDef, a: TrainerAttempt): ShortOptions["keep"] | null {
+  if (def.id === "cross") return undefined;
+  if (a.follow) return { slot: a.follow.slot as F2LSlot, pieces: def.id === "cross-edge" ? "both" : "corner" };
+  const [first] = a.firstPair && !isXCross(a) ? a.firstPair.slots : [];
+  return def.pairs === 1 && first ? { slot: first as F2LSlot, pieces: "both" } : null;
+}
+
 /** A new case (or the wanted one), and the way to it from `from`. */
 async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, lastSlot?: string): Promise<Attempt> {
   const solver = cubecoreSolver();
@@ -1555,8 +1563,8 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     return moves;
   };
   /** The crosses: a cross drawn at random (or the one of `like`), and few turns to it where that is as good. */
-  const toCross = async (frame: Frame, length: number, pairs: 0 | 1 | 2, like?: State) => {
-    const { moves, state } = shortScramble(from, frame, length, { pairs, like });
+  const toCross = async (frame: Frame, length: number, pairs: 0 | 1 | 2, like?: State, keep?: ShortOptions["keep"]) => {
+    const { moves, state } = shortScramble(from, frame, length, { pairs, like, keep });
     return { caseState: state, scramble: s.virtual ? [] : moves ? checkedWay(moves, state) : await to(state) };
   };
   // 21 turns or fewer turn up in milliseconds; on a machine too busy for that, a slightly longer way does.
@@ -1566,8 +1574,9 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     const a = wanted.attempt;
     const def = trainerById(a.type) ?? TRAINERS[0];
     const frame = FRAMES.find((f) => f.id === a.frameId) ?? frameForBottom(s.bottom[def.family]);
-    // Once more, or in a block: of the cross alone only its edges matter, so the way back is short as well.
-    const again = def.id === "cross" && !s.virtual && !wanted.whole ? await toCross(frame, a.targetLength, 0, wanted.caseState) : null;
+    // Once more, or in a block: only the pieces it is about have to be where they were, so the way back is short as well.
+    const keep = keptPieces(def, a);
+    const again = keep !== null && !s.virtual && !wanted.whole ? await toCross(frame, a.targetLength, 0, wanted.caseState, keep) : null;
     return {
       def, frame, caseState: again?.caseState ?? wanted.caseState,
       variant: a.slot ?? variantOf(def, s),

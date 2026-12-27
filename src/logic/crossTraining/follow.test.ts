@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Frame, type State, applyMoves, checks, encodeState, parseAlg, reframe, solvedState, view } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
-import { randomScramble, seededRandom } from "@wodzik/cubecore/solve";
+import { randomScramble, randomState, seededRandom } from "@wodzik/cubecore/solve";
 import type { TrainerAttempt } from "../../types/trainer";
 import { BOTTOM_COLOURS, frameForBottom } from "../trainerCatalog";
 import { TOKENS, isCrossDone, readCross, turnAll } from "../crossCoach/crossModel";
@@ -180,9 +180,9 @@ describe("which piece", () => {
     const random = seededRandom(9);
     const frame = frameForBottom("U");
     let easy = 0;
-    const N = 60;
+    const N = 400;
     for (let i = 0; i < N; i++) {
-      const { state } = shortScramble(randomScramble({ random }).state, frame, 3, { pairs: 1, random });
+      const { state } = shortScramble(randomState({ random }), frame, 3, { pairs: 1, random });
       const start = readCross(reframe(state, frame))!;
       const way = easyCross(start);
       expect(isCrossDone(turnAll(start, way))).toBe(true);

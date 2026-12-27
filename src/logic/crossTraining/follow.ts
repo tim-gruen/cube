@@ -32,14 +32,15 @@
  * Pure.
  */
 
-import { GESTURE_GAP_MS, GESTURE_TURNS } from "./retryGesture";
-import { type Frame, type Move, type State, applyMoves, checks, reframe, solvedState, toCubies, view } from "@wodzik/cubecore/core";
+import { type Frame, type State, applyMoves, checks, reframe, view } from "@wodzik/cubecore/core";
 import type { F2LSlot } from "@wodzik/cubecore/cfop";
 import type { Followed, TrainerAttempt, TrainerType } from "../../types/trainer";
-import { type CrossState, MOVES, crossKey, faceOf, isCrossDone, readCross, turn } from "../crossCoach/crossModel";
+import { type CrossState, crossKey, faceOf, isCrossDone, readCross, turn } from "../crossCoach/crossModel";
 import { effortOf } from "../crossCoach/effort";
 import { collapseIdenticalMoves, oneFaceAtATime } from "../moveReduction";
 import { BOTTOM_COLOURS } from "../trainerCatalog";
+import { type Pieces, SLOTS, cornerTurn, edgeTurn, piecesOf } from "./pieces";
+import { GESTURE_GAP_MS, GESTURE_TURNS } from "./retryGesture";
 import { crossTable } from "./shortScramble";
 
 export const FOLLOW_TYPES: readonly TrainerType[] = ["cross-corner", "cross-edge"];
@@ -48,39 +49,10 @@ export const follows = (type: TrainerType): boolean => FOLLOW_TYPES.includes(typ
 export const NEAR_UP_TO = 3;
 export const SLIP_MS = 250;
 
-const SLOTS: readonly F2LSlot[] = ["FR", "FL", "BL", "BR"];
 /** Places in cubecore's order (Kociemba's); the top four of each in the order a U turn moves them. */
 export const CORNER_PLACES = ["UFR", "UFL", "UBL", "UBR", "FR", "FL", "BL", "BR"] as const;
 export const EDGE_PLACES = ["UR", "UF", "UL", "UB", "DR", "DF", "DL", "DB", "FR", "FL", "BL", "BR"] as const;
 
-// ─── a corner and an edge under turns, as numbers: place × 3 (2) + twist (flip) ───
-
-const CORNER_NEXT = new Uint8Array(24 * 18);
-const EDGE_NEXT = new Uint8Array(24 * 18);
-MOVES.forEach((move: Move, m) => {
-  const c = toCubies(applyMoves(solvedState(), [move]))!;
-  c.cp.forEach((from, to) => {
-    for (let o = 0; o < 3; o++) CORNER_NEXT[(from * 3 + o) * 18 + m] = to * 3 + ((o + c.co[to]) % 3);
-  });
-  c.ep.forEach((from, to) => {
-    for (let o = 0; o < 2; o++) EDGE_NEXT[(from * 2 + o) * 18 + m] = to * 2 + ((o + c.eo[to]) % 2);
-  });
-});
-const cornerTurn = (v: number, m: number) => CORNER_NEXT[v * 18 + m];
-const edgeTurn = (v: number, m: number) => EDGE_NEXT[v * 18 + m];
-
-interface Pieces {
-  corner: number;
-  edge: number;
-}
-/** Where a slot's corner and edge are (`held`: cross down). */
-function piecesOf(held: State, slot: F2LSlot): Pieces | null {
-  const c = toCubies(held);
-  if (!c) return null;
-  const i = SLOTS.indexOf(slot);
-  const [cp, ep] = [c.cp.indexOf(4 + i), c.ep.indexOf(8 + i)];
-  return { corner: cp * 3 + c.co[cp], edge: ep * 2 + c.eo[ep] };
-}
 const onTop = (p: Pieces, edge: boolean) => p.corner < 12 && (!edge || p.edge < 8);
 
 // ─── how easy a pair is ───
