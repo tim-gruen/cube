@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import "../../testSetup";
-import { isRound, roundTurn } from "./roundTurn";
+import { MORE_MS, isRound, keepRest, roundTurn } from "./roundTurn";
 import { EASIER_FROM, choicesFor, endText, guessAfter, guessText, leftInRound, lostIn, nextBlock, roundNow, roundsOf, questionAfter, reachedText, spentMs, stepNow, toldAbout, warmUp } from "./session";
 import { draftBlock, goalText, stepSpec } from "./plan";
 import { skillOf } from "../practice/howTo";
@@ -163,4 +163,24 @@ test("one side all the way round: four the same way, not too slowly, not at once
   expect(play(["R", "R", "R", "R"], 1600).some(Boolean)).toBe(false);
   // turned on from the last solve
   expect(play(["U", "U", "U", "U"], 150, 100).some(Boolean)).toBe(false);
+});
+
+test("a side turned further than round is not the first turn of what opens", async () => {
+  const holds: { fn: (m: string) => void; given: boolean }[] = [];
+  const take = (fn: (m: string) => void) => {
+    const h = { fn, given: false };
+    holds.push(h);
+    return () => (h.given = true);
+  };
+  keepRest("R", take);
+  keepRest("R", take);
+  await new Promise((r) => setTimeout(r, MORE_MS * 0.6));
+  holds[0].fn("R");
+  // another side: that is meant
+  holds[1].fn("U");
+  expect(holds.map((h) => h.given)).toEqual([false, true]);
+  await new Promise((r) => setTimeout(r, MORE_MS * 0.6));
+  expect(holds[0].given).toBe(false);
+  await new Promise((r) => setTimeout(r, MORE_MS));
+  expect(holds[0].given).toBe(true);
 });

@@ -20,7 +20,7 @@ import type { Face } from "@wodzik/cubecore/core";
 import { useSmartCube, useSmartCubeConnection } from "../../hooks/useSmartCube";
 import { GUESS_TEXT } from "../../logic/coach/session";
 import { GUESS_STAGES } from "../../logic/coach/types";
-import { isRound, roundTurn } from "../../logic/coach/roundTurn";
+import { isRound, keepRest, roundTurn } from "../../logic/coach/roundTurn";
 import { BOTTOM_COLOURS, frameForBottom } from "../../logic/trainerCatalog";
 import { type Moment, answerGuess, answerQuestion, end, goOn, leave, onSessionMoment, roundSeen, sessionFailed, sessionMoment } from "../../services/session";
 import { bottomColour } from "../../services/holdColour";
@@ -93,7 +93,9 @@ function Shown({ m }: { m: Exclude<Moment, { kind: "round" }> }) {
       const x = round.push(move, t);
       setTurned(x.done ? x : null);
       // after the last quarter has been handled: what comes next must see where the cube is now
-      if (isRound(x)) setTimeout(() => act.current(x.face), 0);
+      if (!isRound(x)) return;
+      keepRest(move, capture);
+      setTimeout(() => act.current(x.face), 0);
     });
     return () => void release();
   }, [capture]);
