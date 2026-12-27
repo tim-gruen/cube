@@ -26,11 +26,12 @@ import type { SolveRecord } from "../types/solve";
 import { loadAlgGroup } from "./algorithmStore";
 import { coachSolves } from "./coachData";
 import { algsFingerprint } from "./insightStore";
+import { heldSolve, loadSolveTracks } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
 
 const KEY = "nact_turning";
 /** Bump when logic/turnSpeed says something else about the same solves. */
-const VERSION = 1;
+const VERSION = 2;
 const SOLVES = 500;
 const ATTEMPTS = 500;
 /** New solves and tries after which it is worked out again. */
@@ -91,7 +92,7 @@ const attempts = () =>
     .slice(-ATTEMPTS);
 
 function* reading(): Generator<void, void> {
-  const solves = coachSolves().slice(0, SOLVES);
+  const solves = coachSolves().slice(0, SOLVES).map(heldSolve);
   const tries = attempts();
   const algs = algsFingerprint();
   const newest = Math.max(0, solves[0]?.endedAt ?? 0, tries.at(-1)?.endedAt ?? 0);
@@ -158,8 +159,12 @@ function slice(): void {
 }
 export function openTurning(): () => void {
   if (!users++) {
-    work = reading();
-    timer = setTimeout(slice, 0);
+    // how a solve was held is read from its track
+    void loadSolveTracks().then(() => {
+      if (!users || work) return;
+      work = reading();
+      timer = setTimeout(slice, 0);
+    });
   }
   let open = true;
   return () => {

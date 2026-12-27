@@ -34,7 +34,7 @@
  */
 
 import { useMemo, useSyncExternalStore } from "react";
-import { loadSolveTracks, onSolveTracks, rotationSpansOf, solveTracksReady } from "../services/solveTracks";
+import { heldSolve, loadSolveTracks, onSolveTracks, rotationSpansOf, solveTracksReady } from "../services/solveTracks";
 import { heldTokens } from "../logic/solveRotations";
 import { useMoveReading } from "./useMoveReading";
 import type { SolveRecord, StoredSession } from "../types/solve";
@@ -102,7 +102,8 @@ export function currentBoundaries(record: SolveRecord): StageBoundary[] {
 }
 
 /** Facts of a record: the cached ones, else computed (and cached if it is on the current stage detection and, a gyroscope solve, its track was read). */
-function factsOf(record: SolveRecord, cache: boolean): SolveFacts | null {
+function factsOf(recorded: SolveRecord, cache: boolean): SolveFacts | null {
+  const record = heldSolve(recorded);
   const spans = rotationSpansOf(record);
   if (spans === undefined) void loadSolveTracks();
   if (cache) {
@@ -244,11 +245,19 @@ export interface SolveInsights {
   pending: boolean;
 }
 
+/** The solve as it must have been held: again once the tracks are read. */
+export function useHeldSolve(record: SolveRecord | null): SolveRecord | null {
+  const read = useSyncExternalStore(onSolveTracks, solveTracksReady, solveTracksReady);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => record && heldSolve(record), [record, read]);
+}
+
 export function useSolveInsights(
-  record: SolveRecord | null,
+  recorded: SolveRecord | null,
   options: { readOnly?: boolean; nameOf?: (rawIndex: number) => string } = {}
 ): SolveInsights {
   const { readOnly = false } = options;
+  const record = useHeldSolve(recorded);
   const v = useSyncExternalStore(subscribe, getVersion, getVersion);
   // Held names (the move lists' own) for a solve with rotations recorded, unless the caller has its own.
   const reading = useMoveReading();

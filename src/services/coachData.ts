@@ -30,7 +30,7 @@ import { REVIEW_DAYS } from "../logic/coach/review";
 import type { SolveRecord } from "../types/solve";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { algsFingerprint, getFacts } from "./insightStore";
-import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
+import { heldSolve, loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { CUSTOM_SCRAMBLES_SESSION_NAME, getSessions, getSolves, solveEndedAt } from "./solveStore";
 
 /** How many of the newest solves are read (the findings look at 500). */
@@ -145,7 +145,8 @@ function load(): Promise<void> {
 
 // ─── reading ───
 
-function read(record: SolveRecord): CoachRow | null {
+function read(recorded: SolveRecord): CoachRow | null {
+  const record = heldSolve(recorded);
   const spans = rotationSpansOf(record);
   let row: CoachRow | null = null;
   try {

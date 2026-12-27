@@ -46,7 +46,7 @@ import { loadAlgGroup } from "./algorithmStore";
 import { coachSolves } from "./coachData";
 import type { ExampleAnswer } from "./exampleSolve.worker";
 import { algsFingerprint } from "./insightStore";
-import { loadSolveTracks, rotationSpansOf } from "./solveTracks";
+import { heldSolve, loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
 
 export type { Weakness } from "../logic/example/stops";
@@ -185,7 +185,8 @@ export async function sideBySide(record: SolveRecord): Promise<Sides | null> {
 
 // ─── the moments ───
 
-function partsOf(record: SolveRecord): { f2l: RawF2l; parts: Omit<SolveParts, "f2l"> } | null {
+function partsOf(recorded: SolveRecord): { f2l: RawF2l; parts: Omit<SolveParts, "f2l"> } | null {
+  const record = heldSolve(recorded);
   const bs = currentBoundaries(record);
   const f2l = rawOfSolve(record, bs, rotationSpansOf(record));
   if (!f2l) return null;
@@ -241,7 +242,7 @@ function unitOf(record: SolveRecord, name: string | null, cross: Unit["frame"]):
   const [before, end] = [n > 0 ? at(n - 1) : -1, at(n)];
   if (n < 0 || before === undefined || (end === undefined && n < 6)) return null;
   const from = before + 1;
-  const held = heldAt(record, from);
+  const held = heldAt(heldSolve(record), from);
   return { from, to: n === 6 ? record.moves.length : end! + 1, n, frame: held?.face.D === cross.face.D ? held : cross };
 }
 

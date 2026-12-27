@@ -15,15 +15,16 @@ import { goalLevelFor } from "../services/goalLevel";
 import type { SolveRecord } from "../types/solve";
 import { useGoalLevel } from "./useGoalLevel";
 import { useMoveReading } from "./useMoveReading";
-import { currentBoundaries, eligibleFacts, type SolveInsights, useInsightsVersion, useSolveInsights } from "./useSolveInsights";
+import { currentBoundaries, eligibleFacts, type SolveInsights, useHeldSolve, useInsightsVersion, useSolveInsights } from "./useSolveInsights";
 
 export interface SolveTakeaway extends SolveInsights {
   takeaway: Takeaway | null;
   level: Level;
 }
 
-export function useTakeaway(record: SolveRecord | null, options: { about?: readonly CostId[]; readOnly?: boolean } = {}): SolveTakeaway {
+export function useTakeaway(recorded: SolveRecord | null, options: { about?: readonly CostId[]; readOnly?: boolean } = {}): SolveTakeaway {
   const { about, readOnly = false } = options;
+  const record = useHeldSolve(recorded);
   const insights = useSolveInsights(record, { readOnly });
   const { facts, baselines } = insights;
   const reading = useMoveReading();

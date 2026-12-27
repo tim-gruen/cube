@@ -33,7 +33,7 @@ const NOT_HAD_TURNS = 4;
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `9.${STAGES_VERSION}`;
+export const ROW_VERSION = `10.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -125,13 +125,21 @@ export function spansAround(moves: readonly TimedMove[], rotations: readonly { a
   });
 }
 
+/** The cross is down in more than half of an F2L's turns, or what was recorded of the hold is wrong: then nothing is read from it. */
+function crossDown(a: TrainerAttempt, frame: Frame): boolean {
+  if (a.startRotation === undefined) return false;
+  const down = a.moves.filter((_, i) => heldAt(a, i)?.face.D === frame.face.D).length;
+  return down * 2 > a.moves.length;
+}
+
 export function rawOfAttempt(a: TrainerAttempt): RawF2l | null {
   if (a.type !== "lookahead" || !a.caseState || !(a.pace || a.shown?.length) || !a.moves.length) return null;
   const start = decodeState(a.caseState);
   const frame = a.frameId ? FRAMES[a.frameId] : frameForBottom(a.face);
   if (!start || !frame) return null;
+  const known = crossDown(a, frame);
   const pace = a.pace ?? 60_000 / ownTurnMs({ start, frame, moves: a.moves });
-  return { ...(a.shown?.length ? { shown: a.shown, askedAt: a.askedAt } : {}), id: a.id, at: a.endedAt, src: "drill", pace, start, frame, moves: a.moves, crossMs: null, rotations: spansAround(a.moves, a.rotations ?? []), grip: (i) => heldAt(a, i) };
+  return { ...(a.shown?.length ? { shown: a.shown, askedAt: a.askedAt } : {}), id: a.id, at: a.endedAt, src: "drill", pace, start, frame, moves: a.moves, crossMs: null, rotations: known ? spansAround(a.moves, a.rotations ?? []) : [], grip: (i) => (known ? heldAt(a, i) : null) };
 }
 
 /** `spans`: the solve's rotations with their durations, where its track is known. */
