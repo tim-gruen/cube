@@ -196,7 +196,7 @@ export function rowOfSolve(record: SolveRecord): CoachRow | null {
 let lastNotify = 0;
 function slice(): void {
   running = false;
-  if (!users) return;
+  if (!users || paused) return;
   const first = queue.length > 0;
   const until = performance.now() + SLICE_MS;
   while (performance.now() < until) {
@@ -220,8 +220,14 @@ function slice(): void {
   }
   schedule();
 }
+let paused = false;
+/** Nothing is read while a solve is running (services/planAhead reads behind the Solve page). */
+export function pauseCoachData(on: boolean): void {
+  paused = on;
+  schedule();
+}
 function schedule(): void {
-  if (running || !users || !(queue.length || later.length)) return;
+  if (running || paused || !users || !(queue.length || later.length)) return;
   running = true;
   // a timer, not requestIdleCallback: this page has nothing better to do, and 12 ms leave every frame its room
   setTimeout(slice, 4);

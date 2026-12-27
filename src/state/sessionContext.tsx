@@ -10,6 +10,7 @@ import { sessionReducer } from "./sessionReducer";
 import { actions } from "./sessionActions";
 import { useSmartCube, useSmartCubeConnection } from "../hooks/useSmartCube";
 import { setAttemptRunning } from "../services/attemptState";
+import { setQuiet } from "../services/voice";
 import { type SequenceTarget, type TrackedProgress, sequenceProgress, sequenceTarget } from "../logic/cubecoreSequence";
 import { INITIAL_SESSION_STATE } from "../types/session";
 import type { SessionConfig, SessionState, StartMethod, StopMethod } from "../types/session";
@@ -72,6 +73,15 @@ export function SessionProvider({
     setAttemptRunning(me, true);
     return () => setAttemptRunning(me, false);
   }, [running]);
+
+  // Nobody speaks to someone who plans or solves (services/voice).
+  const thinking = running || state.phase === "ready";
+  useEffect(() => {
+    if (!thinking) return;
+    const me = {};
+    setQuiet(me, true);
+    return () => setQuiet(me, false);
+  }, [thinking]);
 
   // A disconnect mid-attempt means no more moves can ever arrive — an
   // "active"/"ready" phase would just sit there forever with a running

@@ -42,6 +42,7 @@ const KEY_PREFIXES = [
   "nact_logos",
   // the coach's goal and practised plans (services/coachPlan); older builds skip it
   "nact_coach",
+  "nact_voice",
   "nact_lookahead",
   // the check-ups (services/checkup)
   "nact_checkup",

@@ -100,13 +100,13 @@ Drill ideas are sourced. **Doses and pass marks are [P]** unless stated.
 
 **A. Cross in one go** (S2, S10, S11: plan everything, eyes closed, execute)
 - Dose: 15 scrambles, 8–10 min. No planning limit at first.
-- Pass: correct, no gap over 0.4 s, at most 8 moves. Block passed at 12 of 15, in two sessions.
+- Pass: correct, no gap over 0.4 s, at most 7 moves (8 to begin with, or one more than the shortest way where that is longer). Block passed at 12 of 15, in two sessions.
 - Progress: limit 30 → 15 → 10 s. Difficulty by optimal length 4 → 5 → 6 → 7, then random. Then require at most optimal + 1.
 
 **B. Cross+1** (S8, S10, S12, S13)
 - Plan cross and first pair without a time limit, close eyes, execute, retry the same scramble on failure. S13's tip: follow a **corner that ends in the U layer** first, then its edge.
 - Progress: start with optimal 2–3 move crosses, then 4, 5, 6. Next: 15 s limit.
-- Pass: both solved, no gap over 0.4 s between them. 7 of 10 at one length moves up.
+- Pass, for two pairs in one go: both solved, no gap over 0.4 s between them. Looking before each pair (S7) is another drill, there the wait may be longer. 7 of 10 at one length moves up.
 - Expected effort: the only progress record I found is one person (S13 [D], averaging 15.9 s). For 4-move crosses they needed about **1,000 attempts, at a couple of hours a day for a week,** to get planning under 15 s. Failures fell from about 70 % to 10 % (their estimate). Tell the user it takes weeks.
 
 **C. Tracking drill, untimed** (S7, Zemdegs)
@@ -122,7 +122,7 @@ Drill ideas are sourced. **Doses and pass marks are [P]** unless stated.
 
 **F. F2L cases and back slots**
 - Pick at most 3 cases with moves ≥ reference + 3 **and** at least 3 occurrences. 10 repetitions each, then mixed. S2 and S10: most cases in 8 moves or fewer.
-- Back slots: fast solves put pair 1 in the back right most often, 35 % (S5). That may be a result of skill, not a cause. Teach it as an option, not a rule.
+- Back slots: fast solves put pair 1 in the back right most often, 35 % (S5). That may be a result of skill, not a cause. Coaches teach it because pairs in front are easier to see (06, section 6) [C]. An option, not a rule.
 - S5: a rotation costs about 0.10 s per pair; adding a third or fourth face to turn costs about 0.21 s. "Never rotate" is not supported for F2L. S3 does find fewer rotations and regrips among faster solvers.
 
 **G. Last layer**
@@ -246,9 +246,9 @@ What this means for us:
 |---|---|---|
 | Blocked or mixed? | Mixed practice helps retention overall, but the benefit is **almost negligible outside the laboratory** (S25 [A]). For transfer: 0.55 overall, 0.34 and not significant in applied settings (S26 [A]). A 2025 comment calls the broad claims overstated and the studies weak (S27). | Learn a new case in a short block (5–10 times), then mix. Do not sell mixing as proven to be better. |
 | How often feedback? | A registered analysis of 37 studies found less feedback slightly better at best: 0.21 after a day, 0.06 at once, difference not significant (S28 [A]). Another in 2022 found no reliable effect and weak studies (S29). | No scientific reason to hide feedback, none to show more. Show pass / fail each time and one sentence at the end of the block. |
-| Spread out? | Spaced beats massed: 0.46 over 63 studies (S30 [A]). Task type matters. One older review found the opposite for short single movements. | Several shorter days beat one long day. |
+| Spread out? | Spaced beats massed: 0.46 over 63 studies (S30 [A]). Task type matters. One older review found the opposite for short single movements. | Several shorter days beat one long day. Within a session waits between tries have no support: one 2025 trial with a movement sequence found 2 s better than 30 s a day later (T45 in 06). |
 | Pauses in a session | Short breaks lift performance at once but add no lasting learning (S31 [B], five experiments) | Offer breaks for freshness. Do not promise learning. Never judge progress by the first solves after a break. |
-| Slow practice | Piano practice **below** maximum speed raised maximum speed, still present two months later (S32 [B], one study, finger sequences) | Supports slow solves. Not proof for lookahead. |
+| Slow practice | Piano practice **below** maximum speed raised maximum speed, still present two months later (S32 [B], one study, finger sequences) | Twelve beginners, and the other half did not practise at all: it shows slow practice beats none, not that it beats fast. It does not speak against slow solves, no more. |
 | Best difficulty | The "one ideal difficulty" idea has mixed evidence (S33). An "85 % rule" for this is not established. | 70–85 % success as a practical range [P] |
 | Does practice type matter? | Deliberate practice explains about 26 % of differences in games (S34 [A], disputed both ways) | It matters, but does not guarantee sub-10. |
 
