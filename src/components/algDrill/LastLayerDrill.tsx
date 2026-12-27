@@ -47,6 +47,7 @@ import { GESTURE_TURNS, createRetryGesture } from "../../logic/crossTraining/ret
 import { howTo } from "../../logic/practice/howTo";
 import { frameForBottom } from "../../logic/trainerCatalog";
 import { alikeData, alikeResults } from "../../services/alikeData";
+import { isWakingTurn } from "../../services/wakingTurns";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
 import { blockSpec, coachProgressChanged, practiceDraft, todaysBlock } from "../../services/coachPlan";
 import { leave } from "../../services/session";
@@ -367,6 +368,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       const c = currentRef.current;
       const p = phaseRef.current;
       if (!c || !move) return;
+      if (isWakingTurn() && (p === "covered" || (p === "case" && !c.scramble))) return;
       if (p === "covered") {
         const { at, rested } = ended.current;
         if (move[0] === frame.face.U && isLeftOver(performance.now() - at, rested)) return void (ended.current = { at: performance.now(), rested: false });

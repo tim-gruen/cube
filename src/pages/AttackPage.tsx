@@ -10,6 +10,7 @@
  */
 
 import { keep } from "../services/keep";
+import { isWakingTurn } from "../services/wakingTurns";
 import { activeCubeId } from "../services/cubeRegistry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -258,6 +259,7 @@ function AttackPageInner() {
       // popup runs its own listener/session) — feeding them into the attack
       // underneath would advance it (or even start the session timer) unnoticed.
       if (editingCase) return;
+      if (sessionStartTime === null && isWakingTurn()) return;
       if (sessionStartTime === null) setSessionStartTime((t) => t ?? timestamp);
       // Between a case completing and the next target arming, the session
       // would DROP moves — capture them for replay instead.
