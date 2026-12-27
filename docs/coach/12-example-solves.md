@@ -82,9 +82,9 @@ What looking ahead looks like, on the F2L the user just did (14, section 4). `lo
 | Small second cube in the corner | Too small and too far away to look there and back within three turns |
 | Second cube as big beside it | Clear standing still; the eyes have to choose a cube, and the picture is mirrored |
 | Stickers floating behind the cube | Close, but every piece is there twice, and an edge in the slot at the back is a sliver |
-| **The better side** | From the front and the right only back left is hidden, from the left only back right. A pair to look for has a hidden piece in 7 of 100 cases from the right, in 1 of 100 from the better of both (60 random scrambles) |
+| **The better side** | From the front and the right only back left is hidden, from the left only back right. From the better of both, a pair to look for has a piece in that slot in about 15 of 100 cases (120 random scrambles) |
 
-So the whole demonstration is seen from one side, chosen for it, and stands still. Only when a piece is hidden from there too do its stickers float. Faded colours for finished pairs drew the eye as well, so those are one plain grey.
+So the whole demonstration is seen from one side, chosen for it, and stands still. Only while the pair to look for has a piece hidden from there too do its stickers float: about every second F2L has such a pair. Faded colours for finished pairs drew the eye as well, so those are one plain grey.
 
 **Now you.** The scramble to the same F2L from wherever the cube is (17 to 21 turns; other last layers made it no shorter), then the F2L, then its stops drawn under those of the first one and of the demonstration. A sentence about a change only after three tries, and only if each of the last two had at least 30 % and 0.5 s less. It also says that an F2L one knows gets faster by itself. The tries are not stored, for that reason. The bottom face four times is always the main button; while turning, it brings the demonstration back.
 
