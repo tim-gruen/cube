@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
-import { COACH_KEY, focusOf, reloadCoach, today } from "./coachPlan";
+import { COACH_KEY, reloadCoach, today } from "./coachPlan";
 import { subjectNow } from "./coachSubject";
 
 const solves = { id: "s", skill: "solves", part: null, title: "", why: "", goal: "", target: 8, need: 4, minutes: 7, spec: { type: "solves", mark: "any" }, startedAt: null, done: 0, passed: 0 } as unknown as StoredBlock;
@@ -20,13 +20,15 @@ beforeEach(() => {
 
 test("the Solve page speaks about what today's plan is about, not about the cases that come back beside it", () => {
   expect(subjectNow()).toBeNull();
-  const plan = store([solves, cases, cross]);
-  expect(focusOf(plan)?.id).toBe("c");
+  store([{ ...cross, id: "t", test: true } as StoredBlock, cross, solves, cases]);
   expect(subjectNow()).toMatchObject({ id: "cross_wait", what: cross.why, how: { id: "cross-stops" } });
 });
 
-test("solves alone, or blocks started by hand, are no focus", () => {
-  expect(focusOf(store([solves]))).toBeNull();
-  expect(focusOf(store([cross], true))).toBeNull();
+test("solves alone say that nothing stands out; the first plans and blocks started by hand say nothing", () => {
+  store([{ ...solves, why: "You are at your goal. Keep solving." }]);
+  expect(subjectNow()).toBe("nothing");
+  store([solves]);
+  expect(subjectNow()).toBeNull();
+  store([cross], true);
   expect(subjectNow()).toBeNull();
 });

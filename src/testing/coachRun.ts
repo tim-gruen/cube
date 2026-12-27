@@ -12,7 +12,9 @@ import { findingsOf, type Finding } from "../logic/coach/findings";
 import { type Gap, MIN_GAP, dayOf, gapOf } from "../logic/coach/goal";
 import { makePlan, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, countBlock, isPassed } from "../logic/coach/progress";
+import { lookBack } from "../logic/coach/review";
 import { mainRows, rowOf } from "../logic/coach/rows";
+import { drillOf } from "../logic/coach/session";
 import { type CoachRow, type PlanMinutes, type SkillId, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
 import { type Report, patterns } from "../logic/f2lPatterns/patterns";
 import { type F2lRow, rawOfSolve, rowOf as f2lRowOf } from "../logic/f2lPatterns/rows";
@@ -52,8 +54,8 @@ export function look(saved: Saved): View {
   const f2l = patterns(saved.f2l);
   return { gap, level, f2l, findings: gap ? findingsOf(rows, level, f2l) : [] };
 }
-export const planOf = (saved: Saved, v: View, day: string, minutes: PlanMinutes = 30): StoredPlan =>
-  makePlan({ day, minutes, level: v.level, rows: mainRows(saved.rows), gap: v.gap, findings: v.findings, f2l: v.f2l, history: saved.plans, attempts: saved.attempts, solves: saved.rows.length, minSolves: MIN_GAP });
+export const planOf = (saved: Saved, v: View, now: number, minutes: PlanMinutes = 30): StoredPlan =>
+  makePlan({ day: dayOf(now), minutes, level: v.level, rows: mainRows(saved.rows), gap: v.gap, findings: v.findings, f2l: v.f2l, ...lookBack(saved.plans, saved.rows, now), history: saved.plans, attempts: saved.attempts, solves: saved.rows.length, minSolves: MIN_GAP });
 
 /** One more timed solve, read as the app reads it. */
 export function addSolve(saved: Saved, l: Learner, r: Rng, at: { n: number; endedAt: number; inSitting: number; dayForm: number }): CoachRow | null {
@@ -134,22 +136,24 @@ export function run(l: Learner, r: Rng, o: RunOptions): { log: DayLog[]; saved: 
     let count = 15;
     if (o.policy === "coach") {
       view = look(saved);
-      const plan = planOf(saved, view, dayOf(now));
-      block = plan.blocks.find((b) => !isSolves(b.skill)) ?? null;
+      const plan = planOf(saved, view, now);
+      block = drillOf(plan) ?? null;
       after = plan.blocks.find((b) => isSolves(b.skill)) ?? null;
       focus = block?.skill ?? null;
-      minutes = block?.minutes ?? 0;
+      minutes = 0;
       count = after?.target ?? 0;
       let at = now;
-      if (block) {
-        block.startedAt = at;
-        const { attempts, drill } = triesFor(block, l.skills, r, at);
+      // the day's drill, a test of an older one, five minutes of one algorithm: all but the solves
+      for (const b of plan.blocks.filter((x) => !isSolves(x.skill))) {
+        b.startedAt = at;
+        const { attempts, drill } = triesFor(b, l.skills, r, at);
         saved.attempts = [...saved.attempts, ...attempts].slice(-2000);
         // the first tries of an algorithm set its mark (services/coachPlan recount)
-        Object.assign(block, tuned(block, drill));
-        Object.assign(block, countBlock(block, { attempts, solves: [], drill: () => drill }));
-        drillFor(l, block.skill, block.minutes);
-        at += block.minutes * 60_000;
+        Object.assign(b, tuned(b, drill));
+        Object.assign(b, countBlock(b, { attempts, solves: [], drill: () => drill }));
+        drillFor(l, b.skill, b.minutes);
+        minutes += b.minutes;
+        at += b.minutes * 60_000;
       }
       // the rest of the half hour goes into solves as well: everybody has the same time
       count = Math.max(count, Math.round((MINUTES - minutes) / PER_SOLVE));

@@ -9,7 +9,7 @@
  *   3. the newest solves still show at least half of it (a habit trained away
  *      is history, not advice);
  *   4. it costs enough to be worth a sentence (MIN_EFFECT_MS a solve; a case
- *      set at least MIN_CASES_MS).
+ *      set at least MIN_CASES_MS, seen MIN_CASE_TIMES times).
  *
  * What it is compared with: the solver himself wherever he can be his own
  * measure (his other pairs, his other cases of that length, his other
@@ -54,7 +54,9 @@ export const MIN_SOLVES = 40;
  */
 export const ALPHA = { habits: 0.03, cases: 0.02 };
 export const MIN_EFFECT_MS = 100;
-export const MIN_CASES_MS = 15;
+/** Under this a drill for one case is not worth the time it takes. */
+export const MIN_CASES_MS = 50;
+export const MIN_CASE_TIMES = 10;
 /** Newest solves a habit must still show in. */
 const RECENT = 50;
 
@@ -286,10 +288,11 @@ function typical(rows: readonly CoachRow[], level: Level): Candidate[] {
   // waiting for the next pair, or stopping inside one: two things to practise, so two questions
   slow("f2l_wait", "beforePairs", good.map((r) => sum(r.pairs, "look")), "The waits before your pairs add up to {t}.", { id: "f2l-pauses" }, ["first-pair", "rotations"]);
   slow("f2l_wait", "insidePairs", good.map((r) => sum(r.pairs, "pause")), "You stop inside your pairs for {t} a solve.", { id: "pair-stop" }, ["rotations"], "inside");
+  const enough = (id: PartId) => s1(targetParts(LEVEL_PARTS[level])[id] + TURN_ALLOWANCE_MS);
   const oll = rows.filter((r) => r.oll.ok);
   const pll = rows.filter((r) => r.pll.ok);
-  slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), "It takes you {t} to see which OLL you have.", { id: "oll-before" }, ["cases:oll"]);
-  slow("pll_recog", "seePll", pll.map((r) => r.parts.pll_recog), "It takes you {t} to see which PLL you have.", { id: "pll-see" }, ["cases:pll"]);
+  slow("oll_recog", "seeOll", oll.map((r) => r.parts.oll_recog), `You need {t} to see the OLL. ${enough("oll_recog")} is enough for sub-${level}.`, { id: "oll-before" }, ["cases:oll"]);
+  slow("pll_recog", "seePll", pll.map((r) => r.parts.pll_recog), `You need {t} to see the PLL. ${enough("pll_recog")} is enough for sub-${level}.`, { id: "pll-see" }, ["cases:pll"]);
   // a little late before each is as much as very late before one
   const both = rows.filter((r) => r.oll.ok && r.pll.ok);
   const seen = (id: "oll" | "pll") => mean(kept.map((r) => r.parts[`${id}_recog`]));
@@ -604,7 +607,7 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
     const items = cs.flatMap((c) => c.cases!).slice(0, 5);
     const kind = items[0].kind;
     const effect = items.reduce((a, i) => a + i.costMs, 0);
-    if (effect < MIN_CASES_MS) continue;
+    if (effect < MIN_CASES_MS || items.reduce((a, i) => a + i.n, 0) < MIN_CASE_TIMES) continue;
     const names = list(items.slice(0, 3).map((i) => i.name));
     const seeing = items.filter((i) => i.side === "see").length * 2 > items.length;
     const over = mean(items.map((i) => i.meanMs - i.expectedMs));

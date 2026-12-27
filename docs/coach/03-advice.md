@@ -112,7 +112,7 @@ After a miss in plan mode the page says what happened and one thing to do, and t
 | too many moves | the idea in the better way: "White-red is at the bottom, but the wrong way round. Find a shorter way from there." | the statement is checked, that it is the one worth learning is a rule of thumb |
 | the followed piece | "Follow that corner in your head through one cross turn after the other." | `first-corner` |
 
-`crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a miss of that kind opens the better way at once.
+`crossTraining/ideas` writes the sentence about a better way from what its turns do. Its test holds the general statements against all 190,080 crosses, and each sentence against a shortest way of each of them. When a kind of cross keeps costing this user moves (`habits`), a try of that kind missed by its moves opens the better way at once. The cue for the same scramble only names what can be seen in the scramble itself; an idea that comes later in the way would tell its first turns, so it waits until the way is open.
 
 Steps to the first pair (`crossTraining/climb`): one corner, a corner and its edge, the pair, two pairs. 7 of the last 10 leads on, 6 misses lead back. Length first (from 4 moves to 6, then mixed), then the time to plan (30, 20, 15 s with pairs) and the wait before the pair. The order is from coaches (06, recommendation 5). The numbers are rules of thumb. A guess is right about once in five.
 
@@ -129,9 +129,9 @@ Steps to the first pair (`crossTraining/climb`): one corner, a corner and its ed
 - One corner first, then its edge, then the pair, with closed eyes (`first-corner`, `first-edge`): T1, T10 and T16 in 06-coaching-evidence.md.
 - First pair in inspection, fewer rotations and moves ([J Perm, F2L](https://jperm.net/3x3/cfop/f2l)).
 - Repeating algorithms, regrips, several fingerings ([Zemdegs, turning speed](https://www.cubeskills.com/blog/improving-turning-speed)).
-- At least half of the time plain solving ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
+- At least half of the time plain solving, *if you are satisfied with your technique*; to change it he recommends much more deliberate practice ([Zemdegs, practice tips](https://www.cubeskills.com/blog/cubing-practice-tips)): why a drill is always followed by solves.
 
-`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, warm-up and breaks. We found no good source for these. Slow correct repetition rests on S32 (piano) in 01-research.md, not on cubing.
+`basis: "thumb"`, said on the page: everything about mistakes, the order in which to look at an OLL, finding a shorter cross, warm-up and breaks. We found no good source for these. Nothing shows that slow repetition beats fast: S32 (piano) in 01-research.md compared it with no practice. That is why an algorithm is done slowly and fast in turn, and why the numbers (ten of each) are called ours.
 
 ## The lookahead drill: three steps
 

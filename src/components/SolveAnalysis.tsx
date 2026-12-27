@@ -618,6 +618,8 @@ export function SolveAnalysis({
     const few = baselines.n < PROVISIONAL_BELOW ? `your last ${baselines.n} solves` : null;
     return Math.abs(d) < 50 ? `The same as ${few ?? "usual"}` : `${(Math.abs(d) / 1000).toFixed(1)} s ${d < 0 ? "faster" : "slower"} than ${few ?? "usual"}`;
   })();
+  /** Its moments on the cube, and the whole solve beside an example. */
+  const together = record.method === "CFOP" && !readOnly && !moveCountOnly;
   const what = takeaway ? takeaway.what : pending ? "Reading your earlier solves…" : record.method === "CFOP" ? null : (verdict?.headline ?? null);
   const share = (word: string, ms: number) => (ms >= 50 ? `, ${word} ${(ms / 1000).toFixed(1)} s` : "");
   const waitingMs = facts ? Object.entries(facts.budget.idle).reduce((a, [k, x]) => a + (k === "rotation" ? 0 : (x ?? 0)), 0) : 0;
@@ -848,12 +850,13 @@ export function SolveAnalysis({
                   <section>
                     <p className="text-[22px] leading-snug font-semibold text-balance text-white sm:text-[28px]">{what}</p>
                     {takeaway?.next && <p className="mt-2 text-[18px] leading-snug text-pretty text-gray-300">{takeaway.next}</p>}
-                    {span && (
+                    {/* the replay stands at the place already; going through the solve begins with it */}
+                    {span && !together && (
                       <button onClick={() => playMoment(Math.max(0, span.fromMs - 400), span.toMs + 400, takeaway!.unit)} className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white">
                         <Play size={16} fill="currentColor" aria-hidden /> Show me
                       </button>
                     )}
-                    {record.method === "CFOP" && !readOnly && !moveCountOnly && <LookAtSolve record={record} className={`${QUIET} mt-2 -ml-3`} />}
+                    {together && <LookAtSolve record={record} takeaway={takeaway} className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-gray-100 px-6 text-[18px] font-semibold text-gray-950 hover:bg-white" />}
                   </section>
                 )}
                 <AnalysisLine

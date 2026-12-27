@@ -31,7 +31,7 @@ import type { CoachRow, PartId } from "./types";
 
 /** As findings.ts has them: a habit, a case. */
 const MIN_MS = 100;
-const MIN_CASE_MS = 15;
+const MIN_CASE_MS = 50;
 /** One case or stuck pieces stand for "too many turns" only from this share of it on; under it they are an example. */
 export const MAIN_SHARE = 0.4;
 

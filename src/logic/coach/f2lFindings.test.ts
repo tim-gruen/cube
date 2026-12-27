@@ -45,7 +45,7 @@ describe("a pattern takes the place of what the coach says about the same", () =
   test("pairs at the back: not a slow slot and a late one", () => {
     const out = withF2l([f("part:f2l_wait", 900), f("slots:back", 400), f("oll", 100, { part: "oll_recog" })], report([habit("back", 1.5)]), rows);
     expect(ids(out)).toEqual(["late:back:", "oll"]);
-    expect(out[0]).toMatchObject({ title: "Pairs at the back often come late, 20 times in 40.", skill: "lookahead", effectMs: 400 });
+    expect(out[0]).toMatchObject({ title: "Half of the pairs at the back come late. In front it is one of ten.", skill: "lookahead", effectMs: 400 });
   });
   test("the wait after the cross, turning the cube and mistakes stay the coach's, in seconds", () => {
     const own = [f("first-pair", 700), f("rotations", 500), f("mistakes", 400, { part: "mistakes" })];

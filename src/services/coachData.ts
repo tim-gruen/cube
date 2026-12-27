@@ -5,7 +5,7 @@
  * Reading a solve means replaying it and finding its cases, a few ms. So the
  * first visit reads the newest READ_LIMIT in short slices between which the
  * page can draw and react (`done` / `total` say how far it is), only while a
- * page wants it (`openCoachData`), never while a solve is timed (`pauseCoachData`).
+ * Coach page is open (`openCoachData`), never while a solve is timed.
  * With more solves than that in the review's five weeks, or practice further
  * back, those are read after it: the page is complete without them, only the
  * review gets more to compare with (`all`).
@@ -57,7 +57,6 @@ let warm: Generator<void> | null = null;
 let total = 0;
 let users = 0;
 let running = false;
-let paused = false;
 let unsaved: [string, CoachRow | null][] = [];
 let version = 0;
 const listeners = new Set<() => void>();
@@ -221,17 +220,17 @@ function slice(): void {
   }
   schedule();
 }
+let paused = false;
+/** Nothing is read while a solve is running (services/planAhead reads behind the Solve page). */
+export function pauseCoachData(on: boolean): void {
+  paused = on;
+  schedule();
+}
 function schedule(): void {
   if (running || paused || !users || !(queue.length || later.length)) return;
   running = true;
   // a timer, not requestIdleCallback: this page has nothing better to do, and 12 ms leave every frame its room
   setTimeout(slice, 4);
-}
-
-/** Nothing is read while a solve is running. */
-export function pauseCoachData(on: boolean): void {
-  paused = on;
-  schedule();
 }
 
 let solves: SolveRecord[] = [];

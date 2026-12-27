@@ -6,9 +6,10 @@
  *                             position, a better way and the reason. []: they
  *                             do not show it, so say nothing. For a component:
  *                             components/example/Moments
- *   solveToLookAt(weakness)   the one newest solve that shows it best, and its
- *                             2 or 3 stops
- *   lookAt(record)            any solve, its dearest stops
+ *   lookAt(record, takeaway)  any solve: what its analysis says first, then its
+ *                             dearest stops, and what went well in it if that is rare
+ *   goodSolve()               one of the newest solves with something that went
+ *                             well and why; null: nothing worth saying today
  *   sideBySide(record)        the whole solve and its example, step by step; the
  *                             example is worked out in a worker and remembered
  *                             for the visit
@@ -23,7 +24,11 @@ import { FRAMES, type Face, type State, applyMoves, parseAlg, solvedState } from
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import type { ExampleAsked, ExampleFound } from "../logic/example/solver";
-import { type SolveParts, type Stop, type Wanted, type Weakness, rankOf, shows, stopsOf, stopsToShow, wantedFor } from "../logic/example/stops";
+import { type Measures, FEWEST, measure, praiseOf } from "../logic/example/praise";
+import { type SolveParts, type Stop, type Wanted, type Weakness, MAX_STOPS, rankOf, stopsOf, stopsToShow, wantedFor } from "../logic/example/stops";
+import { type Unit, takeawayStop, wantedForTakeaway } from "../logic/example/takeawayStop";
+import { heldAt } from "../logic/insights/f2lFlow";
+import type { Takeaway } from "../logic/insights/takeaway";
 import { type Step, exampleSteps, ownSteps } from "../logic/example/side";
 import type { ExampleSolve, LastLayerAlgs } from "../logic/example/types";
 import { type RawF2l, rawOfAttempt, rawOfSolve } from "../logic/f2lPatterns/rows";
@@ -60,11 +65,10 @@ const LOOKED_THROUGH = 30;
 const CROSSES_LOOKED_THROUGH = 10;
 /** Solves read for the algorithms in use. */
 const ALGS_FROM = 120;
-/** Between two that show it about as well: the newer one. */
-const OLDER = 0.97;
 /** A moment for by itself has to have cost about this. */
 const WORTH_MS = 350;
-const ANY: Wanted = { kinds: ["wait", "way", "choice"] };
+/** Something good is only looked for in these; so it is news, and does not come every day. */
+const GOOD_FROM = 5;
 
 function slices(signal?: AbortSignal): () => Promise<void> {
   let until = performance.now() + SLICE_MS;
@@ -178,42 +182,87 @@ function partsOf(record: SolveRecord): { f2l: RawF2l; parts: Omit<SolveParts, "f
   const at = (stage: string) => bs.find((b) => b.stage === stage)?.moveIndex;
   const end = at("f2l-4")!;
   const oll = at("oll");
-  return { f2l, parts: { scrambled: scrambledOf(record), cross: record.moves.slice(0, at("cross")! + 1), ...(oll !== undefined && { last: { moves: record.moves.slice(end + 1), oll: Math.max(0, oll - end) } }) } };
+  return { f2l, parts: { scrambled: scrambledOf(record), crossGrip: heldAt(record, 0), cross: record.moves.slice(0, at("cross")! + 1), ...(oll !== undefined && { last: { moves: record.moves.slice(end + 1), oll: Math.max(0, oll - end) } }) } };
 }
-/** All of a solve's stops; `cross`: with the cross, which waits for the worker. */
-async function stopsIn(record: SolveRecord, a: LastLayerAlgs, cross: boolean): Promise<Stop[]> {
+/** All of a solve's stops; `cross`: with the length of the cross, which waits for the worker. */
+async function stopsIn(record: SolveRecord, a: LastLayerAlgs, cross: boolean, about: Wanted | null = null): Promise<Stop[]> {
   try {
     const p = partsOf(record);
     if (!p) return [];
     const good = cross ? await workedOut(record).catch(() => null) : null;
-    return stopsOf({ f2l: p.f2l, ...p.parts, algs: a, goodCross: good?.cross ?? null });
+    return stopsOf({ f2l: p.f2l, ...p.parts, algs: a, goodCross: good?.cross ?? null }, about);
   } catch {
     return [];
   }
 }
 const ready = async () => (await Promise.all([lastLayerAlgs(), loadSolveTracks().catch(() => undefined)]))[0];
 
-/** One solve's dearest stops. */
-export async function lookAt(record: SolveRecord, weakness: Weakness | null = null): Promise<Look> {
-  const a = await ready();
-  return { record, stops: stopsToShow(await stopsIn(record, a, true), weakness ? wantedFor(weakness) : ANY) };
+const measures = new Map<string, Measures | null>();
+/** What the newest solves were like, `without` this one. */
+async function usual(without: string, signal?: AbortSignal): Promise<Measures[]> {
+  const pace = slices(signal);
+  const out: Measures[] = [];
+  for (const r of coachSolves().slice(0, LOOKED_THROUGH + 1)) {
+    if (r.id === without) continue;
+    await pace();
+    if (!measures.has(r.id)) {
+      const p = safeParts(r);
+      if (measures.size > 4 * LOOKED_THROUGH) measures.clear();
+      measures.set(r.id, p && measure({ f2l: p.f2l, ...p.parts }));
+    }
+    const m = measures.get(r.id);
+    if (m) out.push(m);
+  }
+  return out;
+}
+const safeParts = (r: SolveRecord) => {
+  try {
+    return partsOf(r);
+  } catch {
+    return null;
+  }
+};
+
+const UNITS = ["cross", "f2l-1", "f2l-2", "f2l-3", "f2l-4", "oll", "pll"];
+/** The moves of a part of the solve, by its analysis's name. */
+function unitOf(record: SolveRecord, name: string | null, cross: Unit["frame"]): Unit | null {
+  const n = UNITS.indexOf(name ?? "");
+  const at = (i: number) => currentBoundaries(record).find((b) => b.stage === UNITS[i])?.moveIndex;
+  const [before, end] = [n > 0 ? at(n - 1) : -1, at(n)];
+  if (n < 0 || before === undefined || (end === undefined && n < 6)) return null;
+  const from = before + 1;
+  const held = heldAt(record, from);
+  return { from, to: n === 6 ? record.moves.length : end! + 1, n, frame: held?.face.D === cross.face.D ? held : cross };
 }
 
-/** Of the newest solves the one that shows the weakness best; null: none has two moments worth looking at. */
-export async function solveToLookAt(weakness: Weakness | null, signal?: AbortSignal): Promise<Look | null> {
+/** One solve: what its analysis says first (`takeaway`), its dearest stops, and what went well if that is rare. */
+export async function lookAt(record: SolveRecord, takeaway: Takeaway | null = null): Promise<Look> {
   const a = await ready();
-  const named = weakness && wantedFor(weakness);
-  const wanted = named?.kinds.length ? named : ANY;
-  const cross = wanted.kinds.includes("cross");
+  const p = safeParts(record);
+  const stops = await stopsIn(record, a, true, takeaway && wantedForTakeaway(takeaway));
+  const first = p && takeaway && takeawayStop(takeaway, stops, p.parts.scrambled, record.moves, unitOf(record, takeaway.unit, p.f2l.frame), a);
+  const good = p && praiseOf({ f2l: p.f2l, ...p.parts }, await usual(record.id));
+  const others = stopsToShow(
+    stops.filter((s) => s.ms >= WORTH_MS && s.n !== first?.n && s.kind !== "before-oll"),
+    { kinds: [] },
+    MAX_STOPS - (first ? 1 : 0) - (good ? 1 : 0)
+  );
+  return { record, stops: [...(first ? [first] : []), ...others, ...(good ? [good] : [])] };
+}
+
+/** Of the newest solves the newest that had something good and rare in it; null: none, so say nothing. */
+export async function goodSolve(signal?: AbortSignal): Promise<Moment | null> {
+  await loadSolveTracks().catch(() => undefined);
   const pace = slices(signal);
-  let best: { score: number; look: Look } | null = null;
-  for (const [i, record] of coachSolves().slice(0, cross ? CROSSES_LOOKED_THROUGH : LOOKED_THROUGH).entries()) {
+  for (const record of coachSolves().slice(0, GOOD_FROM)) {
+    const others = await usual(record.id, signal);
+    if (others.length < FEWEST) return null;
     await pace();
-    const stops = await stopsIn(record, a, cross);
-    const score = shows(stops, wanted) * OLDER ** i;
-    if (score > (best?.score ?? 0)) best = { score, look: { record, stops: stopsToShow(stops, wanted) } };
+    const p = safeParts(record);
+    const good = p && praiseOf({ f2l: p.f2l, ...p.parts }, others);
+    if (good) return { ...good, solveId: record.id, at: record.endedAt, timeMs: record.timeMs };
   }
-  return best?.look ?? null;
+  return null;
 }
 
 /**
@@ -231,7 +280,7 @@ export async function momentsFor(weakness: Weakness, o: { solves?: number; signa
   const out: Moment[] = [];
   for (const record of coachSolves().slice(0, cross ? CROSSES_LOOKED_THROUGH : LOOKED_THROUGH)) {
     await pace();
-    const stops = await stopsIn(record, a, cross);
+    const stops = await stopsIn(record, a, cross, wanted);
     // the kind that shows it best comes first, another one only where that is missing
     const mine = stops
       .flatMap((s) => (s.ms >= WORTH_MS && rankOf(s, wanted) !== null ? [{ s, rank: rankOf(s, wanted)! }] : []))

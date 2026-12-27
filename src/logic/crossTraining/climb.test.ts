@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { seededRandom } from "@wodzik/cubecore/solve";
 import type { TrainerType } from "../../types/trainer";
 import { trainerById } from "../trainerCatalog";
-import { CLIMB, arrive, climbTo } from "./climb";
+import { CLIMB, arrive, climbTo, exerciseBeside } from "./climb";
 import { type Step, WINDOW, changeText, stepChange, stepIndex, stepsFor } from "./progression";
 import { DEFAULT_SETTINGS, type TrainerSettings, autoState, difficultyOf, planLimit, readSettings, trainModeOf } from "./settings";
 
@@ -46,6 +46,13 @@ describe("the steps", () => {
     expect(climbTo("cross-pair", steps("cross-pair"), steps("cross-pair").length - 1, 1)).toBe("cross-pairs");
     expect(climbTo("cross-pairs", steps("cross-pairs"), steps("cross-pairs").length - 1, 1)).toBeNull();
     expect(climbTo("cross", steps("cross"), steps("cross").length - 1, 1)).toBeNull();
+  });
+  test("the exercise past the last length and below the first has a name, so none of them is called the last one", () => {
+    const edge = steps("cross-edge");
+    expect(exerciseBeside("cross-edge", edge, edge.length - 1, 1)).toBe("cross + first pair");
+    expect(exerciseBeside("cross-edge", edge, 0, -1)).toBe("cross + one corner");
+    expect(exerciseBeside("cross-edge", edge, 0, 1)).toBeNull();
+    expect(exerciseBeside("cross", steps("cross"), 0, -1)).toBeNull();
   });
   test("arriving keeps what was reached there and counts afresh", () => {
     expect(arrive({ length: 5, limit: 0, since: 3 }, 90)).toEqual({ length: 5, limit: 0, since: 90 });
