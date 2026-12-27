@@ -222,51 +222,51 @@ export function TurnDrill({ sequence: asked, block, onAlgorithms }: { sequence?:
 
       <div className="mt-6 grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
         <div className="flex min-w-0 flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="flex flex-wrap items-baseline gap-x-4 text-[28px] leading-tight font-semibold">
-            {over ? "Done" : part === "inside" ? `${PART_TITLE.inside} ${nameOf(around!)}` : PART_TITLE[part]}
-            {!over && (
-              <span className="text-[22px] font-normal text-gray-400 tabular-nums">
-                {n - startOf(part)} of {count}
-              </span>
-            )}
-          </h1>
-          <p className="flex flex-wrap gap-x-4 text-[40px] leading-tight font-semibold" aria-label={turns.join(" ")} data-testid="turns">
-            {turns.map((t, i) => (
-              <span key={i} className={i < going.times.length ? "text-gray-500" : i >= from && i < from + tokens.length ? "text-white" : "text-gray-400"}>
-                {t}
-              </span>
-            ))}
-          </p>
-          {cube.connected && <HoldLabel frame={frame} />}
-        </div>
-
-        {!cube.connected ? (
-          <NoCube lost={reps.length ? "between" : null} virtual error={cube.error} onConnect={() => void cube.connect()} />
-        ) : (
-          <>
-            <div className="min-h-[11.5rem]">
-              <RhythmLine
-                now={now}
-                before={before}
-                tokens={tokens}
-                goalMs={goalMs}
-                description={last ? (last.rep.slip !== null ? "A wrong turn" : last.judged.late === null ? "Even" : `A wait before ${turns[last.judged.late] ?? ""}`) : "Nothing turned yet"}
-              />
-            </div>
-            <p className="min-h-[4.25rem] max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-100" role="status" data-testid="said">
-              {blind
-                ? "These turns reached the computer all at once, so their rhythm is lost. That one does not count."
-                : last?.rep.slip != null
-                  ? "A wrong turn. Begin again with the first one, nothing has to be undone."
-                  : said
-                    ? `${said.text}${over ? " Turn on for another round." : ""}`
-                    : !reps.length
-                      ? `Turn ${text} again and again. The cube need not be solved.`
-                      : ""}
+          <div className="flex flex-col gap-2">
+            <h1 className="flex flex-wrap items-baseline gap-x-4 text-[28px] leading-tight font-semibold">
+              {over ? "Done" : part === "inside" ? `${PART_TITLE.inside} ${nameOf(around!)}` : PART_TITLE[part]}
+              {!over && (
+                <span className="text-[22px] font-normal text-gray-400 tabular-nums">
+                  {n - startOf(part)} of {count}
+                </span>
+              )}
+            </h1>
+            <p className="flex flex-wrap gap-x-4 text-[40px] leading-tight font-semibold" aria-label={turns.join(" ")} data-testid="turns">
+              {turns.map((t, i) => (
+                <span key={i} className={i < going.times.length ? "text-gray-500" : i >= from && i < from + tokens.length ? "text-white" : "text-gray-400"}>
+                  {t}
+                </span>
+              ))}
             </p>
-          </>
-        )}
+            {cube.connected && <HoldLabel frame={frame} />}
+          </div>
+
+          {!cube.connected ? (
+            <NoCube lost={reps.length ? "between" : null} virtual error={cube.error} onConnect={() => void cube.connect()} />
+          ) : (
+            <>
+              <div className="min-h-[11.5rem]">
+                <RhythmLine
+                  now={now}
+                  before={before}
+                  tokens={tokens}
+                  goalMs={goalMs}
+                  description={last ? (last.rep.slip !== null ? "A wrong turn" : last.judged.late === null ? "Even" : `A wait before ${turns[last.judged.late] ?? ""}`) : "Nothing turned yet"}
+                />
+              </div>
+              <p className="min-h-[4.25rem] max-w-[46ch] text-[22px] leading-snug text-pretty text-gray-100" role="status" data-testid="said">
+                {blind
+                  ? "These turns reached the computer all at once, so their rhythm is lost. That one does not count."
+                  : last?.rep.slip != null
+                    ? "A wrong turn. Begin again with the first one, nothing has to be undone."
+                    : said
+                      ? `${said.text}${over ? " Turn on for another round." : ""}`
+                      : !reps.length
+                        ? `Turn ${text} again and again. The cube need not be solved.`
+                        : ""}
+              </p>
+            </>
+          )}
 
         </div>
         <section className="flex flex-col gap-5" aria-label="Which finger does which turn">
