@@ -3,7 +3,7 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { afterBlock, afterWords, answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, skipLesson, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 import { deleteSolve, saveSolve } from "./solveStore";
 import type { SolveRecord } from "../types/solve";
@@ -231,18 +231,87 @@ test("the opening: two solves of one's own with today's subject, skipped with on
   expect(m).toMatchObject({ kind: "lesson", why: "You stop too often.", title: "Two of your newest solves show it." });
   if (m.kind !== "lesson") throw new Error();
   expect(m.moments).toHaveLength(2);
-  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
-  goOn();
-  // the reason has been said
-  expect(sessionMoment()).toMatchObject({ kind: "next", id: "l", name: "Finding pairs" });
-  goOn();
+  // a reload in the middle of it: it is still to be had
+  expect(todaysPlan()!.session!.lesson).toBeUndefined();
+  resetSession();
+  while (!(await lessonFor(pauses, true)).moments.length) await settle();
+  await startSession();
+  expect(sessionMoment()?.kind).toBe("lesson");
+  skipLesson();
   await settle();
   expect(sessionMoment()).toBeNull();
   expect(todaysPlan()!.blocks[1].startedAt).not.toBeNull();
+  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
   // stopped and gone on with: straight to the exercise
   await startSession();
   expect(sessionMoment()).toBeNull();
 }, 120_000);
+
+test("the opening gone through: then what comes next, with its goal", async () => {
+  withSolves();
+  forgetLesson();
+  while (!(await lessonFor(pauses, true)).moments.length) await settle();
+  store([warm, pauses, solves], { session: { startedAt: Date.now() - 60_000 } });
+  await startSession();
+  goOn();
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "l", name: "Finding pairs" });
+  expect(todaysPlan()!.session!.lesson).toBe("lookahead");
+}, 120_000);
+
+test("the last try of a block was missed: its page keeps saying why until the user goes on", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 2, need: 1 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  await tryCross(true);
+  await tryCross(false);
+  expect(todaysPlan()!.blocks[0].done).toBe(2);
+  expect(sessionMoment()).toBeNull();
+  expect(afterWords()).toBe("Go on");
+  // another try there changes nothing
+  await tryCross(true);
+  expect(sessionMoment()).toBeNull();
+  afterBlock();
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "y" });
+  expect(afterWords()).toBe("Back to the plan");
+});
+
+test("practised right after the miss already: nothing left to read", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 1, need: 1 }, { ...solves, spec: { type: "solves", mark: "last_layer", maxMs: 300 } }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  await new Promise((r) => setTimeout(r, 3));
+  saveTrainerAttempt({ id: "gone-through", endedAt: Date.now(), type: "cross", face: "U", targetLength: 5, timeMs: 1500, moveCount: 6, moves: [], longestPauseMs: 900, isDNF: false } as unknown as TrainerAttempt);
+  coachProgressChanged(true);
+  expect(sessionMoment()).toMatchObject({ kind: "next", id: "y" });
+});
+
+test("solves after Stop are the user's own, those after going on count again", async () => {
+  withSolves();
+  const some = Object.values(JSON.parse(localStorage.getItem("nact_solves")!) as Record<string, SolveRecord>)[0];
+  const ids: string[] = [];
+  const solve = async () => {
+    await new Promise((r) => setTimeout(r, 4));
+    ids.push(`own-${ids.length}`);
+    saveSolve({ ...some, id: ids.at(-1)!, endedAt: Date.now() });
+    await new Promise((r) => setTimeout(r, 4));
+    coachProgressChanged();
+  };
+  store([{ ...solves, skill: "solves", title: "5 normal solves", target: 5, need: 5, spec: { type: "solves", mark: "any", maxMs: 0 } }]);
+  try {
+    await startSession();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    leave();
+    await solve();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    // kept over a reload
+    reloadCoach();
+    coachProgressChanged();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+    await startSession();
+    await solve();
+    expect(todaysPlan()!.blocks[0].done).toBe(2);
+  } finally {
+    ids.forEach(deleteSolve);
+  }
+});
 
 test("stopped at the opening of a session: nothing to sum up", async () => {
   withSolves();

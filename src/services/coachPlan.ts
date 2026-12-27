@@ -244,6 +244,15 @@ export const blockTries = (id: string): DrillTry[] => {
   return b ? drillTries(b) : [];
 };
 
+/** Today's practice was left and not gone on with. */
+export const isAway = (p: Pick<StoredPlan, "away">): boolean => !!p.away?.length && p.away.at(-1)!.to === undefined;
+/** "Stop": what is solved from now on is the user's own, until a block is opened again. */
+export function stepAway(): void {
+  const p = todaysPlan();
+  if (p && !isAway(p) && p.blocks.some((b) => b.startedAt !== null)) changePlan((x) => (x.away = [...(x.away ?? []), { from: Date.now() }]));
+}
+const ownSolve = (p: StoredPlan, at: number) => !!p.away?.some((x) => at > x.from && (x.to === undefined || at <= x.to));
+
 /** Today's solves by the timer block they belong to, oldest first: what the count and the Solve page's set go by. */
 function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number })[]> {
   const mine = plan.blocks.filter((b) => b.spec.type === "solves" && b.startedAt !== null);
@@ -252,7 +261,7 @@ function solvesByBlock(plan: StoredPlan): Map<string, (BlockSolve & { at: number
   // solves that were slow on purpose count for their set and nowhere else
   const slow = mine.some(isSlowSet) ? coachSolves(true).filter((s) => isSlowSet(mine.filter((b) => b.startedAt! <= s.endedAt).sort((a, b) => b.startedAt! - a.startedAt!)[0] ?? mine[0])) : [];
   const solves = [...coachSolves(), ...slow]
-    .filter((s) => s.endedAt >= since)
+    .filter((s) => s.endedAt >= since && !ownSolve(plan, s.endedAt))
     .map((s) => ({ at: s.endedAt, id: s.id, timeMs: s.timeMs, row: rowOfSolve(s) }));
   return shareSolves(plan.blocks, solves, (b, s) => b.spec.type === "solves" && solveTry(b.spec, s.row).pass !== null);
 }
@@ -331,13 +340,22 @@ function recount(): boolean {
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
       // the cross trainer was opened with the old length and mark. Not when the session has gone on to its next round: it is set up anew when its turn comes
-      if (stepped && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      if (stepped && !isAway(todaysPlan() ?? {}) && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }
-/** Something that may count was saved. */
-export function coachProgressChanged(): void {
-  if (recount()) commit();
+let read = false;
+/** While listeners are told: the page has gone through that try with the user already. */
+export const wasRead = (): boolean => read;
+/** Something that may count was saved. `gone`: what was wrong with it has been practised, there is nothing left to read. */
+export function coachProgressChanged(gone = false): void {
+  if (!recount()) return;
+  read = gone;
+  try {
+    commit();
+  } finally {
+    read = false;
+  }
 }
 // a solve was saved (hooks/useSolveInsights) — after the timer's own work
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -425,6 +443,7 @@ export function checkDay(): void {
 export async function startBlock(id: string): Promise<void> {
   const block = todaysPlan()?.blocks.find((b) => b.id === id);
   if (!block) return checkDay();
+  if (isAway(todaysPlan()!)) changePlan((p) => (p.away!.at(-1)!.to = Date.now()));
   if (block.startedAt === null) {
     block.startedAt = Date.now();
     if (block.spec.type === "drill") block.base = Object.fromEntries(algsOf(block).map((v) => [v.id, v.times.length]));

@@ -85,7 +85,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { coachSolves, rowOfSolve } from "../services/coachData";
 import { blockHow, coachProgressChanged, todaysBlock } from "../services/coachPlan";
-import { leave } from "../services/session";
+import { afterBlock } from "../services/session";
 import { type CoachedSolution, canCoach, coachCross } from "../services/crossCoach";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { playTrainerSound } from "../services/trainerSounds";
@@ -915,7 +915,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     }
     // The next case first (after a lesson, when that is over): nothing below may keep it from coming.
     if (!pair) void startNextAttempt(again ? { caseState: a.caseState, attempt: base, retry: true, auto: true } : undefined, true);
-    void analyse(a, base);
+    void analyse(a, base, !!pair);
   };
 
   /** The pairs of an F2L just done, and the one to stop for: in a block that counts turns always, in one on time when it was missed. */
@@ -940,6 +940,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setInfo(right ? "Three times right" : null);
     void startNextAttempt(undefined, true);
   }, [startNextAttempt]);
+  // An F2L with a lesson is told when that is over: the coach's session leaves this page with the last of a block.
+  useEffect(() => (lesson ? () => coachProgressChanged(true) : undefined), [lesson]);
   // The page's own cube was not there meanwhile.
   useEffect(() => {
     if (!lesson && !currentRef.current?.virtual && sessionRef.current) view.setState(sessionRef.current.state);
@@ -1009,9 +1011,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   }, [def.pairs, setSettings]);
 
   /** Saving (which never throws), then the solver's part: the page may be closed before that is there. */
-  const analyse = async (a: Attempt, base: TrainerAttempt) => {
+  const analyse = async (a: Attempt, base: TrainerAttempt, lessonFirst: boolean) => {
     saveTrainerAttempt(base);
-    coachProgressChanged();
+    if (!lessonFirst) coachProgressChanged();
     // F2L is read by its pairs (logic/f2lDrills). The solver's shortest way of a slot or two is slow to find, and the next case would wait for it.
     if (a.def.id === "f2l") return;
     let attempt = base;
@@ -1268,7 +1270,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   /** Missed for the second time: the page says to leave it at that, so it does not offer it either. */
   const enough = !!summary && !f2lResult && settings.repeat && !summary.repeats && !!summary.attempt.retry && verdict(summary.attempt, settings.passMark).passed === false;
   const canRetry = !blockDone && !enough && !!summary?.attempt.caseState;
-  const press = blockDone ? leave : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
+  const press = blockDone ? afterBlock : covered ? () => revealRef.current() : canRetry ? (summary!.repeats ? newCase : () => retryAttempt(summary!.attempt)) : !summary && scrambling && heard ? newCase : null;
   pressRef.current = () => press?.();
   /** The one line for the moment that is for looking. */
   const cue = pairs === 2 ? "The cross, the first pair, then one corner of the second." : pairs ? "First the cross, then one corner to watch." : `${current?.variant ? `${goal} ` : ""}Plan all of it, to the last turn.`;

@@ -58,7 +58,7 @@ import { blockSpec, blockTries, coachProgressChanged, drillBlockOf, drillPace } 
 import { say } from "../services/voice";
 import type { DrillRequest } from "../services/drillNav";
 import { bottomColour, setBottomColour } from "../services/holdColour";
-import { leave } from "../services/session";
+import { afterBlock } from "../services/session";
 import { loadGroupView, saveGroupView, PRACTICE_VIEW_KEY } from "../services/lastView";
 import { saveTrainerAttempt } from "../services/trainerStore";
 import { useBackLeaves } from "../hooks/usePageHistory";
@@ -381,7 +381,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   /** One turn of the cube into the attempt. True: it was the last one. */
   const feed = (move: string, at: number): boolean => {
     if (asked.gesture.push(move, at)) {
-      if (inBlock && blockDone) leave();
+      if (inBlock && blockDone) afterBlock();
       else if (turns.current.length < GESTURE_TURNS) changePart();
       else {
         // begun already: once more from the start

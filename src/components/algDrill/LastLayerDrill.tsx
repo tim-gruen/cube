@@ -50,7 +50,7 @@ import { frameForBottom } from "../../logic/trainerCatalog";
 import { alikeData, alikeResults } from "../../services/alikeData";
 import { coachDataVersion, coachSnapshot, onCoachData, openCoachData } from "../../services/coachData";
 import { blockSpec, coachProgressChanged, practiceDraft, todaysBlock } from "../../services/coachPlan";
-import { leave } from "../../services/session";
+import { afterBlock } from "../../services/session";
 import { setAttemptRunning } from "../../services/attemptState";
 import { activeCubeId } from "../../services/cubeRegistry";
 import { cubecoreSolver } from "../../services/cubecoreSolver";
@@ -355,7 +355,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   /** What the button says and does now, and four turns of the bottom with it. */
   const press = (): { label: string; act: () => void } | null => {
     const p = phaseRef.current;
-    if (blockDone && p !== "turning") return { label: "", act: leave };
+    if (blockDone && p !== "turning") return { label: "", act: afterBlock };
     if (p === "covered") return currentRef.current && { label: !result ? "Show the case" : currentRef.current.retry ? SAME_CASE : "Next case", act: reveal };
     if (p === "turning") return { label: "Again", act: again };
     if (p === "scramble" && result) return currentRef.current?.retry ? { label: ANOTHER_CASE, act: skip } : { label: SAME_CASE, act: () => void next({ state: result.state, name: result.name }) };
@@ -398,7 +398,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
         setPhase("turning");
       }
       // nothing but the four turns: the case was not begun
-      if (gesture.push(move, timestamp)) return blockDone ? leave() : list.length <= GESTURE_TURNS ? skip() : again();
+      if (gesture.push(move, timestamp)) return blockDone ? afterBlock() : list.length <= GESTURE_TURNS ? skip() : again();
       setStuck(false);
       clearTimeout(rest.current);
       const s = viewOf(stateRef.current!, frame);
@@ -411,7 +411,8 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   useEffect(() => {
     setResult(null);
     gone.current = [];
-    void next(undefined, true);
+    // what is judged is the look: it begins with a sign of the user, not with the page
+    void next(undefined, !see);
     return () => {
       clearTimeout(rest.current);
       asking.current++;

@@ -930,7 +930,7 @@ export function replan(old: StoredPlan, next: StoredPlan): StoredPlan {
   const open = next.blocks.filter((b) => !begun.has(keyOf(b)));
   const blocks = [...started, ...open];
   // ids stay unique whatever was merged
-  return { ...next, ...(old.session && { session: old.session }), ...(old.offered && { offered: old.offered }), blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
+  return { ...next, ...(old.session && { session: old.session }), ...(old.offered && { offered: old.offered }), ...(old.away && { away: old.away }), blocks: blocks.map((b, k) => (b.startedAt !== null ? b : { ...b, id: `${next.day}-${k}-${b.skill}-${next.minutes}` })) };
 }
 
 export { dayOf };
