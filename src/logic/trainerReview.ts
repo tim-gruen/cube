@@ -4,6 +4,8 @@ import type { Recording } from "@wodzik/cubecore/timeline";
 import type { TrainerAttempt, TrainerMoveAnalysis } from "../types/trainer";
 import { heldAlg } from "./frameView";
 import { writtenMoves } from "./moveReduction";
+import { isRead, regripsIn } from "./heldTurns";
+import { displayItems, heldTokens } from "./solveRotations";
 import type { CrossComparison } from "./crossCoach/compare";
 import type { CoachedSolution, SolutionStep } from "./crossCoach/types";
 import { frameForBottom, trainerById, type TrainerDef } from "./trainerCatalog";
@@ -30,6 +32,8 @@ export interface ReviewTurn {
 
 /** Keep even consecutive regrips: merging y + y' would hide real motion and its pauses. */
 function recordedTurns(attempt: TrainerAttempt): ReviewTurn[] {
+  // its two-layer turns are known: one turn each
+  if (isRead(attempt.rotations)) return heldTokens(attempt)!.map((t) => ({ move: t.move, t: t.t, raw: t.kind === "move" ? t.index : null }));
   const tokens: ReviewTurn[] = [];
   let grip = rotateGrip(IDENTITY_GRIP, attempt.startRotation!);
   const rotations = [...(attempt.rotations ?? [])].sort((a, b) => a.after - b.after || a.t - b.t);
@@ -44,6 +48,19 @@ function recordedTurns(attempt: TrainerAttempt): ReviewTurn[] {
     if (m) tokens.push({ move: heldMove(m.move, grip), t: m.relativeMs, raw: i });
   }
   return tokens;
+}
+
+/**
+ * One's own turns with their letters in the hand, also those of two layers, for
+ * as many spans as the review shows; null: they are as in `frame` (or the cube
+ * was turned as a whole, and the letters would not be those of the solutions).
+ */
+export function spansInHand(attempt: TrainerAttempt, spans: readonly { move: string; first: number; last: number }[], frame: Frame): string[] | null {
+  if (attempt.startRotation === undefined || !isRead(attempt.rotations) || regripsIn(attempt.rotations).length) return null;
+  const grip = rotateGrip(IDENTITY_GRIP, attempt.startRotation);
+  if (grip.face.D !== frame.face.D || grip.face.F !== frame.face.F) return null;
+  const items = displayItems(heldTokens(attempt)!, 0, attempt.moves.length - 1).filter((d) => !d.rotation);
+  return items.length === spans.length && items.every((d, i) => d.first === spans[i].first && d.last === spans[i].last) ? items.map((d) => d.move) : null;
 }
 
 /** No display reduction or slice reconstruction: recorded turn completion times survive intact. */

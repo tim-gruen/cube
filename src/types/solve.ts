@@ -77,6 +77,10 @@ export interface RotationRecord {
   t: number;
   /** "x", "y'", "z2", or two: "x y". */
   move: string;
+  /** The core went with the turn before it (1), or with the two before it (2): a two-layer turn, a slice. Not a turn of the whole cube (logic/heldTurns). */
+  of?: 1 | 2;
+  /** The whole cube turned, read from the track: how long that took, up to `t`. */
+  ms?: number;
 }
 
 /**

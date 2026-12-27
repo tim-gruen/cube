@@ -77,6 +77,7 @@ export function rawOfDrill(a: TrainerAttempt): RawF2l | null {
   const frame = FRAMES[a.frameId];
   if (!start || !frame) return null;
   const rotations = (a.rotations ?? []).flatMap((r) => {
+    if (r.of) return [];
     const [from, to] = [a.moves[r.after - 1]?.relativeMs, a.moves[r.after]?.relativeMs];
     return from === undefined || to === undefined ? [] : [{ fromMs: from, toMs: Math.min(to, from + TURNING_MS) }];
   });

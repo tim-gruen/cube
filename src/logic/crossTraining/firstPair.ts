@@ -110,7 +110,7 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
       type: "cross",
       slot: a.type === "cross-corner" ? `${f.slot} corner` : f.slot,
       moves: a.moves.slice(0, f.crossTurns ?? a.moves.length),
-      ...(a.rotations && f.crossTurns !== undefined ? { rotations: a.rotations.filter((r) => r.after < f.crossTurns!) } : {}),
+      ...(a.rotations && f.crossTurns !== undefined ? { rotations: a.rotations.filter((r) => r.after - (r.of ?? 0) < f.crossTurns!) } : {}),
       // Given up only at the question: the cross was done.
       isDNF: a.isDNF && f.crossTurns === undefined,
       follow: undefined,
@@ -123,7 +123,7 @@ export function crossPart(a: TrainerAttempt): TrainerAttempt {
     ...a,
     type: "cross",
     moves: a.moves.slice(0, p.crossTurns),
-    ...(a.rotations ? { rotations: a.rotations.filter((r) => r.after < p.crossTurns) } : {}),
+    ...(a.rotations ? { rotations: a.rotations.filter((r) => r.after - (r.of ?? 0) < p.crossTurns) } : {}),
     moveCount: p.crossMoves,
     timeMs: p.crossMs,
     execMs: p.crossMs,

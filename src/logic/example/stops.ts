@@ -213,7 +213,7 @@ export function stopsOf(s: SolveParts, about: Wanted | null = null): Stop[] {
           text: good.caseId ? `It is ${good.caseId}. This way saves ${turns(p.used - good.turns)}${rotated && !ROTATION.test(good.written) ? " and needs no turn of the whole cube" : ""}.` : "One of its pieces was stuck in another slot. Take it out so that it meets the other one on top.",
           frameId: into.id,
           state: stateAt(begin),
-          show: { label: `${cap(name(slot, into))}, ${turns(good.turns)}`, tokens: good === p.good ? heldTokens(good.tokens, raw.frame, into) : words(good.written), watch: held(slot, into) },
+          show: { label: `${cap(name(slot, into))}, ${turns(good.turns)}`, tokens: good === p.good && into !== raw.frame ? heldTokens(good.tokens, raw.frame, into) : words(good.written), watch: held(slot, into) },
           own: own(into),
         });
     }

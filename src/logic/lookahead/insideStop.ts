@@ -68,7 +68,7 @@ export function insideStop(raw: RawF2l, { pair, ms, known, halting = [] }: { pai
     const grip = FRAMES.find((f) => f.face.D === raw.frame.face.D && heldSlot(slot, raw.frame, f) === "FR");
     const begin = p.first > 0 ? turns[p.first - 1].last + 1 : 0;
     const way = grip && goodSolution(view(unreframe(views[begin], raw.frame), grip), "FR");
-    if (way && clearlyBetter(way, heldTokens(p.tokens, raw.frame, grip))) return { ...at, why: "way", next: INSIDE.way(p.used, way.turns, way.tokens.join(" ")) };
+    if (way && clearlyBetter(way, heldTokens(p.tokens, raw.frame, grip))) return { ...at, why: "way", next: INSIDE.way(p.used, way.turns, way.written) };
   }
   // turns of the top before the first one of a side are no way yet
   const begun = after - (searching(turns, p, top).length - 1);

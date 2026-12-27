@@ -8,6 +8,7 @@
  * Pure.
  */
 
+import "../sameSideTwice";
 import { SequenceTracker, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import type { Orientation } from "../../types/cube";
 import { orientationToFrame } from "../cubecoreSequence";

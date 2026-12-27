@@ -10,11 +10,11 @@
  *   does not cache facts computed without them), `null` for a solve without
  *   rotation data (no rotations recorded, or its track is gone / unreadable).
  * - `trackOf(id)`: the decoded samples, for the replay's gyro view.
- * - `heldSolve(record)`: the solve as it must have been held. Through the F2L
- *   the cross is down; where the gyroscope was set otherwise when the solve was
- *   recorded, its track is put right and its rotations are read again
- *   (logic/heldTrack), and where that is not clear the solve counts as one
- *   without a gyroscope. What is stored stays as it is. Everything that says
+ * - `heldSolve(record)`: the solve as it must have been held, with its two-layer
+ *   turns. Its rotations are read again from the track (logic/heldTrack): through
+ *   the F2L the cross is down, so a gyroscope that was set otherwise is put
+ *   right, and the algorithms of its last layer say the rest. Where it is not
+ *   clear the solve counts as one without a gyroscope. What is stored stays as it is. Everything that says
  *   something from rotations or holds reads solves through this; `trackOf` and
  *   `rotationSpansOf` do it by themselves.
  *
@@ -30,7 +30,8 @@
 import type { Face } from "@wodzik/cubecore/core";
 import type { SolveRecord } from "../types/solve";
 import { type TrackSample, decodeTrack, encodeTrack, tiltsAndRotations } from "../logic/orientationTrack";
-import { rotationsOf, turned, upright } from "../logic/heldTrack";
+import { readHeld, turned } from "../logic/heldTrack";
+import { algsOf, solveCases } from "../logic/solveCases";
 import { type RotationSpan, rotationSpans } from "../logic/insights/rotations";
 import { allOrientationTracks } from "./orientationTracks";
 
@@ -41,6 +42,7 @@ const added = new Map<string, string>();
 const samplesCache = new Map<string, TrackSample[] | null>();
 const spansCache = new Map<string, RotationSpan[] | null>();
 type Held = Pick<SolveRecord, "startRotation" | "rotations">;
+const NOTHING: Held = { startRotation: undefined, rotations: undefined };
 /** How each solve is read; null: as it was recorded. */
 const heldCache = new Map<string, Held | null>();
 const listeners = new Set<() => void>();
@@ -117,8 +119,17 @@ export function f2lOf(record: Pick<SolveRecord, "cfop">): { cross: Face; from: n
   return cross?.detail && end && end.timestampMs > cross.timestampMs ? { cross: cross.detail as Face, from: cross.timestampMs, to: end.timestampMs } : null;
 }
 
-/** The solve as it must have been held (see above); the record itself where nothing is to be said against it, or the tracks are not read yet. */
-export function heldSolve<R extends Pick<SolveRecord, "id" | "method" | "cfop" | "moves" | "startRotation" | "rotations" | "hasOrientationTrack">>(record: R): R {
+/** The last layer's steps, with the algorithms their cases have. */
+function lastLayer(record: SolveRecord): { from: number; algs: string[] }[] {
+  const cases = solveCases(record, "CFOP", record.cfop);
+  return ([["oll", "f2l-4"], ["pll", "oll"]] as const).flatMap(([stage, before]) => {
+    const from = record.cfop.find((b) => b.stage === before)?.moveIndex;
+    return cases[stage] && from !== undefined ? [{ from: from + 1, algs: algsOf(cases[stage]) }] : [];
+  });
+}
+
+/** The solve as it must have been held (see above); the record itself where there is no whole F2L to go by, or the tracks are not read yet. */
+export function heldSolve(record: SolveRecord): SolveRecord {
   if (record.startRotation === undefined || !record.hasOrientationTrack || record.method !== "CFOP") return record;
   let held = heldCache.get(record.id);
   if (held === undefined) {
@@ -128,16 +139,15 @@ export function heldSolve<R extends Pick<SolveRecord, "id" | "method" | "cfop" |
     const f2l = f2lOf(record);
     if (track && f2l)
       try {
-        const how = upright(track, f2l.cross, f2l.from, f2l.to);
-        const nothing: Held = { startRotation: undefined, rotations: undefined };
-        if (how.is === "unknown") held = nothing;
-        else if (how.is === "off") {
-          const right = turned(track, how.turn);
-          held = rotationsOf(right, record.moves, record.rotations) ?? nothing;
-          samplesCache.set(record.id, right);
+        const inside = record.cfop.find((b) => b.stage === "cross")!.moveIndex + 1;
+        const read = readHeld({ track, moves: record.moves, ...f2l, inside, steps: lastLayer(record) });
+        held = read ? { startRotation: read.startRotation, rotations: read.rotations } : NOTHING;
+        if (read) {
+          samplesCache.set(record.id, turned(track, read.turn));
           spansCache.delete(record.id);
         }
-      } catch {
+      } catch (err) {
+        console.error("Solve tracks: hold", err);
         held = null;
       }
     heldCache.set(record.id, held);
@@ -146,7 +156,7 @@ export function heldSolve<R extends Pick<SolveRecord, "id" | "method" | "cfop" |
 }
 
 /** The solve's rotations with their durations (null: no rotation data; undefined: the tracks are still being read). */
-export function rotationSpansOf(recorded: Pick<SolveRecord, "id" | "method" | "cfop" | "moves" | "startRotation" | "rotations" | "hasOrientationTrack">): RotationSpan[] | null | undefined {
+export function rotationSpansOf(recorded: SolveRecord): RotationSpan[] | null | undefined {
   const record = heldSolve(recorded);
   if (record.startRotation === undefined || !record.hasOrientationTrack) return null;
   const hit = spansCache.get(record.id);

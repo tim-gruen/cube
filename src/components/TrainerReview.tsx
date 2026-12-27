@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Frame, applyMoves, buildMask, parseAlg, transformMoves, view } from "@wodzik/cubecore/core";
 import { useSmartCubeConnection } from "../hooks/useSmartCube";
 import { heldAlg } from "../logic/frameView";
-import { type ReviewSolution, continued, divergence, reviewContext, reviewSolutions, reviewSpans, reviewVerdict, solutionKey } from "../logic/trainerReview";
+import { type ReviewSolution, continued, divergence, reviewContext, reviewSolutions, reviewSpans, reviewVerdict, solutionKey, spansInHand } from "../logic/trainerReview";
 import { type CoachedSolution, canCoach, coachCross, compareWithCoached } from "../services/crossCoach";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import type { TrainerAttempt, TrainerMoveAnalysis } from "../types/trainer";
@@ -178,7 +178,7 @@ export function TrainerReview({ request, onClose, onRetry, coached: given, onCub
   const solutions = coach === "used" ? advised : known;
   // "Instead of L (blue in front)": your moves are lettered as the sentence about them is, or L would be marked as an R.
   const told = coach === "used" && comparison && !comparison.right && comparison.divergedAt !== null ? advised[0] : undefined;
-  const mineAsTold = useMemo(() => (told?.frame ? spans.map((s) => heldAlg(parseAlg(s.move), told.frame!)) : own), [told, spans, own]);
+  const mineAsTold = useMemo(() => (told?.frame ? spans.map((s) => heldAlg(parseAlg(s.move), told.frame!)) : (c && spansInHand(attempt, spans, c.frame)) ?? own), [told, spans, own, c, attempt]);
   /** Chosen by hand (null: the best answer there is). */
   const [picked, setPicked] = useState<ReviewSolution | null>(() => (request.solution ? { tokens: request.solution.split(/\s+/).filter(Boolean) } : null));
   const [pickedMove, setPickedMove] = useState<number | null>(null);

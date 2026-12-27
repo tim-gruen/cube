@@ -10,14 +10,17 @@
  * Pure. States are seen with the cross down, letters too.
  */
 
-import { type Face, type Frame, type State, applyMove, applyMoves, checks, formatMove, invert, parseAlg, simplify, view } from "@wodzik/cubecore/core";
-import { goodSolution } from "../f2lPatterns/good";
+import { FRAMES, type Face, type Frame, type State, SequenceTracker, applyMove, applyMoves, checks, formatMove, invert, parseAlg, simplify, solvedState, view } from "@wodzik/cubecore/core";
+import { goodSolution, joinWritten } from "../f2lPatterns/good";
 import { piecesOf } from "../f2lPatterns/read";
 import { type PairSlot, moveOf } from "./turns";
 
 export interface WayOut {
   slot: PairSlot;
+  /** As the cube reports them. */
   tokens: string[];
+  /** The same as a person turns them, with two-layer turns ("U f R f'"); null: as reported, or the whole cube is turned in it. */
+  written: string | null;
   /** Which slot its pieces are in now; null: on top. */
   corner: PairSlot | null;
   edge: PairSlot | null;
@@ -65,10 +68,10 @@ export function wayOut(v: State, had: readonly PairSlot[], slot?: PairSlot | nul
   const stuck = (s: State, slot: PairSlot) => Object.values(piecesOf(s, slot)).some((at) => at && at !== slot);
   const waysFrom = (from: typeof layer, withStuck: boolean) => from.flatMap((c) => {
     const done = checks.solvedPairs(c.v).filter((s) => !had.includes(s));
-    if (done.length) return c.path.length ? [{ slot: done[0], tokens: c.path }] : [];
+    if (done.length) return c.path.length ? [{ slot: done[0], tokens: c.path, written: null }] : [];
     return checks.SLOTS.flatMap((s) => {
       const good = checks.pairSolved(c.v, s) || (!withStuck && stuck(c.v, s)) ? null : goodSolution(c.v, s);
-      return good ? [{ slot: s, tokens: joined([...c.path, ...good.tokens]) }] : [];
+      return good ? [{ slot: s, tokens: joined([...c.path, ...good.tokens]), written: asTurned([...c.path, good.written]) }] : [];
     });
   });
   const easy = waysFrom(closed.slice(0, LOOKED_AT), false);
@@ -76,6 +79,73 @@ export function wayOut(v: State, had: readonly PairSlot[], slot?: PairSlot | nul
   const mine = slot ? ways.filter((w) => w.slot === slot) : [];
   const best = (mine.length ? mine : ways).sort((a, b) => a.tokens.length - b.tokens.length)[0];
   return best ? { ...best, ...piecesOf(v, best.slot) } : null;
+}
+
+/** Worth writing so: with a two-layer turn, and nothing in it that the cube does not report (a turn of the whole cube) or reports as two (a slice). */
+function asTurned(parts: readonly string[]): string | null {
+  const written = joinWritten(parts);
+  return /[rlfbud]/.test(written) && !/[xyzMES]/.test(written) ? written : null;
+}
+
+export interface InHand {
+  /** The next turn first. */
+  tokens: string[];
+  /** How the cube is held for it, and was for the turn before it. */
+  held: Frame;
+  before: Frame;
+}
+/**
+ * What is left of the way, as the hands turn it: after an f the R is another
+ * side of the cube, and with the letters of the cube it would be a U. `held`:
+ * the hold the way was begun in, with the cross down. Null: the way is written
+ * with turns of one side only, or the hands are somewhere it does not go.
+ */
+export function inHand(way: Pick<WayOut, "written">, left: readonly string[], cross: Frame, held: Frame): InHand | null {
+  if (!way.written) return null;
+  const { steps, written, frames } = new SequenceTracker(way.written, solvedState());
+  const words = written.map(formatMove);
+  /** The letter in this hand for a side as the way calls it. */
+  const mine = new Map((Object.keys(held.face) as Face[]).map((f) => [held.face[f], f]));
+  const sideOf = (f: Face) => mine.get(cross.face[f])!;
+  const letter = (t: string) => (t[0] === t[0].toLowerCase() ? sideOf(t[0].toUpperCase() as Face).toLowerCase() : sideOf(t[0] as Face)) + t.slice(1);
+  const frameAt = (k: number): Frame => {
+    // where each side of the hand is on the cube: the same turn of the core for both holds
+    const at = (f: Face) => cross.face[frames[k].face[(Object.keys(held.face) as Face[]).find((x) => sideOf(x) === f)!]];
+    return FRAMES.find((g) => g.face.U === at("U") && g.face.F === at("F"))!;
+  };
+  // wrong turns first: they are taken back as the cube is held now
+  for (let wrong = 0; wrong <= left.length; wrong++) {
+    const rest = left.slice(wrong).join(" ");
+    if (!rest) return null;
+    for (let k = 0; k < words.length; k++) {
+      const from = steps.findIndex((s) => s.token === k);
+      const after = steps.slice(from + 1).map((s) => s.move);
+      const { move } = steps[from];
+      for (const quarter of [null, 1, -1] as const) {
+        if (quarter && move.amount !== 2) continue;
+        if (simplify([quarter ? { family: move.family, amount: quarter } : move, ...after]).map(formatMove).join(" ") !== rest) continue;
+        // (halfway through an f2 the core is halfway round: only the turn itself is said, which is the same)
+        const hold = frameAt(k);
+        const back = left.slice(0, wrong).map((t) => (Object.keys(hold.face) as Face[]).find((f) => hold.face[f] === cross.face[t[0] as Face])! + t.slice(1));
+        const next = quarter ? words[k][0] + (quarter > 0 ? "" : "'") : words[k];
+        return { tokens: [...back, ...[next, ...words.slice(k + 1)].map(letter)], held: hold, before: frameAt(Math.max(0, k - 1)) };
+      }
+    }
+  }
+  return null;
+}
+
+/** The same where the hands may have turned the whole cube since: `grip`: how it is held as far as is known. `from`: the hold the way was begun in, to be given next time. */
+export function followHand(way: Pick<WayOut, "written">, left: readonly string[], cross: Frame, from: Frame, grip: Frame | null): { hand: InHand | null; from: Frame } {
+  const hand = inHand(way, left, cross, from);
+  // (what the core does with a turn is known a moment after the turn)
+  if (!hand || !grip || grip.id === hand.held.id || grip.id === hand.before.id) return { hand, from };
+  for (const f of FRAMES) {
+    if (f.face.D !== cross.face.D) continue;
+    const other = inHand(way, left, cross, f);
+    if (other?.held.id === grip.id) return { hand: other, from: f };
+  }
+  return { hand, from };
 }
 
 /** What is left of the way after one more quarter turn of the cube. */

@@ -33,7 +33,7 @@ const NOT_HAD_TURNS = 4;
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `10.${STAGES_VERSION}`;
+export const ROW_VERSION = `11.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -116,9 +116,10 @@ export interface RawF2l {
   askedAt?: readonly number[];
 }
 
-/** Spans for rotations of which only the moment is kept. */
-export function spansAround(moves: readonly TimedMove[], rotations: readonly { after: number }[]): Span[] {
+/** Spans for rotations of which only the moment is kept. What a two-layer turn did to the core is no rotation. */
+export function spansAround(moves: readonly TimedMove[], rotations: readonly { after: number; of?: number }[]): Span[] {
   return rotations.flatMap((r) => {
+    if (r.of) return [];
     const from = moves[r.after - 1]?.relativeMs;
     const to = moves[r.after]?.relativeMs;
     return from === undefined || to === undefined ? [] : [{ fromMs: from, toMs: Math.min(to, from + ROTATION_MS) }];
