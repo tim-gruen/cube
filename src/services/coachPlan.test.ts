@@ -8,7 +8,7 @@ import { getDefaultVariant } from "../logic/algGroupConfig";
 import { drillCase } from "../logic/caseStats";
 import { clearVariantTimes, recordAttempt } from "./algorithmStore";
 import type { SolveRecord } from "../types/solve";
-import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, startBlockSet } from "./focusSet";
+import { current as focusSet, forgetFocusSolve, recordFocusSolve, rereadFocusSet, setOf, startBlockSet } from "./focusSet";
 import type { SolveFacts } from "../logic/insights/types";
 import { judged } from "../logic/focusSet/focusSet";
 import { coachSolves } from "./coachData";
@@ -221,6 +221,26 @@ test("a timer block's set and the plan's count agree: solve, delete, reload, end
     setSystemTime();
     checkDay();
     ids.forEach(deleteSolve);
+  }
+});
+
+test("the last slow solve keeps its verdict when the solves at full speed begin with it", () => {
+  const fixture = Object.values(JSON.parse(readFileSync(join(import.meta.dir, "../logic/insights/__fixtures__/solves.json"), "utf8")) as Record<string, SolveRecord>).find((s) => s.method === "CFOP" && !s.isDNF)!;
+  const slow: StoredBlock = { ...solves, id: "slow", title: "4 slow solves", target: 1, need: 1, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 }, startedAt: Date.now() - 1000 };
+  const fast: StoredBlock = { ...slow, id: "fast", title: "4 timed solves", target: 4, startedAt: null };
+  store({ day: today(), minutes: 30, level: 12, blocks: [slow, fast] });
+  reloadCoach();
+  startBlockSet(slow, 12);
+  try {
+    saveSolve({ ...fixture, id: "last-slow", endedAt: Date.now(), excluded: true });
+    // counted, and the next set begun, before the page has told this one
+    coachProgressChanged();
+    startBlockSet({ ...fast, startedAt: Date.now() + 1 }, 12);
+    expect(focusSet()!.block!.id).toBe("fast");
+    expect(setOf("last-slow")).toMatchObject({ block: { id: "slow" }, results: [{ solveId: "last-slow" }] });
+    expect(setOf("another")).toBeNull();
+  } finally {
+    deleteSolve("last-slow");
   }
 });
 

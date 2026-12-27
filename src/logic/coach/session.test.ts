@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import "../../testSetup";
-import { isRound, roundTurn } from "./roundTurn";
+import { MORE_MS, isRound, keepRest, roundTurn } from "./roundTurn";
 import { EASIER_FROM, drillOf, endText, leftInRound, lessonDue, nextBlock, roundNow, roundsOf, reachedText, spentMs, stepNow, warmUp } from "./session";
 import { draftBlock, goalText, stepSpec } from "./plan";
 import type { BlockSpec, SkillId, StoredBlock, StoredPlan } from "./types";
@@ -124,9 +124,15 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(endText(p, 28 * MIN, plan([drill, solves]), "", "One more day like this.")[2]).toBe("Next time: the same once more. One more day like this.");
   expect(endText(p, 28 * MIN, plan([second, solves]), "", "One more day like this.")[2]).not.toContain("One more day");
   expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: Seeing the last layer, then solves with one task.");
+  const pair: StoredBlock = { ...drill, skill: "first-pair", title: "15 crosses with the first pair", spec: { type: "cross-pair", level: 4, bottom: "U", maxPauseMs: 500, maxWaitMs: 1500 } };
+  const edge: StoredBlock = { ...pair, title: "15 crosses with one corner and its edge", goal: "You know where it is after the cross, in 9 of 15", spec: { type: "cross-edge", level: 3, bottom: "U" } };
+  expect(endText(plan([did(pair, 1)]), MIN, plan([edge]))[2]).toBe("Next time, one step easier: 15 crosses with one corner and its edge.");
   expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
   // stopped after four tries: nothing learned from four
   expect(endText(plan([did(drill, 1, 4), solves]), 4 * MIN, null)).toEqual(["You did 4 of 12 F2Ls."]);
+  // what a title asks for is not what was done
+  const said = (title: string) => endText(plan([did({ ...drill, title }, 1, 4)]), 4 * MIN, null)[0];
+  expect(["12 solves without a mistake, slower is fine", "12 F2Ls in fewer turns", "12 fast F2Ls"].map(said)).toEqual(["You did 4 of 12 solves.", "You did 4 of 12 F2Ls.", "You did 4 of 12 F2Ls."]);
 });
 
 test("one side all the way round: four the same way, not too slowly, not at once", () => {
@@ -141,6 +147,26 @@ test("one side all the way round: four the same way, not too slowly, not at once
   expect(play(["R", "R", "R", "R"], 1600).some(Boolean)).toBe(false);
   // turned on from the last solve
   expect(play(["U", "U", "U", "U"], 150, 100).some(Boolean)).toBe(false);
+});
+
+test("a side turned further than round is not the first turn of what opens", async () => {
+  const holds: { fn: (m: string) => void; given: boolean }[] = [];
+  const take = (fn: (m: string) => void) => {
+    const h = { fn, given: false };
+    holds.push(h);
+    return () => (h.given = true);
+  };
+  keepRest("R", take);
+  keepRest("R", take);
+  await new Promise((r) => setTimeout(r, MORE_MS * 0.6));
+  holds[0].fn("R");
+  // another side: that is meant
+  holds[1].fn("U");
+  expect(holds.map((h) => h.given)).toEqual([false, true]);
+  await new Promise((r) => setTimeout(r, MORE_MS * 0.6));
+  expect(holds[0].given).toBe(false);
+  await new Promise((r) => setTimeout(r, MORE_MS));
+  expect(holds[0].given).toBe(true);
 });
 
 test("the subject is shown before its first try, once, and again after a week", () => {

@@ -116,7 +116,7 @@ export function schedule(tries: readonly CaseTry[], weak: readonly Pick<WeakCase
 export interface Asked extends CaseItem {
   ok: boolean;
 }
-/** So many others before one that went wrong comes once more. */
+/** So many others before one that went wrong comes once more. Once only: missed again, it waits for tomorrow, or three hard ones would go round for ever and nothing new would count. */
 const BETWEEN = 2;
 
 /**
@@ -127,7 +127,7 @@ const BETWEEN = 2;
 export function nextCase(session: readonly Asked[], due: readonly CaseItem[], others: readonly CaseItem[], random: () => number = Math.random): { item: CaseItem; again: boolean } | null {
   const last = session.at(-1);
   const seen = new Set(session.map(itemKey));
-  const back = session.findIndex((a, i) => !a.ok && i < session.length - BETWEEN && !session.slice(i + 1).some((b) => itemKey(b) === itemKey(a)));
+  const back = session.findIndex((a, i) => !a.ok && i < session.length - BETWEEN && !session.some((b, j) => j !== i && itemKey(b) === itemKey(a)));
   if (back >= 0) return { item: session[back], again: true };
   const open = due.filter((d) => !seen.has(itemKey(d)));
   const wasDue = !!last && due.some((d) => itemKey(d) === itemKey(last));

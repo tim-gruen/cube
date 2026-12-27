@@ -3,8 +3,10 @@ import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
 import { COACH_KEY, coachProgressChanged, heardFromOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
-import { answerVoice, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
+import { answerVoice, calmNow, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
+import { deleteSolve, saveSolve } from "./solveStore";
+import type { SolveRecord } from "../types/solve";
 import { setAttemptRunning } from "./attemptState";
 import { forgetLesson, lessonFor } from "./lesson";
 import { syntheticHistory } from "../testing/syntheticHistory";
@@ -134,6 +136,70 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 120_000);
+
+test("stopped in the middle of the slow solves: the ones after that are solves as always", async () => {
+  const slow: StoredBlock = { ...solves, id: "s", skill: "solves:f2l_inside", title: "8 slow solves", target: 8, need: 5, spec: { type: "solves", mark: "f2l_inside", maxMs: 0 } };
+  store([{ ...cross, startedAt: 1, done: 20, passed: 15 }, { ...slow, startedAt: Date.now() - 1000, done: 2, passed: 1 }], { session: { startedAt: Date.now() - 2000, on: "s" } });
+  await startSession();
+  expect(calmNow()).toBe("slow");
+  end();
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("slow");
+});
+
+test("stopped in the middle of the warm-up: the solves after that show their times", async () => {
+  store([{ ...warm, startedAt: null, done: 0, passed: 0 }, cross, solves], { session: { startedAt: Date.now() } });
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  leave();
+  expect(calmNow()).toBeNull();
+  await startSession();
+  expect(calmNow()).toBe("warm");
+  Object.assign(todaysPlan()!.blocks[0], { done: 3, passed: 3 });
+  expect(calmNow()).toBeNull();
+});
+
+test("stopped while the opening is looked for: it does not come up over the plan", async () => {
+  withSolves();
+  forgetLesson();
+  store([{ ...warm, startedAt: Date.now() - 1000, done: 0, passed: 0 }, pauses, solves], { session: { startedAt: Date.now() - 1000, on: "w" } });
+  // the warm-up's last solve
+  const ids = ["new-0", "new-1", "new-2"];
+  const some = Object.values(JSON.parse(localStorage.getItem("nact_solves")!) as Record<string, SolveRecord>)[0];
+  ids.forEach((id, k) => saveSolve({ ...some, id, endedAt: Date.now() - 3 + k }));
+  coachProgressChanged();
+  expect(todaysPlan()!.blocks[0].done).toBe(3);
+  expect(sessionMoment()).toBeNull();
+  leave();
+  await new Promise((r) => setTimeout(r, 1500));
+  ids.forEach(deleteSolve);
+  expect(sessionMoment()).toBeNull();
+  forgetLesson();
+}, 120_000);
+
+test("done in another tab: that one leads on, this one keeps still", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 4 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  const plan = structuredClone(todaysPlan()!);
+  Object.assign(plan.blocks[0], { done: 4, passed: 4, lastAt: Date.now() });
+  localStorage.setItem(COACH_KEY, JSON.stringify({ v: 1, goal: 12, minutes: 30, plans: [plan] }));
+  opened.length = 0;
+  heardFromOtherTab();
+  await settle();
+  expect(todaysPlan()!.blocks[0].done).toBe(4);
+  expect(sessionMoment()).toBeNull();
+  expect(opened).toEqual([]);
+});
+
+test("reloaded before the end was seen: it can still be had", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, done: 20, passed: 15 }, { ...solves, startedAt: Date.now() - 900, done: 15, passed: 12 }], { session: { startedAt: Date.now() - 1000 } });
+  expect(sessionState(todaysPlan()!)).toBe("done");
+  expect(sessionMoment()).toBeNull();
+  await startSession();
+  expect(sessionMoment()).toMatchObject({ kind: "end" });
+  expect(todaysPlan()!.session!.endedAt).toBeGreaterThan(0);
+});
 
 test("made easier at the last try of its round: the solves are open, not the crosses again", async () => {
   // four rounds: after 4, 8, 12 and 15 crosses it is the solves' turn

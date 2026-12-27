@@ -11,6 +11,7 @@ let voices: SpeechSynthesisVoice[] = [];
 let cancelled = 0;
 const g = globalThis as unknown as Record<string, unknown>;
 const later = () => new Promise((r) => setTimeout(r, 120));
+const over = () => new Promise((r) => setTimeout(r, 350));
 
 beforeEach(() => {
   said = [];
@@ -60,15 +61,30 @@ test("never into a solve or its planning: cut off, held back, and not said late"
   // over the page a waiting case is nobody's, a running clock still is
   setQuiet(me, true);
   say("Next: 15 timed solves.", undefined, true);
-  await later();
+  await over();
   expect(said).toHaveLength(1);
   setAttemptRunning(me, true);
   say("Next.", undefined, true);
-  await later();
+  await over();
   setAttemptRunning(me, false);
   setQuiet(me, false);
   expect(said).toHaveLength(1);
   hush();
+});
+
+test("a drill that only says its clock runs cuts it off too; what lies over the page waits for the page's own", async () => {
+  const me = {};
+  say("Passed.");
+  await later();
+  const before = cancelled;
+  setAttemptRunning(me, true);
+  setAttemptRunning(me, false);
+  expect(cancelled).toBe(before + 1);
+  say("What stopped you most?", undefined, true);
+  await new Promise((r) => setTimeout(r, 40));
+  say("You stopped 2.3 s.");
+  await over();
+  expect(said.map((s) => s.text)).toEqual(["Passed.", "You stopped 2.3 seconds.", "What stopped you most?"]);
 });
 
 test("as it is read out: seconds are words, and a long text to the sentences that fit", () => {

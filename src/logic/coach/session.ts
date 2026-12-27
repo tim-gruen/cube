@@ -229,8 +229,11 @@ const list = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.
 /** "20 crosses"; without the subordinate part of a title. */
 export const shortTitle = (b: Pick<StoredBlock, "title">) => b.title.split(",")[0];
 
+/** The same once it is done: how it was meant to be is no more than asked for, what came of it is said after it. */
+const didTitle = (b: Pick<StoredBlock, "title">) => shortTitle(b).replace(/ (without a mistake|in fewer turns)$/, "").replace(/^(\d+) fast /, "$1 ");
+
 function doneText(plan: StoredPlan, ms: number): string {
-  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? shortTitle(b) : `${b.done} of ${shortTitle(b)}`));
+  const did = plan.blocks.filter((b) => b.done > 0 && !isWarmUp(b) && !b.test).map((b) => (isDone(b) ? didTitle(b) : `${b.done} of ${didTitle(b)}`));
   if (!did.length) return "That was only the warm-up.";
   const min = Math.round(ms / MINUTE);
   return `You did ${list(did)}${min >= 5 ? ` in ${min} minutes` : ""}.`;
@@ -269,6 +272,8 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string):
     const [a, b] = [now.spec, main.spec];
     if (a.type === "lookahead" && b.type === "lookahead" && a.step !== b.step) return `Next time: ${NEXT_STEP[b.step ?? "beat"]}.`;
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
+    // from the pair to the corner before it, or back up: another exercise, so by its title
+    if (a.type !== b.type) return `Next time, one step ${isPassed(now) ? "harder" : "easier"}: ${shortTitle(main)}.`;
     return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${goalOf(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
