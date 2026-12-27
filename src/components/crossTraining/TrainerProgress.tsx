@@ -7,41 +7,13 @@ import { useMemo, useState } from "react";
 import { Check, Play, Repeat2, Trash2, X } from "lucide-react";
 import type { TrainerAttempt } from "../../types/trainer";
 import { formatTimeMs } from "../../logic/statistics";
-import { MIN_COMPARE, RECENT, type Trend, trend } from "../../logic/crossTraining/trends";
+import { type Metric, metricsOf } from "../../logic/crossTraining/metrics";
+import { MIN_COMPARE, RECENT } from "../../logic/crossTraining/trends";
 import { type PassMark, countsAsPass } from "../../logic/crossTraining/passMark";
 import { MISSES_DOWN, PASSES_UP } from "../../logic/crossTraining/progression";
 import { LOOK_BACK, habits, nothingFound, telling } from "../../logic/crossTraining/habits";
 import { Habits } from "./Habits";
 import { QUIET, SECONDARY } from "./ui";
-
-interface Metric {
-  name: string;
-  trend: Trend;
-  format: (v: number) => string;
-}
-
-/** A longer look than this was a phone call, not planning. */
-const AWAY_MS = 60_000;
-
-const seconds = (ms: number) => `${(ms / 1000).toFixed(ms < 9950 ? 2 : 1)} s`;
-const moves = (n: number) => n.toFixed(1);
-
-function metricsOf(list: readonly TrainerAttempt[], plan: boolean): Metric[] {
-  const measured = list.filter((a) => a.optimalLength > 0);
-  return [
-    { name: plan ? "Planning" : "Looking", trend: trend(list.map((a) => a.planMs ?? a.recognitionMs).filter((ms) => (ms ?? 0) <= AWAY_MS)), format: seconds },
-    list.some((a) => a.secondPair)
-      ? { name: "Wait before the first pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
-      : { name: "Turning", trend: trend(list.map((a) => a.execMs ?? a.timeMs)), format: seconds },
-    list.some((a) => a.secondPair)
-      ? { name: "Wait before the second pair", trend: trend(list.map((a) => a.secondPair?.waitMs ?? undefined)), format: seconds }
-      : list.some((a) => a.firstPair)
-      ? { name: "Wait before the pair", trend: trend(list.map((a) => a.firstPair?.waitMs ?? undefined)), format: seconds }
-      : measured.length
-        ? { name: "Extra moves", trend: trend(measured.map((a) => Math.max(0, a.overhead)), "mean"), format: moves }
-        : { name: "Moves", trend: trend(list.map((a) => a.moveCount), "mean"), format: moves },
-  ].filter((m) => m.trend.now !== null);
-}
 
 const W = 240;
 const H = 48;
@@ -147,6 +119,7 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
   const passed = recent.filter(Boolean).length;
   // Given up: a miss, but no time to compare.
   const finished = fresh.filter((a) => !a.isDNF);
+  const metrics = metricsOf(finished, plan);
   const missing = RECENT + MIN_COMPARE - finished.length;
   const passText = plan ? "passed" : mark.maxOver ? `with ${mark.maxOver} extra ${mark.maxOver === 1 ? "move" : "moves"} or fewer` : "the shortest way";
   const results = auto ? auto.results : hasPass ? recent : [];
@@ -184,14 +157,14 @@ export function TrainerProgress({ attempts, all, plan, mark, auto, hasPass, pair
             ))}
         </div>
       )}
-      {finished.length > 0 && (
+      {metrics.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-12 gap-y-8">
-          {metricsOf(finished, plan).map((m) => (
+          {metrics.map((m) => (
             <TrendLine key={m.name} metric={m} />
           ))}
         </div>
       )}
-      {finished.length > 0 && missing > 0 && (
+      {metrics.length > 0 && missing > 0 && (
         <p className="text-[15px] text-gray-400">
           Do {missing} more to see whether it is getting better.
         </p>
