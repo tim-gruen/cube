@@ -47,6 +47,14 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 **Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
+## The five minutes of an algorithm, and a new one
+
+Slow and fast take turns, and the voice says which: "Now slowly.", "Now fast." A fast one that does not count has its reason first ("1.9 seconds. Under 1.4 counts."). A slow one has no clock, and there is no average, which would mix the two. A new algorithm is read three times and then done from memory; no clock at all there, and a mistake is "A wrong turn. Read it once more."
+
+## Why it is the same again
+
+The end says what comes next time. Where the lookahead drill stays the same after a good day, it says what is missing: one more good day, or the next pair 4 times in 5.
+
 ## One gesture
 
 The bottom turned four times does what the big button says, in every moment of the session. Any other side does the same, except where the question has a no. The hint under the button is the only explanation. Coloured sides for answers went with the questions.
@@ -54,7 +62,7 @@ The bottom turned four times does what the big button says, in every moment of t
 ## Where the session is offered
 
 - **Coach page**: the average and its distance to the goal, the line, the one gap, today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
-- **The check-up** is offered there in one line before a session when: one is begun, two weeks of the day's exercise brought no clear change, or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
+- **The check-up** is offered there in one line before a session when: one is begun, an exercise of the last two weeks was begun at least two weeks ago and brought no clear change (it need not be today's: the plan leaves it earlier), or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
 - **Six names** for all exercises (`logic/coach/names.ts`): Cross and first pair, Finding pairs, Shorter pairs, Seeing the last layer, One algorithm, Solves with one task.
 - **Solve page**: one line, once a day (`StoredPlan.offered`). The next solve or "Not today" puts it away until tomorrow, and "Stop for today" means today as well. Sets with a goal stay there on request.
 

@@ -248,7 +248,7 @@ function learnedText(plan: StoredPlan): string {
   return isPassed(drill) ? `In the drill it works, in a solve not yet: ${lower(reachedText(solves))}` : `Neither the drill nor the solves are there yet: ${lower(reachedText(solves))}`;
 }
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
+function tomorrowText(next: StoredPlan | null, today: StoredPlan, step: string): string {
   const main = next && (drillOf(next) ?? next.blocks[0]);
   if (!main) return "";
   const now = drillOf(today);
@@ -256,10 +256,10 @@ function tomorrowText(next: StoredPlan | null, today: StoredPlan): string {
     const [a, b] = [now.spec, main.spec];
     if (a.type === b.type && "level" in a && "level" in b && a.level !== b.level) return `Next time: the same with ${b.level}-turn crosses.`;
     const asked = (x: StoredBlock) => x.goal.split(IN_OF)[0].replace(/, $/, "");
-    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? "Next time: the same once more." : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
+    return JSON.stringify({ ...a, first: 0 }) === JSON.stringify({ ...b, first: 0 }) ? ["Next time: the same once more.", step].filter(Boolean).join(" ") : `Next time: the same, one step ${isPassed(now) ? "harder" : "easier"}. ${asked(main)}.`;
   }
   const solves = next.blocks[next.blocks.indexOf(main) + 1];
   return `Next time: ${exerciseName(main)}${solves ? `, then ${midSentence(exerciseName(solves))}` : ""}.`;
 }
-/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText. */
-export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan)].filter(Boolean);
+/** What was done, the one thing it showed, what comes next time. `next`: the plan as it would be made tomorrow; `numbers`: review numbersText; `step`: what it takes to move on. */
+export const endText = (plan: StoredPlan, ms: number, next: StoredPlan | null, numbers = "", step = ""): string[] => [doneText(plan, ms), [learnedText(plan), numbers].filter(Boolean).join(" "), tomorrowText(next, plan, step)].filter(Boolean);

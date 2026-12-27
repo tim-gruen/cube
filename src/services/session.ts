@@ -41,6 +41,7 @@ import {
 } from "../logic/coach/session";
 import { gapOf } from "../logic/coach/goal";
 import { MIN_SIDE, bestChange, changeText, numbersText, practised, weeksText } from "../logic/coach/review";
+import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type StoredBlock, type StoredPlan, isSmall, isSolves } from "../logic/coach/types";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
@@ -49,6 +50,7 @@ import type { Moment as SolveMoment } from "./exampleSolve";
 import { stop as putSetAway } from "./focusSet";
 import { type Lesson, NO_LESSON, forgetLesson, lessonFor, prepareLesson } from "./lesson";
 import { openTab } from "./tabNav";
+import { lookaheadSettings, stepAfterSet } from "./lookahead";
 import { getTrainerAttempts } from "./trainerStore";
 import { hasVoice, hush, say, setVoiceOn, voiceAsked } from "./voice";
 
@@ -253,6 +255,15 @@ function numbersNow(p: StoredPlan): string {
 }
 const WEEK_MS = 7 * 86_400_000;
 
+/** Passed, and still the same tomorrow: what it takes to move on (logic/lookahead/steps). */
+function stepNote(p: StoredPlan): string {
+  const spec = drillOf(p)?.spec;
+  if (spec?.type !== "lookahead" || !spec.step) return "";
+  const now = lookaheadSettings();
+  const move = stepAfterSet(now);
+  return move.notHad ? "It gets harder once you have the next pair 4 times in 5." : move.first ? (moveText(now.step, move) ?? "") : "";
+}
+
 /** That was it for now: by the plan, or because the user says so. What is open can still be gone on with today. */
 export function end(): void {
   const p = todaysPlan();
@@ -263,7 +274,7 @@ export function end(): void {
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
-  const sentences = endText(p, ms, planAfterToday(), numbersNow(p));
+  const sentences = endText(p, ms, planAfterToday(), numbersNow(p), stepNote(p));
   show({ kind: "end", sentences });
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
@@ -310,9 +321,10 @@ function look(): void {
   if (pair && now && on !== now.id && pair.some((x) => x.id === on)) nextRound(now, pair);
 }
 onCoachPlanChange(look);
-/** Exercises whose page says nothing itself (the cross, the lookahead drill and the timer have their own sentence). */
+/** Exercises whose page says nothing itself (the cross, the lookahead drill, the timer and the five minutes of an algorithm have their own sentence). */
 onBlockTry((b, passed) => {
   const t = b.spec.type;
+  if (t === "drill" && (b.spec.alternate || b.spec.learn)) return;
   if (t !== "solves" && t !== "cross" && t !== "cross-pair" && t !== "cross-pairs" && t !== "lookahead" && !isDone(b) && !passed) say("Not passed.");
 });
 if (typeof window !== "undefined") queueMicrotask(look);

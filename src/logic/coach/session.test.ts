@@ -120,6 +120,9 @@ test("what was reached and the end, in at most three sentences", () => {
   expect(end[0]).toBe("You did 12 F2Ls and 15 timed solves in 28 minutes.");
   expect(end[1]).toBe("In the drill it works, in a solve not yet: 5 of 15 solves without a wait over 1.0 s before a pair.");
   expect(end[2]).toBe("Next time: the same once more.");
+  // what it takes to move on is said only where it stays the same
+  expect(endText(p, 28 * MIN, plan([drill, solves]), "", "One more day like this.")[2]).toBe("Next time: the same once more. One more day like this.");
+  expect(endText(p, 28 * MIN, plan([second, solves]), "", "One more day like this.")[2]).not.toContain("One more day");
   expect(endText(p, 28 * MIN, plan([second, solves]))[2]).toBe("Next time: Seeing the last layer, then solves with one task.");
   expect(endText(plan([did(warmUp(plan([])), 2, 2), drill]), MIN, null)).toEqual(["That was only the warm-up."]);
   // stopped after four tries: nothing learned from four
