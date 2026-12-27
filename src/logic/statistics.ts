@@ -40,6 +40,11 @@ export function ao100(times: number[]): number | null {
   return wcaAverage(times, 100);
 }
 
+/** After each time, the average of the last n; undefined while there are too few. */
+export function averagesOf(times: readonly number[], n: number): (number | undefined)[] {
+  return times.map((_, i) => wcaAverage(times.slice(Math.max(0, i + 1 - n), i + 1), n) ?? undefined);
+}
+
 export function best(times: number[]): number | null {
   if (times.length === 0) return null;
   return Math.min(...times);

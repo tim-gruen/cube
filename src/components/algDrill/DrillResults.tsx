@@ -5,7 +5,7 @@
  * its time, and that is all there is to say about one try.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { AlgorithmAttempt } from "../../types/algorithm";
 import { type Part, isRealPart, partAround, tokensOf, turnNumber } from "../../logic/algDrill/turns";
@@ -100,6 +100,7 @@ interface Props {
 
 export function DrillResults({ times, alg, weak, withSolves, onPart }: Props) {
   const [chart, setChart] = useState(false);
+  const charted = useMemo(() => times.map((t) => t.time * 1000), [times]);
   // solves alone may know the turn already
   if (!times.length && weak?.state !== "slip" && weak?.state !== "stall") return null;
   return (
@@ -111,7 +112,7 @@ export function DrillResults({ times, alg, weak, withSolves, onPart }: Props) {
           <ChevronRight size={16} className="[[open]>summary>&]:rotate-90" aria-hidden />
           All {times.length} tries
         </summary>
-        {chart && <StatsChart values={times.map((t) => t.time * 1000)} showAo12={false} />}
+        {chart && <StatsChart values={charted} showAo12={false} />}
       </details>}
     </div>
   );
