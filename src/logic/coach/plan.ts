@@ -134,7 +134,7 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   // where the pauses are, before how much they add up to
   const late = first ?? found("late:") ?? found("part:f2l_wait", "rotations");
   const pauses = lift(reach(gap.f2l.pausesMs, wait.nowMs - wait.bestMs, "f2l"), late);
-  const extra = found("turns:case", "turns:stuck", "f2l-moves");
+  const extra = found("turns:case", "turns:stuck", "choice", "f2l-moves");
   const moves = lift(reach(gap.f2l.movesMs, own, "f2l"), extra);
   const speed = lift(reach(gap.f2l.speedMs, own, "f2l"), slots ?? found("f2l-speed"));
   if (pauses >= moves && pauses >= speed) {

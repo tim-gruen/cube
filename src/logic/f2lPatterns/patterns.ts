@@ -28,13 +28,16 @@
  * `cost` is turns an F2L, a wait counted as the turns it had room for: so a
  * slot, a case and a beat rank against each other.
  *
+ * Which pair was taken, of those that were open: example/choiceHabit.
+ *
  * Too little for a statement is no reason for silence: `slots` are plain
  * counts, and `more` says how many tries are missing.
  *
  * Pure. Measured in patterns.test.ts.
  */
 
-import { type Change, change, holm, mean, tTail, winsor } from "../coach/stats";
+import { type Change, binomialTail, change, holm, mean, tTail, winsor } from "../coach/stats";
+import { type ChoiceHabit, choiceHabit } from "../example/choiceHabit";
 import type { PairSlot } from "../lookahead/turns";
 import type { LostKind } from "./read";
 import type { F2lRow, PairRow, Source } from "./rows";
@@ -165,7 +168,7 @@ export interface Efficiency {
   /** Turns over good solutions: the newer half against the older one; null: too few to say. */
   trend: Change | null;
 }
-export type Statement = { type: "habit"; habit: Habit } | { type: "pace"; pace: PaceLimit } | { type: "case"; weak: WeakCase } | { type: "stuck"; stuck: StuckCost } | { type: "waste"; waste: Waste };
+export type Statement = { type: "habit"; habit: Habit } | { type: "pace"; pace: PaceLimit } | { type: "case"; weak: WeakCase } | { type: "stuck"; stuck: StuckCost } | { type: "waste"; waste: Waste } | { type: "choice"; choice: ChoiceHabit };
 
 export interface Report {
   f2ls: Record<Source, number>;
@@ -186,7 +189,7 @@ export interface Report {
 }
 
 /** Turns an F2L. */
-export const costOf = (s: Statement) => (s.type === "habit" ? s.habit.cost : s.type === "pace" ? s.pace.cost : s.type === "case" ? s.weak.cost : s.type === "stuck" ? s.stuck.cost : s.waste.cost);
+export const costOf = (s: Statement) => (s.type === "habit" ? s.habit.cost : s.type === "pace" ? s.pace.cost : s.type === "case" ? s.weak.cost : s.type === "stuck" ? s.stuck.cost : s.type === "choice" ? s.choice.cost : s.waste.cost);
 
 /** A pair that could have been looked for, with what came before it. */
 interface Asked {
@@ -492,17 +495,6 @@ function turnsFindings(rows: readonly F2lRow[]): { weak: WeakCase[]; stuck: Stuc
         : null,
   };
 }
-/** P(at least k of n) when each has chance q. */
-function binomialTail(k: number, n: number, q: number): number {
-  let p = 0;
-  let c = (1 - q) ** n;
-  for (let i = 0; i <= n; i++) {
-    if (i >= k) p += c;
-    c *= ((n - i) / (i + 1)) * (q / (1 - q));
-  }
-  return Math.min(1, p);
-}
-
 function efficiency(rows: readonly F2lRow[]): Efficiency | null {
   const known = rows.filter((r) => r.good !== null && r.pairs.length >= 3);
   if (!known.length) return null;
@@ -522,7 +514,7 @@ const askedOf = (rows: readonly F2lRow[], held: boolean): Asked[] =>
   );
 
 /** What a set of the drill is looked at for: the pattern it was started from. */
-export type Goal = { habit: Pick<Habit, "kind" | "slot" | "order"> } | { waste: Waste["key"] } | { caseId: string };
+export type Goal = { habit: Pick<Habit, "kind" | "slot" | "order"> } | { waste: Waste["key"] } | { caseId: string } | { choice: true };
 export interface SetResult {
   /** Pairs in question that came in time; waste: F2Ls without it. */
   good: number;
@@ -538,6 +530,10 @@ export function setResult(goal: Goal, rows: readonly F2lRow[]): SetResult {
   if ("caseId" in goal) {
     const mine = askedOf(rows, knowsGrip(rows)).filter((a) => a.p.caseId === goal.caseId);
     return { good: mine.filter((a) => !a.broke).length, n: mine.length };
+  }
+  if ("choice" in goal) {
+    const there = rows.flatMap((r) => r.pairs.flatMap((p) => p.choice ?? []));
+    return { good: there.filter((c) => !c.passed).length, n: there.length };
   }
   return { good: rows.filter((r) => !wasted(r, goal.waste).length).length, n: rows.length };
 }
@@ -567,11 +563,13 @@ export function patterns(all: readonly F2lRow[]): Report {
   const named = grip ? asked.map((a) => (held[a.row.src] ? a : { ...a, slot: null })) : asked;
   const found = enough ? bothAtBack(habits(named, rows.length)).map((h): Habit => (h.slot && !grip ? { ...h, atStart: true } : h)) : [];
   const pace = enough ? paceLimit(asked, Math.max(1, f2ls.drill)) : null;
+  const choice = enough ? choiceHabit(rows) : null;
   const statements: Statement[] = [
     ...found.map((habit): Statement => ({ type: "habit", habit })),
     ...(pace ? [{ type: "pace", pace } as const] : []),
     ...(enough ? wastes(rows) : []).map((waste): Statement => ({ type: "waste", waste })),
     ...(stuck ? [{ type: "stuck", stuck } as const] : []),
+    ...(choice ? [{ type: "choice", choice } as const] : []),
     // one case may stand among the three; the list has the others
     ...weak.filter((w) => w.p !== null).slice(0, 1).map((w): Statement => ({ type: "case", weak: w })),
   ];

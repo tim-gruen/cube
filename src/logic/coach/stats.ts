@@ -107,6 +107,17 @@ export function holm(ps: readonly number[]): number[] {
   return out;
 }
 
+/** P(at least k of n) when each has chance q. */
+export function binomialTail(k: number, n: number, q: number): number {
+  let p = 0;
+  let c = (1 - q) ** n;
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) p += c;
+    c *= ((n - i) / (i + 1)) * (q / (1 - q));
+  }
+  return Math.min(1, p);
+}
+
 /** Everything over the q-quantile set to it (and under 1 − q): one disaster is not a habit. */
 export function winsor(xs: readonly number[], q = 0.95): number[] {
   if (xs.length < 5) return [...xs];

@@ -57,6 +57,7 @@ export const PRACTICE_IDS = [
   "f2l-moves",
   "f2l-speed",
   "pair-stop",
+  "pair-choice",
   // one case or algorithm
   "case-slow",
   "case-long",
@@ -423,6 +424,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     cue: "Find both pieces of a pair before its first turn.",
     exercise: r.name && r.kind ? { skill: `drill:${r.kind}:${r.name}` } : { skill: "slots:moves" },
     check: "The stops inside your pairs get shorter.",
+    basis: "thumb",
+  }),
+  "pair-choice": () => ({
+    kind: "drill",
+    how: [
+      "Before the first turn of a pair, look over the top once: is there a corner with its edge on top as well? That pair is next.",
+      "More than one? Take the one that is already joined, then one at the back.",
+      "None? Take the pair whose insert brings up a piece stuck in its slot.",
+    ],
+    cue: "Is there a pair with both pieces on top? Take it before one with a piece in a slot.",
+    exercise: { skill: "lookahead" },
+    check: "You pass over an easier pair less often.",
     basis: "thumb",
   }),
   "case-slow": (r) => ({

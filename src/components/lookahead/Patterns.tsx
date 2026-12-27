@@ -59,7 +59,7 @@ export function Patterns({ onBack }: { onBack: () => void }) {
                   <li key={t.title} className="flex flex-col gap-3">
                     <h2 className="max-w-prose text-[22px] font-semibold leading-snug text-gray-100">{t.title}</h2>
                     <p className="max-w-prose text-[15px] tabular-nums text-gray-400">{t.counts}</p>
-                    <PracticeButton how={t.how} why={t.line} part={s.type === "waste" ? "mistakes" : s.type === "stuck" ? "f2l_turn" : "f2l_wait"} className={i === 0 ? PRIMARY : SECOND} />
+                    <PracticeButton how={t.how} why={t.line} part={s.type === "waste" ? "mistakes" : s.type === "stuck" || s.type === "choice" ? "f2l_turn" : "f2l_wait"} className={i === 0 ? PRIMARY : SECOND} />
                     <HowTo how={t.how} open={i === 0} />
                   </li>
                 );

@@ -20,6 +20,7 @@ import type { StageBoundary } from "../stageDetection/types";
 import { frameForBottom } from "../trainerCatalog";
 import type { SolveRecord } from "../../types/solve";
 import type { TrainerAttempt } from "../../types/trainer";
+import { type Choice, choiceOf } from "../example/choice";
 import { clearlyBetter } from "./good";
 import { heldSlot, heldTokens } from "./held";
 import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read";
@@ -27,7 +28,7 @@ import { type LostKind, type ReadF2l, SLIP_MS, piecesOf, readF2l } from "./read"
 /** The first turns of a pair, as the coach has it (coach/rows). */
 const START_TURNS = 2;
 /** Raise it when a row says something else: kept rows are read again. */
-export const ROW_VERSION = `4.${STAGES_VERSION}`;
+export const ROW_VERSION = `5.${STAGES_VERSION}`;
 /** In a timed solve a turn has about this long. */
 export const FREE_BEAT_MS = 200;
 /** A wait before a pair of a timed solve from this on counts as a stop. */
@@ -71,6 +72,8 @@ export interface PairRow {
   hidden: boolean | null;
   /** The whole cube was turned just before it. */
   turned: boolean;
+  /** A pair clearly easier than others was there: whether it was taken. Null: none was, or the pairs cannot be told apart. */
+  choice: Choice | null;
 }
 export interface F2lRow {
   id: string;
@@ -189,6 +192,7 @@ export function rowOf(raw: RawF2l, known?: ReadonlySet<string>): F2lRow | null {
       edge: place(at.edge),
       hidden: knownGrip ? [at.corner, at.edge].some((s) => s && heldSlot(s, raw.frame, looking) === "BL") : null,
       turned,
+      choice: p.slots.length === 1 ? choiceOf(views[begin], slot, p.used - mine.reduce((a, l) => a + l.turns, 0), views[turns[p.last].last + 1], raw.frame, knownGrip ? looking : null) : null,
     };
   });
   return { id: raw.id, at: raw.at, src: raw.src, pace: raw.pace, pairs: rows, used: rows.reduce((a, p) => a + p.used, 0), good: rows.every((p) => p.good !== null) ? rows.reduce((a, p) => a + p.good!, 0) : null };

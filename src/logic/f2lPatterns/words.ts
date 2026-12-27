@@ -7,6 +7,7 @@
  * Pure.
  */
 
+import { choiceText } from "../example/choiceHabit";
 import type { PracticeRef } from "../practice/howTo";
 import { GROUP_WORDS } from "../practice/mistakes";
 import type { Slot } from "../insights/types";
@@ -84,6 +85,8 @@ export function statementText(s: Statement): StatementText {
         counts: `In ${n} of ${f2ls} F2Ls, about ${n1(turns)} turns each time.${key === "filler" ? " The top back and forth, moves taken back, or a detour." : ""}`,
       };
     }
+    case "choice":
+      return { ...choiceText(s.choice), how: { id: "pair-choice" } };
     case "case":
       return { title: weakText(s.weak), line: weakText(s.weak), how: weakHow(s.weak), counts: weakCounts(s.weak) };
   }
@@ -118,6 +121,8 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
       return { ...any, slower: true, goal: how.pair ? { habit: { kind: "order", order: how.pair } } : null };
     case "undo-start":
       return { ...any, slower: true, goal: { waste: "filler" } };
+    case "pair-choice":
+      return { ...any, slower: true, goal: { choice: true } };
     case "pace-limit":
       return { ...any, pace: how.holds ?? null };
     case "case-late":
@@ -129,6 +134,7 @@ export function drillSetup(how: PracticeRef | null): DrillSetup {
 /** After "8 F2Ls": " with harder pairs at the back". */
 export function drillText(how: PracticeRef | null): string {
   const { focus, pace, slower } = drillSetup(how);
+  if (how?.id === "pair-choice") return ", the easiest pair first";
   if (pace) return ` at ${pace} turns a minute`;
   if (slower) return " to a slower beat";
   switch (focus?.kind) {
@@ -152,6 +158,7 @@ const GOAL_PAIRS: Record<HabitKind, string> = { slot: "", back: "Pairs at the ba
 export function setText(goal: Goal, r: SetResult): string | null {
   if (!r.n) return null;
   if ("waste" in goal) return `${r.n - r.good} of ${r.n} had ${goal.waste === "filler" ? "turns for nothing" : "a pair put in wrong or taken out again"}.`;
+  if ("choice" in goal) return `${r.n} times a pair was clearly easier than others. You took it ${r.good === r.n ? "every time" : r.good ? times(r.good) : "never"}.`;
   if ("caseId" in goal) return `${goal.caseId}: ${r.good} of ${r.n} in time.`;
   const { kind, slot, order } = goal.habit;
   const name = slot ? `${SLOT_WORDS[slot]} pair` : order ? `${ORDER[order - 1]} pair` : GOAL_PAIRS[kind];
