@@ -9,7 +9,25 @@ const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export const SKILL_LABEL: Record<Skill, string> = { hands: "Turning", plan: "Planning", pairs: "Finding pairs", last: "Seeing the last layer" };
 
+/** So far over the goal, it is no small thing either: "not your hands" would be too much. */
+const ALSO_MS = 500;
+
 export function headline(c: Checkup): string {
+  const { hands, plan, pairs, last } = c.skills;
+  const both = c.limit === "hands" ? over(plan) + over(pairs) + over(last) >= ALSO_MS : over(hands) >= ALSO_MS;
+  if (both)
+    switch (c.limit) {
+      case "hands":
+        return "Your hands hold you back more than your eyes";
+      case "pairs":
+        return "Finding the pairs holds you back more than your hands";
+      case "plan":
+        return "Planning holds you back more than your hands";
+      case "last":
+        return "Seeing the last layer holds you back more than your hands";
+      case "eyes":
+        return "Your eyes hold you back more than your hands";
+    }
   switch (c.limit) {
     case "hands":
       return "Your hands are the limit, not your eyes";

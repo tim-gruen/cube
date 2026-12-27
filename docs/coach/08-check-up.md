@@ -19,7 +19,7 @@ About 11 minutes, cube in both hands from the first scramble to the result. (A s
 
 | Part | What | What it gives |
 |---|---|---|
-| 1 | 7 crosses, all 6 moves long, planned without a clock, turned with closed eyes. The first does not count. A gap over 0.8 s: the plan was lost | **C**, a cross when all of it is known; how often a plan holds |
+| 1 | 7 crosses, all 6 moves long, planned without a clock, turned with closed eyes. The first does not count. A gap over 0.8 s, or given up: the plan was lost | **C**, a cross when all of it is known; how often a plan holds |
 | 2 | 3 F2Ls, each 6 times in a row. The fastest two of each count | **F**, an F2L with nothing to find |
 | 3 | 4 OLLs and 4 PLLs on the screen, each twice in a row | Why the last layer is seen late: not known by sight, or not looked at in time |
 
@@ -27,12 +27,16 @@ Everything else comes from the newest 50 solves (at least 25; since the last che
 
 | Skill | Seconds in a solve |
 |---|---|
-| Turning | C + F + turning the OLL and the PLL |
+| Turning | C + the start of the first pair + F + turning the OLL and the PLL |
 | Planning | cross in solves + the wait before the first pair − C |
-| Finding pairs | the rest of the F2L in solves − F |
+| Finding pairs | the rest of the F2L in solves − the start of the first pair − F |
 | Seeing the last layer | seeing the OLL and PLL, and the waits around top turns |
 
 Each is compared with what the goal leaves for it. The answer comes in two steps: is turning or seeing further over the goal, then which part of seeing. A limit is named only when it is ahead by 1.64 standard errors. One part of seeing is named only when it alone is that far ahead of turning and of the other parts; else the answer is "your eyes", with the largest part. Neither: "not clear yet".
+
+**Like for like.** The tested F2Ls have good solutions of about 28 turns; the goal's F2L has 32 (sub-12), a solve's often more. So F is the measured time a turn takes, times the goal's turns. What solves need beyond that is choosing, and counts as seeing. C is made the same way, for the goal's 7 turns. The gap before the first pair is not in the test: up to 0.3 s of it is stored as turning, and is put with turning, as in the goal. Before both were done, "finding pairs" got about 0.5 to 0.8 s that belong to the hands.
+
+**Still learning.** If the last two times of an F2L were faster than the two before, something was still being found. As much again is taken off the hands before they are named (rule of thumb [P]). A made-up solver whose hands and pairs are equally far off, and who keeps 0.75 of the searching each time, was told "your hands" in 32 % of the check-ups without this, and in 9 % with it.
 
 **Equal difficulty.** Crosses have the same optimal length. F2Ls are drawn until good solutions, the shortest pair first, add up to 27 to 29 turns (random F2Ls: 28.1 on average, spread 3.3). OLLs and PLLs have algorithms within 2 moves of the average, and none from the check-up before.
 
@@ -54,30 +58,30 @@ Each is compared with what the goal leaves for it. The answer comes in two steps
 
 | Solver | Right limit | "Your eyes", no single part | Not clear yet | Wrong |
 |---|---|---|---|---|
-| Hands 3.0 s | 91 % | | 9 % | 0 |
-| Hands 2.0 s | 58 % | | 42 % | 0.2 % |
-| Finding pairs 2.5 s | 94 % | 3 % | 4 % | 0 |
-| Finding pairs 1.5 s | 63 % | 11 % | 26 % | 0 |
-| Planning 2.0 s | 96 % | 0.1 % | 4 % | 0 |
-| Planning 1.3 s | 66 % | 13 % | 21 % | 0 |
-| Last layer 2.0 s | 96 % | 0 | 4 % | 0 |
-| Last layer 1.3 s | 74 % | 6 % | 20 % | 0 |
-| Pairs 2.5 s, learns an F2L slowly | 72 % | 9 % | 19 % | 0 |
-| Planning 2.0 s, often loses the plan | 93 % | 0.4 % | 6 % | 0 |
-| Hands and eyes the same | | | 90 % | 10 % |
+| Hands 3.0 s | 79 % | | 21 % | 0 |
+| Hands 2.0 s | 41 % | | 59 % | 0 |
+| Finding pairs 2.5 s | 95 % | 2 % | 3 % | 0 |
+| Finding pairs 1.5 s | 64 % | 12 % | 24 % | 0 |
+| Planning 2.0 s | 96 % | 0 | 4 % | 0 |
+| Planning 1.3 s | 71 % | 9 % | 20 % | 0 |
+| Last layer 2.0 s | 97 % | 0 | 3 % | 0 |
+| Last layer 1.3 s | 79 % | 3 % | 19 % | 0 |
+| Pairs 2.5 s, learns an F2L slowly | 68 % | 11 % | 21 % | 0 |
+| Planning 2.0 s, often loses the plan | 92 % | 0.2 % | 7 % | 0 |
+| Hands and eyes the same | | | 91 % | 9 % |
 
 Other amounts, by how often the right limit is named:
 
 | Change | Hands 3.0 s | Pairs 2.5 s | Planning 1.3 s |
 |---|---|---|---|
-| as built: 3 F2Ls, 6 times, 7 crosses, 50 solves | 91 % | 94 % | 66 % |
-| 4 times | 99 % | 38 % | 38 % |
-| 5 times | 96 % | 79 % | 56 % |
-| 8 times | 86 % | 98 % | 70 % |
-| 2 F2Ls | 82 % | 85 % | 52 % |
-| 4 F2Ls (2 minutes more) | 96 % | 98 % | 76 % |
-| 4 crosses | 90 % | 93 % | 50 % |
-| 25 solves | 90 % | 92 % | 54 % |
+| as built: 3 F2Ls, 6 times, 7 crosses, 50 solves | 79 % | 95 % | 71 % |
+| 4 times | 62 % | 33 % | 37 % |
+| 5 times | 75 % | 80 % | 60 % |
+| 8 times | 78 % | 99 % | 74 % |
+| 2 F2Ls | 69 % | 87 % | 59 % |
+| 4 F2Ls (2 minutes more) | 86 % | 97 % | 78 % |
+| 4 crosses | 78 % | 93 % | 54 % |
+| 25 solves | 77 % | 92 % | 60 % |
 
 Six times matter most: with four, something is still being found, and it counts as slow hands. Seven crosses rather than four are for planning.
 
@@ -89,6 +93,7 @@ After two weeks the Coach page offers it again, with new cases. What was the lim
 
 - **It is a test of what stayed.** How well something goes at the end of practice says little about what is kept. A test days later, on something not practised, says more [A/B]. ([Soderstrom & Bjork 2015](https://journals.sagepub.com/doi/abs/10.1177/1745691615569000), T13 in 06; [Kantak & Winstein 2012](https://pubmed.ncbi.nlm.nih.gov/22142953/)) So the page asks for it after three easy solves and before the day's drills.
 - **It is not the "kept" test of a single skill.** That one is five tries at least 7 days after the last practice (06, section 2.3) and belongs to the session. The check-up is the larger picture every few weeks.
+- **It needs 25 new solves.** With fewer, the older ones are used again and nothing is compared: faster hands against the same solves would look like slower eyes.
 - **Small changes stay invisible.** A change counts when it is larger than 1.96 standard errors of the difference [A, arithmetic]; 2.4 for a skill nobody asked about, as several are looked at. In practice about 0.9 s for finding pairs and 0.75 to 1 s for turning. The page says so when a change is smaller. For one part of the solve, the solves themselves show 0.3 s much sooner.
 
 ## 5. How the coach uses it
@@ -106,7 +111,9 @@ After two weeks the Coach page offers it again, with new cases. What was the lim
 
 ## 6. Limits
 
+- Nobody can check that the eyes were closed, and a plan lost for less than 0.8 s is not seen. Turning with closed eyes may be slower than with open ones; then planning looks better than it is.
+- F counts the fastest two of six, a solve counts its average. That makes the hands look a little faster, by about as much as what is left to find makes them look slower.
 - One day. Tired hands or a stiff cube show as slow hands.
 - The goal's share for each skill is a typical value (`LEVEL_PARTS`), not a law. With another way of solving, "over the goal" shifts.
-- An F2L known by heart is also solved with better solutions the sixth time. So F includes fewer turns, not only no looking. That counts as seeing, which is where choosing a pair belongs.
+- An F2L known by heart is also solved with better solutions the sixth time. The turns are allowed for (section 2), an easier way to turn them is not: that counts as seeing, which is where choosing a pair belongs.
 - Nobody but simulated solvers has done it so far.

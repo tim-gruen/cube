@@ -79,7 +79,7 @@ describe("like for like", () => {
   test("a cross given up is a plan lost, and its time says nothing about the hands", () => {
     const good = Array.from({ length: CROSSES }, (_, i): Trial => ({ task: "cross", at: i, ms: 1200, turns: 7, stopMs: 200 }));
     const one = [...good.slice(1), { task: "cross", at: 9, ms: 300, turns: 3, stopMs: 801, gaveUp: true } as Trial];
-    expect(knownCross(one)).toMatchObject({ clean: CROSSES - 2, of: CROSSES - 1, known: { ms: 1200 } });
+    expect(knownCross(one, 12)).toMatchObject({ clean: CROSSES - 2, of: CROSSES - 1, known: { ms: 1200 } });
   });
 });
 
@@ -154,6 +154,12 @@ describe("against the check-up before", () => {
 });
 
 describe("the words", () => {
+  test("not your hands: only where the hands are near the goal", () => {
+    const c = made(solver(300, 150, 2500, 150), 1);
+    const hands = (over: number) => ({ ...c, limit: "pairs" as const, skills: { ...c.skills, hands: { ...c.skills.hands, ms: c.skills.hands.goalMs + over } } });
+    expect(headline(hands(200))).toBe("Finding the pairs is the limit, not your hands");
+    expect(headline(hands(1100))).toBe("Finding the pairs holds you back more than your hands");
+  });
   test("a sentence with both numbers for every limit, and never an odd value", () => {
     for (const s of [solver(3000, 150, 300, 150), solver(300, 150, 2500, 150), solver(300, 2000, 300, 150), solver(300, 2000, 300, 150, { loses: 1 }), solver(300, 150, 300, 2000), solver(1500, 500, 500, 500), solver(300, 900, 900, 900), solver(-400, -100, -200, -100)])
       for (let i = 1; i < 12; i++) {

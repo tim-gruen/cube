@@ -38,6 +38,8 @@ import { NoCube } from "../crossTraining/NoCube";
 
 /** No turn for this long with the F2L still in: that was the algorithm, solved or not. */
 const REST_MS = 900;
+/** A cross or an F2L left alone this long: the way out is shown again. */
+const STUCK_MS = 4000;
 /** Fewer turns, those of the top left out, are no algorithm. */
 const ALGORITHM_TURNS = 5;
 /** A case comes up this long after the last turn, and up to so much later: nobody can start by the clock. */
@@ -220,6 +222,7 @@ export function Attempts({ run, onTrial, onStop }: Props) {
         if (rest) {
           list = rest;
           if (!list.length) {
+            clearTimeout(timer.current);
             keep(list);
             return setPhase("ready");
           }
@@ -230,8 +233,12 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       if (gesture.push(move, timestamp)) return again();
       setStuck(false);
       const s = viewOf(applyMoves(c.start, list.map((m) => m.move).join(" ")), frame);
-      if (c.next.task === "cross") return checks.crossSolved(s) ? finish() : undefined;
-      if (c.next.task === "f2l") return checks.f2lSolved(s) ? finish() : undefined;
+      if (c.next.task !== "ll") {
+        if (c.next.task === "cross" ? checks.crossSolved(s) : checks.f2lSolved(s)) return finish();
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setStuck(true), STUCK_MS);
+        return;
+      }
       const oll = run.ll[c.next.case].kind === "oll";
       if (oll ? checks.f2lSolved(s) && checks.topOriented(s) : isSolved(s)) return finish();
       clearTimeout(timer.current);
@@ -303,17 +310,23 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       {!cube.connected ? (
         <NoCube lost={null} virtual={false} error={cube.error} onConnect={() => void cube.connect()} />
       ) : next.task === "ll" ? (
-        <div className="relative mx-auto aspect-square w-full max-w-[24rem]" data-testid="case">
-          <CubeVisualisation
-            ref={cubeRef}
-            visualization="3D"
-            mask={mask}
-            orientation={frame}
-            followGyro
-            hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
-            hintFaceletsElevation={viewPrefs.hintElevation}
-          />
-          {phase !== "ready" && !turning && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          {/* held another way round, the algorithm for the case on the screen does another one */}
+          <div className={turning ? "invisible" : ""}>
+            <HoldLabel frame={frame} />
+          </div>
+          <div className="relative mx-auto aspect-square w-full max-w-[24rem] sm:mr-24" data-testid="case">
+            <CubeVisualisation
+              ref={cubeRef}
+              visualization="3D"
+              mask={mask}
+              orientation={frame}
+              followGyro
+              hintFacelets={viewPrefs.backStickers ? "floating" : "none"}
+              hintFaceletsElevation={viewPrefs.hintElevation}
+            />
+            {phase !== "ready" && !turning && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+          </div>
         </div>
       ) : (
         phase === "scramble" && (
@@ -341,7 +354,8 @@ export function Attempts({ run, onTrial, onStop }: Props) {
       )}
 
       <div className={`mt-auto flex flex-col gap-1 ${turning && !stuck ? "invisible" : ""}`}>
-        <p className={stuck ? "text-[22px] text-white" : "text-[15px] text-gray-400"}>
+        {/* while scrambling the four turns would only be turns too many */}
+        <p className={`${stuck ? "text-[22px] text-white" : "text-[15px] text-gray-400"} ${phase === "scramble" ? "invisible" : ""}`}>
           {next.task === "ll" ? `You do not know the case? Turn the ${bottom} face four times to go on.` : next.task === "cross" ? `Cannot finish it? Turn the ${bottom} face four times to go on.` : `Something went wrong? Turn the ${bottom} face four times and do it again.`}
         </p>
         <button className={`${QUIET} -ml-3 self-start font-normal`} onClick={onStop}>

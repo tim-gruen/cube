@@ -33,7 +33,7 @@ function Skills({ c }: { c: Checkup }) {
         {SKILLS.map((s) => {
           const e = c.skills[s];
           const o = over(e);
-          const on = c.limit === s || (c.limit === "eyes" && s !== "hands");
+          const on = c.limit === s || (c.limit === "eyes" && s !== "hands" && o > 0);
           const ink = on ? "font-semibold text-white" : "text-gray-300";
           return (
             <li key={s} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 text-[18px] tabular-nums sm:grid-cols-[12rem_1fr_7rem]">
