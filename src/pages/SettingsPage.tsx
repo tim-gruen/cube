@@ -373,7 +373,7 @@ function KnownCubeCard({
             title="Your name for this cube"
           />
           <p className="mt-0.5 truncate text-[13px] text-gray-400">
-            {c.deviceName} · {c.protocol} · last used {new Date(c.lastSeen).toLocaleDateString()} · {records} records
+            {c.deviceName} · {c.protocol} · last used {new Date(c.lastSeen).toLocaleDateString()} · {records} {records === 1 ? "record" : "records"}
           </p>
         </div>
         {connected && <span className="text-[15px] font-semibold text-emerald-400">Connected</span>}
