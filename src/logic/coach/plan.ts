@@ -44,6 +44,10 @@
  * mark moves on. Not half of it: it comes back. In between: again. With too
  * few solves to go by, half as much again as the goal.
  *
+ * A PLL seen late is trained from pictures first. Once those are fast enough
+ * for the goal and the solves still are not, what is left is the change from
+ * the OLL, and that is trained.
+ *
  * Staying with it: the weakness stays for up to two weeks while it is worth at
  * least 60 % of the largest reach. After two weeks it rests for one, however
  * large it still is: a drill that has not moved it by then is not made better
@@ -142,10 +146,25 @@ const quantile = (xs: readonly number[], q: number) => {
 const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
 /** Seeing the OLL or the PLL. */
-const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill === "ll-flow";
+const isSeeing = (skill: SkillId) => skill.startsWith("recog:") || skill.startsWith("ll-flow");
+
+/** Tries of the picture exercise that say whether the PLLs are known by sight. */
+const KNOWN_TRIES = 12;
+/**
+ * How fast this solver sees a PLL from a picture, when that is fast enough for
+ * the goal and mostly right: then a late PLL in a solve is not the case but the
+ * change from the OLL. Null: not so, or not known.
+ */
+function seesPllIn(attempts: readonly CoachAttempt[] = [], level: Level): number | null {
+  const mine = attempts.filter((a) => a.type === "ll-see" && a.slot === "pll" && isTry(a)).sort((a, b) => b.endedAt - a.endedAt).slice(0, 2 * KNOWN_TRIES);
+  const right = mine.filter((a) => a.passed && a.recognitionMs !== undefined).map((a) => a.recognitionMs!);
+  if (mine.length < KNOWN_TRIES || right.length < mine.length * 0.8) return null;
+  const ms = mean(winsor(right));
+  return ms <= tenth(gapOfWait(targetParts(LEVEL_PARTS[level]).pll_recog)) ? ms : null;
+}
 
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level">): Subject[] {
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "attempts">): Subject[] {
   const { gap, findings, rows, level } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
@@ -204,9 +223,10 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
     const drill = Math.min(turning, top3);
     if (f || seeing >= drill || !dear.length) {
       // late whichever it is: the eyes come late, not the memory. That is trained where it happens, while the pair goes in.
-      const skill = f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll");
+      const sees = kind === "pll" && f?.how?.name === undefined && (f?.skill ?? "recog:pll") === "recog:pll" ? seesPllIn(input.attempts, level) : null;
+      const skill = sees !== null ? "ll-flow:pll" : (f?.skill ?? (kind === "oll" ? "ll-flow" : "recog:pll"));
       const p: PartId = isSeeing(skill) ? `${kind}_recog` : `${kind}_exec`;
-      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: f?.title ?? against(p) }, f);
+      add({ skill, part: p, stage: kind, reachMs: lift(Math.max(seeing, isSeeing(skill) ? 0 : drill), f), why: `${f?.title ?? against(p)}${sees === null ? "" : ` From a picture you need ${s1(sees)}, so it is the change from the OLL that holds you up.`}` }, f);
     } else add({ skill: `drill:${kind}:${dear[0].name}`, part: `${kind}_exec`, stage: kind, reachMs: drill, why: caseWhy(dear[0]) });
   }
 
@@ -401,6 +421,14 @@ export function draftBlock(skill: SkillId, input: DraftInput, long = false, how:
     // each means a whole algorithm: more than twenty in a row are turned, not looked at
     const x = n([20, 6], [20, 6]);
     return { title: `${x.target} ${kind.toUpperCase()}s to recognise`, goal: `The right algorithm, begun within ${s1(maxMs)}, ${inOf(x)}`, ...x, spec: { type: "recog", kind, bottom, maxMs } };
+  }
+  if (skill === "ll-flow:pll") {
+    const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;
+    const goal = tenth(GAP_TARGETS[level].pll);
+    const here = attempts.flatMap((a) => (a.type === "ll-flow-pll" ? (a.pllFlow?.waitMs ?? []) : [])).slice(0, 30);
+    const maxMs = mark(last, prev, Math.min(2500, underShown(here, goal, waitBeforeLL("pll", goal))), goal);
+    const x = n([12, 7], [18, 11]);
+    return { title: `${x.target} times from the OLL into the PLL`, goal: `No stop over ${s1(maxMs)} between the two, ${inOf(x)}`, ...x, spec: { type: "ll-flow", into: "pll", maxMs } };
   }
   if (skill === "ll-flow") {
     const prev = last?.spec.type === "ll-flow" ? last.spec.maxMs : undefined;

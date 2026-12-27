@@ -13,7 +13,7 @@ export interface DrillRequest {
    * Instead of the whole algorithm: "part", first the few turns it usually goes
    * wrong at (needs `caseName`; without a known turn it is the whole one);
    * "last-turn", the U turn after a PLL; "alike", cases that look alike;
-   * "see", any case from two sides; "flow", the last pair into the OLL. All but
+   * "see", any case from two sides; "flow", the last pair into the OLL, or the OLL into the PLL. All but
    * the first are about a whole `group` ("pll", "oll"), `caseName` stays "".
    */
   exercise?: "part" | "last-turn" | "alike" | "see" | "flow";
@@ -41,7 +41,7 @@ export const openLastTurn = (block?: string): void => openDrill({ group: "pll", 
 export const openAlikes = (kind: "oll" | "pll", cases?: string[], block?: string): void => openDrill({ group: kind, caseName: "", exercise: "alike", cases, block });
 /** Any case of the set, from a side as it comes. */
 export const openSee = (kind: "oll" | "pll", block?: string): void => openDrill({ group: kind, caseName: "", exercise: "see", block });
-/** The last pair into the OLL without a stop. */
-export const openFlow = (block?: string): void => openDrill({ group: "oll", caseName: "", exercise: "flow", block });
+/** The last pair into the OLL without a stop, or the OLL into the PLL. */
+export const openFlow = (block?: string, into: "oll" | "pll" = "oll"): void => openDrill({ group: into, caseName: "", exercise: "flow", block });
 /** One algorithm, beginning with the turns it usually goes wrong at. */
 export const openAlgPart = (group: string, caseName: string, subgroup?: string): void => openDrill({ group, subgroup, caseName, exercise: "part" });

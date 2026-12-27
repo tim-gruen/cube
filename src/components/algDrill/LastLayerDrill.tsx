@@ -29,7 +29,7 @@ import { CFOP_MASKS, OLL_CASES, PLL_CASES } from "@wodzik/cubecore/cfop";
 import type { MoveRecord } from "../../types/session";
 import type { LastTurn, LastLayerCase } from "../../logic/algDrill/lastTurn";
 import { FLOW_MS, inOneGo, lastTurnOf, pllWithLastTurn } from "../../logic/algDrill/lastTurn";
-import { type FlowTry, flowCase, flowPasses, inTwoSteps, readFlow, statesOf } from "../../logic/algDrill/flow";
+import { type FlowTry, type PllFlowTry, flowCase, flowPasses, inTwoSteps, pllFlowCase, readFlow, readPllFlow, statesOf } from "../../logic/algDrill/flow";
 import { nextToSee, seeWeights, seenAfter } from "../../logic/algDrill/see";
 import { viewOf as pictureOf } from "../../logic/recognition/cues";
 import { shownBefore } from "../../logic/recognition/lastTurn";
@@ -72,6 +72,7 @@ const REST_MS = 900;
 const ALGORITHM_TURNS = 4;
 /** From the last pair on a stop is what it is about: only a long one means that something is wrong. */
 const FLOW_REST_MS = 6000;
+const FLOW_TYPE = { oll: "ll-flow", pll: "ll-flow-pll" } as const;
 const ON_CUBE_KEY = "nact_ll_drill_on_cube";
 const FLOW_ON_CUBE_KEY = "nact_ll_flow_on_cube";
 
@@ -103,12 +104,12 @@ interface Result {
   twoSteps?: true;
   /** A PLL solved: what showed its last turn before it began. */
   shown?: ReturnType<typeof shownBefore>;
-  flow?: { t: FlowTry; moves: { move: string; at: number }[] };
+  flow?: { t: FlowTry | PllFlowTry; moves: { move: string; at: number }[] };
 }
 
 /** The mark of the exercise: the block's, else what a block of today would ask for. */
 const markOf = (exercise: LastLayerRequest["exercise"], kind: "oll" | "pll", block?: string): number => {
-  const spec = (block && blockSpec(block)) || practiceDraft({ id: exercise === "flow" ? "oll-before" : `${kind}-see` })?.spec;
+  const spec = (block && blockSpec(block)) || practiceDraft({ id: exercise === "flow" ? `${kind}-before` : `${kind}-see` })?.spec;
   return spec?.type === "recog" || spec?.type === "ll-flow" ? spec.maxMs : exercise === "flow" ? 900 : 1500;
 };
 
@@ -236,7 +237,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   };
   const draw = (): LastLayerCase => {
     if (lastTurn) return pllWithLastTurn(frame);
-    if (flow) return { name: "", state: flowCase(frame) };
+    if (flow) return { name: "", state: (kind === "oll" ? flowCase : pllFlowCase)(frame) };
     if (!see) return alikeCase(kind, set.names, frame);
     const all = getTrainerAttempts();
     const tries = all.filter((a) => a.type === "ll-see" && a.slot === kind && !a.retry && a.caseName);
@@ -257,7 +258,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const timed = list.map((m) => ({ move: m.move, at: m.timestamp }));
     const turn = outcome === "solved" && lastTurn ? lastTurnOf(c.state, timed, frame) : null;
     const did = outcome === "other" ? algorithmDone(kind, list.map((m) => m.move), frame) : null;
-    const whole = flow ? readFlow(c.state, timed, frame) : null;
+    const whole = flow ? (kind === "oll" ? readFlow : readPllFlow)(c.state, timed, frame) : null;
     const twoSteps = see && outcome === "solved" && inTwoSteps(kind, c.name, statesOf(c.state, timed.map((m) => m.move), frame), timed, frame);
     const seenMs = see ? seenAfter(timed, shownAt.current, frame.face.U) : Math.max(0, list[0].timestamp - shownAt.current);
     const passed = flow ? whole !== null && flowPasses(whole, mark) : outcome === "solved" && !twoSteps && (!lastTurn || (turn !== null && inOneGo(turn)));
@@ -270,7 +271,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     saveTrainerAttempt({
       id: crypto.randomUUID(),
       endedAt: Date.now(),
-      type: lastTurn ? "last-turn" : see ? "ll-see" : flow ? "ll-flow" : "ll-alike",
+      type: lastTurn ? "last-turn" : see ? "ll-see" : flow ? FLOW_TYPE[kind] : "ll-alike",
       ...(!flow && { slot: kind, caseName: c.name }),
       face: frame.face.D,
       frameId: frame.id,
@@ -289,7 +290,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       ...(turn && { lastTurn: turn }),
       ...(did && { did }),
       ...(twoSteps && { twoSteps }),
-      ...(whole && { flow: whole }),
+      ...(whole && ("pll" in whole ? { pllFlow: whole } : { flow: whole })),
       ...(c.retry && { retry: true }),
       isDNF: outcome === "other" && lastTurn,
       cube: activeCubeId(),
@@ -315,15 +316,17 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   /** The hands rest: was that an algorithm, and whose? */
   const settle = () => {
     if (phaseRef.current !== "turning" || !stateRef.current) return;
-    if (flow) return setStuck(true);
     const s = viewOf(stateRef.current, frame);
+    if (flow) return kind === "pll" && onlyTopOff(stateRef.current) ? finish("solved") : setStuck(true);
     if (movesRef.current.filter((m) => m.move[0] !== frame.face.U).length < ALGORITHM_TURNS) return;
     if (!checks.f2lSolved(s)) return setStuck(true);
-    const onlyTop = ["", "U", "U2", "U'"].some((u) => isSolved(u ? applyMoves(s, u) : s));
+    const onlyTop = onlyTopOff(stateRef.current);
     // solved but for the top: telling cases apart is done, the last turn is still being thought about
     if (onlyTop && kind === "pll") return lastTurn ? undefined : finish("solved");
     finish("other");
   };
+
+  const onlyTopOff = (state: State) => ["", "", "2", "'"].some((x, i) => isSolved(i ? applyMoves(state, frame.face.U + x) : state));
 
   const reveal = () => {
     if (phaseRef.current !== "covered") return;
@@ -370,7 +373,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
       clearTimeout(rest.current);
       const s = viewOf(stateRef.current!, frame);
       if (kind === "oll" ? checks.f2lSolved(s) && checks.topOriented(s) : isSolved(stateRef.current!)) return finish("solved");
-      rest.current = setTimeout(settle, flow ? FLOW_REST_MS : REST_MS);
+      rest.current = setTimeout(settle, flow && !(kind === "pll" && onlyTopOff(stateRef.current!)) ? FLOW_REST_MS : REST_MS);
     },
   });
 
@@ -418,7 +421,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   const recede = turning ? "opacity-25 hover:opacity-100 focus-within:opacity-100" : "";
   const covered = phase === "covered";
   const bottomName = BOTTOM_COLOURS.find(([f]) => f === bottom)![1].toLowerCase();
-  const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? "ll-flow" : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
+  const started = !alike ? attempts.some((a) => a.type === (see ? "ll-see" : flow ? FLOW_TYPE[kind] : "last-turn") && (!see || a.slot === kind)) : attempts .some((a) => a.type === "ll-alike" && set.names.includes(a.caseName ?? ""));
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-4 pb-16" data-testid="last-layer-drill">
@@ -477,7 +480,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               {/* what counts is the look, and that is over */}
               {see ? <StillClock ms={Math.max(0, (moves[0]?.timestamp ?? shownAt.current) - shownAt.current)} /> : <SolveClock startTime={moves[0]?.timestamp ?? null} endTime={null} running />}
               {stuck ? (
-                <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">{flow ? "Go on until the top has one colour." : "That is no last layer any more."} {flow ? "Lost? Turn" : "Turn"} the {bottomName} face four times to {flow && onCube ? "get this one again" : "see the case again"}.</p>
+                <p className="mt-6 text-[22px] max-w-[36ch] text-pretty">{flow ? (kind === "oll" ? "Go on until the top has one colour." : "Go on until the cube is solved.") : "That is no last layer any more."} {flow ? "Lost? Turn" : "Turn"} the {bottomName} face four times to {flow && onCube ? "get this one again" : "see the case again"}.</p>
               ) : null}
               <button className={`${QUIET} mt-3 -ml-3`} onClick={again}>
                 {flow ? "Start this one again" : "See the case again"}
@@ -503,7 +506,9 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
               {!result && (
                 <p className="text-[22px] max-w-[36ch] text-pretty text-gray-200">
                   {phase === "scramble" ? "Do the scramble. Then " : ""}
-                  {flow
+                  {flow && kind === "pll"
+                    ? `${phase === "scramble" ? "l" : "L"}ook at the OLL as long as you like. Then the OLL and the PLL without a stop. Say the corners as the OLL ends: right, neighbours or diagonal.`
+                    : flow
                     ? `${phase === "scramble" ? "l" : "L"}ook at the last pair as long as you like. Say what the edges on top will be when it is in: none, line, corner or all. Then the pair and the OLL without a stop.`
                     : lastTurn
                     ? `${phase === "scramble" ? "b" : "B"}ring the PLL into its starting position and say its last turn. Then start.`
@@ -511,14 +516,14 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
                 </p>
               )}
               {result && phase === "case" && !covered && (
-                <p className="text-[22px] text-gray-200">{flow ? "The next one. Say the edges first: none, line, corner or all." : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
+                <p className="text-[22px] text-gray-200">{flow ? (kind === "oll" ? "The next one. Say the edges first: none, line, corner or all." : "The next one. Look at the corners in front as the OLL ends.") : lastTurn ? "The next one. Bring it into position and say its last turn, then start." : "The next one. Which is it?"}</p>
               )}
             </>
           )}
           <div className={`flex flex-col gap-8 ${turning ? "invisible" : ""}`}>
             {!alike && !started && (
               <ol className="flex list-decimal flex-col gap-1 pl-5 max-w-prose text-[15px] text-gray-300 marker:text-gray-500">
-                {howTo({ id: lastTurn ? "auf-last" : flow ? "oll-before" : `${kind}-see` }).how.map((s) => (
+                {howTo({ id: lastTurn ? "auf-last" : flow ? `${kind}-before` : `${kind}-see` }).how.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ol>
@@ -526,7 +531,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
             {alike && <SideBySide kind={kind} set={set} frame={frame} attempts={attempts} />}
             {lastTurn && <LastTurnTrend attempts={attempts} />}
             {see && <SeeTrend kind={kind} attempts={attempts} mark={mark} />}
-            {flow && <FlowTrend attempts={attempts} mark={mark} />}
+            {flow && <FlowTrend kind={kind} attempts={attempts} mark={mark} />}
           </div>
         </div>
 

@@ -69,6 +69,7 @@ export const PRACTICE_IDS = [
   "misread",
   // the last layer
   "oll-before",
+  "pll-before",
   "oll-see",
   "pll-see",
   "auf-before",
@@ -552,6 +553,18 @@ const ENTRIES: Record<PracticeId, Entry> = {
     check: "The wait before your OLL gets shorter, and the last pair no slower.",
     basis: "source",
   }),
+  "pll-before": () => ({
+    kind: "drill",
+    how: [
+      "Start the OLL and let your hands do it. In its last three turns, look at the top layer in front.",
+      "As it ends, compare the two corners on the front, then the two on the right. Say it: right, neighbours or diagonal.",
+      "Do not turn the top to look. Go straight into the PLL.",
+    ],
+    cue: "In the last three turns of the OLL, look at the corners in front.",
+    exercise: { skill: "ll-flow:pll" },
+    check: "The wait before your PLL gets shorter, and the OLL no slower.",
+    basis: "thumb",
+  }),
   "oll-see": () => ({
     kind: "drill",
     how: [
@@ -765,6 +778,7 @@ export function refOf(skill: SkillId): PracticeRef | null {
   if (skill === "slots:moves") return { id: "f2l-moves" };
   if (skill === "slots:all") return { id: "f2l-speed" };
   if (skill.startsWith("slots:")) return { id: "slot-slow", slots: skill.slice(6).split("+") as Slot[] };
+  if (skill === "ll-flow:pll") return { id: "pll-before" };
   if (skill === "ll-flow") return { id: "oll-before" };
   if (skill === "recog:oll") return { id: "oll-see" };
   if (skill === "recog:pll") return { id: "pll-see" };

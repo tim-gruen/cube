@@ -35,7 +35,7 @@ export function measureOf(skill: SkillId, slotOf: (p: PairRow) => PairRow["slot"
     };
   }
   if (skill === "recog:oll") return (r) => (r.oll.ok ? r.oll.look : null);
-  if (skill === "recog:pll") return (r) => (r.pll.ok ? r.pll.look : null);
+  if (skill === "recog:pll" || skill === "ll-flow:pll") return (r) => (r.pll.ok ? r.pll.look : null);
   if (skill === "ll-flow") return (r) => (r.oll.ok ? r.oll.look : null);
   if (skill.startsWith("drill:") || skill.startsWith("learn:")) {
     const [, kind, ...rest] = skill.split(":");
@@ -78,6 +78,7 @@ const SKILL_NAME: Record<string, string> = {
   "recog:oll": "Seeing the OLL",
   "recog:pll": "Seeing the PLL",
   "ll-flow": "Seeing the OLL",
+  "ll-flow:pll": "Seeing the PLL",
   clean: "Mistakes",
   "last-turn": "Wait before the last turn",
   solves: "Whole solve",

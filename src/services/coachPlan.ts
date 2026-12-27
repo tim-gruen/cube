@@ -270,7 +270,7 @@ export async function openBlock(block: StoredBlock): Promise<void> {
   if (spec.type === "last-turn") return openLastTurn(block.id);
   if (spec.type === "alike") return openAlikes(spec.kind, spec.cases.length ? spec.cases : undefined, block.id);
   if (spec.type === "recog") return openSee(spec.kind, block.id);
-  if (spec.type === "ll-flow") return openFlow(block.id);
+  if (spec.type === "ll-flow") return openFlow(block.id, spec.into);
   if (spec.type === "lookahead") {
     // the beat it asks for is where it begins; from there the drill moves it by itself
     const setup = drillSetup(howOf(block));

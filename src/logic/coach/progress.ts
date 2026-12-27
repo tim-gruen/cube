@@ -17,7 +17,7 @@ import type { CoachRow, SolveMark, StoredBlock } from "./types";
 
 /** What the plan trainer adds to an attempt (all optional, contract T → C). */
 export type CoachAttempt = Pick<TrainerAttempt, "endedAt" | "type" | "face" | "slots" | "targetLength" | "timeMs" | "moveCount" | "isDNF"> &
-  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair" | "flow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
+  Partial<Pick<TrainerAttempt, "slot" | "caseName" | "moves" | "hintUsed" | "virtual" | "recognitionMs" | "retry" | "step" | "firstPair" | "secondPair" | "flow" | "pllFlow">> & { trainMode?: "free" | "plan"; passed?: boolean; longestPauseMs?: number };
 
 /** One algorithm drill try: ms, and whether it went wrong. */
 export interface DrillTry {
@@ -81,7 +81,7 @@ function isAttemptOf(spec: StoredBlock["spec"], a: CoachAttempt): boolean {
   if (spec.type === "last-turn") return lastTurnTries([a], 0).done > 0;
   if (spec.type === "alike") return alikeTries([a], 0, spec.kind, spec.cases.length ? spec.cases : undefined).done > 0;
   if (spec.type === "lookahead") return a.type === "lookahead" && stepOf(a) === (spec.step ?? "beat");
-  if (spec.type === "ll-flow") return a.type === "ll-flow";
+  if (spec.type === "ll-flow") return a.type === (spec.into ? "ll-flow-pll" : "ll-flow");
   // whatever colour it was held on: the case is the same
   if (spec.type === "recog" && a.type === "ll-see") return a.slot === spec.kind;
   if (a.face !== spec.bottom) return false;
@@ -110,7 +110,10 @@ export function triesOf(block: StoredBlock, ev: Evidence): boolean[] {
     // not by the attempt's own `passed`: outside the block that goes by the trainer's pass mark, not by what the block says it asks for
     if (spec.type === "cross") return longestPause(a) <= spec.maxPauseMs && a.moveCount <= spec.maxMoves;
     if (spec.type === "cross-pair" || spec.type === "cross-pairs") return keepsMark({ ...a, longestPauseMs: longestPause(a) }, spec);
-    if (spec.type === "ll-flow") return !!a.flow && flowPasses(a.flow, spec.maxMs);
+    if (spec.type === "ll-flow") {
+      const t = spec.into ? a.pllFlow : a.flow;
+      return !!t && flowPasses(t, spec.maxMs);
+    }
     // the older trainer says nothing about which algorithm it was
     if (spec.type === "recog" && a.type === "ll-see" && !a.passed) return false;
     if (spec.type === "recog") return a.recognitionMs !== undefined && a.recognitionMs <= spec.maxMs;

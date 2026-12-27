@@ -132,6 +132,8 @@ export type SkillId =
   | "recog:pll"
   /** The last pair and the OLL in one go: seeing the OLL while the pair goes in. */
   | "ll-flow"
+  /** The same from the OLL into the PLL. */
+  | "ll-flow:pll"
   /** Cases taken for one another, mixed: "alike:pll:Ja+Jb"; without names the ones the drill finds. */
   | `alike:${string}`
   /** Any PLL with the U turn after it. */
@@ -160,8 +162,8 @@ export type BlockSpec =
   /** Whole F2Ls: the drill keeps the pace and judges (logic/lookahead). `step` absent: to the beat. */
   | { type: "lookahead"; step?: Step }
   | { type: "recog"; kind: "oll" | "pll"; bottom: string; maxMs: number }
-  /** From the last pair into the OLL no stop over `maxMs` (a gap between two turns, not a look). */
-  | { type: "ll-flow"; maxMs: number }
+  /** From the last pair into the OLL (`into`: from the OLL into the PLL) no stop over `maxMs` (a gap between two turns, not a look). */
+  | { type: "ll-flow"; maxMs: number; into?: "pll" }
   /** `parts`: begins with the turns it goes wrong at, and those tries count as well. `first`: so many tries only had to be right, they set the mark. `learn`: only tries from memory pass (lessons.ts). */
   | { type: "drill"; kind: "oll" | "pll" | "f2l"; name: string; maxMs: number; parts?: true; first?: number; learn?: "new" | "again" }
   /** `cases` empty: the ones the drill finds in the user's solves. */

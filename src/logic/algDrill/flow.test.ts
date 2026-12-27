@@ -4,7 +4,7 @@ import { FRAMES, applyMoves, checks, formatMove, frameFor, invert, parseAlg, sol
 import { OLL_CASES, PLL_CASES, recognizePll } from "@wodzik/cubecore/cfop";
 import { loadAlgGroup } from "../../services/algorithmStore";
 import { recognise, viewOf } from "../recognition/cues";
-import { edgeShape, flowCase, flowParts, flowPasses, inTwoSteps, readFlow, sideDoneFrom, statesOf } from "./flow";
+import { edgeShape, flowCase, flowParts, flowPasses, inTwoSteps, cornersOf, pllFlowCase, readFlow, readPllFlow, seamOf, sideDoneFrom, statesOf } from "./flow";
 import { BACK_AFTER, nextToSee, seeWeights, seenAfter } from "./see";
 
 const F = frameFor("U", "F");
@@ -53,10 +53,33 @@ describe("from the last pair to the end", () => {
   test("not there yet: nothing to say", () => expect(readFlow(solvedBy(`R U R' ${SUNE}`), played([["R U R'", 0]]), F)).toBeNull());
   test("drawn as time: nothing is lost, and the stop is where it was", () => {
     const moves = played([["U R U' R'", 0], [SUNE, 900]]);
-    const parts = flowParts(readFlow(solvedBy(`U R U' R' ${SUNE}`), moves, F)!, moves);
+    const parts = flowParts(seamOf(readFlow(solvedBy(`U R U' R' ${SUNE}`), moves, F)!), moves);
     expect(parts.map((p) => [p.stage, !!p.theStop])).toEqual([["f2l", false], [null, true], ["oll", false]]);
     parts.slice(1).forEach((p, i) => expect(p.from).toBe(parts[i].to));
     expect(parts.at(-1)!.to).toBe(moves.at(-1)!.at - moves[0].at + 150);
+  });
+  test("from the OLL into the PLL: the stop between them, the last turn of the cube is no part of it", () => {
+    const start = solvedBy(`${SUNE} U ${T} U2`);
+    const t = readPllFlow(start, played([[SUNE, 0], ["U", 200], [T, 900], ["U2", 700]]), F)!;
+    expect(t).toEqual({ ollTurns: 7, pllTurns: 22, oll: "OLL 27", pll: "T", waitMs: 900, afterTop: true });
+    expect(readPllFlow(start, played([[SUNE, 0], ["U", 300], [T, 150]]), F)).toMatchObject({ pll: "T", waitMs: 300 });
+    expect(readPllFlow(solvedBy(SUNE), played([[SUNE, 0]]), F)).toMatchObject({ pll: null, waitMs: null });
+    expect(readPllFlow(start, played([[SUNE, 0]]), F)).toBeNull();
+    const parts = flowParts(seamOf(t), played([[SUNE, 0], ["U", 200], [T, 900], ["U2", 700]]));
+    expect(parts.filter((p) => p.theStop)).toHaveLength(1);
+    expect(parts.filter((p) => p.stage).map((p) => p.stage)).toEqual(["oll", "pll", "pll", "pll"]);
+  });
+  test("its cases, and which corners each PLL has", () => {
+    for (let i = 0; i < 60; i++) {
+      const s = view(pllFlowCase(F), F);
+      expect(checks.f2lSolved(s) && !checks.topOriented(s)).toBe(true);
+    }
+    // equal corner stickers on a side: on all four, on one, on none
+    for (const c of PLL_CASES) {
+      const s = viewOf(solvedBy(c.alg), F);
+      const sides = [0, 1, 2, 3].map((k) => { const v = k ? viewOf(solvedBy(`${["", "U", "U2", "U'"][k]} ${c.alg}`), F) : s; return v.stickers[9] === v.stickers[11]; });
+      expect(`${c.id} ${sides.filter(Boolean).length}`).toBe(`${c.id} ${{ right: 4, neighbours: 1, diagonal: 0 }[cornersOf(c.id)]}`);
+    }
   });
   test("two algorithms for one OLL are seen", () => {
     const t = readFlow(solvedBy(`R U R' ${EDGES} ${SUNE} ${T}`), played([["R U R'", 0], [EDGES, 500], [SUNE, 700]]), F)!;
