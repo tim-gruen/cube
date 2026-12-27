@@ -95,10 +95,10 @@ export interface Unit {
   first: number;
   last: number;
 }
-/** The pairs in the order they went in; those that were in from the start are left out. */
-export function unitsOf(views: readonly State[], turns: readonly Turn[]): Unit[] {
+/** The pairs in the order they went in; those that were in from the start are left out. `filled`: where they are known to have gone in. */
+export function unitsOf(views: readonly State[], turns: readonly Turn[], filledThen?: ReadonlyMap<PairSlot, number>): Unit[] {
   const middles = new Set(turns.filter((t) => t.quarters === 2).map((t) => t.last));
-  const filled = [...filledAt(views, (i) => middles.has(i))].filter(([, at]) => at > 0).sort((a, b) => a[1] - b[1]);
+  const filled = [...(filledThen ?? filledAt(views, (i) => middles.has(i)))].filter(([, at]) => at > 0).sort((a, b) => a[1] - b[1]);
   const units: Unit[] = [];
   for (const [slot, at] of filled) {
     const last = turns.findIndex((t) => t.last >= at - 1);
