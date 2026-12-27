@@ -71,9 +71,9 @@ test("never into a solve or its planning: cut off, held back, and not said late"
   hush();
 });
 
-test("as it is read out: seconds are words, and a long text is cut to its first sentence", () => {
+test("as it is read out: seconds are words, and a long text to the sentences that fit", () => {
   expect(spoken("You stopped 0.9\u00a0s before the second pair.")).toBe("You stopped 0.9 seconds before the second pair.");
-  expect(spoken(`14.3. You waited 1.2 s. ${"Look for the next corner. ".repeat(8)}`)).toBe(`14.3. You waited 1.2 seconds. ${"Look for the next corner. ".repeat(4).trim()}`);
+  expect(spoken(`14.3. You waited 1.2 s. ${"Look for the next corner. ".repeat(8)}`)).toBe(`14.3. You waited 1.2 seconds. ${"Look for the next corner. ".repeat(6).trim()}`);
   // the time alone would hide that it was missed
-  expect(spoken("16.1. Missed. Wait before the first pair 3.4 s, the mark is 1.3 s. Pick the first corner before you start, and watch it while the cross goes in.")).toBe("16.1. Missed. Wait before the first pair 3.4 seconds, the mark is 1.3 seconds.");
+  expect(spoken("16.1. Missed. Wait before the first pair 3.4 s, the mark is 1.3 s. Pick the first corner before you start, and watch it while the cross goes in.")).toBe("16.1. Missed. Wait before the first pair 3.4 seconds, the mark is 1.3 seconds. Pick the first corner before you start, and watch it while the cross goes in.");
 });

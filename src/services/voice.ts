@@ -27,7 +27,7 @@ import { type TrainerSound, playTrainerSound } from "./trainerSounds";
 
 export const VOICE_KEY = "nact_voice";
 /** Longer than this it would run into the next attempt: only the sentences that fit, always the first. */
-const LONGEST = 140;
+const LONGEST = 190;
 
 const listeners = new Set<() => void>();
 export function onVoiceChange(fn: () => void): () => void {
