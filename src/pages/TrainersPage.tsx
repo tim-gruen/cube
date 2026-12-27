@@ -93,7 +93,7 @@ import { passesThrough, unchecked } from "../logic/crossTraining/doneWatch";
 import { longestPause, timing } from "../logic/crossTraining/execution";
 import { crossPart, firstWait, readPairs, tighterWait } from "../logic/crossTraining/firstPair";
 import { type Habit, costlyKind, habits, telling } from "../logic/crossTraining/habits";
-import { arrive, climbTo } from "../logic/crossTraining/climb";
+import { arrive, climbTo, exerciseBeside } from "../logic/crossTraining/climb";
 import { type FollowChoice, NEAR_UP_TO, chooseFollow, followRecord, follows, readFollowing } from "../logic/crossTraining/follow";
 import type { SituationId } from "../logic/crossTraining/situations";
 import { holdFrame, regrip } from "../logic/crossTraining/grip";
@@ -943,7 +943,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         setSettings({ type: to.id, lastByFamily: { ...s.lastByFamily, [to.family]: to.id }, autoSteps: { ...s.autoSteps, [d.id]: { ...now.at, since: Date.now() }, [to.id]: arrive(there, Date.now()) } });
         // This is no choice of the user's: the verdict stays, and the next case comes from settle.
         startedKey.current = choiceKeyOf(settingsRef.current);
-        return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${to.label.toLowerCase()}.`;
+        return `${results.filter(Boolean).length} of ${results.length}. ${change > 0 ? "Next" : "One step back"}: ${exerciseBeside(d.id, now.steps, now.index, change as 1 | -1)}.`;
       }
       if (change && step) {
         setSettings({ autoSteps: { ...s.autoSteps, [d.id]: { ...step, since: Date.now() } } });
@@ -1156,10 +1156,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     const plan = trainMode === "plan";
     // The time only where it changes.
     const text = (i: number) => (auto.steps[i] ? stepText(auto.steps[i], plan && (i === auto.index || auto.steps[i].limit !== auto.steps[auto.index].limit)) : null);
+    // Past the last length, and below the first, comes another exercise.
+    const beside = (change: 1 | -1) => text(auto.index + change) ?? (plan && settings.climbs ? exerciseBeside(def.id, auto.steps, auto.index, change) : null);
     return {
       now: text(auto.index)!,
-      next: text(auto.index + 1),
-      back: text(auto.index - 1),
+      next: beside(1),
+      back: beside(-1),
       results: stepResults(attempts, { type: def.id, variant, virtual: settings.virtual, trainMode }, auto.at, settings.passMark),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1490,10 +1492,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
               cameraLongitude={roux ? -35 : undefined}
             />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
+            {/* Which position this is: beside the small picture at the top, as below the cube it would be under the fold. */}
+            <p className={`absolute left-0 top-0 max-w-[60%] text-[18px] leading-snug text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
+              {peek?.caption}
+            </p>
           </div>
-          <p className={`-mt-4 min-h-7 text-center text-[18px] text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
-            {peek?.caption}
-          </p>
           <div className={`relative w-full aspect-[4/3] ${viewPrefs.flatView ? "" : "hidden"}`}>
             <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}

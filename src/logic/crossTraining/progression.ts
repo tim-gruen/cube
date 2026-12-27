@@ -111,9 +111,9 @@ export function stepResults(attempts: readonly TrainerAttempt[], scope: LevelSco
     .map((a) => countsAsPass(a, mark));
 }
 
-/** +1: the next step, -1: back one, 0: stay. */
+/** +1: the next step, -1: back one, 0: stay. Back only on a miss: old tries on the lowest step, from before there was one below it, are no reason to leave it right after a pass. */
 export function stepChange(results: readonly boolean[]): 1 | 0 | -1 {
   const passed = results.filter(Boolean).length;
   if (passed >= PASSES_UP) return 1;
-  return results.length - passed >= MISSES_DOWN ? -1 : 0;
+  return results.at(-1) === false && results.length - passed >= MISSES_DOWN ? -1 : 0;
 }
