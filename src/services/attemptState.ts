@@ -17,12 +17,19 @@ export const REST_MS = 6000;
 const LOOK_MS = 1000;
 
 const running = new Set<object>();
+const starts = new Set<() => void>();
+/** Somebody's clock has just begun to run. */
+export function onAttemptStart(fn: () => void): () => void {
+  starts.add(fn);
+  return () => starts.delete(fn);
+}
 let lastTurn = -Infinity;
 
 /** `who` (a session) has its clock running, or not any more. */
 export function setAttemptRunning(who: object, on: boolean): void {
-  if (on) running.add(who);
-  else running.delete(who);
+  if (!on) return void running.delete(who);
+  running.add(who);
+  for (const fn of [...starts]) fn();
 }
 
 export const attemptRunning = (): boolean => running.size > 0;

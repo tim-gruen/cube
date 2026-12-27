@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import "../testSetup";
 import type { StoredBlock, StoredPlan } from "../logic/coach/types";
 import type { TrainerAttempt } from "../types/trainer";
-import { COACH_KEY, coachProgressChanged, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
+import { COACH_KEY, coachProgressChanged, readOtherTab, reloadCoach, today, todaysBlock, todaysPlan } from "./coachPlan";
 import { answerQuestion, end, goOn, leave, resetSession, sessionMoment, sessionState, startSession } from "./session";
 import { saveTrainerAttempt } from "./trainerStore";
 
@@ -115,3 +115,24 @@ test("too hard after eight: one step easier, said once, counted from there, and 
   coachProgressChanged();
   expect(todaysPlan()!.blocks[0]).toMatchObject({ done: 20, passed: 12 });
 }, 30_000);
+
+test("done in another tab: that one leads on, this one keeps still", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 4 }], { session: { startedAt: Date.now() - 1000, on: "x" } });
+  const plan = structuredClone(todaysPlan()!);
+  Object.assign(plan.blocks[0], { done: 4, passed: 4, lastAt: Date.now() });
+  localStorage.setItem(COACH_KEY, JSON.stringify({ v: 1, goal: 12, minutes: 30, plans: [plan] }));
+  opened.length = 0;
+  readOtherTab();
+  await settle();
+  expect(todaysPlan()!.blocks[0].done).toBe(4);
+  expect(sessionMoment()).toBeNull();
+  expect(opened).toEqual([]);
+});
+
+test("the drill is over, its solves are begun: the moment asks for what is left of them", async () => {
+  store([{ ...cross, startedAt: Date.now() - 1000, target: 4, need: 3 }, { ...solves, target: 6, done: 3, passed: 1 }], { session: { startedAt: Date.now() - 2000, on: "x" } });
+  for (let i = 0; i < 4; i++) await tryCross(false);
+  expect(sessionMoment()!.kind).toBe("question");
+  answerQuestion(null);
+  expect(sessionMoment()).toMatchObject({ kind: "next", next: { title: "3 more timed solves" } });
+});

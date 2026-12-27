@@ -47,7 +47,7 @@ import { bestChange, changeText, numbersText, practised } from "../logic/coach/r
 import { type GuessStage, type StoredBlock, type StoredPlan, isSolves } from "../logic/coach/types";
 import { cueFor, howOf } from "../logic/practice/howTo";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
-import { changePlan, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
+import { changePlan, changedElsewhere, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, storedPlans, todaysPlan } from "./coachPlan";
 import { stop as putSetAway } from "./focusSet";
 import { openTab } from "./tabNav";
 import { getTrainerAttempts } from "./trainerStore";
@@ -114,10 +114,10 @@ export async function startSession(): Promise<void> {
   });
   const b = next(todaysPlan()!);
   if (!b) return end();
+  hush();
   await open(b);
 }
 async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Promise<void> {
-  hush();
   // a finished set still on show belongs to the block before
   putSetAway();
   if (todaysPlan()?.session?.on !== b.id)
@@ -128,7 +128,10 @@ async function open(b: Pick<StoredBlock, "id">, then: Moment | null = null): Pro
   show(then);
 }
 
-const some = (n: number, b: StoredBlock) => (isSolves(b.skill) ? `${n} timed ${n === 1 ? "solve" : "solves"}` : shortTitle({ title: b.title.replace(/^\d+/, String(n)) }));
+const some = (n: number | string, b: StoredBlock) => {
+  const title = shortTitle(b).replace(/^\d+/, String(n));
+  return /^1\b/.test(title) && isSolves(b.skill) ? title.replace(/\bsolves\b/, "solve") : title;
+};
 /** The other one's turn. */
 function nextRound(b: StoredBlock, pair: readonly [StoredBlock, StoredBlock]): void {
   const n = leftInRound(pair, b);
@@ -158,9 +161,11 @@ function between(p: StoredPlan, last: StoredBlock, said = ""): void {
   const b = next(p);
   if (!b) return end(said);
   const reached = reachedText(last);
-  show({ kind: "next", reached, verdict: verdictText(last), said, opening: openingFor(p, b), next: { id: b.id, title: shortTitle(b), goal: b.goal, think: thinkOf(b) } });
+  // begun already, in rounds: what is left of it
+  const title = b.done ? some(`${b.target - b.done} more`, b) : shortTitle(b);
+  show({ kind: "next", reached, verdict: verdictText(last), said, opening: openingFor(p, b), next: { id: b.id, title, goal: b.goal, think: thinkOf(b) } });
   say(said || reached, "ready", true);
-  say(`Next: ${shortTitle(b)}.`, undefined, true);
+  say(`Next: ${title}.`, undefined, true);
 }
 let blockOver: string | null = null;
 function finished(p: StoredPlan, b: StoredBlock): void {
@@ -186,6 +191,7 @@ export function answerQuestion(choice: Choice | null): void {
   const plan = todaysPlan();
   const b = plan?.blocks.find((x) => x.id === blockOver);
   if (!plan || !b?.done || moment?.kind !== "question") return;
+  hush();
   changePlan((p) => {
     if (!p.session) return;
     p.session.asked = b.id;
@@ -211,6 +217,7 @@ export function answerGuess(said: GuessStage | null): void {
   const b = plan?.blocks.find((x) => x.id === blockOver);
   const lost = plan && lostNow(plan);
   if (!plan || !b || !lost || moment?.kind !== "guess") return;
+  hush();
   changePlan((p) => {
     if (p.session) p.session.guess = { said, was: mostLost(lost) };
   });
@@ -222,6 +229,7 @@ export function goOn(): void {
   if (moment?.kind === "question") return answerQuestion(null);
   if (moment?.kind === "guess") return answerGuess(null);
   if (moment?.kind !== "next") return leave();
+  hush();
   open(moment.next).catch(() => {
     failed = true;
     for (const l of [...listeners]) l();
@@ -243,6 +251,8 @@ export function end(said = ""): void {
   const p = todaysPlan();
   if (!p?.session) return show(null);
   const ms = spent(p);
+  // stopped here: what comes next is not said any more
+  if (moment?.kind === "next") hush();
   changePlan((x) => {
     if (x.session) x.session.endedAt = Date.now();
   });
@@ -252,6 +262,7 @@ export function end(said = ""): void {
   sentences.forEach((s, k) => say(s, k ? undefined : "passed", true));
 }
 export function leave(): void {
+  hush();
   putSetAway();
   openTab("coach");
   show(null);
@@ -272,7 +283,7 @@ function look(): void {
   const done = doneIn(p);
   const was = known;
   known = { day: p.day, done };
-  if (was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
+  if (changedElsewhere() || was?.day !== p.day || !p.session || p.session.endedAt !== undefined || (moment && moment.kind !== "round")) return;
   if (lastDone(p) <= Date.now() - LIVE_MS) return;
   const b = p.blocks.find((x) => done.has(x.id) && !was.done.has(x.id));
   if (b) return finished(p, b);
