@@ -27,6 +27,7 @@ import { LEVELS, type Level } from "../logic/insights/levels";
 import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { STEP } from "../logic/lookahead/pace";
+import { heldLimit } from "./checkup";
 import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { openAlikes, openDrill, openLastTurn } from "./drillNav";
 import { partTries } from "../logic/algDrill/tries";
@@ -129,7 +130,7 @@ export function levelFor(choice: GoalChoice | null, averageMs: number | null): L
 
 const build = (rows: readonly CoachRow[], level: Level, minutes: PlanMinutes, day: string): StoredPlan => {
   const gap = gapOf(rows, level);
-  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP };
+  const input: PlanInput = { day, minutes, level, rows, gap, findings: gap ? findingsOf(rows, level, f2lReport()) : [], f2l: f2lReport(), history: state().plans.filter((p) => p.day < day), attempts: getTrainerAttempts() as CoachAttempt[], solves: rows.length, minSolves: MIN_GAP, limit: heldLimit() };
   return makePlan(input);
 };
 /** A plan made before there were enough solves: it gives no reason. At the goal it is solves alone as well, but says so. */

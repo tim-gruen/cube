@@ -21,6 +21,7 @@ import { SettingsMenu } from "./components/SettingsMenu";
 // keeps the default "land on Solve" bundle small.
 const SolvePage = lazyPage(() => import("./pages/SolvePage"));
 const CoachPage = lazyPage(() => import("./pages/CoachPage"));
+const CheckupPage = lazyPage(() => import("./pages/CheckupPage"));
 const TrainingPage = lazyPage(() => import("./pages/TrainingPage"));
 const AttackPage = lazyPage(() => import("./pages/AttackPage"));
 const LookaheadPage = lazyPage(() => import("./pages/LookaheadPage"));
@@ -35,7 +36,7 @@ const DebugPage = lazyPage(() => import("./pages/DebugPage"));
 // The read-only preview a share link opens (#s=…) — loaded only when there is one.
 const SharedSolveView = lazy(() => import("./components/SharedSolveView"));
 
-type Page = "solve" | "coach" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
+type Page = "solve" | "coach" | "checkup" | "training" | "attack" | "trainer" | "lookahead" | "bld" | "versus" | "analyze" | "stats" | "academy" | "settings" | "debug";
 /** The trainer page is entered as "cross" or as "steps" (services/trainerEntry). */
 type Tab = Exclude<Page, "trainer"> | TrainerEntry;
 
@@ -58,7 +59,7 @@ const MORE: NavItem<Tab>[] = [
   { id: "academy", label: "Academy", hint: "Guides from the first layer on" },
 ];
 /** Pages with a "Connect cube" of their own. */
-const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead"];
+const OWN_CONNECT: readonly Tab[] = ["cross", "steps", "lookahead", "checkup"];
 /** Pages that are for turning a cube, and leave connecting it to the header. */
 const NEED_CUBE: readonly Tab[] = ["solve", "training", "attack", "bld", "debug"];
 
@@ -125,7 +126,7 @@ export default function App() {
           <AppLogo className="hidden size-10 shrink-0 md:block" />
           {/* On a phone the pages scroll sideways. */}
           <div className="nav-scroll min-w-0 flex-1 overflow-x-auto px-1 py-1">
-            <NavBar main={MAIN} more={MORE} tab={tab} onSelect={openPage} />
+            <NavBar main={MAIN} more={MORE} tab={tab === "checkup" ? "coach" : tab} onSelect={openPage} />
           </div>
           <HeaderEnd tab={tab} onSelect={openPage} />
         </header>
@@ -134,6 +135,7 @@ export default function App() {
         <Suspense fallback={null}>
           {tab === "solve" && <SolvePage />}
           {tab === "coach" && <CoachPage />}
+          {tab === "checkup" && <CheckupPage />}
           {tab === "training" && <TrainingPage request={drillRequest} />}
           {tab === "attack" && <AttackPage />}
           {(tab === "cross" || tab === "steps") && <TrainersPage key={tab} request={trainerRequest} />}

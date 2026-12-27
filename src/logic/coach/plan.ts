@@ -44,6 +44,7 @@ import type { DrillKind } from "./cases";
 import { type CaseItem, type Finding, HABIT_WINDOW, caseCosts } from "./findings";
 import { type Gap, dayOf, targetParts } from "./goal";
 import type { CoachAttempt } from "./progress";
+import type { Limit } from "../checkup/types";
 import { type SolveSpec, isF2lTry, isPassed, isTry, solveTry } from "./progress";
 import { MAIN_SHARE } from "./f2lFindings";
 import { slotNames } from "./rows";
@@ -83,6 +84,8 @@ export interface PlanInput {
   history: readonly StoredPlan[];
   /** For marks from the trainers' own numbers. */
   attempts?: readonly CoachAttempt[];
+  /** What the last check-up named (services/checkup), while it holds. */
+  limit?: Limit;
   /** Solves so far, when there is no gap yet. */
   solves: number;
   /** Solves the gap needs. */
@@ -107,8 +110,20 @@ const quantile = (xs: readonly number[], q: number) => {
 /** Up to a tenth of a second. */
 const tenth = (ms: number) => Math.ceil(ms / 100 - 1e-9) * 100;
 
+/** A check-up named it: a second, separate reason. It settles close calls and no more. A rule of thumb. */
+const TESTED = 1.25;
+/** Whether practising this works on what the check-up named. */
+function isLimit({ skill, part }: Pick<Subject, "skill" | "part">, limit: Limit): boolean {
+  const plan = part === "cross" || skill === "first-pair";
+  const pairs = part === "f2l_wait" && !plan;
+  const last = part === "auf" || part.endsWith("_recog");
+  if (limit === "eyes") return plan || pairs || last;
+  if (limit === "hands") return part.endsWith("_exec") || (part === "f2l_turn" && skill !== "slots:moves");
+  return limit === "plan" ? plan : limit === "pairs" ? pairs : limit === "last" && last;
+}
+
 /** What could be trained, the most reachable first. */
-export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level">): Subject[] {
+export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit">): Subject[] {
   const { gap, findings, rows, level } = input;
   if (!gap) return [];
   const part = (id: PartId) => gap.parts.find((p) => p.id === id)!;
@@ -179,6 +194,7 @@ export function subjectsOf(input: Pick<PlanInput, "gap" | "findings" | "f2l" | "
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how });
+  for (const s of out) if (isLimit(s, input.limit ?? null)) s.reachMs *= TESTED;
   return out.filter((s) => s.reachMs >= 30).sort((a, b) => b.reachMs - a.reachMs);
 }
 const caseName = (kind: string, name: string) => (kind === "pll" ? `${name} perm` : name);
