@@ -13,7 +13,7 @@ How today's practice runs, when it changes, and what is said. Code: `logic/coach
 | Drill and solves | One weakness, in rounds of about 4 tries and 2 to 5 solves with the same mark. An algorithm: the drill whole, then the solves | 06, recommendation 6: what happens at once in a solve carries over badly when trained apart |
 | Five minutes, one algorithm | From 30 minutes on, before the drill of the day: a slow or failing algorithm, the last turn or a turn sequence. Only what is proven and costs 0.05 s a solve or more; the three dearest take turns. Never the exercise of the day. Ten slowly and ten fast in turn, only the fast ones count. A case being learned has its own days and takes this place (`lessons.ts`), also in 15 minutes | 11, finding 9; [14](14-critique-2.md), 2 and 8. In the simulation a plan with whole days on single algorithms was no better than random drills ([07](07-simulated-learners.md)). The limits are ours |
 | Every set of solves has a mark | Of the drill just done; for one algorithm that of finding pairs. "Normal solves" only at the goal, or before there are enough solves for a plan | 14, 5 |
-| Slow solves | While finding the next pair is practised without the beat: 8 slow solves, no stop inside a pair in 5 of them. No time is shown or said, before, during or after, and they stay out of the averages ("Count it again" is in the list of solves) | 14, 3. A mark on the wait would call wrong what was just practised |
+| Slow solves | While finding the next pair is practised without the beat: 4 slow solves between the tries of the drill, then 4 at full speed with the same mark, no stop inside a pair. Of the slow ones no time is shown or said and they stay out of the averages ("Count it again" is in the list of solves); the others count | 14, 3 and [15](15-critique-3.md), 4. A mark on the wait would call wrong what was just practised. Only slow ones left 3 timed solves an evening, and nothing was tried at full speed |
 | End | What was done, what it showed, what comes next | 06, recommendation 4 |
 
 ## Changing the exercise
@@ -36,9 +36,19 @@ Difficulty that follows the learner is supported (06, recommendation 1). No meta
 
 ## When practice is judged
 
-- "Did it help?" is answered after 3 days and 60 solves with the exercise, not before. Until then: "Day 1 on the cross. I compare after three evenings."
+- "Did it help?" is answered after 3 days and 15 solves with the exercise, not before: that is the third evening, also with 15 minutes and slow solves. Until then: "Day 1 on the cross. I compare after three evenings."
+- **How sure that is** (`bun scripts/compare-noise.ts`: made-up solvers at 15.6 s whose spread is checked against a real one in [07](07-simulated-learners.md), 100 solves before, form from day to day ±2 to 10 %, which is a guess):
+
+| Solves on 3 evenings | 9 | 15 | 21 | 30 | 60 |
+|---|---|---|---|---|---|
+| Says "better" although nothing changed | 10 to 14 % | 7 to 9 % | 5 to 7 % | 6 to 9 % | 4 to 8 % |
+| Sees waits that fell by 30 % | 54 to 71 % | 58 to 81 % | 63 to 87 % | 75 to 95 % | 85 to 99 % |
+| Sees waits that fell by 15 % | 28 to 33 % | 25 to 34 % | 24 to 35 % | 31 to 45 % | 35 to 56 % |
+
+
+  So a wait that fell by a third is mostly seen, one that fell by a sixth mostly not, and "no clear change yet" does not mean that nothing happened. For the whole average, good or bad days alone can look like a change in up to 1 of 6 each way: the part is judged, not the average.
 - Finding pairs and two pairs make solves slower at first. A rise in the first week is not reported as one: "It is slow at first, and meant to be."
-- The end of a session keeps to it too: in the first evenings it says when it will compare, not today against last week.
+- The end of a session keeps to it too: in the first evenings it says when it will compare, not today against last week. It says that something works in the solves only where drill and solves were both passed, by the share of what was done.
 - "Enough" is only said when the part is within 0.05 s of the goal in the chart as well.
 
 ## What the user is asked
@@ -47,16 +57,39 @@ Nothing. After a drill there was a question what had stopped them, and before a 
 
 **Slow turning** in the solves is named, but trained as looking for the next pair: the cube cannot tell a slow hand from a search. Only a check-up measures the hands alone, and only after it says so are there fast F2Ls.
 
+## The five minutes of an algorithm, and a new one
+
+Slow and fast take turns, and the voice says which: "Now slowly.", "Now fast." A fast one that does not count has its reason first ("1.9 seconds. Under 1.4 counts."). A slow one has no clock, and there is no average, which would mix the two. A new algorithm is read three times and then done from memory; no clock at all there, and a mistake is "A wrong turn. Read it once more."
+
+## Why it is the same again
+
+The end says what comes next time. Where the lookahead drill stays the same after a good day, it says what is missing: one more good day, or the next pair 4 times in 5.
+
 ## One gesture
 
 The bottom turned four times does what the big button says, in every moment of the session. Any other side does the same, except where the question has a no. The hint under the button is the only explanation. Coloured sides for answers went with the questions.
 
 ## Where the session is offered
 
-- **Coach page**: the average and its distance to the goal, the line, the one gap, today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
-- **The check-up** is offered there in one line before a session when: one is begun, two weeks of the day's exercise brought no clear change, or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
+- **Coach page**: the average and its distance to the goal, the line, one sentence (what you do, what it is at the goal, what to do today: `today.ts`), today's exercises by name, Start, two folds ([14](14-critique-2.md), 3). Minutes, goal and voice are behind the "30 min". Everything else is under "More about your solves". Nothing new here unless something leaves it.
+- **The check-up** is offered there in one line before a session when: one is begun, an exercise of the last two weeks was begun at least two weeks ago and brought no clear change (it need not be today's: the plan leaves it earlier), or there was never one and the solves prove no weakness. The turning drill comes up when a slow sequence was found. Both can always be opened from the last fold.
 - **Six names** for all exercises (`logic/coach/names.ts`): Cross and first pair, Finding pairs, Shorter pairs, Seeing the last layer, One algorithm, Solves with one task.
 - **Solve page**: one line, once a day (`StoredPlan.offered`). The next solve or "Not today" puts it away until tomorrow, and "Stop for today" means today as well. Sets with a goal stay there on request.
+
+## What it is "at 12 s"
+
+| Subject | At 20, 15, 12, 10 s | From |
+|---|---|---|
+| Cross | 2.6, 1.9, 1.5, 1.2 s | The stage is Zemdegs' estimate ([01](01-research.md), S1; 20 s goes on from there), less our share for mistakes |
+| All waits before the pairs | 2.2, 1.4, 1.1, 0.7 s | Rule of thumb: our split of his F2L, falling as in S3 |
+| Stops inside the pairs | 0.7, 0.5, 0.4, 0.2 s | The same |
+| Turning the pairs, and the number of turns | 6.6, 5.4, 4.3, 4.0 s; 36, 34, 32, 30 turns | What is left of the stage; turns: 01, sections 1.2 and 8 |
+| Gap before the first pair | 1.0, 0.8, 0.5, 0.3 s | Rule of thumb, 01, section 3 |
+| Gap before the second pair | 0.8, 0.6, 0.5, 0.3 s | The same |
+| Gap before the OLL, the PLL | 0.9, 0.7, 0.6, 0.5 s; 1.1, 0.9, 0.8, 0.6 s | The same |
+| Mistakes | 0.9, 0.6, 0.4, 0.2 s | Ours, a guess |
+
+All are "about" on the page. Subjects without a figure (one slot, cases that look alike), and users less than 15 % over it, get the reason the plan gives.
 
 ## Feedback and voice
 

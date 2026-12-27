@@ -20,7 +20,7 @@ import { findingsOf } from "../logic/coach/findings";
 import { type GoalChoice, MIN_GAP, dayOf, gapOf, goalLevel } from "../logic/coach/goal";
 import { type PlanInput, atStep, draftBlock, goalText, makePlan, replan, stepSpec, tuned } from "../logic/coach/plan";
 import { type CoachAttempt, type DrillTry, countBlock, isDone, isFast, shareAttempts, shareSolves, solveTry } from "../logic/coach/progress";
-import type { CoachRow, PlanMinutes, PracticeBlock, SkillId, StoredBlock, StoredPlan } from "../logic/coach/types";
+import { type CoachRow, type PlanMinutes, type PracticeBlock, type SkillId, type StoredBlock, type StoredPlan, isSlowSet } from "../logic/coach/types";
 import { mainRows } from "../logic/coach/rows";
 import { type PracticeRef, howOf, practiceKey, skillOf } from "../logic/practice/howTo";
 import { LEVELS, type Level } from "../logic/insights/levels";
@@ -28,7 +28,7 @@ import { SLOT_SUBGROUP, caseLocation } from "../logic/solveCases";
 import { drillSetup } from "../logic/f2lPatterns/words";
 import { exerciseName } from "../logic/coach/names";
 import { lookBack } from "../logic/coach/review";
-import { drillOf, isSlowSet, stepNow } from "../logic/coach/session";
+import { drillOf, stepNow } from "../logic/coach/session";
 import { STEP } from "../logic/lookahead/pace";
 import type { Step } from "../logic/lookahead/steps";
 import { heldLimit, heldSays } from "./checkup";
@@ -323,12 +323,13 @@ function recount(): boolean {
     changed = true;
     if (changeStep(b, plan.level)) stepped = b;
   }
+  const on = plan.session?.on;
   if (tried.length || stepped)
     // once everything is counted and kept
     queueMicrotask(() => {
       for (const [b, passed] of tried) for (const fn of [...tryListeners]) fn(b, passed);
-      // the cross trainer was opened with the old length and mark
-      if (stepped && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
+      // the cross trainer was opened with the old length and mark. Not when the session has gone on to its next round: it is set up anew when its turn comes
+      if (stepped && todaysPlan()?.session?.on === on && ["cross", "cross-pair", "cross-pairs"].includes(stepped.spec.type)) void openBlock(stepped, true);
     });
   return changed;
 }
