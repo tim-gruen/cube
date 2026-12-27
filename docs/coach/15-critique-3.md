@@ -126,13 +126,13 @@ their raw data, my own averages, only solves with pause data:
 
 | Solves around | n | Pauses | Turning | Regrips |
 |---|---|---|---|---|
-| 15.8 s | 15 | 6.2 s | 9.6 s | 22 |
-| 12.5 s | 8 | 4.9 s | 7.6 s | 15 |
+| 16.2 s | 14 | 6.6 s | 9.6 s | 22 |
+| 12.7 s | 10 | 4.9 s | 7.8 s | 16 |
 | 9.8 s | 9 | 3.1 s | 6.7 s | 9 |
 
-From 15 to 12, turning fell **more** (2.0 s) than pausing (1.3 s). From 12 to 10 it is the
-other way round. So "waits first" is not wrong, but "only waits, for weeks" has no support
-here. Limits: few solves by few people, different people in each row, a student journal. A regrip may be a result of being slow to
+**Corrected after reading the paper again:** I first wrote that turning fell more than pausing from 15 to 12. That
+hung on where the rows were cut. They fall about equally (1.8 and 1.7 s); from 12 to 10 pauses may be
+ahead. So "waits first" is not wrong, but "only waits, for weeks" has no support here. Details: 01, section 1.2. Limits: few solves by few people, different people in each row, a student journal. A regrip may be a result of being slow to
 decide, not its cause. [Paper](https://emerginginvestigators.org/articles/21-189/pdf)
 
 **What a coach talks about.** In Zemdegs' written example critique (five solves, about 25
