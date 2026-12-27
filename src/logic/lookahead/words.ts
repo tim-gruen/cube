@@ -138,10 +138,10 @@ export interface Prompt {
 /**
  * What stands there while there is time to read; null: the hands are at it.
  * `pairsIn`: a pair just went in; null: nothing is turned yet. `show`: the
- * next pair is to be shown. `learn`: with an example of it.
+ * next pair is to be shown. `learn`: it has never been done, so how it is done.
  */
 export function prompt(step: Step, pairsIn: number | null, show = false, learn = false): Prompt | null {
-  const how = `Lift the slot of the ${pairsIn === null ? "second" : "later"} one and put it back.${learn ? " Front right is R R'." : ""} Then turn.`;
+  const how = learn ? `Lift the slot of the ${pairsIn === null ? "second" : "later"} one and put it back. Front right is R R'. Then turn.` : `Show ${pairsIn === null ? "the second one" : "it"}, then turn.`;
   if (pairsIn === null)
     return step === "find"
       ? { title: "Find two pairs before you turn", line: show ? how : "Then turn the first one with your eyes on the second." }
@@ -176,6 +176,7 @@ const GO: Record<Step, string> = { find: "finding the next pair first", two: "tw
 export function moveText(from: Step, m: Move): string | null {
   if (m.why === "up") return `The second good day. Next: ${GO[m.step]}.`;
   if (m.why === "down") return `That is too early${from === "beat" ? ", for the second day" : ""}. Back to ${GO[m.step]} for now.`;
+  if (m.notHad) return `Have it 4 times in 5, then comes ${GO[STEPS[STEPS.indexOf(from) + 1]]}.`;
   return m.first ? `One more day like this, then ${GO[STEPS[STEPS.indexOf(from) + 1]]}.` : null;
 }
 /** Four missed in a row: what to do differently. */

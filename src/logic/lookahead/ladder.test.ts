@@ -12,9 +12,9 @@ import { withoutAsking } from "./asked";
 import { judgeFree, ownTurnMs } from "./free";
 import { judge } from "./judge";
 import { type Miss, missOf, nextText, rowOfTry } from "./next";
-import { GOOD, STEPS, STOP_AFTER, type Step, TRIES, lostBadly, nextStep } from "./steps";
+import { type DayTry, GOOD, STEPS, STOP_AFTER, type Step, TRIES, lostBadly, nextStep } from "./steps";
 import { filledAt, viewsOf } from "./turns";
-import { fact, headline, lineParts } from "./words";
+import { fact, headline, lineParts, moveText } from "./words";
 import { advance, standing, wayOut } from "./wayOut";
 
 const DAY = 86_400_000;
@@ -67,6 +67,38 @@ describe("moving between the steps", () => {
     expect(after({ find: 0.85, two: 0.35, beat: 0.7 }, "find", 14)[2]).toBeLessThan(0.05);
     // at the beat, which passes seven in ten by design: stays there for four weeks
     expect(after({ find: 0.9, two: 0.8, beat: 0.7 }, "beat", 28)[2]).toBeGreaterThan(0.95);
+  });
+  test("where pairs were shown, a good day also had them; who never shows is judged as before", () => {
+    const shown = (d: number, had: number, passed = 8, n = 3) => day(d, passed).map((t, i) => ({ ...t, had: { had: i < had ? n : 0, n } }));
+    expect(nextStep("find", [...shown(0, 7), ...shown(1, 7)])).toMatchObject({ step: "two", why: "up" });
+    expect(nextStep("find", [...shown(0, 7), ...shown(1, 6)])).toEqual({ step: "find", why: null, first: false, notHad: true });
+    expect(moveText("find", nextStep("find", shown(0, 4)))).toBe("Have it 4 times in 5, then comes two pairs in one go.");
+    // a day like that is not a poor one: the good one before it still counts
+    expect(nextStep("find", [...shown(0, 7), ...shown(1, 4), ...shown(2, 7)]).why).toBe("up");
+    // shown once or twice: too little to hold anybody back
+    expect(nextStep("find", [...day(0, 6), ...day(1, 6).map((t, i) => (i < 2 ? { ...t, had: { had: 0, n: 3 } } : t))]).why).toBe("up");
+    /** Share that has moved up within so many days, all tries passed; `seen`: how often not having it shows at all. */
+    const up = (has: number, days: number, seen = 1) => {
+      let n = 0;
+      for (let k = 0; k < 400; k++) {
+        const r = rng(5000 + k);
+        const tries: DayTry[] = [];
+        for (let d = 0; d < days; d++) {
+          for (const t of day(d, 8)) tries.push({ ...t, had: { had: [0, 1, 2].filter(() => r.next() < has || r.next() > seen).length, n: 3 } });
+          if (nextStep("find", tries).why === "up") {
+            n++;
+            break;
+          }
+        }
+      }
+      return n / 400;
+    };
+    expect(up(0.9, 4)).toBeGreaterThan(0.95);
+    expect(up(0.8, 14)).toBeGreaterThan(0.95);
+    expect(up(0.5, 14)).toBeLessThan(0.02);
+    // one of the three in an F2L can be searched for again unseen
+    expect(up(0.5, 14, 2 / 3)).toBeLessThan(0.25);
+    expect(up(0.33, 14, 2 / 3)).toBeLessThan(0.02);
   });
   test("a set that is being lost badly stops after four in a row", () => {
     const of = (s: string) => lostBadly([...s].map((c) => ({ passed: c === "+" })));

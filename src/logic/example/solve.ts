@@ -103,6 +103,12 @@ function bestOrder(state: State, crosses: readonly CrossWay[]): Node | null {
   return done.sort((a, b) => a.cost - b.cost)[0] ?? null;
 }
 
+/** Only the pairs, from a cube with its cross done, held in this frame; null: no cross, or a pair without a way. */
+export function pairsInOrder(state: State, frameId: number): { slot: PairSlot; tokens: string[] }[] | null {
+  const best = bestOrder(state, [{ tokens: [], frameId, effort: 0, reasons: [] }]);
+  return best && best.taken.map(({ slot, way }) => ({ slot, tokens: way.tokens }));
+}
+
 const AUFS = ["", "U", "U2", "U'"];
 const count = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 

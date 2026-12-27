@@ -18,6 +18,8 @@
  * In "Find first" the next pair is shown with the cube, not asked for in
  * words: its slot lifted and put back (lookahead/shown). Whoever does not, or
  * has turned it off, does the same F2L without it.
+ * After a miss that very F2L can be seen without its stops, the next pair in
+ * colour ahead (components/example/DemoDialog): the page's button then.
  *
  * Lost on the way: the bottom face turned four times (lookahead/asked) shows
  * where the next pair is, once more its way (components/lookahead/WayOut).
@@ -47,6 +49,7 @@ import { BeatLight } from "../components/lookahead/BeatLight";
 import { Controls } from "../components/lookahead/Controls";
 import { Patterns } from "../components/lookahead/Patterns";
 import { Result } from "../components/lookahead/Result";
+import { useWithoutStops } from "../components/example/WithoutStops";
 import { QUIET } from "../components/coach/parts";
 import { StepChoice } from "../components/lookahead/StepChoice";
 import { type Help, WayOut } from "../components/lookahead/WayOut";
@@ -83,7 +86,7 @@ import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
 import { calibrateAs, gripRecorder, isCalibrated } from "../services/gyroOrientation";
 import { f2lReport, knownWays, openF2lPatterns, pauseF2lPatterns, refreshF2lPatterns, setResultOf } from "../services/f2lPatterns";
-import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
+import { type FromSolves, type LookaheadSettings, focusScramble, lookaheadSettings, readUsual, saveLookaheadSettings, stepAfterSet, stopsAsking, askedDone, onLookaheadAsked, timesAsked, whatWasAsked } from "../services/lookahead";
 import { leave } from "../services/session";
 import { say } from "../services/voice";
 import { fact } from "../logic/lookahead/words";
@@ -122,8 +125,6 @@ export default function LookaheadPage() {
 
 const setSize = (step: Step) => (step === "beat" ? SET : TRIES);
 const isFull = (set: readonly TrainerAttempt[]) => set.length > 0 && set.length >= setSize(stepOf(set[set.length - 1]));
-/** Tries with a pair shown after which the example is left out. */
-const LEARNT = 3;
 
 /** The turns that solve: without the asking for help and, where it is wanted, without the showing of the next pair. `clicks`: all turns so far, each time help was asked for by the button. */
 function ownTurns(all: readonly MoveRecord[], t: Try, showing: boolean, clicks: readonly number[]) {
@@ -392,8 +393,9 @@ function Lookahead() {
   useEffect(() => {
     if (shows) beat.signal("pair");
   }, [shows, beat]);
-  /** With an example until it has been done a few times. */
-  const learn = useMemo(() => getTrainerAttempts().filter((a) => a.shown?.length).length < LEARNT, [current]);
+  /** How it is done, until it has been done. */
+  const neverYet = useMemo(() => !getTrainerAttempts().some((a) => a.shown?.length), [current]);
+  const learn = neverYet && !shows;
 
   const asks = kept?.askedAt.length ?? clicks.length;
   const atRef = useRef(at);
@@ -458,6 +460,22 @@ function Lookahead() {
     if (trying || patterns) gesture.disarm();
     else gesture.arm(bottom);
   }, [trying, patterns, started, halted, current, bottom, gesture]);
+  /** The try just missed: it can be seen without its stops. */
+  const missed = tried && !tried.verdict.passed ? set.at(-1) : undefined;
+  const demo = useWithoutStops();
+  /** The try that could not be shown. */
+  const [unseen, setUnseen] = useState<string | null>(null);
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (demo.is === "none") setUnseen(askedFor.current);
+  }, [demo.is]);
+  const see = () => {
+    if (!missed || demo.is === "busy" || demo.is === "open") return;
+    askedFor.current = missed.id;
+    demo.open(missed);
+  };
+  const canSee = missed !== undefined && unseen !== missed.id;
+  const seeLabel = demo.is === "busy" ? "Working it out" : "See it without the stops";
 
   const judged = useRef<Try | null>(null);
   useEffect(() => {
@@ -516,7 +534,7 @@ function Lookahead() {
       ...(step === "beat" ? { pace } : { step }),
       ...(miss ? { missedFor: miss } : {}),
       ...(askedAt.length ? { askedAt, hintUsed: true } : {}),
-      ...(shown.length ? { shown } : {}),
+      ...(showing ? { shown } : {}),
       ...(had.length ? { hadNext: hadOf(had) } : {}),
       isDNF: false,
       cube: activeCubeId(),
@@ -528,6 +546,7 @@ function Lookahead() {
     // what the patterns said before this try: they are read again below
     const statements = f2lReport()?.statements ?? [];
     saveTrainerAttempt(attempt);
+    if (showing && stopsAsking(settings)) change({ show: false });
     coachProgressChanged();
     refreshF2lPatterns();
     beat.signal(verdict.passed ? "passed" : "failed");
@@ -587,7 +606,7 @@ function Lookahead() {
   const blockDone = useBlockDone(inBlock);
   const skip = () => void nextTry(bottom);
   /** What the page's button says between two tries, and so what four turns of the bottom do. */
-  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: "Back to the plan", does: leave } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : { label: "Skip", does: skip };
+  const press = !started ? { label: "Start", does: start } : blockDone && !halted ? { label: "Back to the plan", does: leave } : halted ? { label: back ? `Go to "${STEP_NAME[back]}"` : "Go on", does: takeEasier } : setDone ? { label: "See your F2L patterns", does: openPatterns } : canSee ? { label: seeLabel, does: see } : { label: "Skip", does: skip };
   pressRef.current = cube.connected && !trying && !patterns && (!started || halted || current) ? press.does : null;
   if (trying) {
     // (a pair shown before the first turn: the clock runs, but nothing is turned yet)
@@ -629,7 +648,7 @@ function Lookahead() {
   if (patterns) return <Patterns onBack={() => (setPatterns(false), cube.connected && start())} />;
 
   // one sentence: of the set once it is done, else for the next try
-  const ofSet = !setDone ? null : block ? (reached ?? hadSet ?? next) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
+  const ofSet = !setDone ? null : block ? (reached ?? ([hadSet, next].filter(Boolean).join(" ") || null)) : `${set.length} tries, ${set.filter((a) => a.passed).length} passed. ${hadSet ?? ""} ${next ?? ""}`;
   return (
     <main className={`mx-auto flex w-full max-w-4xl flex-col px-4 sm:px-6 ${inBlock ? "gap-8 py-4" : "gap-10 py-6 sm:py-10"}`}>
       {inBlock && <SessionLine block={inBlock} brief={halted} bottom={cube.connected && !halted ? bottom : null} />}
@@ -665,6 +684,11 @@ function Lookahead() {
                     Stay with this step
                   </button>
                 )}
+                {canSee && (
+                  <button className={QUIET} onClick={see}>
+                    {seeLabel}
+                  </button>
+                )}
               </NextButton>
             </div>
           ) : (
@@ -677,9 +701,15 @@ function Lookahead() {
           )}
           {lostTurn && <p className="text-[22px] leading-snug text-gray-100">The cube lost a turn. That try does not count.</p>}
           {tried && <Result verdict={tried.verdict} next={halted || ofSet ? null : tried.next} had={tried.had} />}
+          {missed && !canSee && <p className="text-[18px] text-gray-300">This F2L cannot be shown.</p>}
           {ofSet && !halted && <p className="max-w-prose text-[22px] leading-snug tabular-nums text-gray-200">{ofSet}</p>}
           {!halted && !blockDone && (
             <NextButton label={press.label} onClick={press.does} bottom={bottom} main={setDone} disabled={!current && !setDone}>
+              {canSee && !setDone && (
+                <button className={QUIET} onClick={skip}>
+                  Skip
+                </button>
+              )}
               {!inBlock && !setDone && (
                 <button className={QUIET} onClick={openPatterns}>
                   Your F2L patterns
@@ -689,6 +719,7 @@ function Lookahead() {
           )}
         </>
       )}
+      {demo.dialog}
       {!inBlock && <Controls step={step} onStep={started ? choose : undefined} settings={settings} pace={settings.pace === null && !usual ? null : pace} bottom={bottom} onPace={setPace} onChange={change} />}
     </main>
   );
