@@ -622,7 +622,7 @@ function easierOf(skill: SkillId, how: PracticeRef | null, at: Step = "beat"): P
 function resting(history: readonly StoredPlan[], day: string, rows: readonly CoachRow[], stuck: ReadonlySet<SkillId>, at?: Step): Set<SkillId> {
   const out = new Set<SkillId>();
   const days = [...history].filter((p) => p.day < day).sort((a, b) => (a.day < b.day ? 1 : -1));
-  const until = [day, ...days.map((p) => p.day)].filter((d) => Date.parse(day) - Date.parse(d) <= REST_DAYS * 86_400_000);
+  const until = [day, ...days.map((p) => p.day)].filter((d) => Date.parse(day) - Date.parse(d) < REST_DAYS * 86_400_000);
   for (const d of until) {
     const f = focusBefore(history, d, rows);
     if (!f) continue;

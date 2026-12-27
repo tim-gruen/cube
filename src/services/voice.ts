@@ -26,7 +26,7 @@ import { attemptRunning } from "./attemptState";
 import { type TrainerSound, playTrainerSound } from "./trainerSounds";
 
 export const VOICE_KEY = "nact_voice";
-/** Longer than this it would run into the next attempt: the first sentence alone. */
+/** Longer than this it would run into the next attempt: only the sentences that fit, always the first. */
 const LONGEST = 140;
 
 const listeners = new Set<() => void>();
@@ -72,7 +72,14 @@ if (synth()) {
 export function spoken(sentence: string): string {
   const text = sentence.replace(/\u00a0/g, " ").replace(/(\d) s\b/g, "$1 seconds").replace(/\bmin\b/g, "minutes").trim();
   if (text.length <= LONGEST) return text;
-  return text.match(/^.*?[.?!](?=\s|$)/)?.[0] ?? text;
+  // a point between digits ends nothing
+  const [first, ...rest] = text.split(/(?<=[.?!])\s+/);
+  let out = first;
+  for (const s of rest) {
+    if (out.length + 1 + s.length > LONGEST) break;
+    out += ` ${s}`;
+  }
+  return out;
 }
 
 const quiet = new Set<object>();
