@@ -1313,7 +1313,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             {canMix(def.id) && <option value="mixed">Mixed, like real solves</option>}
             {Array.from({ length: def.levels.max - def.levels.min + 1 }, (_, i) => i + def.levels!.min).map((n) => (
               <option key={n} value={n}>
-                Always {n} {n === 1 ? "move" : "moves"}
+                Always {n} {n === 1 ? "turn" : "turns"}
               </option>
             ))}
           </select>
@@ -1458,7 +1458,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                     </p>
                     {connected && canHelp && !settings.knowsGesture && (
                       <p className="mt-3 text-[15px] text-gray-400 max-w-[52ch]" data-testid="gesture">
-                        Without the mouse: turn the {bottomName} face four times. While you plan it shows the first move, once you have started it gives up.
+                        Without the mouse: turn the {bottomName} face four times. While you plan it shows the first turn, once you have started it gives up.
                       </p>
                     )}
                   </>
@@ -1610,7 +1610,7 @@ async function makeCase(s: TrainerSettings, from: State, wanted?: WantedCase, la
     def.id === "f2l"
       ? await solver.randomScramble({ preset: "f2l", keep: f2lKeep(s.slots, variant === "free"), frame, from })
       : await solver.stageScramble({ stage: def.stage(variant, s.slots)!, length: level!, frame, from });
-  if (!r) throw new Error(`No ${def.label} case at ${level} moves`);
+  if (!r) throw new Error(`No ${def.label} case at ${level} turns`);
   return { ...base, caseState: r.state, scramble: s.virtual ? [] : checkedWay(r.moves, r.state) };
 }
 

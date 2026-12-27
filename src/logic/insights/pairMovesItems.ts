@@ -44,9 +44,9 @@ function movesItems(rec: SolveRecord | null, facts: SolveFacts, eff: readonly Pa
         ms,
         confidence: "medium",
         unit: e.unit,
-        title: `${pair}: ${e.movesUsed} moves for ${what}`,
-        evidence: `${e.movesUsed} moves; ${ref ? `${ref}, ${opt}` : opt}. About ${sec(ms)} s of turning more than needed.`,
-        phrase: `${e.excess} extra moves in pair ${e.unit.slice(4)}`,
+        title: `${pair}: ${e.movesUsed} turns for ${what}`,
+        evidence: `${e.movesUsed} turns; ${ref ? `${ref}, ${opt}` : opt}. About ${sec(ms)} s of turning more than needed.`,
+        phrase: `${e.excess} extra turns in pair ${e.unit.slice(4)}`,
         replay:
           rec && first !== null && last !== null
             ? { fromMs: first > 0 ? (t[first - 1] ?? 0) : 0, toMs: t[last] ?? 0, fromMove: first, toMove: last }

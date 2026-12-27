@@ -132,11 +132,11 @@ export function pairChoiceItems(rec: SolveRecord | null, facts: SolveFacts, eff:
       ms,
       confidence: "medium",
       unit: c.unit,
-      title: `Pair ${pairNo(c.unit)}: ${e.slot} first — ${easy.slot} was a ${c.easierCost}-move pair`,
+      title: `Pair ${pairNo(c.unit)}: ${e.slot} first — ${easy.slot} was a ${c.easierCost}-turn pair`,
       evidence:
-        `At the start of pair ${pairNo(c.unit)}, ${easy.slot} was ${caseWords(easy)} — ${c.easierCost} moves${easy.stdAlg ? ` (${easy.stdAlg})` : ""}. ` +
-        `You solved ${e.slot} first${chosenCase} in ${e.movesUsed} moves. ` +
-        `By pair ${pairNo(later.unit)}, ${easy.slot} ${laterCase} — ${later.cost} moves${tookMore}. ` +
+        `At the start of pair ${pairNo(c.unit)}, ${easy.slot} was ${caseWords(easy)} — ${c.easierCost} turns${easy.stdAlg ? ` (${easy.stdAlg})` : ""}. ` +
+        `You solved ${e.slot} first${chosenCase} in ${e.movesUsed} turns. ` +
+        `By pair ${pairNo(later.unit)}, ${easy.slot} ${laterCase} — ${later.cost} turns${tookMore}. ` +
         `Look for an easy pair before starting a harder one.`,
       phrase: `an easy ${easy.slot} pair left in pair ${pairNo(c.unit)}`,
       replay: rec && first !== null && last !== null ? { fromMs: first > 0 ? (t[first - 1] ?? 0) : 0, toMs: t[last] ?? 0, fromMove: first, toMove: last } : undefined,

@@ -174,7 +174,7 @@ export function MoveSequenceDisplay({
         <div className="scramble-display">
           {tooManyErrors && (
             <div className="scramble-error-overlay">
-              <span className="error-text">{onTooFarOff ? "Too far off to undo. Hold still for a new way there." : "Too many moves to undo — solve the cube and reset."}</span>
+              <span className="error-text">{onTooFarOff ? "Too far off to undo. Hold still for a new way there." : "Too many turns to undo — solve the cube and reset."}</span>
               {onReset && (
                 <button onClick={onReset} className="reset-button">
                   Reset

@@ -145,7 +145,7 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
     // A stop of ten seconds is no worse a sign than one of three.
     const stop = compare(rows((a) => Math.min(3, (a.longestPauseMs ?? 0) / 1000)));
     const of = [
-      { ...over, enough: 0.7, text: `Crosses ${x.when} cost you ${over.withIt.toFixed(1)} extra moves, the others ${over.without.toFixed(1)}.` },
+      { ...over, enough: 0.7, text: `Crosses ${x.when} cost you ${over.withIt.toFixed(1)} extra turns, the others ${over.without.toFixed(1)}.` },
       { ...stop, enough: 0.25, text: `In crosses ${x.when} your longest stop is ${sec(stop.withIt)} on average, in the others ${sec(stop.without)}.` },
     ].filter((c) => c.score >= CLEAR && c.withIt - c.without >= c.enough);
     // One thing about one situation is enough.
@@ -172,9 +172,9 @@ export function habits(attempts: readonly TrainerAttempt[], mark: PassMark): Hab
   const late = stops.filter((s) => s.at >= LATE).length;
   const surprise = (late - byChance.reduce((a, b) => a + b, 0)) / Math.sqrt(Math.max(0.25, byChance.reduce((a, p) => a + p * (1 - p), 0)));
   if (stops.length >= SIDE && surprise >= CLEAR - 0.6)
-    found.push({ id: "stops-late", score: surprise, how: { id: "cross-stops" }, text: `In ${late} of ${stops.length} crosses with a stop, it came at the fourth move or later. You know the first three moves, but not yet the rest.` });
+    found.push({ id: "stops-late", score: surprise, how: { id: "cross-stops" }, text: `In ${late} of ${stops.length} crosses with a stop, it came at the fourth turn or later. You know the first three turns, but not yet the rest.` });
   if (stops.length >= SIDE && -surprise >= CLEAR - 0.6)
-    found.push({ id: "stops-early", score: -surprise, how: { id: "cross-stops" }, text: `In ${stops.length - late} of ${stops.length} crosses with a stop, it came within the first three moves. You start before the plan is there.` });
+    found.push({ id: "stops-early", score: -surprise, how: { id: "cross-stops" }, text: `In ${stops.length - late} of ${stops.length} crosses with a stop, it came within the first three turns. You start before the plan is there.` });
 
   // Planning time against the result.
   const planned = tries.filter((a) => a.planMs !== undefined && a.planMs <= 60_000);

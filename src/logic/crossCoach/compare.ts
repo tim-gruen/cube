@@ -113,7 +113,7 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
   function advise(): string {
     const front = (s: CoachedSolution) => (s.front ? ` with ${s.front} in front` : "");
     if (right) {
-      if (count > ownMoves.length) return `Your way was right; turned without the extra moves it is ${countOf(ownMoves.length, "move")}.`;
+      if (count > ownMoves.length) return `Your way was right; without the extra turns it is ${countOf(ownMoves.length, "turn")}.`;
       return near.i === 0 && same ? "You turned the easiest solution: nothing to change." : "Your solution is about as easy as the best one: keep it.";
     }
     if (same) return `Your solution works; ${best.alg}${front(best)} should be easier.`;
@@ -124,8 +124,8 @@ export function compareWithCoached(state: State, frame: Frame, moves: readonly s
     const names = edgeNames(frame);
     const goal = step.arrive.length ? `to bring ${listed(step.arrive.map((e) => names[e]))} in` : "to line the cross up";
     const saved = count - closest.moves;
-    const gain = !solved ? "" : saved > 0 ? `: ${countOf(saved, "move")} fewer in all` : effort - closest.effort >= NOTICEABLE ? ": easier in all" : "";
+    const gain = !solved ? "" : saved > 0 ? `: ${countOf(saved, "turn")} fewer in all` : effort - closest.effort >= NOTICEABLE ? ": easier in all" : "";
     if (near.shared === 0) return `Start with ${turns}${front(closest)}${instead} ${goal}${gain}.`;
-    return `After your first ${near.shared === 1 ? "move" : `${near.shared} moves`}, turn ${turns}${instead}${closest.front ? ` (${closest.front} in front)` : ""} ${goal}${gain}.`;
+    return `After your first ${near.shared === 1 ? "move" : `${near.shared} turns`}, turn ${turns}${instead}${closest.front ? ` (${closest.front} in front)` : ""} ${goal}${gain}.`;
   }
 }

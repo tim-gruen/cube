@@ -204,7 +204,7 @@ export interface ShortOptions {
 export function shortScramble(from: State, frame: Frame, length: number, { like, pairs = 0, random = Math.random }: ShortOptions = {}): ShortScramble {
   const { distance, byLength } = crossTable();
   const target = like ? readCross(reframe(like, frame)) : byLength[length]?.[Math.floor(random() * byLength[length].length)];
-  if (!target) throw new Error(`No cross of ${length} moves`);
+  if (!target) throw new Error(`No cross of ${length} turns`);
   const long = (): ShortScramble => ({ moves: null, state: like ?? unreframe(randomState({ place: { pieces: new Map(target.map((v, i) => [{ kind: "edge", id: 4 + i }, v])) }, random }), frame) });
   const held = reframe(from, frame);
   const start = readCross(held);

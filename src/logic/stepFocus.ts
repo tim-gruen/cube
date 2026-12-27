@@ -115,7 +115,7 @@ function pairCaption(n: string, slot: Slot | null, frame: Frame, c: StageCase | 
   else if (c && c.name !== "other") parts.push(eff?.stdAlg ? `${caseTitle(c)} (std ${eff.stdAlg})` : caseTitle(c));
   else if (c?.name === "other") parts.push("not a standard case");
   const moves = eff?.movesUsed ?? unit?.moves;
-  if (moves !== undefined && c?.name !== "skip") parts.push(eff ? `${moves} moves, optimal ${eff.optimal}` : `${moves} moves`);
+  if (moves !== undefined && c?.name !== "skip") parts.push(eff ? `${moves} turns, optimal ${eff.optimal}` : `${moves} turns`);
   return parts.join(" · ");
 }
 

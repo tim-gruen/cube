@@ -527,14 +527,14 @@ function AttackPageInner() {
       }
       timeMs={sessionElapsedSec * 1000}
       timerState={timerState}
-      hintText={state.phase === "setup" ? "Make a move to start" : null}
+      hintText={state.phase === "setup" ? "Make a turn to start" : null}
       controls={
         <div className="flex items-center gap-2">
           {currentCase && variant && (
             <button
               onClick={() => setShowPlayback(true)}
               className="btn-secondary text-xs"
-              title="Watch this algorithm performed move by move"
+              title="Watch this algorithm performed turn by turn"
             >
               <Video size={13} /> Show me how
             </button>
