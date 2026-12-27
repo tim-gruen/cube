@@ -21,6 +21,7 @@ import { MIN_SOLVES } from "../logic/checkup/measure";
 import { type GoalChoice, MIN_GAP } from "../logic/coach/goal";
 import { bestChange, changeText } from "../logic/coach/review";
 import { drillOf } from "../logic/coach/session";
+import { todayText } from "../logic/coach/today";
 import type { StoredPlan } from "../logic/coach/types";
 import { LEVELS } from "../logic/insights/levels";
 import { setGoal } from "../services/coachPlan";
@@ -77,9 +78,8 @@ export default function CoachPage() {
   );
   const others = besides(c.findings, c.plan, c.whys);
   const drill = c.plan && drillOf(c.plan);
-  // what the day is about, also when only the solves after it are left
   const about = c.plan && (drill ?? aboutToday(c.plan));
-  const why = about && [about.intro, c.whys.get(practiceKey(about)) ?? about.why].filter(Boolean).join(" ");
+  const why = about && todayText(about, c.whys.get(practiceKey(about)) ?? about.why, c.rows, c.level);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-6 sm:gap-12 sm:px-6 sm:py-10">
