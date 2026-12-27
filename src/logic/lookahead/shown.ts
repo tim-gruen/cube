@@ -29,6 +29,7 @@
 
 import { type Frame, type State, applyMove, checks, view } from "@wodzik/cubecore/core";
 import { type PairSlot, type Span, type Turn, moveOf, rotatedIn } from "./turns";
+import type { Verdict } from "./judge";
 import { TRIES } from "./steps";
 import { crossTurns } from "./wayOut";
 
@@ -150,4 +151,8 @@ export function evidence({ turns, pairs, shown, askedAt = [], rotations = [], ow
   });
   return out;
 }
+/** The next pair was had: most of the times it was asked for. Two in three, for one slip is no sign. */
+export const mostHad = (es: readonly Evidence[]) => es.filter((e) => e.had).length * 2 > es.length;
+/** What "Find first" asks for while pairs are shown: a try without the next pair is not passed, however well it was turned. */
+export const withNext = (v: Verdict, es: readonly Evidence[]): Verdict => (v.passed && es.length && !mostHad(es) ? { ...v, passed: false, why: "next" } : v);
 export const hadOf = (es: readonly Evidence[]) => ({ had: es.filter((e) => e.had).length, n: es.length });

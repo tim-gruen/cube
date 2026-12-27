@@ -6,7 +6,8 @@
  *   1. a pattern over many F2Ls (f2lPatterns: which slot, which place in the
  *      order …), when it is what went wrong this time;
  *   2. the same miss KEEPS times in the newest LATELY tries of the step;
- *   3. neither: only what to do about this one.
+ *   3. a stop inside a pair: what that pair shows (insideStop), before 2;
+ *   4. neither: only what to do about this one.
  *
  * Nothing after a passed try.
  *
@@ -17,6 +18,7 @@ import type { TrainerAttempt } from "../../types/trainer";
 import { type Habit, type HabitKind, type Statement, setResult } from "../f2lPatterns/patterns";
 import { type F2lRow, rawOfAttempt, rowOf } from "../f2lPatterns/rows";
 import { NEXT, instruction } from "../practice/howTo";
+import type { InsideStop } from "./insideStop";
 import type { Verdict } from "./judge";
 import { type Step, stepOf } from "./steps";
 import { worstInside, worstLost } from "./words";
@@ -69,8 +71,13 @@ export interface NextInput {
   statements: readonly Statement[];
   /** Of the newest tries of this step, newest first, this one among them. */
   misses: readonly (string | null | undefined)[];
+  /** Of a stop inside a pair: what answers that one. */
+  inside?: InsideStop | null;
 }
-export function nextText({ verdict, step, row, statements, misses }: NextInput): string | null {
+/** "See it without the stops" shows when the eyes go on to the next pair: the answer to a wait for it, to nothing else. */
+export const showsHow = (miss: Miss | null): boolean => miss === "stop" || miss === "change" || miss === "asked" || miss === "next" || miss === "peek";
+
+export function nextText({ verdict, step, row, statements, misses, inside = null }: NextInput): string | null {
   const miss = missOf(verdict, step);
   if (!miss) return null;
   // a pattern says which pairs come late: it answers a stop, not a pair put in wrong
@@ -81,6 +88,7 @@ export function nextText({ verdict, step, row, statements, misses }: NextInput):
       const text = good < n ? habitText(s.habit) : null;
       if (text) return text;
     }
+  if (miss === "inside" && inside?.why) return inside.next;
   const keeps = misses.slice(0, LATELY).filter((m) => m === miss).length >= KEEPS;
   return keeps ? NEXT[miss] : instruction(NEXT[miss]);
 }

@@ -16,8 +16,8 @@
  *          day there is chance (about 6 in 100): it takes two in a row.
  *
  * Where the next pair was shown (shown.ts) a good day also had it, HAD of the
- * times: a try is passed with another pair taken than the one shown, and two
- * in one go is just the having. It is that high because a pair searched for
+ * times: a try is passed with it had two times in three (shown.ts
+ * `withNext`), and two in one go is just the having. It is that high because a pair searched for
  * again in a free pause counts as had. Whoever does not show is judged by the
  * passing alone.
  *
