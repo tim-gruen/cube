@@ -68,6 +68,18 @@ export function chartTicks(count: number): number[] {
   return ticks;
 }
 
+/** Round numbers up the side, four to eight of them, around everything there is. */
+export function valueTicks(lowest: number, highest: number): number[] {
+  const span = Math.max(highest - lowest, 1);
+  const tens = 10 ** Math.floor(Math.log10(span));
+  const step = [0.1, 0.2, 0.5, 1, 2, 5].map((n) => n * tens).find((s) => span / s <= 6)!;
+  const from = Math.floor(lowest / step);
+  const to = Math.max(from + 1, Math.ceil(highest / step));
+  return Array.from({ length: to - from + 1 }, (_, i) => Math.round((from + i) * step * 1000) / 1000);
+}
+/** "15.000" beside a line is 15. */
+const short = (text: string) => text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+
 /** With more times than this their dots only cover each other, and each is a drawing of its own. */
 const MAX_DOTS = 300;
 
@@ -120,8 +132,8 @@ interface ChartBodyProps {
   data: ChartPoint[];
   visible: Record<Metric, boolean>;
   height: number | "fill";
-  yMin: number;
-  yMax: number;
+  /** Up the side (valueTicks). */
+  ticks: number[];
   currentAo5: number | null;
   currentAo12: number | null;
   currentAo100: number | null;
@@ -133,7 +145,7 @@ interface ChartBodyProps {
 }
 
 /** `memo`: thousands of points, and the list below is sorted, a row pressed, a turn made without any of them changing. */
-const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, currentAo5, currentAo12, currentAo100, pb, avg, formatValue, showGraph = true }: ChartBodyProps) {
+const ChartBody = memo(function ChartBody({ data, visible, height, ticks, currentAo5, currentAo12, currentAo100, pb, avg, formatValue, showGraph = true }: ChartBodyProps) {
   const fill = height === "fill" && showGraph;
   const average = (v: number | null) => (v === Infinity ? "DNF" : v ? formatValue(v) : null);
   return (
@@ -145,8 +157,10 @@ const ChartBody = memo(function ChartBody({ data, visible, height, yMin, yMax, c
             <CartesianGrid stroke="var(--color-gray-700)" strokeDasharray="3 3" />
             <XAxis dataKey="index" type="number" domain={data.length > 1 ? [1, data.length] : [0, 2]} ticks={chartTicks(data.length)} tick={{ fill: "var(--color-gray-500)", fontSize: 10 }} tickLine={false} axisLine={false} />
             <YAxis
-              domain={[yMin, yMax]}
-              tickFormatter={formatValue}
+              domain={[ticks[0], ticks[ticks.length - 1]]}
+              ticks={ticks}
+              interval={0}
+              tickFormatter={(v: number) => short(formatValue(v))}
               tick={{ fill: "var(--color-gray-500)", fontSize: 10 }}
               tickLine={false}
               axisLine={false}
@@ -256,10 +270,10 @@ export function StatsChart({ values: latest, withDnf, formatValue = formatTimeMs
   const pb = best(values);
   const avg = mean(values);
 
-  const yMin = Math.max(0, (pb ?? 0) * 0.9);
-  const yMax = empty ? 1 : Math.max(...values) * 1.05;
+  const worst = useMemo(() => values.reduce((a, b) => Math.max(a, b), 0), [values]);
+  const ticks = useMemo(() => valueTicks(pb ?? 0, empty ? 1 : worst), [pb, worst, empty]);
 
-  const bodyProps = { data, visible, yMin, yMax, currentAo5, currentAo12, currentAo100, pb, avg, formatValue };
+  const bodyProps = { data, visible, ticks, currentAo5, currentAo12, currentAo100, pb, avg, formatValue };
   const fill = height === "fill" && graphShown;
 
   return (
