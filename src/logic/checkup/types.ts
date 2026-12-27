@@ -12,8 +12,8 @@ import type { PracticeRef } from "../practice/howTo";
 
 /** One attempt. Times are the cube's own clock, first turn to last. */
 export type Trial =
-  /** `stopMs`: the longest gap inside; a long one: the plan was lost and the eyes opened. */
-  | { task: "cross"; at: number; ms: number; turns: number; stopMs: number }
+  /** `stopMs`: the longest gap inside; a long one: the plan was lost and the eyes opened. `gaveUp`: not finished; `ms` up to there. */
+  | { task: "cross"; at: number; ms: number; turns: number; stopMs: number; gaveUp?: boolean }
   /** `set`: which F2L; the same one is done REPS times in a row. */
   | { task: "f2l"; at: number; set: number; ms: number; turns: number }
   /** `case`: index into the run's cases. `again`: the same case a second time. `lookMs`: shown → first turn. */
@@ -58,8 +58,9 @@ export interface Checkup {
   /** When it was finished (epoch ms). */
   at: number;
   level: Level;
-  /** Solves it was compared with. */
+  /** Solves it was compared with, and when the oldest of them was (missing: not known). */
   solves: number;
+  from?: number;
   skills: Record<Skill, Estimate>;
   limit: Limit;
   /** What to practise; null: today's plan as it is. */
@@ -67,7 +68,12 @@ export interface Checkup {
   /** The numbers behind the sentence, ms. `known`: with nothing to find; null: too few attempts to say. */
   facts: {
     cross: { knownMs: number | null; inSolvesMs: number; clean: number; of: number };
-    f2l: { knownMs: number; inSolvesMs: number };
+    /**
+     * `inSolvesMs`: from the first pair's first turn on, as in the test. `turns`: of the attempts behind `knownMs`.
+     * `handsMs`: what the hands would need for the goal's number of turns. `learningMs`: how much faster the last
+     * two times were than the two before.
+     */
+    f2l: { knownMs: number; inSolvesMs: number; turns: number; inSolvesTurns: number; handsMs: number; learningMs: number };
     /** `lookMs`: a case on the screen, beyond what the same case takes when known; null: too few. */
     last: { turnMs: number; seeMs: number; lookMs: number | null };
   };

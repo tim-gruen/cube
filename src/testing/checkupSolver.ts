@@ -11,6 +11,8 @@
 
 import type { CoachRow } from "../logic/coach/types";
 import type { Level } from "../logic/insights/levels";
+import { LEVEL_MOVES } from "../logic/insights/levels";
+import { TURN_ALLOWANCE_MS } from "../logic/insights/types";
 import { goalsFor } from "../logic/checkup/measure";
 import { CROSSES, PER_KIND, REPS, SETS } from "../logic/checkup/tasks";
 import type { Run, Skill, Trial } from "../logic/checkup/types";
@@ -42,12 +44,14 @@ export function madeUpCheckup(solver: Solver, seed: number, o: { solves?: number
     trials.push({ task: "cross", at: (at += 27_000), ms, turns: 7, stopMs: lost ? 2000 : 300 });
   }
   for (let set = 0; set < sets; set++) {
-    const mine = r.spread(f2l * day, 0.08);
+    // good solutions have fewer turns than a solve's F2L, and the first turn starts the clock
+    const turns = 28 + Math.floor(r.next() * 4);
+    const mine = (r.spread((f2l - TURN_ALLOWANCE_MS) * day, 0.08) / (LEVEL_MOVES[LEVEL].f2l - 1)) * (turns - 1);
     let seeing = now("pairs");
     for (let k = 0; k < reps; k++) {
       // now and then one goes wrong
       const slip = r.next() < 0.1 ? r.spread(1500, 0.5) : 0;
-      trials.push({ task: "f2l", at: (at += 21_000), set, ms: r.spread(mine, 0.06) + r.spread(seeing, 0.4) + slip, turns: 30 });
+      trials.push({ task: "f2l", at: (at += 21_000), set, ms: r.spread(mine, 0.06) + r.spread(seeing, 0.4) + slip, turns });
       seeing *= solver.forgets ?? 0.45;
     }
   }

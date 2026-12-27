@@ -1,6 +1,7 @@
 /** What the check-up says, in the words on the page. Pure. */
 
 import { caseText } from "../practice/howTo";
+import { MIN_SOLVES } from "./measure";
 import type { Checkup, Skill } from "./types";
 import { type Changed, SLOW_LOOK_MS, largestSeeing, over } from "./verdict";
 
@@ -27,16 +28,20 @@ export function headline(c: Checkup): string {
   }
 }
 
+/** Faster by so much in the last two times: worth a sentence. */
+const LEARNING_MS = 150;
+
 const more = (ms: number) => (Math.abs(ms) < 50 ? null : `${s1(Math.abs(ms))} ${ms > 0 ? "more" : "less"}`);
 
 /** The numbers it rests on. */
 export function because(c: Checkup): string {
   const { facts, skills } = c;
+  const moreTurns = Math.round(facts.f2l.inSolvesTurns) - Math.round(facts.f2l.turns);
   switch (c.limit) {
     case "hands":
       return `With nothing left to find, your hands need ${s1(skills.hands.ms)} for a solve. Sub-${c.level} leaves them ${s1(skills.hands.goalMs)}.`;
     case "pairs":
-      return `Your hands can do an F2L in ${s1(facts.f2l.knownMs)}. In solves it takes ${s1(facts.f2l.inSolvesMs)}. The rest is finding pieces.`;
+      return `Your hands can do an F2L in ${s1(facts.f2l.knownMs)}. In solves it takes ${s1(facts.f2l.inSolvesMs)}. The rest is finding pieces${moreTurns >= 2 ? `, and ${moreTurns} turns you do not need when you know it` : ""}.`;
     case "plan":
       return facts.cross.knownMs === null
         ? `Only ${facts.cross.clean} of ${facts.cross.of} crosses went in with closed eyes, with all the time to plan. In solves, the cross and the start of the first pair take ${s1(facts.cross.inSolvesMs)}.`
@@ -50,7 +55,9 @@ export function because(c: Checkup): string {
       const text = `Turning takes you ${more(over(skills.hands))?.concat(" than") ?? "what"} sub-${c.level} allows, planning and seeing ${more(seeing) ?? "just as much as it allows"}.`;
       return c.limit === "eyes"
         ? `${text} ${SKILL_LABEL[largestSeeing(skills)]} is the largest part of that.`
-        : `${text} That is too close to call after one check-up.`;
+        : over(skills.hands) - seeing > 0 && facts.f2l.learningMs >= LEARNING_MS
+          ? `${text} But your F2Ls were still getting faster at the end, so part of that may be finding pieces.`
+          : `${text} That is too close to call after one check-up.`;
     }
   }
 }
@@ -71,9 +78,11 @@ export function reason(c: Checkup): string | null {
 }
 
 /** `on`: the date of the one before ("5 December"). */
-export function changeText({ skill, fromMs, toMs, way, seenFromMs }: Changed, on: string): string {
+export function changeText(change: Changed | null, on: string): string {
+  if (!change) return `To see a change since ${on} it needs ${MIN_SOLVES} new solves.`;
+  const { skill, fromMs, toMs, way, seenFromMs } = change;
   const both = `${SKILL_LABEL[skill]}: ${s1(toMs)} now, ${s1(fromMs)} on ${on}.`;
-  if (way === "better") return `${both} Better by more than chance, with cases you had not practised.`;
+  if (way === "better") return `${both} Better by more than chance${skill === "last" ? "" : ", with cases you had not practised"}.`;
   if (way === "worse") return `${both} Slower by more than chance.`;
   return `${both} That may be chance: only a change of ${s1(Math.ceil(seenFromMs / 100) * 100)} or more can be seen.`;
 }

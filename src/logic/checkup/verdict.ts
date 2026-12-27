@@ -13,6 +13,7 @@ import { caseCosts } from "../coach/findings";
 import { mean } from "../coach/stats";
 import type { CoachRow } from "../coach/types";
 import { LEVEL_PARTS, type Level } from "../insights/levels";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import type { PracticeRef } from "../practice/howTo";
 import { type Measured, goalsFor, measure } from "./measure";
 import { caseKeys } from "./tasks";
@@ -32,12 +33,20 @@ export const SLOW_LOOK_MS = 700;
 const SEEING: readonly Skill[] = ["plan", "pairs", "last"];
 export const over = (e: Estimate) => e.ms - e.goalMs;
 
+const sumOver = (m: Pick<Measured, "skills">, skills: readonly Skill[]) => skills.reduce((a, s) => a + over(m.skills[s]), 0);
+/**
+ * The F2Ls were still getting faster at the end, so something was still being
+ * found, and it is counted as slow hands. As much again as they gained last is
+ * taken off the hands and given to the eyes: is it still the hands?
+ */
+const stillLearning = (m: Measured) => (sumOver(m, ["hands"]) - sumOver(m, SEEING) - 2 * m.facts.f2l.learningMs) / m.gapSe(["hands"], SEEING) < SURE;
+
 export function limitOf(m: Measured): Limit {
-  const all = (skills: readonly Skill[]) => skills.reduce((a, s) => a + over(m.skills[s]), 0);
+  const all = (skills: readonly Skill[]) => sumOver(m, skills);
   if (all(SKILLS) <= THERE_MS) return "none";
   const ahead = (a: readonly Skill[], b: readonly Skill[]) => (all(a) - all(b)) / m.gapSe(a, b);
   const eye = ahead(SEEING, ["hands"]);
-  if (eye <= -SURE) return "hands";
+  if (eye <= -SURE) return stillLearning(m) ? null : "hands";
   if (eye < SURE) return null;
   const [top, second] = [...SEEING].sort((a, b) => over(m.skills[b]) - over(m.skills[a]));
   // "pairs, not your hands" has to hold for the pairs alone, not only for all of seeing
@@ -63,7 +72,7 @@ export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">,
     const late = (k: "oll" | "pll") => mean(rows.map((r) => r.parts[`${k}_recog`])) - p[`${k}Recog`];
     return { id: late("oll") > late("pll") ? "oll-see" : "pll-see" };
   }
-  const f2l = m.facts.f2l.knownMs / p.f2lTurn;
+  const f2l = m.facts.f2l.handsMs / (p.f2lTurn - TURN_ALLOWANCE_MS);
   const last = m.facts.last.turnMs / (p.ollExec + p.pllExec);
   if (f2l >= last) return { id: "f2l-speed" };
   const dearest = (["oll", "pll"] as const).flatMap((k) => caseCosts(rows, k, level).filter((c) => c.n >= 3)).sort((a, b) => b.costMs - a.costMs)[0];
@@ -74,7 +83,7 @@ export function practiceFor(limit: Limit, m: Pick<Measured, "skills" | "facts">,
 export function checkupOf(run: Run, rows: readonly CoachRow[], level: Level, now: number): Checkup {
   const m = measure(run.trials, rows, level);
   const limit = limitOf(m);
-  return { id: run.id, at: now, level, solves: m.solves, skills: m.skills, limit, how: practiceFor(limit, m, rows, level), facts: m.facts, trials: run.trials, cases: caseKeys(run) };
+  return { id: run.id, at: now, level, solves: m.solves, from: Math.min(...rows.map((r) => r.at)), skills: m.skills, limit, how: practiceFor(limit, m, rows, level), facts: m.facts, trials: run.trials, cases: caseKeys(run) };
 }
 
 export interface Changed {
@@ -90,8 +99,11 @@ export interface Changed {
  * Against the one before: first what was the limit then, for that is what was
  * practised. Another skill only when it moved clearly and that one did not.
  * No drill of the site is in the test, so what is better here has carried over.
+ * Null: the solves are partly the same ones (too few new ones since). Faster
+ * hands against old solves would look like slower eyes.
  */
-export function comparedWith(now: Checkup, before: Checkup): Changed {
+export function comparedWith(now: Checkup, before: Checkup): Changed | null {
+  if (now.from !== undefined && now.from <= before.at) return null;
   const of = (skill: Skill, sure: number): Changed => {
     const [a, b] = [before.skills[skill], now.skills[skill]];
     const seenFromMs = sure * Math.hypot(a.se, b.se);

@@ -4,9 +4,9 @@ import { type Solver, madeUpCheckup } from "../../testing/checkupSolver";
 import { rng } from "../../testing/syntheticHistory";
 import { casesOf, meanLength } from "../coach/cases";
 import { frameForBottom } from "../trainerCatalog";
-import { measure } from "./measure";
+import { knownCross, measure } from "./measure";
 import { CROSSES, PER_KIND, REPS, SETS, TURNS_OFF, USUAL_TURNS, drawF2l, drawLastLayer, f2lTurns, minutesLeft, nextOf, resumed } from "./tasks";
-import type { Limit, Run } from "./types";
+import type { Limit, Run, Trial } from "./types";
 import { checkupOf, comparedWith, limitOf } from "./verdict";
 import { because, changeText, headline, reason } from "./words";
 
@@ -35,11 +35,52 @@ describe("which limit is named", () => {
     ["last", solver(300, 150, 300, 2000)],
   ] as [Limit, Solver][])("%s: in most check-ups, a wrong one almost never", (limit, s) => {
     const share = named(s);
-    expect(share(limit)).toBeGreaterThan(0.85);
+    // hands: held back while the F2Ls still get faster
+    expect(share(limit)).toBeGreaterThan(limit === "hands" ? 0.75 : 0.85);
     expect(share(limit) + share(null) + (limit === "hands" ? 0 : share("eyes"))).toBeGreaterThan(0.99);
   });
   test("hands and eyes about the same: not clear yet", () => expect(named(solver(1500, 500, 500, 500))(null)).toBeGreaterThan(0.8));
+  test("who learns an F2L slowly is not told it is the hands", () => {
+    const slow = solver(1300, 300, 1300, 300, { forgets: 0.75 });
+    expect(named(slow)("hands")).toBeLessThan(0.15);
+    let without = 0;
+    for (let i = 0; i < RUNS; i++) {
+      const { run, rows } = madeUpCheckup(slow, i + 1);
+      const m = measure(run.trials, rows, 12);
+      m.facts.f2l.learningMs = 0;
+      if (limitOf(m) === "hands") without++;
+    }
+    expect(without / RUNS).toBeGreaterThan(0.25);
+  });
   test("at the goal: none", () => expect(named(solver(-400, -100, -200, -100))("none")).toBeGreaterThan(0.85));
+});
+
+describe("like for like", () => {
+  const f2ls = (ms: number, turns: number): Trial[] => Array.from({ length: SETS * REPS }, (_, i) => ({ task: "f2l", at: i, set: Math.floor(i / REPS), ms, turns }));
+  const { run, rows } = madeUpCheckup(solver(0, 0, 0, 0), 1);
+  const rest = run.trials.filter((t) => t.task !== "f2l");
+  const skills = (f: Trial[]) => measure([...rest, ...f], rows, 12).skills;
+
+  test("a shorter F2L at the same speed is no faster hand", () => {
+    const [short, long] = [skills(f2ls(27 * 130, 28)), skills(f2ls(33 * 130, 34))];
+    expect(short.hands.ms).toBeCloseTo(long.hands.ms, 5);
+    expect(short.pairs.ms).toBeCloseTo(long.pairs.ms, 5);
+  });
+  test("the gap before the first pair is not finding pairs: an F2L turned in solves as in the test leaves nothing over", () => {
+    // the first pair waited for, then all four turned without a stop; a gap up to 300 ms is stored as turning
+    const same = rows.map((r) => ({ ...r, pairs: r.pairs.map((p, i) => ({ ...p, look: i ? 0 : 400 })), parts: { ...r.parts, f2l_wait: 400, f2l_turn: 300 + 31 * 130 } }));
+    expect(measure([...rest, ...f2ls(27 * 130, 28)], same, 12).skills.pairs.ms).toBeCloseTo(0, 5);
+  });
+  test("the skills are the solve, but for mistakes in the last layer", () => {
+    const m = measure(run.trials, rows.map((r) => ({ ...r, ms: 1 })), 12);
+    const all = rows.map((r) => Object.values(r.parts).reduce((a, x) => a + x, 0));
+    expect(Math.abs(Object.values(m.skills).reduce((a, e) => a + e.ms, 0) - all.reduce((a, x) => a + x, 0) / all.length)).toBeLessThan(200);
+  });
+  test("a cross given up is a plan lost, and its time says nothing about the hands", () => {
+    const good = Array.from({ length: CROSSES }, (_, i): Trial => ({ task: "cross", at: i, ms: 1200, turns: 7, stopMs: 200 }));
+    const one = [...good.slice(1), { task: "cross", at: 9, ms: 300, turns: 3, stopMs: 801, gaveUp: true } as Trial];
+    expect(knownCross(one)).toMatchObject({ clean: CROSSES - 2, of: CROSSES - 1, known: { ms: 1200 } });
+  });
 });
 
 describe("the attempts", () => {
@@ -98,12 +139,17 @@ describe("against the check-up before", () => {
     let n = 0;
     for (let i = 0; i < 200; i++) {
       const d = comparedWith(made(to, 1000 + i), made(from, i + 1));
-      if (d.way === way) n++;
+      if (d!.way === way) n++;
     }
     return n / 200;
   };
   const before = solver(300, 150, 2500, 150);
   test("nothing changed: said so, nearly always", () => expect(share(before, before, null)).toBeGreaterThan(0.85));
+  test("against the same solves: no comparison", () => {
+    const [a, b] = [made(before, 1), made(before, 2)];
+    expect(comparedWith({ ...b, from: 500 }, { ...a, at: 500 })).toBeNull();
+    expect(changeText(null, "1 May")).toBe("To see a change since 1 May it needs 25 new solves.");
+  });
   test("1.8 s of finding pairs gone: seen", () => expect(share(before, solver(300, 150, 700, 150), "better")).toBeGreaterThan(0.9));
 });
 
@@ -116,9 +162,13 @@ describe("the words", () => {
         expect(text).not.toMatch(/NaN|undefined|null|[^b]-\d|Infinity/);
       }
   });
+  test("still getting faster at the end: said instead of too close to call", () => {
+    const c = Array.from({ length: 40 }, (_, i) => made(solver(1800, 300, 1300, 300, { forgets: 0.75 }), i + 1)).filter((x) => x.limit === null && x.facts.f2l.learningMs > 300)[0];
+    expect(because(c)).toMatch(/still getting faster at the end/);
+  });
   test("pairs", () => {
     const c = Array.from({ length: 20 }, (_, i) => made(solver(300, 150, 2500, 150), i + 1)).find((x) => x.limit === "pairs")!;
-    expect(because(c)).toMatch(/^Your hands can do an F2L in \d\.\d s\. In solves it takes \d\.\d s\. The rest is finding pieces\.$/);
+    expect(because(c)).toMatch(/^Your hands can do an F2L in \d\.\d s\. In solves it takes \d\.\d s\. The rest is finding pieces(, and \d turns you do not need when you know it)?\.$/);
     expect(c.how).toEqual({ id: "f2l-pauses" });
   });
 });

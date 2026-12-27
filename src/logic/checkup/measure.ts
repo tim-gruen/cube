@@ -6,9 +6,17 @@
  * and of the two tested ones: C, a cross planned in peace, and F, an F2L known
  * by heart.
  *
- *   hands   C + F + turning the OLL and PLL
+ * F has to be the same quantity as the F2L of a solve and of the goal:
+ *   - The goal's F2L has 32 turns, the tested ones have good solutions of 28.
+ *     So F is the time a turn takes, times the goal's turns. Turns more than
+ *     that in solves are choosing, which is seeing.
+ *   - An attempt begins with its first turn; in a solve there is a gap before
+ *     it, and up to TURN_ALLOWANCE_MS of a gap is turning. That start is the
+ *     hands' (`start`), not finding pairs.
+ *
+ *   hands   C + start + F + turning the OLL and PLL
  *   plan    cross in solves, and the wait before the first pair, − C
- *   pairs   the rest of the F2L in solves − F
+ *   pairs   the rest of the F2L in solves − start − F
  *   last    seeing the OLL and PLL, and waits around the top turns
  *
  * Together they are the solve, but for mistakes in the last layer. So an
@@ -22,7 +30,8 @@
  * Pure.
  */
 
-import { LEVEL_PARTS, type Level } from "../insights/levels";
+import { LEVEL_MOVES, LEVEL_PARTS, type Level } from "../insights/levels";
+import { TURN_ALLOWANCE_MS } from "../insights/types";
 import { mean, sd, trimmed } from "../coach/stats";
 import type { CoachRow } from "../coach/types";
 import { CROSS_WARMUP } from "./tasks";
@@ -32,7 +41,7 @@ import type { Checkup, Estimate, Skill, Trial } from "./types";
 export const SOLVES = 50;
 export const MIN_SOLVES = 25;
 /** A stop this long in a cross with closed eyes: the plan was lost. */
-const LOST_MS = 800;
+export const LOST_MS = 800;
 /** Fewer clean crosses say nothing about the hands. */
 const MIN_CLEAN = 3;
 /** Of an F2L's times, the fastest so many count: what the hands can do. */
@@ -61,12 +70,15 @@ export function goalsFor(level: Level): Record<Skill, number> {
 /** Per solve, ms. */
 const first = (r: CoachRow) => r.pairs[0]?.look ?? 0;
 const cross = (r: CoachRow) => r.parts.cross + r.wrongIn.cross;
-const f2l = (r: CoachRow) => r.parts.f2l_wait + r.parts.f2l_turn + r.wrongIn.f2l - first(r);
+/** What of the gap before the first pair counts as turning: all the allowance where there was a wait; else somewhere in it. */
+const start = (r: CoachRow) => (first(r) > 0 ? TURN_ALLOWANCE_MS : TURN_ALLOWANCE_MS / 2);
+const f2l = (r: CoachRow) => r.parts.f2l_wait + r.parts.f2l_turn + r.wrongIn.f2l - first(r) - start(r);
+const f2lMoves = (r: CoachRow) => r.pairs.reduce((a, p) => a + p.moves, 0);
 const lastTurn = (r: CoachRow) => r.parts.oll_exec + r.parts.pll_exec;
 const lastSee = (r: CoachRow) => r.parts.oll_recog + r.parts.pll_recog + r.parts.auf;
 /** Each skill: its part of a solve, and how often C and F are in it. */
 const FORM: Record<Skill, { row: (r: CoachRow) => number; c: number; f: number }> = {
-  hands: { row: lastTurn, c: 1, f: 1 },
+  hands: { row: (r) => lastTurn(r) + start(r), c: 1, f: 1 },
   plan: { row: (r) => cross(r) + first(r), c: -1, f: 0 },
   pairs: { row: f2l, c: 0, f: -1 },
   last: { row: lastSee, c: 0, f: 0 },
@@ -82,12 +94,25 @@ export function knownCross(trials: readonly Trial[]): { known: Known | null; cle
   const ms = mean(clean);
   return { clean: clean.length, of: all.length, known: clean.length >= MIN_CLEAN ? { ms, se: Math.hypot(Math.max(sd(clean), ms * 0.15) / Math.sqrt(clean.length), ms * DAY_FORM) } : null };
 }
-export function knownF2l(trials: readonly Trial[]): Known {
-  const sets = new Map<number, number[]>();
-  for (const t of trials) if (t.task === "f2l") sets.set(t.set, [...(sets.get(t.set) ?? []), t.ms]);
-  const best = [...sets.values()].map((xs) => mean([...xs].sort((a, b) => a - b).slice(0, FASTEST)));
+/** `ms`: for the goal's number of turns. `raw`, `turns`: as they were done. */
+export function knownF2l(trials: readonly Trial[], level: Level): Known & { raw: number; turns: number; learningMs: number } {
+  const sets = new Map<number, { ms: number; turns: number }[]>();
+  for (const t of trials) if (t.task === "f2l") sets.set(t.set, [...(sets.get(t.set) ?? []), t]);
+  const fastest = [...sets.values()].map((xs) => [...xs].sort((a, b) => a.ms - b.ms).slice(0, FASTEST));
+  // from the first turn to the last there is one gap less than there are turns
+  const gaps = LEVEL_MOVES[level].f2l - 1;
+  const best = fastest.map((xs) => mean(xs.map((t) => (t.ms / Math.max(1, t.turns - 1)) * gaps)));
   const ms = mean(best);
-  return { ms, se: Math.hypot(Math.max(sd(best), ms * F2L_SPREAD) / Math.sqrt(Math.max(1, best.length)), ms * DAY_FORM) };
+  const all = fastest.flat();
+  // the best of the last two against the best of the two before: one that went wrong is no sign of learning
+  const falls = [...sets.values()].flatMap((xs) => (xs.length >= 4 ? [Math.min(...xs.slice(-4, -2).map((t) => t.ms)) - Math.min(...xs.slice(-2).map((t) => t.ms))] : []));
+  return {
+    ms,
+    se: Math.hypot(Math.max(sd(best), ms * F2L_SPREAD) / Math.sqrt(Math.max(1, best.length)), ms * DAY_FORM),
+    raw: mean(all.map((t) => t.ms)),
+    turns: mean(all.map((t) => t.turns)),
+    learningMs: Math.max(0, mean(falls)),
+  };
 }
 /** How much longer a case takes to begin as a surprise than known: both begin when it comes up on the screen, so the time to react is in both. */
 export function lookOf(trials: readonly Trial[]): number | null {
@@ -119,7 +144,7 @@ export function measure(trials: readonly Trial[], rows: readonly CoachRow[], lev
   const tested = knownCross(trials);
   // too few clean ones: the cross of the solves without its stops, and less sure of it
   const c = tested.known ?? { ms: mean(kept.map((r) => cross(r) - r.wrongIn.cross - r.cross.pause)), se: 250 };
-  const f = knownF2l(trials);
+  const f = knownF2l(trials, level);
   const goals = goalsFor(level);
   const sum = (skills: readonly Skill[], sign = 1) => ({ row: (r: CoachRow) => sign * skills.reduce((a, s) => a + FORM[s].row(r), 0), c: sign * skills.reduce((a, s) => a + FORM[s].c, 0), f: sign * skills.reduce((a, s) => a + FORM[s].f, 0) });
   const se = (x: ReturnType<typeof sum>) => Math.hypot(sd(kept.map(x.row)) / Math.sqrt(kept.length), x.c * c.se, x.f * f.se);
@@ -132,7 +157,7 @@ export function measure(trials: readonly Trial[], rows: readonly CoachRow[], lev
     solves: rows.length,
     facts: {
       cross: { knownMs: tested.known?.ms ?? null, inSolvesMs: mean(kept.map((r) => cross(r) + first(r))), clean: tested.clean, of: tested.of },
-      f2l: { knownMs: f.ms, inSolvesMs: mean(kept.map(f2l)) },
+      f2l: { knownMs: f.raw, inSolvesMs: mean(kept.map(f2l)), turns: f.turns, inSolvesTurns: mean(kept.map(f2lMoves)), handsMs: f.ms, learningMs: f.learningMs },
       last: { turnMs: mean(kept.map(lastTurn)), seeMs: mean(kept.map(lastSee)), lookMs: lookOf(trials) },
     },
     gapSe: (a, b) => {
