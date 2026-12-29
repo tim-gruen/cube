@@ -151,6 +151,7 @@ import { ANOTHER_CASE, NextButton, SAME, SAME_CASE } from "../components/practic
 import { reviewContext } from "../logic/trainerReview";
 import { Ways } from "../components/crossTraining/CoachedWay";
 import { type PlayedWay, useWayPlayer } from "../components/crossTraining/useWayPlayer";
+import { GlassWays, glassOf } from "../components/crossTraining/GlassCross";
 import { type WaysBeside, turnsOf } from "../logic/crossTraining/beside";
 import { FollowPlan, FollowQuestion } from "../components/crossTraining/Follow";
 import { Named } from "../components/practice/Named";
@@ -428,6 +429,9 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const shownState = useRef<State>(solvedState());
   const peekRef = useRef<Peek | null>(null);
   const [peek, setPeek] = useState<Peek | null>(null);
+  /** The two ways of the last cross on see-through cubes: by themselves until the cube is turned, and whenever one is played. */
+  const [glass, setGlass] = useState<WaysBeside | null>(null);
+  const [glassAlone, setGlassAlone] = useState(false);
   const draw = (s: State, frame: Frame) => {
     cubeRef.current?.setState(s);
     flatCubeRef.current?.setState(viewOf(s, frame));
@@ -448,6 +452,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
       },
       addMove: (move: string) => {
         shownState.current = applyMoves(shownState.current, move);
+        setGlassAlone(false);
         if (peekRef.current) return showPeek(null);
         cubeRef.current?.addMove(move);
         flatCubeRef.current?.addMove(heldAlg(parseAlg(move), holdRef.current));
@@ -1329,6 +1334,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     setSettings(n ? { difficulty: { ...settings.difficulty, [def.id]: "fixed" }, levels: { ...settings.levels, [def.id]: n } } : { difficulty: { ...settings.difficulty, [def.id]: value as Difficulty } });
   };
 
+  const throughGlass = glass !== null && !!summary && (glassAlone || player.playing !== null);
   const f2lMark = (shownDef.id === "f2l" && block?.block?.f2l) || null;
   const f2lResult = summary?.attempt.type === "f2l" && !summary.attempt.isDNF && resultText(summary.attempt, f2lMark);
   const untimed = f2lMark?.mark === "moves" || f2lMark?.mark === "stops";
@@ -1343,6 +1349,11 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
     },
     [showPeek]
   );
+
+  const showGlass = useCallback((beside: WaysBeside | null) => {
+    setGlass(beside && glassOf(beside) ? beside : null);
+    setGlassAlone(!!beside && lastTurnAt.current <= settledAt.current);
+  }, []);
 
   // One idea: shown before the first try at it, and when asked for.
   const drill = DRILL_OF[def.id];
@@ -1645,6 +1656,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
                   onWatch={summary.attempt.caseState ? () => setReview({ attempt: summary.attempt, mine: true }) : undefined}
                   onSaid={(text) => (said.current = { id: summary.attempt.id, text })}
                   onPeek={showIdea}
+                  onBeside={showGlass}
                   onReplay={summary.attempt.caseState ? (solution, moveIndex) => setReview({ attempt: summary.attempt, solution, moveIndex }) : undefined}
                   onCoached={(coached) => setReview({ attempt: summary.attempt, coached })}
                   onFollow={connected && !virtual ? setFollowing : undefined}
@@ -1701,7 +1713,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           data-testid="cube"
         >
           <div className={`${CUBE_ROOM} flex gap-4 md:flex-col md:items-end`} style={{ "--side": side } as CSSProperties}>
-          <div data-now="cube" className={`relative min-w-0 max-md:h-full max-md:flex-1 md:h-[var(--side)] ${backBeside ? "md:w-[calc(var(--side)*2)]" : "md:w-[var(--side)]"}`}>
+          <div data-now="cube" className={`relative min-w-0 max-md:h-full max-md:flex-1 md:h-[var(--side)] ${throughGlass ? "[&>:not([data-testid=glass])]:invisible" : ""} ${backBeside ? "md:w-[calc(var(--side)*2)]" : "md:w-[var(--side)]"}`}>
             <CubeVisualisation
               ref={cubeRef}
               visualization="3D"
@@ -1721,9 +1733,10 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
             <p className={`absolute left-0 top-0 max-w-[60%] text-[18px] leading-snug text-gray-300 ${peek ? "" : "invisible"}`} data-testid="peek">
               {peek?.caption}
             </p>
+            {throughGlass && <GlassWays key={summary?.attempt.id} beside={glass} playing={player.playing} />}
           </div>
           <div data-now="cube" className={`relative min-w-0 max-md:h-full max-md:flex-1 md:size-[var(--side)] ${flatToo ? "" : "hidden"}`}>
-            <CubeVisualisation ref={flatCubeRef} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
+            <CubeVisualisation ref={flatCubeRef} className={throughGlass ? "invisible" : ""} visualization="2D" mask={peek?.mask ?? mask} dragInput="none" />
             {covered && !peek && <div className="absolute inset-0 bg-gray-950" aria-hidden />}
           </div>
           </div>

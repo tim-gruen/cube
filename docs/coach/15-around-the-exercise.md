@@ -187,3 +187,7 @@ marked, and one button, "Practise it". The modal is nearest to that. To do it:
    "Edit" inside it. This is the larger part: `CaseLibrary` also edits.
 
 It touches the files of three others and changes no exercise, so it was left out.
+
+## The two ways on see-through cubes
+
+After a cross that could have been shorter, both ways turn under each other where the cube stands, until the hands go on (`components/crossTraining/GlassCross`, `logic/glass/cross`). Only the centres and the four edges are in colour. A line joins edges that fit each other, a "1" marks one that a single side turn puts in beside them. Dragging turns both. The turn buttons and "Play it" work on them; the longer way goes on to its own end. Not while planning: in a solve nobody can see through the cube.
