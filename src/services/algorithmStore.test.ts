@@ -339,7 +339,7 @@ describe("what the app chose from the solves (auto)", () => {
   beforeEach(() => localStorage.clear());
   const at = () => loadAlgGroup("oll").find((c) => c.name === "OLL 27")!;
   const chosen = () => at().algList.find((v) => v.isDefault)!;
-  const choice = (alg: string, listed?: string) => new Map([["OLL 27", { alg, listed, same: (a: string) => a === "same turns" }]]);
+  const choice = (alg: string, listed?: string) => new Map([["OLL 27", { alg, listed }]]);
 
   it("lies beside the choices by hand, and stays through other changes of the set", () => {
     const other = at().algList.find((v) => !v.isDefault)!;
@@ -362,13 +362,13 @@ describe("what the app chose from the solves (auto)", () => {
     expect(chosen().id).toBe(bundled.id);
   });
 
-  it("an addition of its own is replaced by a better writing of the same, unless it was drilled", () => {
+  it("an addition of its own is replaced by the next one, unless it was drilled", () => {
     saveAutoChoices("oll", undefined, choice("same turns"));
     const n = at().algList.length;
     saveAutoChoices("oll", undefined, choice("R U R'"));
     expect(at().algList).toHaveLength(n);
     recordAttempt("oll", "OLL 27", chosen().id, { time: 1, hadErrors: false });
-    saveAutoChoices("oll", undefined, new Map([["OLL 27", { alg: "L U L'", same: () => true }]]));
+    saveAutoChoices("oll", undefined, choice("L U L'"));
     expect(at().algList).toHaveLength(n + 1);
   });
 });
