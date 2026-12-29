@@ -13,7 +13,7 @@
 import type { PairEfficiency } from "./pairEfficiency";
 
 /** Bump on any change to how facts are computed (facts.ts): the stored cache is dropped. */
-export const INSIGHTS_VERSION = 8;
+export const INSIGHTS_VERSION = 9;
 /** Version of the solver facts (cross optimal…), kept in memory only in v1. */
 export const SOLVER_FACTS_VERSION = 1;
 
