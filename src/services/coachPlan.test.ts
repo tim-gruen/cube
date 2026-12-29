@@ -265,6 +265,22 @@ test("solves that are slow on purpose stay out of what counts, and count for the
   }
 });
 
+test("solves for the cross do not count for a running block of timed solves", () => {
+  const fixture = Object.values(JSON.parse(readFileSync(join(import.meta.dir, "../logic/insights/__fixtures__/solves.json"), "utf8")) as Record<string, SolveRecord>).find((s) => s.method === "CFOP" && !s.isDNF)!;
+  store({ day: today(), minutes: 30, level: 12, blocks: [{ ...solves, startedAt: Date.now() - 60_000 }] });
+  reloadCoach();
+  try {
+    saveSolve({ ...fixture, id: "for-cross", endedAt: Date.now() - 1000, crossPractice: { length: 6, face: "U" } });
+    coachProgressChanged();
+    expect(todaysPlan()!.blocks[0].done).toBe(0);
+    saveSolve({ ...fixture, id: "timed", endedAt: Date.now() });
+    coachProgressChanged();
+    expect(todaysPlan()!.blocks[0].done).toBe(1);
+  } finally {
+    ["for-cross", "timed"].forEach(deleteSolve);
+  }
+});
+
 test("a block being practised at the end of the day goes on counting, until half an hour without a try", () => {
   const night = new Date(2026, 5, 10, 3, 50).getTime();
   const min = 60_000;

@@ -6,6 +6,7 @@
  */
 
 import type { InputMethod, MoveRecord, StartMethod, StopMethod } from "./session";
+import type { Face } from "@wodzik/cubecore/core";
 import type { StageBoundary } from "../logic/stageDetection/types";
 
 export type SolveMethod = "CFOP" | "Roux" | "LBL" | "unknown";
@@ -54,9 +55,11 @@ export interface SolveRecord {
   /**
    * Time to plan: from the scramble's last move to the solve's first (ms).
    * Only when it was really that — the shown scramble was followed to its
-   * end, the page stayed visible, and it took under a minute. Unset: not known.
+   * end, the page stayed visible, and it took under a minute (ten with `crossPractice`). Unset: not known.
    */
   planMs?: number;
+  /** A solve for the cross (logic/crossTraining/crossSolves): a scramble picked for its cross, as long to plan as wanted. `length`: its shortest cross, on `face`. Kept out of times, bests and what is usual for the cross; its cases count. */
+  crossPractice?: { length: number; face: Face };
   /** The user's "don't count": kept in the list, left out of averages, bests, what is usual, and focus sets. */
   excluded?: true;
 

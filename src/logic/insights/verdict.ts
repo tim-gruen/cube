@@ -625,6 +625,14 @@ export function buildVerdict(ctx: VerdictContext): Verdict {
   return judgeSolve(ctx).verdict;
 }
 
+/** A solve for the cross: its time is compared with nothing, and the words that do so go. */
+export const practiceVerdict = (v: Verdict): Verdict => ({
+  ...v,
+  deltaMs: null,
+  subline: null,
+  ...(v.state === "normal" ? { headline: "Practice for the cross. Nothing else stood out." } : {}),
+});
+
 /** Items the verdict leaves out: those cut by the caps, and the Session focus item in full (the analysis lists them). */
 export interface VerdictRest {
   good: VerdictItem[];

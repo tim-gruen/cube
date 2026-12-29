@@ -165,7 +165,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
   useEffect(() => (alike || see ? openCoachData() : undefined), [alike, see]);
   const dataVersion = useSyncExternalStore(onCoachData, coachDataVersion);
   const sets = useMemo((): AlikeSet[] => {
-    const own = alikeSets(kind, alikeData(kind, coachSnapshot().rows, getTrainerAttempts()));
+    const own = alikeSets(kind, alikeData(kind, coachSnapshot().cases, getTrainerAttempts()));
     return asked?.length && !own.some((s) => setKey(s.names) === setKey(asked)) ? [{ names: [...asked], why: { by: "usual" } }, ...own] : own;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, asked, dataVersion]);
@@ -256,7 +256,7 @@ export function LastLayerDrill({ kind, exercise, cases: asked, block, onExercise
     const recent = new Map<string, boolean[]>();
     for (const a of tries) recent.set(a.caseName!, [...(recent.get(a.caseName!) ?? []), !!a.twoSteps].slice(-2));
     const unknown = new Set([...recent].filter(([, two]) => two.length === 2 && two.every(Boolean)).map(([name]) => name));
-    const data = alikeData(kind, coachSnapshot().rows, all);
+    const data = alikeData(kind, coachSnapshot().cases, all);
     const seen = tries.map((a) => ({ name: a.caseName!, passed: !!a.passed, ms: a.recognitionMs ?? null }));
     const weights = seeWeights(kind, data, seen, unknown);
     return alikeCase(kind, [nextToSee(weights.size > 4 ? weights : seeWeights(kind, data, seen), gone.current)], frame);

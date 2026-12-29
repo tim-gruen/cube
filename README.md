@@ -70,6 +70,16 @@ in *Options*. An xcross passes. The full rule is in
 pair, and know where the second one is. The second pair has a wait of its
 own, counted from the end of the first, with its own limit from your solves.
 
+**Solves for the cross** are whole timed solves whose scramble has a cross of
+the length you choose (1 to 8, a range, or mixed) on your colour, with no
+limit to plan. *Options → Solves for the cross* on the Solve page, or *Solve
+to the end* at the cross trainer; a line above the scramble says it is on
+and takes you back. Afterwards you see your cross against the shortest one
+and the stop before the first pair. These solves are marked, and count in no
+average, best, goal or cross trend; their F2L, OLL and PLL cases, algorithms
+and mistakes after the cross do count. The rule for every reader is `caseSolves` beside
+`coachSolves` in `src/services/coachData.ts`.
+
 **Difficulty**: *Adapts to you* starts at 5 moves and goes on after 8 passes
 in 10, back after 6 misses; after 7 moves come mixed lengths, then 15, 10
 and 8 seconds to plan. *Mixed, like real solves* draws the lengths as often

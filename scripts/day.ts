@@ -18,6 +18,7 @@
  */
 import "../src/testSetup";
 import "fake-indexeddb/auto";
+import { crossWords, readCrossSolve } from "../src/logic/crossTraining/crossSolves";
 import { currentBoundaries } from "../src/hooks/useSolveInsights";
 import { buildBaselines } from "../src/logic/insights/baselines";
 import { computeFacts } from "../src/logic/insights/facts";
@@ -155,7 +156,7 @@ const counted = new Set(coachSolves().map((s) => s.id));
 
 const steps = (look: number, turn: number, moves: number) => `${s2(look)} wait + ${s2(turn)} turning, ${moves} turns`;
 function solveLines(s: SolveRecord, row: CoachRow | null, mark: string): string[] {
-  const head = `${clock(s.endedAt)}  ${s.isDNF ? "DNF" : `${s2(s.timeMs)} s`}  ${s.moveCount} turns, ${s.tps.toFixed(1)} a second${s.planMs ? `, planned ${s1(s.planMs)}` : ""}${mark}${s.excluded ? "  [does not count]" : ""}${sessions.get(s.sessionId) && sessions.get(s.sessionId) !== "Main" ? `  [${sessions.get(s.sessionId)}]` : ""}${onOther(s.id)}`;
+  const head = `${clock(s.endedAt)}  ${s.isDNF ? "DNF" : `${s2(s.timeMs)} s`}  ${s.moveCount} turns, ${s.tps.toFixed(1)} a second${s.planMs ? `, planned ${s1(s.planMs)}` : ""}${mark}${s.crossPractice ? `  [practice: cross in ${s.crossPractice.length}, no time limit to plan]` : ""}${s.excluded ? "  [does not count]" : ""}${sessions.get(s.sessionId) && sessions.get(s.sessionId) !== "Main" ? `  [${sessions.get(s.sessionId)}]` : ""}${onOther(s.id)}`;
   const body: string[] = [];
   if (row) {
     const wrong = (ms: number) => (ms ? `, mistakes ${s2(ms)}` : "");
@@ -175,7 +176,9 @@ function solveLines(s: SolveRecord, row: CoachRow | null, mark: string): string[
     body.push(s.cfop.map((b) => `${b.stage} ${s2(b.timestampMs - before + 0 * (before = b.timestampMs))}`).join(", "));
   }
   const f = factsOf(s);
-  const t = f && takeawayOf({ rec: s, facts: f, baselines: buildBaselines(f.population, factsBefore, { rotations: !!f.rotation }), level, earlier: factsBefore, boundaries: currentBoundaries(s) });
+  const words = crossWords(readCrossSolve(s));
+  if (words) body.push(`the page's sentence: ${words.what}${words.next ? ` ${words.next}` : ""}`);
+  const t = !words && f && takeawayOf({ rec: s, facts: f, baselines: buildBaselines(f.population, factsBefore, { rotations: !!f.rotation }), level, earlier: factsBefore, boundaries: currentBoundaries(s) });
   if (t) body.push(`the page's sentence: ${t.what}${t.next ? ` ${t.next}` : ""}`);
   if (f && counted.has(s.id)) factsBefore.unshift(f);
   if (MOVES) body.push(`scramble ${s.scramble}`, `turns ${turned(s.moves)}`);

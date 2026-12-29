@@ -11,18 +11,20 @@
  *
  * Payload (version 1), base64url without padding:
  *   byte    version (1)
- *   byte    flags: bit0 DNF · bits1-2 method (0 unknown, 1 CFOP, 2 Roux, 3 LBL) · bit3 moveCountOnly
+ *   byte    flags: bit0 DNF · bits1-2 method (0 unknown, 1 CFOP, 2 Roux, 3 LBL) · bit3 moveCountOnly · bit4 a solve for the cross
  *   varint  total time, ms
  *   varint  scramble length, then that many 5-bit symbols (face×3 + [none, ', 2])
  *   varint  move count, then that many 4-bit symbols (face×2 + [none, '])
  *   varint× per move: time since the previous move, in 10 ms units (rounded on
  *           the absolute value, so rounding never accumulates)
+ *   byte    with bit4 only: its shortest cross × 6 + the face that goes down
  * Varints are unsigned LEB128. A typical 100-move solve is ~245 characters.
  *
  * Decoding is strict: unknown version, truncated or trailing bytes, absurd
  * sizes and bad symbols all return null. The result is display-only data.
  */
 
+import type { Face } from "@wodzik/cubecore/core";
 import type { MoveRecord } from "../types/session";
 import type { SolveMethod, SolveRecord } from "../types/solve";
 import { collapseIdenticalMoves } from "./moveReduction";
@@ -35,6 +37,7 @@ const TICK_MS = 10;
 // Sanity limits for DECODING (an encoded solve of any real length is far below them).
 const MAX_SCRAMBLE_MOVES = 300;
 const MAX_SOLVE_MOVES = 5000;
+const MAX_CROSS = 8;
 const MAX_TIME_MS = 24 * 60 * 60 * 1000;
 
 const FACES = "URFDLB";
@@ -160,7 +163,7 @@ export function encodeSolve(record: SolveRecord, options: { moveCountOnly?: bool
     return FACES.indexOf(t[1]) * 2 + (t[2] ? 1 : 0);
   });
 
-  const flags = (record.isDNF ? 1 : 0) | (Math.max(0, METHODS.indexOf(record.method)) << 1) | (options.moveCountOnly ? 8 : 0);
+  const flags = (record.isDNF ? 1 : 0) | (Math.max(0, METHODS.indexOf(record.method)) << 1) | (options.moveCountOnly ? 8 : 0) | (record.crossPractice ? 16 : 0);
   const out: number[] = [SHARE_VERSION, flags];
   writeVarint(out, record.timeMs);
   writeVarint(out, scramble.length);
@@ -174,6 +177,7 @@ export function encodeSolve(record: SolveRecord, options: { moveCountOnly?: bool
     writeVarint(out, tick - previousTick);
     previousTick = tick;
   }
+  if (record.crossPractice) out.push(record.crossPractice.length * 6 + FACES.indexOf(record.crossPractice.face));
   return toBase64Url(out);
 }
 
@@ -186,7 +190,7 @@ export function decodeSolve(payload: string): SharedSolve | null {
 
   if (r.byte() !== SHARE_VERSION) return null;
   const flags = r.byte();
-  if (flags === null || flags >= 16) return null;
+  if (flags === null || flags >= 32) return null;
   const timeMs = r.varint();
   if (timeMs === null || timeMs > MAX_TIME_MS) return null;
 
@@ -210,7 +214,8 @@ export function decodeSolve(payload: string): SharedSolve | null {
     const relativeMs = tick * TICK_MS;
     moves.push({ move: FACES[s >> 1] + (s & 1 ? "'" : ""), timestamp: relativeMs, relativeMs, phase: "active" });
   }
-  if (!r.done) return null;
+  const cross = flags & 16 ? r.byte() : null;
+  if ((flags & 16 && (cross === null || cross >= (MAX_CROSS + 1) * 6)) || !r.done) return null;
 
   const scrambleMoves = scrambleSymbols.map((s) => FACES[Math.floor(s / 3)] + ["", "'", "2"][s % 3]);
   const reducedMoves = collapseIdenticalMoves(moves.map((m) => m.move));
@@ -239,6 +244,7 @@ export function decodeSolve(payload: string): SharedSolve | null {
       roux: [],
       lbl: [],
       isDNF: (flags & 1) !== 0,
+      ...(cross !== null && { crossPractice: { length: Math.floor(cross / 6), face: FACES[cross % 6] as Face } }),
     },
   };
 }

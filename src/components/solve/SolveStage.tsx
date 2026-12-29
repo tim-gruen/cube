@@ -75,6 +75,8 @@ export interface SolveStageProps {
   press: "idle" | "holding" | "armed";
   /** How the solve starts, in words. */
   startHint: string;
+  /** Solving for something else than time: what, said the whole time. */
+  mode: string | null;
   /** The focus set's goal and the one thing to think of. */
   focus: { title: string | null; cue: string } | null;
   /** Instead of a clock: the solve is to get warm, or slow on purpose. */
@@ -84,10 +86,11 @@ export interface SolveStageProps {
   onCancel: () => void;
 }
 
-export function SolveStage({ phase, startTime, inspection, press, startHint, focus, calm, moveCount, onCancel }: SolveStageProps) {
+export function SolveStage({ phase, startTime, inspection, press, startHint, mode, focus, calm, moveCount, onCancel }: SolveStageProps) {
   const solving = phase === "active" && startTime !== null;
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-gray-950">
+      {mode && <p className="absolute inset-x-0 top-5 text-center text-[18px] text-gray-400">{solving ? mode : `${mode}. Take as long as you like to plan.`}</p>}
       <div data-now="ready" className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
         {solving ? (
           calm !== null ? (

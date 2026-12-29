@@ -527,14 +527,14 @@ function sittings(rows: readonly CoachRow[]): Candidate[] {
   return out;
 }
 
-function consistency(rows: readonly CoachRow[], level: Level): Candidate[] {
+function consistency(rows: readonly CoachRow[], level: Level, caseRows: readonly CoachRow[]): Candidate[] {
   const out: Candidate[] = [];
   const avg = trimmed(rows, (r) => r.ms).average;
   const { usual, most } = normalAt(avg, "mistakes");
   const h = habit(rows.map((r) => r.parts.mistakes), most);
   const now = mean(currentRows(rows).map((r) => r.parts.mistakes));
-  const cause = mistakeCause(rows);
-  const kinds = mistakesBy(rows).filter((x) => x.ms / rows.length >= 20);
+  const cause = mistakeCause(caseRows);
+  const kinds = mistakesBy(caseRows).filter((x) => x.ms / caseRows.length >= 20);
   const withOne = rows.filter((r) => r.parts.mistakes > 300).length;
   out.push({
     id: "mistakes",
@@ -651,10 +651,10 @@ export const caseCosts = (rows: readonly CoachRow[], kind: DrillKind, level: Lev
   cases(rows.slice(0, CASE_WINDOW_SOLVES), kind, level).flatMap((c) => c.cases!).sort((a, b) => b.costMs - a.costMs);
 
 /** Everything asked, before the rules (tests look here). */
-export function candidates(rows: readonly CoachRow[], level: Level): Candidate[] {
+export function candidates(rows: readonly CoachRow[], level: Level, caseRows = rows): Candidate[] {
   const win = rows.slice(0, HABIT_WINDOW);
   const long = rows.slice(0, CASE_WINDOW_SOLVES);
-  return [...pairs(win, level), ...typical(win, level), ...longCrosses(win), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(long, k, level))];
+  return [...pairs(win, level), ...typical(win, level), ...longCrosses(win), ...sittings(long.slice(0, HABIT_WINDOW * 2)), ...consistency(win, level, caseRows.slice(0, HABIT_WINDOW)), ...(["oll", "pll", "f2l"] as const).flatMap((k) => cases(caseRows.slice(0, CASE_WINDOW_SOLVES), k, level))];
 }
 
 /** Cases that take two algorithms. Seen, not estimated: no question of chance, but only what a week or two can teach is counted. */
@@ -691,10 +691,13 @@ function twoSteps(rows: readonly CoachRow[], level: Level): Finding[] {
   });
 }
 
-/** What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, `turning`: the slow sequences, once they are read. */
-export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null, turning: TurnSpeed | null = null): Finding[] {
+/**
+ * What passes the rules, dearest first. `rows`: newest first (mainRows); `f2l`: the F2L patterns, `turning`: the slow sequences, once they are read.
+ * `caseRows`: `rows` and the solves for the cross (coachData `cases`), asked only about cases and what mistakes were.
+ */
+export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report | null = null, turning: TurnSpeed | null = null, caseRows = rows): Finding[] {
   if (rows.length < MIN_SOLVES) return [];
-  const asked = candidates(rows, level);
+  const asked = candidates(rows, level, caseRows);
   const family = (cs: Candidate[], alpha: number) => {
     const adjusted = holm(cs.map((c) => c.p));
     return cs.map((c, i) => ({ ...c, p: adjusted[i] })).filter((c) => c.p < alpha && c.still && c.effectMs > 0);
@@ -741,6 +744,6 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  out.push(...twoSteps(rows, level));
+  out.push(...twoSteps(caseRows, level));
   return [...withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW)), ...turningFindings(turning)].sort((a, b) => b.effectMs - a.effectMs);
 }

@@ -167,6 +167,8 @@ export interface PlanInput {
   level: Level;
   /** Newest first (mainRows). */
   rows: readonly CoachRow[];
+  /** With the solves for the cross among them (coachData): for cases and what mistakes were. Absent: `rows`. */
+  caseRows?: readonly CoachRow[];
   gap: Gap | null;
   findings: readonly Finding[];
   /** The F2L patterns the findings were made with. */
@@ -256,7 +258,7 @@ function seesPllIn(attempts: readonly CoachAttempt[] = [], level: Level): number
   return ms <= tenth(gapOfWait(targetParts(LEVEL_PARTS[level]).pll_recog)) ? ms : null;
 }
 
-type SubjectInput = Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "says" | "attempts"> & Partial<Pick<PlanInput, "history" | "moved">>;
+type SubjectInput = Pick<PlanInput, "gap" | "findings" | "f2l" | "rows" | "level" | "limit" | "says" | "attempts"> & Partial<Pick<PlanInput, "history" | "moved" | "caseRows">>;
 /** What could be the day's exercise, the most reachable first. */
 export const subjectsOf = (input: SubjectInput): Subject[] => allSubjects(input).filter((s) => !isSmall(s.skill));
 /** What is worth five minutes: the dearest three, and only what the solves prove. Any case is the slowest of somebody's. Learning one has days of its own (lessons.ts). */
@@ -374,7 +376,7 @@ function allSubjects(input: SubjectInput): Subject[] {
 
   const wrong = part("mistakes");
   const fm = found("mistakes", "turns:waste") ?? findings.find((f) => f.id === "disasters" && f.how?.id === "bad-solves");
-  const cause = mistakeCause(rows.slice(0, HABIT_WINDOW));
+  const cause = mistakeCause((input.caseRows ?? rows).slice(0, HABIT_WINDOW));
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", overMs: wrong.overMs, reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
@@ -977,8 +979,9 @@ export function makePlan(input: PlanInput): StoredPlan {
         ? back && (lost.has(back.skill) ? `After ${lost.get(back.skill)} days without practice it no longer worked.` : "It got better with practice and came back without it.")
         : undefined;
   // a few minutes a day beside the weakness: a case is learned by coming back to it, not by a long day. One algorithm a day is enough
-  const lesson = lessonOf(day, input.rows.slice(0, CASE_WINDOW_SOLVES), history.filter((p) => p.day < day));
-  const small = lesson ? { skill: lessonSkill(lesson), part: `${lesson.kind}_exec` as PartId, why: lessonWhy(lesson, input.rows.slice(0, CASE_WINDOW_SOLVES)), how: refOf(lessonSkill(lesson)) } : minutes > 15 ? smallToday(input) : null;
+  const caseRows = (input.caseRows ?? rows).slice(0, CASE_WINDOW_SOLVES);
+  const lesson = lessonOf(day, caseRows, history.filter((p) => p.day < day));
+  const small = lesson ? { skill: lessonSkill(lesson), part: `${lesson.kind}_exec` as PartId, why: lessonWhy(lesson, caseRows), how: refOf(lessonSkill(lesson)) } : minutes > 15 ? smallToday(input) : null;
   // (in a quarter of an hour the solves make room for the lesson)
   // of another stage; what was second last time steps back when something is worth nearly as much
   const lastDay = [...history].filter((p) => p.day < day && p.blocks.some((b) => b.startedAt !== null)).sort((a, b) => (a.day < b.day ? 1 : -1))[0];

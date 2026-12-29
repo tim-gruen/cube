@@ -5,6 +5,9 @@
  * and focus sets (a dropped cube, an interruption): the only correction a
  * smart cube leaves to make, since it sees a wrong last turn itself.
  *
+ * A solve for the cross (SolveRecord.crossPractice) is in the list with a mark,
+ * and like those not in the chart or its averages.
+ *
  * Solve numbers are positions in the session (1 = oldest), so they stay when
  * the table is sorted.
  */
@@ -103,9 +106,9 @@ const HistoryBody = memo(function HistoryBody({ solves, sessions, moveCountOnly,
     };
     return solves.map((record, i) => ({ record, nr: i + 1, v: value(record, i + 1) })).sort((a, b) => (a.v - b.v) * (asc ? 1 : -1));
   }, [solves, by, asc]);
-  const counted = useMemo(() => solves.filter((s) => !s.excluded && !s.isDNF).map((s) => (moveCountOnly ? s.moveCount : s.timeMs)), [solves, moveCountOnly]);
+  const counted = useMemo(() => solves.filter((s) => !s.excluded && !s.crossPractice && !s.isDNF).map((s) => (moveCountOnly ? s.moveCount : s.timeMs)), [solves, moveCountOnly]);
   // The averages under the chart are those at the top of the page: a DNF counts.
-  const withDnf = useMemo(() => solves.filter((s) => !s.excluded).map((s) => (moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)), [solves, moveCountOnly]);
+  const withDnf = useMemo(() => solves.filter((s) => !s.excluded && !s.crossPractice).map((s) => (moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)), [solves, moveCountOnly]);
   const pages = size === "all" ? 1 : Math.max(1, Math.ceil(sorted.length / size));
   const at = Math.min(page, pages);
   const rows = size === "all" ? sorted : sorted.slice((at - 1) * size, at * size);
@@ -156,7 +159,14 @@ const HistoryBody = memo(function HistoryBody({ solves, sessions, moveCountOnly,
                   <td className={`${cell} ${quiet}`}>{s.moveCount}</td>
                   {!moveCountOnly && <td className={`${cell} ${quiet}`}>{s.tps.toFixed(1)}</td>}
                   {!moveCountOnly && <td className={`${cell} ${quiet}`}>{fluency === null ? "" : `${fluency}%`}</td>}
-                  <td className={`${cell} text-gray-400`}>{solveEndedAt(s) ? formatRelativeTime(s.endedAt) : ""}</td>
+                  <td className={`${cell} text-gray-400`}>
+                    {solveEndedAt(s) ? formatRelativeTime(s.endedAt) : ""}
+                    {s.crossPractice && (
+                      <span title="A solve for the cross: not in your averages" className="ml-2 rounded bg-white/[0.08] px-1.5 py-0.5 text-[13px] text-gray-300">
+                        Cross {s.crossPractice.length}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <button onClick={() => onToggleCount(s)} className={`${action} text-gray-400 hover:text-white`}>
                       {s.excluded ? "Count it again" : "Don't count"}

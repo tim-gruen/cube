@@ -43,7 +43,7 @@ import { MIN_SIDE, bestChange, changeText, practised, weeksText } from "../logic
 import { moveText } from "../logic/lookahead/words";
 import { exerciseName, midSentence } from "../logic/coach/names";
 import { type CoachRow, type StoredBlock, type StoredPlan, isSlowSet, isSmall, isSolves } from "../logic/coach/types";
-import { coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
+import { caseSolves, coachSnapshot, coachSolves, rowOfSolve } from "./coachData";
 import { changePlan, changedElsewhere, isAway, onBlockTry, onCoachPlanChange, planAfterToday, startBlock, stepAway, stopsToday, storedPlans, todaysPlan, wasRead } from "./coachPlan";
 import type { Moment as SolveMoment } from "./exampleSolve";
 import { current as setOnShow, stop as putSetAway, subscribe as onSet } from "./focusSet";
@@ -98,7 +98,7 @@ export function sessionState(p: StoredPlan): "new" | "open" | "done" {
 
 /** The hands are warm: at least three solves or tries in the last minutes. */
 function isWarm(now = Date.now()): boolean {
-  const lately = [...coachSolves().slice(0, 3), ...getTrainerAttempts().slice(-3)].filter((x) => x.endedAt > now - WARM_MS);
+  const lately = [...caseSolves().slice(0, 3), ...getTrainerAttempts().slice(-3)].filter((x) => x.endedAt > now - WARM_MS);
   return lately.length >= 3;
 }
 
