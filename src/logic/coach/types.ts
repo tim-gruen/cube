@@ -6,7 +6,7 @@
  * Pure types and constants.
  */
 
-import type { Slot } from "../insights/types";
+import type { AlgSlip, Slot } from "../insights/types";
 import type { Level } from "../insights/levels";
 import type { TrainerType } from "../../types/trainer";
 import type { Step } from "../lookahead/steps";
@@ -14,7 +14,7 @@ import type { TurnTrace } from "../turnSpeed";
 import type { PracticeRef } from "../practice/howTo";
 
 /** Bump when rowOf changes: the stored rows are dropped and read again. */
-export const ROW_VERSION = 6;
+export const ROW_VERSION = 7;
 
 /** The parts of a solve. A partition: for every row they add up to its time. */
 export const PARTS = ["cross", "f2l_wait", "f2l_turn", "oll_recog", "oll_exec", "pll_recog", "pll_exec", "auf", "mistakes", "stop"] as const;
@@ -87,6 +87,8 @@ export interface Slip {
   /** OLL, PLL: the case it was, and the one whose algorithm was done instead. */
   case?: string;
   did?: string;
+  /** OLL, PLL: the turn of its algorithm it went wrong at. */
+  at?: AlgSlip;
 }
 
 /** One solve as the coach sees it: a few hundred bytes, so a long history stays light. */

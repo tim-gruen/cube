@@ -7,8 +7,7 @@
  * Pure.
  */
 
-import { type Face, applyMoves, invert, parseAlg, reframe, solvedState } from "@wodzik/cubecore/core";
-import { inTwoSteps, statesOf } from "../algDrill/flow";
+import { type Face, applyMoves, reframe, solvedState } from "@wodzik/cubecore/core";
 import { heldMove } from "../algDrill/hold";
 import { compareAlg } from "../insights/algCompare";
 import { heldSlot } from "../f2lPatterns/held";
@@ -72,11 +71,13 @@ export function slipsOf(f: SolveFacts): Slip[] {
     if (!u || (stage !== "cross" && stage !== "f2l" && stage !== "oll" && stage !== "pll")) return [];
     const last = stage === "oll" || stage === "pll";
     // the top turned one way and back before an algorithm: undecided, not a broken algorithm
-    const kind = m.kind === "undo" && m.top && last ? "auf" : SLIP[m.kind];
+    const kind = m.kind === "undo" && m.top && last && !m.slip ? "auf" : SLIP[m.kind];
     const slip: Slip = { kind, stage, ms: m.ms };
     if (kind === "undo" && stage === "f2l" && u.startMove !== null && m.fromMove - u.startMove <= START_TURNS) slip.atStart = true;
     if (last && kind !== "auf") {
-      const mixed = m.kind === "alg" && u.alg?.kind === "misrecognition" ? u.alg : null;
+      const slipped = m.slip ?? (m.kind !== "undo" && u.alg?.kind === "execution" ? u.alg.slip : undefined);
+      if (slipped) slip.at = slipped;
+      const mixed = m.kind !== "undo" && u.alg?.kind === "misrecognition" ? u.alg : null;
       const name = mixed?.was ?? u.case?.name;
       if (name && name !== "skip" && name !== "other") slip.case = name;
       if (mixed) slip.did = mixed.did;
@@ -110,19 +111,16 @@ function stopsInside(f2l: readonly UnitFacts[], moves: RowRecord["moves"]): numb
 /**
  * One algorithm or two: only where the turns can tell. A case counts as done
  * with its algorithm by what the turns did, and two others can happen to do
- * exactly the same: then the turns themselves are looked at.
+ * exactly the same: then the turns themselves are looked at. What two steps are
+ * the facts say (algCompare FIRST_LOOK); that the edges were right somewhere
+ * on the way is not enough, the wrong algorithm and a second one look the same.
  */
 function stepsOf(u: UnitFacts, moves: RowRecord["moves"], down: Face | undefined): Pick<LastLayerRow, "steps"> {
   if (u.alg?.kind === "twoLook") return { steps: 2 };
   if (!u.case?.done || u.alg || !down || u.startMove === null || u.endMove === null) return {};
   const frame = frameForBottom(down);
-  const kind = u.group as "oll" | "pll";
-  const raw = moves.slice(u.startMove, u.endMove + 1).map((m) => ({ move: m.move, at: m.relativeMs }));
-  const names = raw.map((m) => m.move);
-  if (compareAlg(kind, u.case.name, names.map((m) => heldMove(m, frame)))?.full) return { steps: 1 };
-  // the state they began from, as far as they changed it
-  const start = applyMoves(solvedState(), invert(parseAlg(names.join(" "))));
-  return inTwoSteps(kind, u.case.name, statesOf(start, names, frame), raw, frame) ? { steps: 2 } : {};
+  const turns = moves.slice(u.startMove, u.endMove + 1).map((m) => heldMove(m.move, frame));
+  return compareAlg(u.group, u.case.name, turns)?.full ? { steps: 1 } : {};
 }
 
 /** Where the edges of the cross are after the scramble. */

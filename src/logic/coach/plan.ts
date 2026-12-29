@@ -265,6 +265,8 @@ export const subjectsOf = (input: SubjectInput): Subject[] => allSubjects(input)
 export const smallOf = (input: SubjectInput): Subject[] => {
   return allSubjects(input).filter((s) => isSmall(s.skill) && !s.skill.startsWith("learn:") && s.proven && s.reachMs >= CASE_MS).sort((a, b) => b.reachMs - a.reachMs).slice(0, SMALL_TURNS);
 };
+/** An algorithm put right on so many days is left alone until it goes wrong again. */
+const CURED_DAYS = 2;
 /** So many small things take turns. */
 const SMALL_TURNS = 3;
 
@@ -380,6 +382,10 @@ function allSubjects(input: SubjectInput): Subject[] {
   const how = fm?.how ?? cause.how;
   // an algorithm that goes wrong, turns taken back in F2L: each has its own drill
   out.push({ skill: skillOf(how) ?? "clean", part: "mistakes", stage: "mistakes", overMs: wrong.overMs, reachMs: lift(reach(wrong.overMs, 0, "mistakes"), fm), why: fm?.title ?? `Mistakes cost you ${s1(wrong.nowMs)} a solve, ${cause.words}.`, how, proven: !!fm });
+  // The same wrong turn each time: rare, so it costs little a solve, and five minutes put it right. The case may not
+  // come up again for weeks: once it went well on two days it waits for the next solve that says otherwise.
+  const cured = (f: Finding) => (input.history ?? []).filter((p) => p.day > dayOf(f.lastAt ?? 0) && p.blocks.some((b) => b.skill === f.skill && b.done > 0 && isPassed(b))).length >= CURED_DAYS;
+  for (const f of findings) if (f.id.startsWith("same-turn:") && !out.some((s) => s.skill === f.skill) && !cured(f)) add({ skill: f.skill!, part: "mistakes", stage: "case", reachMs: Math.max(CASE_MS, f.effectMs), why: f.title }, f);
   const ft = findings.find((f) => f.id.startsWith("fingers:") && f.skill);
   if (ft) add({ skill: ft.skill!, part: ft.part ?? "f2l_turn", stage: "fingers", reachMs: lift(0, ft), why: ft.title }, ft);
   // the tier goes by what the solves show; what a check-up named only sorts within it

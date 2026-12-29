@@ -154,8 +154,7 @@ function lastLayer(record: ReportRecord, bs: readonly StageBoundary[], kind: "ol
     const { issue, finalFirst } = classifyLastLayer(x);
     const turns = body.length;
     const ms = Math.max(0, all[finalFirst ?? to].at - body[0].at);
-    const own = firstStep(kind, c.name, all.slice(s, end + 1).map((t) => t.move));
-    if (own) return { ...done, whole: false, faults: [...faults, { kind: "wrongSide", ms, from, to: (finalFirst ?? to + 1) - 1 }] };
+    if (issue.kind === "wrongSide") return { ...done, whole: false, faults: [...faults, { kind: "wrongSide", ms, from, to: (finalFirst ?? to + 1) - 1 }] };
     if (issue.kind === "twoLook") return { ...done, whole: false, faults: [...faults, { kind: "twoSteps", ms: done.turnMs, from, to, did: issue.did }] };
     if (issue.kind === "misrecognition") return { ...done, whole: false, faults: [...faults, { kind: "wrongAlg", ms, from, to: (finalFirst ?? to + 1) - 1, did: issue.did }] };
     // it reached its end by a way the list does not have: an algorithm of one's own, unless it is far longer than any
@@ -171,12 +170,6 @@ function lastLayer(record: ReportRecord, bs: readonly StageBoundary[], kind: "ol
     faults.push({ kind: start && turns >= RESTART_TURNS ? "restarted" : "undone", ms, from: from + l.from, to: from + l.to });
   }
   return { ...done, whole: !loops.some((l) => l.to - l.from >= 0 && body[l.to].at - (l.from ? body[l.from - 1].at : body[0].at) >= SLIP_MS), faults };
-}
-
-/** The turns begin with a whole algorithm of this very case: it was done from the wrong side. */
-function firstStep(kind: "oll" | "pll", name: string, moves: readonly string[]): boolean {
-  for (let n = 4; n < moves.length - 3; n++) if (isListed(kind, name, keyOf(moves.slice(0, n)).key)) return true;
-  return false;
 }
 
 const ROUND: PairSlot[] = ["FR", "FL", "BL", "BR"];

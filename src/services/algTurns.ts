@@ -12,6 +12,7 @@ import { type Face, FRAMES } from "@wodzik/cubecore/core";
 import { heldMove } from "../logic/algDrill/hold";
 import { type TurnTrace, readTurns, tokensOf } from "../logic/algDrill/turns";
 import { computeFacts } from "../logic/insights/facts";
+import type { AlgSlip, SolveFacts } from "../logic/insights/types";
 import { solveCases, stageStartOf } from "../logic/solveCases";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import type { SolveRecord } from "../types/solve";
@@ -23,7 +24,13 @@ const SOLVES_READ = 200;
 const ENOUGH = 12;
 const SLICE_MS = 10;
 
-const FACE_TURN = /^[URFDLB]['2]?$/;
+/** The slip of an OLL or PLL that followed `alg`, as the facts have it. */
+function slipOf(facts: SolveFacts | null, kind: "oll" | "pll", alg: string): AlgSlip | null {
+  const issue = facts?.units.find((u) => u.id === kind)?.alg;
+  const all = [issue?.kind === "execution" ? issue.slip : undefined, ...(facts?.mistakes ?? []).map((m) => (m.unit === kind ? m.slip : undefined))];
+  return all.find((s) => s?.alg === alg) ?? null;
+}
+const wrongOf = ({ right, made, leftOut, back }: AlgSlip): TurnTrace["wrong"] => ({ right, made, ...(leftOut && { leftOut }), ...(back && { back }) });
 
 /** What one solve says about `alg`; null: nothing. */
 export function traceOfSolve(record: SolveRecord, kind: "oll" | "pll", caseName: string, alg: string): TurnTrace | null {
@@ -31,16 +38,15 @@ export function traceOfSolve(record: SolveRecord, kind: "oll" | "pll", caseName:
   const c = solveCases(record, "CFOP", bs)[kind];
   if (c?.name !== caseName) return null;
   const of = tokensOf(alg).length;
+  const facts = getFacts(record.id) ?? computeFacts(record, bs);
+  const slipped = slipOf(facts, kind, alg);
+  const issue = facts?.units.find((u) => u.id === kind)?.alg;
+  // the turns came out as this case's, but were another one's and then something else
+  if (issue && issue.kind !== "execution") return null;
+  const fromFacts = slipped && slipped.token < of ? { of, slip: slipped.token, wrong: wrongOf(slipped) } : null;
   if (!c.done) {
     // it fell apart: the facts know how far it followed which algorithm
-    const facts = getFacts(record.id) ?? computeFacts(record, bs);
-    const issue = facts?.units.find((u) => u.id === kind)?.alg;
-    const tokens = tokensOf(alg);
-    if (issue?.kind !== "execution" || issue.alg !== alg || !tokens.every((t) => FACE_TURN.test(t))) return null;
-    // its steps are counted from the first turn that is not of the top
-    const lead = tokens.findIndex((t) => t[0] !== "U");
-    const slip = lead + issue.step - 1;
-    return slip < of ? { of, slip } : null;
+    return fromFacts;
   }
   if (c.done.alg !== alg) return null;
   const end = bs.find((b) => b.stage === kind)?.moveIndex;
@@ -59,8 +65,9 @@ export function traceOfSolve(record: SolveRecord, kind: "oll" | "pll", caseName:
       const reached = trace ? (trace.slip ?? of) : -1;
       if (trace && reached > (best?.reached ?? -1)) best = { trace, reached };
     }
-  // off right away from every side: written another way than it was turned
-  return best && best.reached > 1 ? best.trace : null;
+  // off right away from every side: written another way than it was turned, or something was turned and taken back before it
+  if (!best || best.reached <= 1) return fromFacts;
+  return slipped && best.trace.slip === slipped.token ? { ...best.trace, wrong: wrongOf(slipped) } : best.trace;
 }
 
 /** Reads the solves in the background, newest first; `done` gets the traces oldest first. Returns how to stop it. */

@@ -4,10 +4,10 @@
  *
  * What counts as not known: the solves show it was done in two steps at least
  * twice, and not in one step any of the last times. The facts find it
- * (insights/algCompare "twoLook"): a whole listed algorithm of ANOTHER case,
- * and after it the edges are right for an OLL, the corners for a PLL. A
- * mix-up can look like that once; twice in the same case, and never the one
- * algorithm since, it does not. A listed algorithm that passes through such a
+ * (insights/algCompare "twoLook"): one of the usual first algorithms (OLL 43 to
+ * 45; T, Y or J), whole, and after it the edges are right for an OLL, the
+ * corners for a PLL. A mix-up can look like that once; twice in the same case,
+ * and never the one algorithm since, it does not. A listed algorithm that passes through such a
  * place is one step. An algorithm the app does not know says nothing.
  *
  * Which first: the one that comes up most often; of equally frequent ones the

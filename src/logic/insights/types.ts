@@ -13,7 +13,7 @@
 import type { PairEfficiency } from "./pairEfficiency";
 
 /** Bump on any change to how facts are computed (facts.ts): the stored cache is dropped. */
-export const INSIGHTS_VERSION = 8;
+export const INSIGHTS_VERSION = 9;
 /** Version of the solver facts (cross optimal…), kept in memory only in v1. */
 export const SOLVER_FACTS_VERSION = 1;
 
@@ -138,9 +138,25 @@ export interface UnitFacts {
   xcross?: true;
 }
 
+/** Where an algorithm was left, as it is written: comparable from solve to solve. */
+export interface AlgSlip {
+  alg: string;
+  /** The written move that was due (algDrill/turns tokensOf). */
+  token: number;
+  /** What was right there, and what was turned: one move, or all those in the middle that were others. */
+  right: string;
+  made: string;
+  /** `right` was left out, `made` is what comes after it. */
+  leftOut?: true;
+  /** `made` was right (or half of it), and was taken back. */
+  back?: true;
+}
+
 export type AlgIssue =
   | { kind: "misrecognition"; did: string; was: string; atMove: number; cleanAt: number; finalCase?: string }
-  | { kind: "execution"; alg: string; step: number; expected: string; played: string; atMove: number; finalCase?: string; restart?: true }
+  | { kind: "execution"; alg: string; step: number; expected: string; played: string; atMove: number; finalCase?: string; restart?: true; slip?: AlgSlip }
+  /** The case's own algorithm, whole, but from another side: the top was turned wrongly before it. */
+  | { kind: "wrongSide"; atMove: number; cleanAt: number; finalCase?: string }
   | { kind: "twoLook"; did: string; cleanAt: number }
   | { kind: "unknown"; atMove: number };
 
@@ -162,6 +178,8 @@ export interface Mistake {
   twist?: { corner: boolean; edge: boolean };
   /** An undo of top-layer turns only (a misturn: closing gap < TOP_MISTURN_MS). */
   top?: true;
+  /** An undo inside an OLL / PLL that was finished with its algorithm: which turn was due. */
+  slip?: AlgSlip;
   /** Pair mistakes: the raw move that put the pair in (fromMove differs when parked). */
   atMove?: number;
 }

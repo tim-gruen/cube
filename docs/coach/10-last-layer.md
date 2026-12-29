@@ -40,6 +40,7 @@ On the cube model, for all cases and all four positions of the top:
 | Only some OLLs late | `recog:oll`, those more often |
 | PLL late | `recog:pll`; once PLLs are seen fast enough from a picture and the solves still are late, `ll-flow:pll` |
 | A case twice in two steps, and never in one of the last three times | `learn:…`, beside the weakness of the day |
+| A case that goes wrong at the same turn (`logic/coach/sameTurn`): 3 times, in half of its last 10, in one of the newest 2 | `fix:…`, five minutes a day until it went well on two days; the finding names the turns made and the right ones, and the drill begins with those turns |
 | Last turn late | `last-turn` |
 | One algorithm slow | `drill:…`, with the slow turn named after 5 tries |
 
@@ -51,6 +52,22 @@ When OLL and PLL are both late, the one with more to gain comes first. The first
 - Whether the user really said the edges or the last turn, or guessed. Only the stop is measured.
 - Why a turn is slow. A regrip, a finger and a doubt look the same in the turns.
 - With a picture on the screen, seeing includes the way from the eyes to the hands. The time is not that of a solve, and the two are never put into one average.
+
+## What went wrong (`logic/insights/algCompare`)
+
+A wrong name sends the user to practise the wrong thing. So the case's own algorithm is asked first:
+
+| Seen in the turns | Called |
+|---|---|
+| The case's algorithm, followed further than any other before the first turn back; or its beginning and its end with other turns in the middle | It broke: which turns were made, which are right |
+| The whole algorithm the user has for another case | The wrong case. A listed one the user does not use counts only when the case's own explains nothing |
+| The case's own algorithm, whole, and the case not solved | From the wrong side: the top was not turned into place |
+| OLL 43, 44 or 45, and then all edges right; T, Y, Ja or Jb, and then all corners right | Two steps, no mistake |
+| Any other algorithm after which edges or corners happen to be right | The wrong case. Until here this was taken for two steps, and its time for no mistake |
+
+The limits are ours. Somebody who does a case in two steps with another first algorithm is told "wrong case".
+
+A pair in the wrong slot or the wrong way round (`logic/insights/pairMistakes`) is only reported where the pair itself was put in. Not when it lay there from the start and came back, when its two pieces fell into the slot apart while another pair was made, or when the insert took a piece of the next pair out. A pair left in a wrong slot while another is solved costs the take-out, not the other pair.
 
 ## A case learned (`logic/coach/lessons`)
 

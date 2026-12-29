@@ -41,7 +41,7 @@ import { drillCase } from "../caseStats";
 import { stageGroupLabel } from "../../components/stageGroups";
 import { crossDownFrame, crossFaceOf, heldLetter } from "./held";
 import { detectPairMistakes, type PairMistake } from "./pairMistakes";
-import { type LastLayerResult, classifyLastLayer } from "./algCompare";
+import { type LastLayerResult, classifyLastLayer, compareAlg, slipInside } from "./algCompare";
 import { type RotationSpan, isRegrip } from "./rotations";
 import {
   BROKEN_EXTRA_MOVES,
@@ -62,6 +62,8 @@ import {
 export type InsightRecord = Pick<SolveRecord, "id" | "method" | "startMethod" | "endedAt" | "timeMs" | "moves" | "cfop" | "roux" | "lbl" | "isDNF" | "scramble" | "planMs">;
 
 const face = (m: string) => m[0];
+/** What the classifier says when a whole algorithm came before the rest. */
+const WHOLE_FIRST = new Set(["misrecognition", "wrongSide", "twoLook"]);
 const quarter = (m: string) => (m.endsWith("2") ? 2 : m.endsWith("'") ? -1 : 1);
 
 /** The boundaries of the record's own method ([] for none). */
@@ -283,18 +285,28 @@ export function computeFacts(rec: InsightRecord, boundaries: readonly StageBound
       let k = 0;
       while (u.startMove + k <= u.endMove! && raw[u.startMove + k][0] === topFace) k++;
       const setup = c.done ? (c.setup ?? 0) : null;
-      if (c.done === false || (setup !== null && setup > k)) {
+      const again = setup !== null && setup > k;
+      const turns = raw.slice(u.startMove, e + 1).map((_, i) => held(u.startMove! + i));
+      // done by what the turns did together, but not with the turns of any of them: two algorithms can add up to a third
+      const sum = c.done === true && !again && !compareAlg(u.id, c.name, turns)?.full;
+      if (c.done === false || again || sum) {
         let r: LastLayerResult | null = null;
         try {
-          r = classifyLastLayer({ kind: u.id, caseName: c.name, setup, moves: raw, held, state: stateAt, frame: frame!, s: u.startMove, e, topFace });
+          r = classifyLastLayer({ kind: u.id, caseName: c.name, setup: sum ? null : setup, moves: raw, held, state: stateAt, frame: frame!, s: u.startMove, e, topFace });
+          // else it is a way of the user's own
+          if (sum && !WHOLE_FIRST.has(r.issue.kind)) r = null;
         } catch {
           r = null;
+        }
+        if (r && sum) {
+          c.done = false;
+          delete c.setup;
         }
         if (r) {
           u.alg = r.issue;
           // two whole algorithms one after the other have many turns, but nothing went wrong
           if (r.issue.kind === "twoLook" && r.finalFirst !== null) delete u.broken;
-          const real = r.issue.kind === "misrecognition" || r.issue.kind === "execution";
+          const real = r.issue.kind === "misrecognition" || r.issue.kind === "wrongSide" || r.issue.kind === "execution";
           if (real && r.span && r.span.to > r.span.from) {
             const from = Math.max(r.span.from, u.startMove);
             markAll(from + 1, r.span.to);
@@ -366,6 +378,14 @@ export function computeFacts(rec: InsightRecord, boundaries: readonly StageBound
     mistakes.push(m);
   }
 
+  /** An algorithm finished after turns for nothing: at which of its turns they came. */
+  const slipAt = (u: UnitFacts | null, a: number, b: number): Pick<Mistake, "slip"> => {
+    const e = u ? B.get(u.id) : undefined;
+    if (!u?.case?.done || !frame || (u.id !== "oll" && u.id !== "pll") || u.startMove === null || e === undefined || b > e) return {};
+    const slip = slipInside(u.id, u.case.name, raw.slice(u.startMove, e + 1).map((_, i) => held(u.startMove! + i)), a - u.startMove, b - u.startMove);
+    return slip ? { slip } : {};
+  };
+
   // 3d. undone sequences: spans whose moves cancel completely, within one unit; M4: a top-layer turn and its return in the cross / F2L is searching (waiting) unless it was a misturn
   {
     const stack: { f: string; q: number; i: number }[] = [];
@@ -405,6 +425,7 @@ export function computeFacts(rec: InsightRecord, boundaries: readonly StageBound
         toMs: t[b],
         ms: turnPart + t[b] - t[a],
         ...(top ? { top: true as const } : {}),
+        ...slipAt(u, a, b),
       });
     }
   }

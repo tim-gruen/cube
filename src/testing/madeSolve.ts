@@ -102,3 +102,28 @@ export function recordOf({ id, sessionId, timed, endedAt, moveCount }: { id: str
     isDNF: false,
   };
 }
+
+/** A turn, or one with its own time after the turn before. */
+export type Step = string | { move: string; gap: number };
+/** Every step a list of turns, a half turn in two quarters as the cube reports it. */
+export const quartersOf = (alg: string): string[] => turns(alg).flatMap((m) => (m.endsWith("2") ? [m[0], m[0]] : [m]));
+
+const FIRST = ["F", "R'", "D", "L", "B'", "D'", "F'"];
+const PAIRS = ["U R U' R'", "U' L' U L", "U L U' L'", "U' R' U R"];
+let count = 0;
+/** A solve with these turns in the last layer, 100 ms apart after a look; how it got there is always the same. */
+export function lastLayerSolve(oll: readonly Step[], pll: readonly Step[], look = 800): SolveRecord {
+  let at = 0;
+  const timed: { move: string; relativeMs: number }[] = [];
+  const add = (steps: readonly Step[], first: number) =>
+    steps.forEach((s, i) => {
+      const { move, gap } = typeof s === "string" ? { move: s, gap: i ? 100 : first } : s;
+      timed.push({ move, relativeMs: (at += gap) });
+    });
+  add(FIRST, 0);
+  for (const p of PAIRS) add(quartersOf(p), 500);
+  add(oll, look);
+  add(pll, look);
+  const id = `s${count++}`;
+  return recordOf({ id, sessionId: "a", timed, endedAt: 1_700_000_000_000 + count * 60_000, moveCount: timed.length });
+}

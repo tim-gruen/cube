@@ -177,6 +177,7 @@ for m in crossEnd+1 … f2l4End:                      // raw move m; state after
     gaps from+1 … x → "all";  reported.add(p)
 ```
 
+- Since facts version 9 (`pairMistakes.ts`): not reported when p lay in q from the start; when a twisted pair was parked; when the insert took a piece of the next pair out of q, p was not built before it, and no look of 0.8 s followed. Parked: `from = x − 1`, only the take-out. Solves 2 and 16 below have no pair mistake any more.
 - One report per pair per solve: the first qualifying episode. If the same pair goes back into the wrong slot later, that is not added. This is conservative; solve 7 below shows it.
 - `unit` = the unit that contains `x`. That unit, and the unit that contains `m` if it is a different one, get `pairMistake: true`.
 

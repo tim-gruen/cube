@@ -7,10 +7,17 @@
  * (`view(state, frameForBottom(crossFace))`), so slots are canonical. No
  * solver, and never a standard algorithm (f2lAlgs.ts): piece positions, colours and `checks.solvedPairs` only.
  *
+ * Only an insert of the pair itself is a mistake. Turns meant for something
+ * else leave pairs in odd places all the time: a pair that lay in the wrong
+ * slot from the start is out for a moment and back; both pieces of a pair fall
+ * into their slot apart from each other; a piece of the next pair is taken out
+ * and something else goes in for it. None of that was a decision, so none of it
+ * is reported.
+ *
  * Pure.
  */
 
-import { type State, centerColor, checks, colorAt } from "@wodzik/cubecore/core";
+import { type Face, type State, centerColor, checks, colorAt } from "@wodzik/cubecore/core";
 import { knownAlgSpans } from "./f2lAlgs";
 import { BREAK_GRACE_MOVES, BREAK_LONG_MOVES, DWELL_MOVES, SETTLE_MS, type Slot } from "./types";
 
@@ -50,6 +57,9 @@ const ALG_MOVES = 12;
 /** An insert is done within this many moves of dropping a piece. */
 const INSERT_TAIL = 3;
 
+/** From this long a look on, the turn before it was not what was meant (the app's "stop"). */
+const LOOK_MS = 800;
+
 const key = (xs: number[]) => [...xs].sort((a, b) => a - b).join(",");
 
 export interface SlotContent {
@@ -62,6 +72,25 @@ export interface SlotContent {
   downOk: boolean;
   /** The edge's colour on the slot's first side is that side's centre (edge not flipped). */
   edgeOk: boolean;
+}
+
+const AT = [-1, 1] as const;
+/** Corner and edge of a pair stuck together the right way, anywhere on the cube. */
+export function joined(v: State, p: Slot): boolean {
+  const own = [centerColor(v, "D"), centerColor(v, POS[p].a), centerColor(v, POS[p].b)];
+  for (const x of AT)
+    for (const y of AT)
+      for (const z of AT) {
+        const corner = checks.cubieAt(x, y, z);
+        const faces: Face[] = [x > 0 ? "R" : "L", y > 0 ? "U" : "D", z > 0 ? "F" : "B"];
+        const colors = faces.map((f) => colorAt(v, checks.faceletOn(corner, f)!));
+        if (key(colors) !== key(own)) continue;
+        // the edge beside it that shares its two side colours
+        const drop = colors.indexOf(own[0]);
+        const edge = checks.cubieAt(drop === 0 ? 0 : x, drop === 1 ? 0 : y, drop === 2 ? 0 : z);
+        return faces.every((f, i) => i === drop || colorAt(v, checks.faceletOn(edge, f)!) === colors[i]);
+      }
+  return false;
 }
 
 /** For a canonical view (cross on D): which pair's corner / edge sits in each slot. */
@@ -143,12 +172,28 @@ export function detectPairMistakes(
     for (let i = m; i <= Math.min(to, m + INSERT_TAIL); i++) if (gained(m, i + 1) && [...SP[i + 1]].some((q) => q !== p && !inPlaceBefore(m, q))) return true;
     return false;
   };
+  // The insert that ended with move m took a piece of the pair that was solved next out of q, and p was
+  // not even built when q was opened: that piece was the point, unless a long look followed.
+  const tookOut = (m: number, p: Slot, q: Slot) => {
+    if (gap(m + 1) >= LOOK_MS) return false;
+    let open = m - 1;
+    while (open > from && held(open)[0] !== held(m)[0]) open--;
+    if (open < from || joined(views(open), p)) return false;
+    for (let i = m + 1; i <= to + 1; i++) {
+      const next = [...SP[i]].filter((s) => s !== p && !SP[open].has(s));
+      if (next.length) return next.some((s) => SC[open][q].corner === s || SC[open][q].edge === s);
+    }
+    return false;
+  };
   const cond = (i: number, p: Slot, q: Slot) => {
     const c = SC[i]?.[q];
     if (!c || c.corner !== p || c.edge !== p) return false;
     return p === q ? !SP[i].has(q) : c.formed && c.downOk;
   };
   const reported = new Set<Slot>();
+  /** Pair and slot it came to lie in without anyone wanting it: coming back there says nothing new. */
+  const lying = new Set<string>();
+  for (const p of SLOTS) for (const q of SLOTS) if (cond(from, p, q)) lying.add(p + q);
   for (let m = from; m <= to; m++) {
     const fc = held(m)[0];
     for (const q of SLOTS)
@@ -156,6 +201,7 @@ export function detectPairMistakes(
         if (reported.has(p)) continue;
         if (!cond(m + 1, p, q) || cond(m, p, q)) continue;
         if (!SLOT_FACES[q].includes(fc)) continue; // the move turned a face of q
+        if (lying.has(p + q)) continue; // out for a moment and back
         const before = SC[m][q];
         if (before.corner === p || before.edge === p) continue; // both pieces entered together
         let e = m;
@@ -172,15 +218,21 @@ export function detectPairMistakes(
         const x = Math.min(e + 1, solvedAt < 0 ? to : solvedAt); // the first exit: the extraction
         // its pieces got there while another pair went in: how that insert left them, not an insert of this pair
         if (inAlg(m, x) || insertOfAnother(m, p)) continue;
-        const parkedAt = pairEnds.filter((b) => b >= m && b < x);
-        const parked = parkedAt.length > 0;
+        if (tookOut(m, p, q)) {
+          lying.add(p + q);
+          continue;
+        }
+        const parked = pairEnds.some((b) => b >= m && b < x);
+        // twisted and left there: nobody put that in, its pieces fell there while another pair was made
+        if (parked && p === q) continue;
         const c = SC[m + 1][q];
         out.push({
           kind: p === q ? "twisted" : "misslot",
           pair: p,
           slot: q,
           atMove: m,
-          fromMove: parked ? Math.max(...parkedAt) : m,
+          // left there while another pair was solved: that pair's time is its own, only the take-out is lost
+          fromMove: parked ? x - 1 : m,
           toMove: x,
           parked,
           ...(p === q ? { twist: { corner: !c.downOk, edge: !c.edgeOk } } : {}),

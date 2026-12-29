@@ -32,6 +32,7 @@ import type { Report } from "../f2lPatterns/patterns";
 import { NOT_HELD } from "../f2lPatterns/words";
 import { withF2l } from "./f2lFindings";
 import { twoStepCases } from "./lessons";
+import { sameTurnFindings } from "./sameTurn";
 import type { TurnSpeed } from "../turnSpeed";
 import { turningFindings } from "../turning/words";
 import { type DrillIdea } from "../crossTraining/ideaText";
@@ -102,6 +103,8 @@ export interface Finding {
   /** What trains it in the app (skillOf its `how`); null: there is no such drill. */
   skill: SkillId | null;
   cases?: CaseItem[];
+  /** When it last happened (sameTurn), epoch ms: what was practised since may have cured it. */
+  lastAt?: number;
 }
 
 interface Candidate extends Omit<Finding, "p" | "sure" | "skill"> {
@@ -744,6 +747,6 @@ export function findingsOf(rows: readonly CoachRow[], level: Level, f2l: Report 
   const shown = [...out.map((f) => f.id), ...single.map((c) => c.id)];
   const hidden = (c: Candidate) => c.unless?.some((u) => shown.some((id) => id !== c.id && id.startsWith(u)));
   out.push(...single.filter((c) => !hidden(c)).map(finish));
-  out.push(...twoSteps(caseRows, level));
+  out.push(...twoSteps(caseRows, level), ...sameTurnFindings(caseRows.slice(0, CASE_WINDOW_SOLVES)));
   return [...withF2l(out.sort((a, b) => b.effectMs - a.effectMs), f2l, rows.slice(0, HABIT_WINDOW)), ...turningFindings(turning)].sort((a, b) => b.effectMs - a.effectMs);
 }
