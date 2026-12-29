@@ -17,7 +17,11 @@
  *
  * Which solves count: those that count for the insights' baselines (not the
  * Custom Scrambles session, not move-count-only ones, not those the user took
- * out), without DNFs.
+ * out), without DNFs. Solves for the cross (SolveRecord.crossPractice) are not
+ * among them either: their crosses were picked and their plans had no limit, so
+ * they say nothing about how fast somebody is. Their pairs, OLLs and PLLs are as
+ * good as any: whoever gathers cases, algorithms or mistakes asks for
+ * `caseSolves`, or for the snapshot's `cases`.
  */
 
 import { computeFacts, populationOf } from "../logic/insights/facts";
@@ -182,7 +186,10 @@ export function olderToRead<S extends { endedAt: number }>(solves: readonly S[],
 }
 
 /** The solves that count, newest first; `leftOut`: instead those that do not, a set that was slow on purpose looks for its own there. */
-export function coachSolves(leftOut = false): SolveRecord[] {
+export const coachSolves = (leftOut = false): SolveRecord[] => countable(leftOut).filter((s) => !s.crossPractice);
+/** Those and the solves for the cross, newest first: for cases, algorithms and mistakes, never for times, crosses or what is usual. */
+export const caseSolves = (): SolveRecord[] => countable(false);
+function countable(leftOut: boolean): SolveRecord[] {
   const out = new Set(getSessions().filter((s) => s.name === CUSTOM_SCRAMBLES_SESSION_NAME || s.moveCountOnly).map((s) => s.id));
   return getSolves()
     .filter((s) => s.method === "CFOP" && !s.isDNF && !!s.excluded === leftOut && s.moves.length > 0 && !out.has(s.sessionId) && solveEndedAt(s) !== null)
@@ -244,13 +251,19 @@ function schedule(): void {
 }
 
 let solves: SolveRecord[] = [];
+/** The solves for the cross. */
+let practice: SolveRecord[] = [];
 /** The history changed (a solve, an import, a deletion): look again what is to be read. */
 export function refreshCoachData(): void {
   if (!users) return;
   void Promise.all([load(), loadSolveTracks()]).then(() => {
     if (!users) return;
-    solves = coachSolves();
-    const newest = solves.slice(0, READ_LIMIT);
+    const both = caseSolves();
+    solves = both.filter((s) => !s.crossPractice);
+    // no older than the oldest of the others: they are looked at together
+    const since = solves[READ_LIMIT - 1]?.endedAt ?? 0;
+    practice = both.filter((s) => s.crossPractice && s.endedAt >= since).slice(0, READ_LIMIT);
+    const newest = [...solves.slice(0, READ_LIMIT), ...practice];
     queue = newest.filter((s) => !rows.has(s.id));
     total = newest.length;
     later = olderToRead(solves, Date.now(), startsOf()).filter((s) => !rows.has(s.id));
@@ -285,7 +298,9 @@ export interface CoachSnapshot {
   total: number;
   /** Newest first, one population (mainRows). */
   rows: CoachRow[];
-  /** The same and the older ones read for the review. */
+  /** `rows` with the solves for the cross among them, newest first: for cases, algorithms and mistakes only. The mistakes of a picked cross are not in them. */
+  cases: CoachRow[];
+  /** The same as `rows` and the older ones read for the review. */
   all: CoachRow[];
   /** False: older ones are still being read. */
   allRead: boolean;
@@ -293,6 +308,11 @@ export interface CoachSnapshot {
   unreadable: number;
   /** Every timed solve of that population, oldest first. */
   times: { at: number; ms: number }[];
+}
+/** Without solves to compare with they are nothing to go by. */
+export function withPractice(main: CoachRow[], practised: readonly CoachRow[]): CoachRow[] {
+  const mine = practised.filter((r) => r.pop === main[0]?.pop).map((r) => ({ ...r, slips: r.slips.filter((s) => s.stage !== "cross") }));
+  return mine.length ? [...main, ...mine].sort((a, b) => b.at - a.at) : main;
 }
 let snapshot: CoachSnapshot | null = null;
 export function coachSnapshot(): CoachSnapshot {
@@ -309,6 +329,7 @@ export function coachSnapshot(): CoachSnapshot {
         .map((s) => ({ at: s.endedAt, ms: s.timeMs }))
         .reverse()
     : [];
-  return (snapshot = { ready, done: total - Math.max(queue.length, needsLengths() ? 1 : 0), total, rows: main, all, allRead: !later.length, unreadable, times });
+  const cases = withPractice(main, practice.flatMap((s) => rows.get(s.id) ?? []));
+  return (snapshot = { ready, done: total - Math.max(queue.length, needsLengths() ? 1 : 0), total, rows: main, cases, all, allRead: !later.length, unreadable, times });
 }
 export const coachDataVersion = () => version;

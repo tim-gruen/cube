@@ -34,7 +34,7 @@
  * read. Nothing runs while no page has it open. Without a worker the page does
  * it itself, in slices of SLICE_MS. Measured: docs/speed.md.
  *
- * Which solves count: the coach's (coachSolves). Which tries: every finished
+ * Which solves count: the coach's and those for the cross (caseSolves). Which tries: every finished
  * try of the lookahead drill.
  */
 
@@ -57,7 +57,7 @@ import { type InsideStop, insideStop } from "../logic/lookahead/insideStop";
 import type { TrainerAttempt } from "../types/trainer";
 import { getSubgroupCases } from "./algGroupRegistry";
 import { attemptRunning } from "./attemptState";
-import { coachSolves, rowOfSolve } from "./coachData";
+import { caseSolves, rowOfSolve } from "./coachData";
 import { algsFingerprint } from "./insightStore";
 import { heldSolve, loadSolveTracks, rotationSpansOf } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
@@ -262,6 +262,9 @@ function answered(a: Answer): void {
   schedule();
 }
 
+/** A solve for the cross: its first pair could be planned as long as wanted, so how soon it came is no habit. */
+const withoutFirstWait = (row: F2lRow | null | undefined): F2lRow | null | undefined => row && { ...row, pairs: row.pairs.map((p, i) => (i ? p : { ...p, wait: null })) };
+
 /** The next question: some F2Ls, or, when all are read, what they show together. */
 function step(): void {
   timer = undefined;
@@ -293,7 +296,7 @@ function step(): void {
   if (queue.length) return schedule();
   if (report) return;
   save();
-  const all = items.flatMap((i) => rows.get(i.record.id) ?? []);
+  const all = items.flatMap((i) => (i.src === "solve" && i.record.crossPractice ? withoutFirstWait(rows.get(i.record.id)) : rows.get(i.record.id)) ?? []);
   if (!all.length) {
     report = EMPTY;
     return notify();
@@ -317,7 +320,7 @@ function wanted(): Item[] {
     .sort((a, b) => b.endedAt - a.endedAt)
     .slice(0, WINDOW.drill)
     .map((record): Item => ({ src: "drill", record }));
-  return [...drills, ...coachSolves().slice(0, WINDOW.solve).map((record): Item => ({ src: "solve", record }))];
+  return [...drills, ...caseSolves().slice(0, WINDOW.solve).map((record): Item => ({ src: "solve", record }))];
 }
 
 /** Rows of solves long past, or deleted. */

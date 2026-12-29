@@ -15,7 +15,7 @@ import { computeFacts } from "../logic/insights/facts";
 import { solveCases, stageStartOf } from "../logic/solveCases";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import type { SolveRecord } from "../types/solve";
-import { coachSolves } from "./coachData";
+import { caseSolves } from "./coachData";
 import { getFacts } from "./insightStore";
 
 const SOLVES_READ = 200;
@@ -65,7 +65,7 @@ export function traceOfSolve(record: SolveRecord, kind: "oll" | "pll", caseName:
 
 /** Reads the solves in the background, newest first; `done` gets the traces oldest first. Returns how to stop it. */
 export function readSolveTraces(kind: "oll" | "pll", caseName: string, alg: string, done: (traces: TurnTrace[]) => void): () => void {
-  const queue = coachSolves().slice(0, SOLVES_READ);
+  const queue = caseSolves().slice(0, SOLVES_READ);
   const found: TurnTrace[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slice = () => {

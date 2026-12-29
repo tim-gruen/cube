@@ -120,8 +120,9 @@ export function idleValue(f: SolveFacts, c: IdleCategory, withRotation = false):
 /**
  * `earlier`: facts of solves that ended before the one judged, any order, any population.
  * `rotations`: the solve judged has rotation data (its cross / F2L pauses exclude the regrips).
+ * `cases`: more solves that count only for their OLL and PLL cases (solves for the cross).
  */
-export function buildBaselines(population: string, earlier: readonly SolveFacts[], options: { rotations?: boolean } = {}): Baselines {
+export function buildBaselines(population: string, earlier: readonly SolveFacts[], options: { rotations?: boolean; cases?: readonly SolveFacts[] } = {}): Baselines {
   const all = earlier.filter((f) => f.population === population && !f.isDNF).sort((a, b) => b.endedAt - a.endedAt); // newest first
   const win = all.slice(0, BASELINE_WINDOW);
   const gyroWin = all.filter((f) => f.rotation).slice(0, BASELINE_WINDOW);
@@ -149,7 +150,8 @@ export function buildBaselines(population: string, earlier: readonly SolveFacts[
   if (options.rotations) idle.rotation = stat(gyroWin.filter((f) => idleSample(f, "rotation")).map((f) => idleValue(f, "rotation")));
   const cases: Baselines["cases"] = {};
   const seen = new Map<string, UnitFacts[]>();
-  for (const f of all)
+  const extra = (options.cases ?? []).filter((f) => f.population === population && !f.isDNF);
+  for (const f of extra.length ? [...all, ...extra].sort((a, b) => b.endedAt - a.endedAt) : all)
     for (const u of f.units) {
       if (!usable(u) || !u.case || (u.case.kind !== "oll" && u.case.kind !== "pll") || u.case.name === "skip" || u.case.name === "other") continue;
       const key = `${u.case.kind}:${u.case.name}`;
@@ -174,6 +176,12 @@ export function buildBaselines(population: string, earlier: readonly SolveFacts[
     cases,
     auf: { oll: stat(aufSample("oll")), pll: stat(aufSample("pll")), end: stat(aufSample("end")) },
   };
+}
+
+/** For judging a solve for the cross (SolveRecord.crossPractice): nothing to hold its cross and its time against, both were made easier. */
+export function forPractice(b: Baselines): Baselines {
+  const without = <T>(o: Record<string, T>, ...keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  return { ...b, total: stat([]), bestTimeMs: null, units: without(b.units, "cross"), groups: without(b.groups, "cross"), idle: without(b.idle, "cross_pause") };
 }
 
 export type Tone = "neutral" | "fast" | "slow" | "broken";

@@ -104,6 +104,17 @@ describe("share link codec", () => {
     expect(decodeSolve(btoa(String.fromCharCode(1, 0, 0x80, 0x80, 0x80, 0x80, 0x10, 0)).replace(/=+$/, ""))).toBeNull();
   });
 
+  it("a solve for the cross says so; the byte that says it is checked", () => {
+    const plain = makeRecord(30, 8);
+    for (const crossPractice of [{ length: 6, face: "U" as const }, { length: 8, face: "B" as const }, { length: 0, face: "D" as const }]) {
+      const payload = encodeSolve({ ...plain, crossPractice })!;
+      expect(decodeSolve(payload)!.record.crossPractice).toEqual(crossPractice);
+      expect(decodeSolve(payload)!.record.moves.length).toBe(plain.moves.length);
+    }
+    expect(decodeSolve(encodeSolve(plain)!)!.record).not.toHaveProperty("crossPractice");
+    expect(decodeSolve(encodeSolve({ ...plain, crossPractice: { length: 9, face: "U" } })!)).toBeNull();
+  });
+
   it("fuzz: random byte strings never throw and never decode to something invalid", () => {
     const rand = rng(42);
     for (let i = 0; i < 2000; i++) {

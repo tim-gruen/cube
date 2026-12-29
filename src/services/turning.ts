@@ -24,7 +24,7 @@ import { type KnownHold, type TurnRuns, type TurnSpeed, analysis, readAttempt, r
 import { type Around, type OwnAlgorithm, algorithmWith, heldAs } from "../logic/turning/algorithms";
 import type { SolveRecord } from "../types/solve";
 import { loadAlgGroup } from "./algorithmStore";
-import { coachSolves } from "./coachData";
+import { caseSolves } from "./coachData";
 import { algsFingerprint } from "./insightStore";
 import { heldSolve, loadSolveTracks } from "./solveTracks";
 import { getTrainerAttempts } from "./trainerStore";
@@ -92,7 +92,7 @@ const attempts = () =>
     .slice(-ATTEMPTS);
 
 function* reading(): Generator<void, void> {
-  const solves = coachSolves().slice(0, SOLVES);
+  const solves = caseSolves().slice(0, SOLVES);
   const tries = attempts();
   const algs = algsFingerprint();
   const newest = Math.max(0, solves[0]?.endedAt ?? 0, tries.at(-1)?.endedAt ?? 0);

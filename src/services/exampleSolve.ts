@@ -43,7 +43,7 @@ import { frameForBottom } from "../logic/trainerCatalog";
 import type { SolveRecord } from "../types/solve";
 import type { TrainerAttempt } from "../types/trainer";
 import { loadAlgGroup } from "./algorithmStore";
-import { coachSolves } from "./coachData";
+import { caseSolves, coachSolves } from "./coachData";
 import type { ExampleAnswer } from "./exampleSolve.worker";
 import { algsFingerprint } from "./insightStore";
 import { heldSolve, loadSolveTracks, rotationSpansOf } from "./solveTracks";
@@ -91,7 +91,7 @@ function slices(signal?: AbortSignal): () => Promise<void> {
 let algs: { key: string; found: Promise<LastLayerAlgs> } | null = null;
 /** Those really done in the newest solves (the newest one per case), and the chosen ones of the sets for the others. */
 function lastLayerAlgs(): Promise<LastLayerAlgs> {
-  const solves = coachSolves().slice(0, ALGS_FROM);
+  const solves = caseSolves().slice(0, ALGS_FROM);
   const key = `${algsFingerprint()}|${solves[0]?.id ?? ""}`;
   if (algs?.key === key) return algs.found;
   const found = (async () => {
@@ -252,7 +252,8 @@ export async function lookAt(record: SolveRecord, takeaway: Takeaway | null = nu
   const p = safeParts(record);
   const stops = await stopsIn(record, a, true, takeaway && wantedForTakeaway(takeaway));
   const first = p && takeaway && takeawayStop(takeaway, stops, p.parts.scrambled, record.moves, unitOf(record, takeaway.unit, p.f2l.frame), a);
-  const good = p && praiseOf({ f2l: p.f2l, ...p.parts }, await usual(record.id));
+  // (a cross picked and planned without a limit is no feat)
+  const good = p && !record.crossPractice && praiseOf({ f2l: p.f2l, ...p.parts }, await usual(record.id));
   const others = stopsToShow(
     stops.filter((s) => s.ms >= WORTH_MS && s.n !== first?.n && s.kind !== "before-oll"),
     { kinds: [] },
@@ -305,7 +306,7 @@ export async function momentsFor(weakness: Weakness, o: { solves?: number; signa
 /** Pairs that were passed over (example/choiceHabit `examples`), as moments. */
 export async function choiceMoments(examples: readonly { id: string; src: "drill" | "solve"; slot: PairSlot }[], max = 3): Promise<Moment[]> {
   const a = await ready();
-  const solves = new Map(coachSolves().map((s) => [s.id, s]));
+  const solves = new Map(caseSolves().map((s) => [s.id, s]));
   const tries = getTrainerAttempts();
   const out: Moment[] = [];
   for (const e of examples) {
@@ -338,7 +339,7 @@ function rawOfTry(a: TrainerAttempt): RawF2l | null {
 /** Null: that F2L cannot be shown (not CFOP, no longer stored). */
 export async function demoFor(of: SolveRecord | TrainerAttempt | { solveId: string }): Promise<Shown | null> {
   await loadSolveTracks().catch(() => undefined);
-  const what = "solveId" in of ? (coachSolves().find((s) => s.id === of.solveId) ?? getTrainerAttempts().find((a) => a.id === of.solveId)) : of;
+  const what = "solveId" in of ? (caseSolves().find((s) => s.id === of.solveId) ?? getTrainerAttempts().find((a) => a.id === of.solveId)) : of;
   if (!what) return null;
   const raw = "caseState" in what ? rawOfTry(what) : (safeParts(what as SolveRecord)?.f2l ?? null);
   if (!raw) return null;

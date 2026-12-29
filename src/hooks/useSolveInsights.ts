@@ -25,6 +25,11 @@
  * A shared solve (`readOnly`) is computed in memory only and compared with
  * nothing.
  *
+ * Solves for the cross (SolveRecord.crossPractice) are no baseline: no best, no
+ * usual time, no usual cross, no trend. Their OLLs and PLLs are like any other
+ * and count for what a case usually takes. Judged themselves, they are not
+ * compared where they were made easier.
+ *
  * Gyroscope solves (rotations recorded, an orientation track): their facts
  * need the track (services/solveTracks — the regrips' time, insights/
  * rotations). Until the tracks have been read from IndexedDB, such a solve's
@@ -43,8 +48,8 @@ import { STAGES_VERSION } from "../logic/stageDetection/lastLayerShared";
 import { detectorForMethod } from "../logic/stageDetection/methodRegistry";
 import { computeStageBoundaries, startStateOf } from "../logic/stageDetection/methodTracker";
 import { boundariesOf, computeFacts } from "../logic/insights/facts";
-import { buildBaselines } from "../logic/insights/baselines";
-import { type VerdictRest, judgeSolve } from "../logic/insights/verdict";
+import { buildBaselines, forPractice } from "../logic/insights/baselines";
+import { type VerdictRest, judgeSolve, practiceVerdict } from "../logic/insights/verdict";
 import type { Baselines, SolveFacts, Verdict } from "../logic/insights/types";
 import { getFacts, pruneFacts, putFacts, revalidateFacts } from "../services/insightStore";
 import { populationOf } from "../logic/insights/facts";
@@ -61,6 +66,8 @@ const SLOW_MS = 50;
 let version = 0;
 /** Ids of the solves that count for baselines; null until primed. */
 let eligible: Set<string> | null = null;
+/** Solves for the cross (SolveRecord.crossPractice): only what their OLLs and PLLs took counts. */
+let practice = new Set<string>();
 let queue: SolveRecord[] = [];
 let paused = false;
 let scheduled = false;
@@ -154,7 +161,9 @@ export function primeInsights(solves: readonly SolveRecord[], sessions: readonly
   revalidateFacts();
   void loadSolveTracks();
   const out = ineligibleSessions(sessions);
-  const ok = solves.filter((s) => !out.has(s.sessionId) && !s.excluded);
+  const read = solves.filter((s) => !out.has(s.sessionId) && !s.excluded);
+  const ok = read.filter((s) => !s.crossPractice);
+  practice = new Set(read.filter((s) => s.crossPractice).map((s) => s.id));
   eligible = new Set(ok.map((s) => s.id));
   times = new Map();
   for (const s of ok) {
@@ -166,7 +175,7 @@ export function primeInsights(solves: readonly SolveRecord[], sessions: readonly
     list.push({ endedAt: s.endedAt, timeMs: s.timeMs });
   }
   pruneFacts(new Set(solves.map((s) => s.id)));
-  queue = ok
+  queue = read
     .filter((s) => s.method !== "unknown" && s.moves.length > 0 && s.stagesVersion === STAGES_VERSION) // the rest after the heal
     .sort((a, b) => b.endedAt - a.endedAt)
     .slice(0, BACKFILL_LIMIT)
@@ -184,8 +193,9 @@ export function addSolveInsights(record: SolveRecord, sessions: readonly StoredS
   const ms = performance.now() - t0;
   if (import.meta.env.DEV && ms > SLOW_MS) console.debug(`[insights] facts of the new solve took ${ms.toFixed(0)} ms`);
   if (!record.excluded && !ineligibleSessions(sessions).has(record.sessionId)) {
-    (eligible ??= new Set()).add(record.id);
-    if (f && !record.isDNF) {
+    if (record.crossPractice) practice.add(record.id);
+    else (eligible ??= new Set()).add(record.id);
+    if (f && !record.isDNF && !record.crossPractice) {
       let list = times.get(f.population);
       if (!list) times.set(f.population, (list = []));
       list.push({ endedAt: record.endedAt, timeMs: record.timeMs });
@@ -216,10 +226,10 @@ export function recordBestMs(population: string, endedAt: number): number | null
 }
 
 /** Facts of the solves that count for baselines (those known so far). */
-function earlierFacts(): SolveFacts[] {
-  if (!eligible) return [];
+function earlierFacts(of = eligible): SolveFacts[] {
+  if (!of) return [];
   const out: SolveFacts[] = [];
-  for (const id of eligible) {
+  for (const id of of) {
     const f = getFacts(id);
     if (f) out.push(f);
   }
@@ -280,12 +290,16 @@ export function useSolveInsights(
     if (!record || !facts) return { baselines: null, verdict: null, rest: null };
     const t0 = performance.now();
     const earlier = readOnly ? [] : earlierFacts();
-    const built = buildBaselines(facts.population, earlier.filter((e) => e.endedAt < facts.endedAt), { rotations: !!facts.rotation });
+    const before = (fs: SolveFacts[]) => fs.filter((e) => e.endedAt < facts.endedAt);
+    const built = buildBaselines(facts.population, before(earlier), { rotations: !!facts.rotation, cases: readOnly ? [] : before(earlierFacts(practice)) });
     // the all-time best of the population, from the records (code review S2)
     const fromRecords = recordBestMs(facts.population, facts.endedAt);
     const best = built.bestTimeMs === null ? fromRecords : fromRecords === null ? built.bestTimeMs : Math.min(built.bestTimeMs, fromRecords);
-    const baselines = { ...built, bestTimeMs: best };
-    const { verdict, rest } = judgeSolve({ rec: record, facts, earlier, nameOf, baselines });
+    const baselines = record.crossPractice ? forPractice(built) : { ...built, bestTimeMs: best };
+    const judged = judgeSolve({ rec: record, facts, earlier, nameOf, baselines });
+    const { rest } = judged;
+    // its time is no measure: the cross was picked, the plan had no limit
+    const verdict = record.crossPractice ? practiceVerdict(judged.verdict) : judged.verdict;
     const ms = performance.now() - t0;
     if (import.meta.env.DEV && ms > SLOW_MS) console.debug(`[insights] verdict took ${ms.toFixed(0)} ms`);
     return { baselines: readOnly ? null : baselines, verdict, rest };

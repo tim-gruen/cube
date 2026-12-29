@@ -17,7 +17,7 @@ const AWAY_MS = 15_000;
 
 const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1];
 
-/** `rows` newest first (coachSnapshot), `attempts` oldest first (getTrainerAttempts). */
+/** `rows` newest first (coachSnapshot `cases`), `attempts` oldest first (getTrainerAttempts). */
 export function alikeData(kind: LastLayer, rows: readonly CoachRow[], attempts: readonly TrainerAttempt[]): AlikeData {
   const recent = rows.slice(0, RECENT);
   const tries = attempts.filter((a) => (a.type === "ll-alike" || a.type === "ll-see") && a.slot === kind).slice(-RECENT);

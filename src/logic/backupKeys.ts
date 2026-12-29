@@ -29,8 +29,9 @@ export const KEY_PREFIXES = [
   "nact_lookahead",
   // the check-ups (services/checkup)
   "nact_checkup",
-  // the trainers' settings and levels, the focus set and its marks, what was said about the solves, the other blindfold times
+  // the trainers' settings and levels, the solves for the cross, the focus set and its marks, what was said about the solves, the other blindfold times
   "nact_trainers",
+  "nact_cross_solves",
   "nact_focus_set",
   "nact_focus_marks",
   "nact_solve_feedback",

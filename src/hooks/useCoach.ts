@@ -82,7 +82,7 @@ export function useCoach(): CoachView {
   const read = useMemo(() => {
     if (!whole && data.rows.length < ENOUGH_TO_SHOW) return { gap: null, findings: [] };
     const gap = gapOf(data.rows, level);
-    return { gap, findings: whole && gap ? findingsOf(data.rows, level, f2l, turning.report) : [] };
+    return { gap, findings: whole && gap ? findingsOf(data.rows, level, f2l, turning.report, data.cases) : [] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataV, level, whole, f2l, turning.report]);
   const review = useMemo(() => {
@@ -92,7 +92,7 @@ export function useCoach(): CoachView {
     const week = weekOf(data.allRead ? data.all : [], plans, Date.now(), data.times);
     const did = practised(plans, data.all);
     const moved = did.some((p) => p.skill === "lookahead" && !!p.moved);
-    const subjects = [...subjectsOf({ ...read, f2l, rows: data.rows, level, history: plans, moved }), ...smallOf({ ...read, f2l, rows: data.rows, level })];
+    const subjects = [...subjectsOf({ ...read, f2l, rows: data.rows, caseRows: data.cases, level, history: plans, moved }), ...smallOf({ ...read, f2l, rows: data.rows, level })];
     const whys = new Map(subjects.map((s) => [practiceKey(s), s.why]));
     return { week, practised: did, whys, proven: new Set(subjects.filter((s) => s.proven).map(practiceKey)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
