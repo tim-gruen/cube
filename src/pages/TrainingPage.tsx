@@ -226,6 +226,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const leaveCase = () => {
     setPart(null);
     setPartWanted(false);
+    setPartAt(null);
     setVersus(null);
     setCaseIdx(0);
     moveBuffer.clear();
@@ -285,7 +286,9 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     goTo(request.group, folder);
     setFocusCase(request.caseName);
     setVariantOverride(request.variantId ? { caseName: request.caseName, variantId: request.variantId } : null);
-    setPartWanted(request.exercise === "part");
+    const at = request.exercise === "part" ? request.at : undefined;
+    setPartWanted(request.exercise === "part" && at === undefined);
+    setPartAt(at ?? null);
     setLibrary(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
@@ -295,6 +298,8 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   const [part, setPart] = useState<(Part & { at: number; clean: number }) | null>(null);
   /** Opened to begin with the weak turns, once they are known. */
   const [partWanted, setPartWanted] = useState(false);
+  /** The same, and the opener knew the turn. */
+  const [partAt, setPartAt] = useState<number | null>(null);
   const fullTokens = useMemo(() => (variant ? tokensOf(variant.alg) : []), [variant?.alg]);
   const from = part?.from ?? 0;
   const to = part?.to ?? fullTokens.length - 1;
@@ -572,6 +577,14 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
     if (isRealPart(fullTokens, p)) startPart(p, weak.at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partWanted, solveTraces, weak]);
+
+  useEffect(() => {
+    if (partAt === null || choosing || state.phase === "active") return;
+    setPartAt(null);
+    const p = partAround(fullTokens, partAt);
+    if (partAt < fullTokens.length && isRealPart(fullTokens, p)) startPart(p, partAt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partAt, choosing, fullTokens]);
 
   // the coach's drill: one slowly, one fast, and so on
   const pace = coachBlock && !part && !learn ? drillPace(coachBlock) : null;

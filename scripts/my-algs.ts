@@ -40,9 +40,9 @@ function table(title: string, list: LearnedCase[], slot: boolean) {
     const m = c.main;
     const now = caseInSet(c);
     const set = now?.algList.find((v) => v.isDefault) ?? now?.algList[0];
-    const others = [...c.ways.filter((w) => w !== m).map((w) => `${text(w)} ${w.uses}×`), ...(c.messy ? [`other turns ${c.messy}×`] : [])].join("; ");
+    const others = [...c.ways.filter((w) => w !== m).map((w) => `${text(w)} ${w.uses}×`), ...(c.wrong ? [`went wrong ${c.wrong}×`] : []), ...(c.messy ? [`other turns ${c.messy}×`] : [])].join("; ");
     out.push(`| ${c.name}${c.stuck ? ` (${c.stuck})` : ""} |${slot ? ` ${c.slot} |` : ""} ${m ? text(m) : "–"} | ${m?.uses ?? 0} / ${c.seen} | ${WORDS[c.confidence]} | ${others || "–"} | ${c.chosen ? (set?.id.startsWith("m-") ? "+ " : "") + (now?.auto ? "chosen" : "was already") : "unchanged"} |`);
-    for (const u of uses?.get(c.id)?.slice(0, raw) ?? []) out.push(`|   | | ${u.key} | | | held: ${u.held ?? "?"} ${u.slip ? "slip" : ""}${u.two ? " two" : ""} | ${u.solve} |`);
+    for (const u of uses?.get(c.id)?.slice(0, raw) ?? []) out.push(`|   | | ${u.key} | | | held: ${u.held ?? "?"} ${u.slip ? "slip" : ""}${u.two ? " two" : ""}${u.wrong ? " wrong" : ""} | ${u.solve} |`);
   }
 }
 const all = [...cases.values()].sort((a, b) => byName(a.name, b.name) || (a.slot ?? "").localeCompare(b.slot ?? ""));

@@ -17,6 +17,8 @@ export interface DrillRequest {
    * the first are about a whole `group` ("pll", "oll"), `caseName` stays "".
    */
   exercise?: "part" | "last-turn" | "alike" | "see" | "flow" | "turns";
+  /** "part": the turn it goes wrong at, when the caller knows it (index in the tokens of the algorithm `variantId`). */
+  at?: number;
   /** "alike": these cases, else the ones the user needs most. */
   cases?: string[];
   /** "turns": the fingertrick drill with these turns, else with what is slowest. `group` and `caseName` stay "". */

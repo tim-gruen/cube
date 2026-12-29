@@ -13,6 +13,7 @@ import { heldMove } from "../logic/algDrill/hold";
 import { type TurnTrace, readTurns, tokensOf } from "../logic/algDrill/turns";
 import { computeFacts } from "../logic/insights/facts";
 import type { AlgSlip, SolveFacts } from "../logic/insights/types";
+import { keyOfAlg } from "../logic/myAlgs/turns";
 import { solveCases, stageStartOf } from "../logic/solveCases";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import type { SolveRecord } from "../types/solve";
@@ -48,7 +49,8 @@ export function traceOfSolve(record: SolveRecord, kind: "oll" | "pll", caseName:
     // it fell apart: the facts know how far it followed which algorithm
     return fromFacts;
   }
-  if (c.done.alg !== alg) return null;
+  // the same turns written another way are the same algorithm: read as `alg` is written
+  if (c.done.alg !== alg && keyOfAlg(c.done.alg) !== keyOfAlg(alg)) return null;
   const end = bs.find((b) => b.stage === kind)?.moveIndex;
   const before = bs.find((b) => b.stage === (kind === "oll" ? "f2l-4" : "oll"))?.moveIndex;
   const face = stageStartOf(record, kind, bs)?.face as Face | undefined;

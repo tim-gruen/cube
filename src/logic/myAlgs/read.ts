@@ -10,8 +10,9 @@
  */
 
 import { type Grip, IDENTITY_GRIP, rotateGrip } from "@wodzik/cubecore/bluetooth";
-import { FRAMES, type Face, type Frame, type State, applyMove, applyMoves, checks, parseAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
-import type { F2LSlot } from "@wodzik/cubecore/cfop";
+import { FRAMES, type Face, type Frame, type State, applyMove, applyMoves, checks, invert, parseAlg, solvedState, toFaceTurns, view } from "@wodzik/cubecore/core";
+import { type F2LSlot, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
+import { bundledCases } from "../../services/algorithmStore";
 import type { SolveRecord } from "../../types/solve";
 import { heldMove } from "../algDrill/hold";
 import { heldSlot } from "../f2lPatterns/held";
@@ -23,7 +24,7 @@ import { keyOfAlg, llKey, pairKey, turnGroups } from "./turns";
 
 export type AlgKind = "f2l" | "af2l" | "oll" | "pll";
 /** Goes up when a solve is read differently: what was kept is read again. */
-export const USE_VERSION = 1;
+export const USE_VERSION = 2;
 
 /** A case, done once. */
 export interface AlgUse {
@@ -39,8 +40,10 @@ export interface AlgUse {
   held?: string;
   /** Turns were made and taken back. */
   slip?: true;
-  /** Last layer: on the way it was a finished F2L again, so perhaps two algorithms. */
+  /** Last layer: two known algorithms on purpose, the edges first and then the corners (OLL), or the other way round (PLL). */
   two?: true;
+  /** Last layer: on the way it was another case, and not on purpose: something went wrong, and what was left was solved. Looks the same for an algorithm that is made of two; if the set has it, it is that. */
+  wrong?: true;
 }
 
 const SLOTS: F2LSlot[] = ["FR", "FL", "BL", "BR"];
@@ -118,7 +121,8 @@ export function usesOf(record: SolveRecord, boundaries: readonly StageBoundary[]
       use.stuck = found.subgroup;
     }
     if (madeOf(turnGroups(turns)) < madeOf(turnsAsMade(turns))) use.slip = true;
-    if (last && inTwo(record, moves, from, to, frame)) use.two = true;
+    const by = last && inTwo(record, moves, turns, from, frame, c.kind as "oll" | "pll");
+    if (by) use[by] = true;
     out.push(use);
   }
   return out;
@@ -159,17 +163,39 @@ function isWhole(before: State, now: State, frame: Frame): boolean {
   return checks.solvedPairs(view(before, frame)).every((p) => pairs.includes(p));
 }
 
-function inTwo(record: SolveRecord, moves: readonly string[], from: number, to: number, frame: Frame): boolean {
-  let s = stateAfter(record, moves, from);
-  const top = frame.face.U;
+/** PLLs that only move edges. */
+const EDGES_ONLY = new Set(["Ua", "Ub", "H", "Z"]);
+
+/**
+ * Whether it was another case of the same step on the way (an OLL: the F2L
+ * whole again; a PLL: the top one colour as well), and then why: the first
+ * algorithm is one the bundled set has and leaves only the corners (OLL) or
+ * only the edges (PLL), which is how one does a case one has not learnt, or
+ * not. `turns`: from `from` to the end, with the cross down.
+ */
+function inTwo(record: SolveRecord, moves: readonly string[], turns: readonly string[], from: number, frame: Frame, kind: "oll" | "pll"): "two" | "wrong" | null {
+  const start = stateAfter(record, moves, from);
+  let s = start;
   let made = 0;
-  let left = moves.slice(from, to + 1).filter((m) => m[0] !== top).length;
-  for (let i = from; i <= to; i++) {
-    for (const m of parseAlg(moves[i])) s = applyMove(s, m);
-    if (moves[i][0] === top) continue;
+  let left = turns.filter((m) => m[0] !== "U").length;
+  for (let i = 0; i < turns.length; i++) {
+    for (const m of parseAlg(moves[from + i])) s = applyMove(s, m);
+    if (turns[i][0] === "U") continue;
     made++;
     left--;
-    if (made >= ALGORITHM && left >= ALGORITHM && checks.f2lSolved(view(s, frame))) return true;
+    if (made < ALGORITHM || left < ALGORITHM) continue;
+    const now = view(s, frame);
+    if (!checks.f2lSolved(now) || (kind === "pll" && !checks.topOriented(now))) continue;
+    const first = turns.slice(0, i + 1);
+    const helped = kind === "oll" ? checks.topEdgesOriented(now) && !checks.topEdgesOriented(view(start, frame)) : EDGES_ONLY.has(recognizePll(now)?.id ?? "") && !EDGES_ONLY.has(recognizePll(view(start, frame))?.id ?? "");
+    return helped && isKnown(kind, first) ? "two" : "wrong";
   }
-  return false;
+  return null;
+}
+/** The bundled set has these turns. (Not the user's own: the same solve has to say the same everywhere.) */
+function isKnown(kind: "oll" | "pll", turns: readonly string[]): boolean {
+  const s = applyMoves(solvedState(), invert(parseAlg(turns.join(" "))));
+  const name = (kind === "oll" ? recognizeOll(s) : recognizePll(s))?.id;
+  const key = llKey(turns);
+  return !!bundledCases(kind).find((c) => c.name === name)?.algList.some((v) => keyOfAlg(v.alg) === key);
 }

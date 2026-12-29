@@ -115,3 +115,61 @@ describe("one the set does not have", () => {
     expect(kase().algList).toHaveLength(before.algList.length + 1);
   });
 });
+
+describe("by hand and by itself", () => {
+  it("an algorithm the app added and the user rewrote is the user's, also when the switch goes off", async () => {
+    for (const d of [1, 2, 3]) solve(`a${d}`, OWN, d);
+    await readMyAlgs();
+    const mine = `${OWN} U`;
+    updateCase("oll", { ...kase(), algList: kase().algList.map((v) => (v.isDefault ? { ...v, alg: mine } : v)) });
+    expect(chosen().alg).toBe(mine);
+    await readMyAlgs();
+    setChoosing(false);
+    expect(chosen().alg).toBe(mine);
+    expect(kase().algList.filter((v) => v.alg === mine)).toHaveLength(1);
+  });
+  it("a choice whose algorithm is gone from the set does not stand in the way", async () => {
+    localStorage.setItem("alg_group_oll", JSON.stringify({ v: 2, defaults: { "OLL 27": "b-gone" } }));
+    for (const d of [1, 2]) solve(`a${d}`, other().alg, d);
+    const { cases } = await readMyAlgs();
+    expect(chosen().alg).toBe(cases.get("oll|OLL 27")!.chosen!.alg);
+  });
+  it("'Use this one' does it with the switch off as well", async () => {
+    for (const d of [1, 2, 3]) solve(`a${d}`, OWN, d);
+    const { cases } = await readMyAlgs();
+    setChoosing(false);
+    expect(chosen().alg).not.toBe(OWN);
+    useWhatSolvesShow(cases.get("oll|OLL 27")!);
+    expect(chosen().alg).toBe(OWN);
+    expect(kase().byHand).toBe(true);
+  });
+  it("what was chosen on the way leaves nothing behind: two computers end the same", async () => {
+    for (const d of [1, 2, 3]) solve(`a${d}`, OWN, d);
+    await readMyAlgs();
+    for (const d of [4, 5, 6, 7]) solve(`a${d}`, other().alg, d);
+    await readMyAlgs();
+    const first = stored();
+    localStorage.clear();
+    await readMyAlgs();
+    expect(stored()).toBe(first);
+  });
+  it("solves that are gone take their choice with them; no solves at all change nothing", async () => {
+    for (const d of [1, 2]) solve(`a${d}`, other().alg, d);
+    await readMyAlgs();
+    const auto = stored();
+    await solveRecords.clear();
+    await readMyAlgs();
+    expect(stored()).toBe(auto);
+    solve("z", "F R U R' U' F'", 1);
+    await readMyAlgs();
+    expect(kase().auto).toBeUndefined();
+  });
+});
+
+it("what they cost: read with the solves, the case with a mistake among them", async () => {
+  for (const d of [1, 2, 3, 4, 5]) solve(`a${d}`, other().alg, d);
+  const { costs, costsDone } = await readMyAlgs({ withCosts: true });
+  expect(costsDone).toBe(5);
+  expect(costs!.get("oll|OLL 27")).toMatchObject({ n: 5, timed: 5, failures: 0, most: null });
+  expect(costs!.get("pll|T")).toMatchObject({ n: 5 });
+});

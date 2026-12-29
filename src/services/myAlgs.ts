@@ -11,6 +11,12 @@
  * two computers with the same solves come to the same result, whichever had
  * which solve first.
  *
+ * WHAT THEY COST (logic/myAlgs/costs) comes after it: every solve is read once
+ * more for how long each algorithm took and what went wrong (15 ms), kept the
+ * same way, and read again when the algorithms of its OLL or PLL are others.
+ * Putting them together takes a second: in a worker, only while a page shows
+ * it, and called off when a clock begins to run.
+ *
  * CHOOSING goes through algOverlayStore `auto`, which is not the place for a
  * choice by hand: that one always wins, and no solve changes it. Nothing is
  * written unless it is another choice than before, and only when every solve
@@ -23,15 +29,18 @@ import { SLOT_SUBGROUP } from "../logic/solveCases";
 import { STAGES_VERSION } from "../logic/stageDetection/lastLayerShared";
 import { currentBoundaries } from "../hooks/useSolveInsights";
 import { type DatedUse, type LearnedCase, type Way, caseIdOf, learnSteps, setOf } from "../logic/myAlgs/learn";
+import { executionsOf } from "../logic/algReport/read";
+import type { Execution } from "../logic/algReport/types";
+import { type AlgCost, costId, costsOf } from "../logic/myAlgs/costs";
 import { type AlgUse, USE_VERSION, usesOf } from "../logic/myAlgs/read";
-import { keyOfAlg } from "../logic/myAlgs/turns";
 import type { Listed } from "../logic/myAlgs/writing";
 import type { AlgorithmCase } from "../types/algorithm";
 import type { SolveRecord } from "../types/solve";
-import { getSubgroupCases, saveAutoChoices, undoHandChoice } from "./algGroupRegistry";
+import type { CostsAnswer, CostsAsked } from "./algCosts.worker";
+import { chooseByHand, getSubgroupCases, saveAutoChoices, undoHandChoice } from "./algGroupRegistry";
 import { type AutoChoice, algorithmsVersion, autoVariantId, isAutoVariant } from "./algOverlayStore";
 import { loadAlgGroup } from "./algorithmStore";
-import { attemptRunning, betweenAttempts } from "./attemptState";
+import { attemptRunning, betweenAttempts, onAttemptStart } from "./attemptState";
 import { coachSolves } from "./coachData";
 import { recordDb, solveRecords } from "./db";
 import { heldSolve, loadSolveTracks, onSolveTracks, trackOf } from "./solveTracks";
@@ -45,6 +54,8 @@ const REST_MS = 24;
 /** How often it is looked whether there is a new solve, or whether the hands are free. */
 const LOOK_MS = 2000;
 const NOTIFY_MS = 500;
+/** What was read is kept this often: a page closed in between does not begin again. */
+const SAVE_MS = 3000;
 const DB = "nact_my_algs_uses";
 const STORE = "uses";
 const SETTING = "nact_my_algs";
@@ -62,6 +73,10 @@ export interface MyAlgsSnapshot {
   unplaced: ReadonlyMap<string, number>;
   /** The app chooses them in the sets. */
   choosing: boolean;
+  /** By case (costs.ts `costId`), the most costly first; null: not worked out yet. */
+  costs: ReadonlyMap<string, AlgCost> | null;
+  /** Solves read for them. */
+  costsDone: number;
 }
 
 /** `whole`: with the track of a solve that has one. */
@@ -69,14 +84,36 @@ interface Kept {
   key: string;
   uses: AlgUse[];
   whole: boolean;
+  /** Its executions (logic/algReport), as JSON: only the worker needs them. Absent: not read yet. */
+  runs?: string;
+  /** Its OLL and PLL, and what algorithms those had when it was read. */
+  last?: [kind: "oll" | "pll", name: string][];
+  algs?: string;
 }
 const KEY = `${USE_VERSION}|${STAGES_VERSION}`;
+/** Goes up when logic/algReport or logic/myAlgs/costs says something else about the same solves: what was kept of them is read again. */
+const COST_VERSION = 1;
+/** Where the costs lie, beside the solves. */
+const COSTS_ID = "\u0000costs";
+interface KeptCosts {
+  key: string;
+  of: string;
+  list: AlgCost[];
+}
+const COSTS_KEY = `costs|${COST_VERSION}`;
 
 let kept = new Map<string, Kept>();
 let loaded: Promise<void> | null = null;
 let solves: SolveRecord[] = [];
 let queue: SolveRecord[] = [];
-let unsaved: [string, Kept][] = [];
+/** Solves whose executions are to be read. */
+let runQueue: SolveRecord[] = [];
+let unsaved = new Map<string, Kept | KeptCosts>();
+let costs: ReadonlyMap<string, AlgCost> | null = null;
+/** The solves and algorithms `costs` are of, and those they should be of. */
+let costsOfNow = "";
+let costsWanted = "";
+let stopCounting: (() => void) | null = null;
 let cases: ReadonlyMap<string, LearnedCase> = new Map();
 let unplaced: ReadonlyMap<string, number> = new Map();
 let ready = false;
@@ -99,7 +136,7 @@ export function onMyAlgs(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
-export const myAlgsSnapshot = (): MyAlgsSnapshot => (snapshot ??= { ready, done: solves.length - queue.length, total: solves.length, cases, unplaced, choosing: choosing() });
+export const myAlgsSnapshot = (): MyAlgsSnapshot => (snapshot ??= { ready, done: solves.length - queue.length, total: solves.length, cases, unplaced, choosing: choosing(), costs, costsDone: ready ? solves.length - runQueue.length : 0 });
 
 // ─── the setting ───
 
@@ -154,7 +191,8 @@ export function shownInSolves(group: string, subgroup: string | undefined, caseN
 const ALL_SLOTS = Object.keys(SLOT_SUBGROUP) as F2LSlot[];
 
 function choose(): void {
-  if (!ready || !choosing()) return;
+  // (no solves at all: then it is more likely that they could not be read)
+  if (!ready || !choosing() || !cases.size) return;
   const bySet = new Map<string, Map<string, AutoChoice>>();
   for (const c of cases.values()) {
     const way = c.chosen;
@@ -162,19 +200,18 @@ function choose(): void {
     const { group, subgroup } = setOf(c);
     const id = `${group}|${subgroup ?? ""}`;
     if (!bySet.has(id)) bySet.set(id, new Map());
-    bySet.get(id)!.set(c.name, { alg: way.alg, listed: way.listed, same: (alg) => keyOfAlg(alg, c.slot) === way.key });
+    bySet.get(id)!.set(c.name, { alg: way.alg, listed: way.listed });
   }
-  for (const [group, subgroup] of SETS) {
-    const choices = bySet.get(`${group}|${subgroup ?? ""}`);
-    if (choices) saveAutoChoices(group, subgroup, choices);
-  }
+  for (const [group, subgroup] of SETS) saveAutoChoices(group, subgroup, bySet.get(`${group}|${subgroup ?? ""}`) ?? new Map());
 }
 
-/** What was chosen by hand is given up for what the solves show. */
+/** What was chosen by hand is given up for what the solves show. With the switch off nothing would follow them: then that one is the choice by hand. */
 export function useWhatSolvesShow(c: LearnedCase): void {
   const { group, subgroup } = setOf(c);
-  undoHandChoice(group, subgroup, c.name);
-  choose();
+  if (choosing()) {
+    undoHandChoice(group, subgroup, c.name);
+    choose();
+  } else if (c.chosen) chooseByHand(group, subgroup, c.name, { alg: c.chosen.alg, listed: c.chosen.listed });
   notify();
 }
 
@@ -193,25 +230,27 @@ const openDb = (): Promise<IDBDatabase | null> =>
       resolve(null);
     }
   }));
-async function readKept(): Promise<Map<string, Kept>> {
+async function readKept(): Promise<Map<string, Kept | KeptCosts>> {
   const d = await openDb();
   if (!d) return new Map();
   return new Promise((resolve) => {
     try {
       const store = d.transaction(STORE, "readonly").objectStore(STORE);
       const ids = store.getAllKeys();
-      const values = store.getAll() as IDBRequest<Kept[]>;
-      values.onsuccess = () => resolve(new Map(ids.result.map((id, i) => [String(id), values.result[i]] as const).filter(([, k]) => k?.key === KEY)));
+      const values = store.getAll() as IDBRequest<(Kept | KeptCosts)[]>;
+      values.onsuccess = () => resolve(new Map(ids.result.map((id, i) => [String(id), values.result[i]] as const).filter(([, k]) => k?.key === KEY || k?.key === COSTS_KEY)));
       values.onerror = () => resolve(new Map());
     } catch {
       resolve(new Map());
     }
   });
 }
+let lastSave = 0;
 function save(): void {
+  lastSave = Date.now();
   const list = unsaved;
-  if (!list.length) return;
-  unsaved = [];
+  if (!list.size) return;
+  unsaved = new Map();
   void openDb().then((d) => {
     try {
       const store = d?.transaction(STORE, "readwrite").objectStore(STORE);
@@ -226,8 +265,14 @@ function save(): void {
 
 const load = (): Promise<void> =>
   (loaded ??= readKept().then((all) => {
+    const known = all.get(COSTS_ID) as KeptCosts | undefined;
+    all.delete(COSTS_ID);
     for (const [id, k] of kept) all.set(id, k);
-    kept = all;
+    kept = all as Map<string, Kept>;
+    if (known && !costs) {
+      costs = new Map(known.list.map((c) => [costId(c), c]));
+      costsOfNow = known.of;
+    }
   }));
 
 function read(record: SolveRecord): void {
@@ -239,7 +284,41 @@ function read(record: SolveRecord): void {
   }
   const k: Kept = { key: KEY, uses, whole: !record.hasOrientationTrack || !!trackOf(record.id) };
   kept.set(record.id, k);
-  unsaved.push([record.id, k]);
+  unsaved.set(record.id, k);
+}
+
+/** What algorithms these cases have, by the texts; the same until one is added or changed. */
+function algsOf(last: NonNullable<Kept["last"]>): string {
+  if (textsOf !== algorithmsVersion()) texts.clear();
+  textsOf = algorithmsVersion();
+  if (!texts.size) for (const kind of ["oll", "pll"] as const) for (const c of loadAlgGroup(kind)) texts.set(`${kind}|${c.name}`, hash(c.algList.map((v) => v.alg).join("|")));
+  return last.map(([kind, name]) => texts.get(`${kind}|${name}`)).join("|");
+}
+const texts = new Map<string, string>();
+let textsOf = -1;
+function hash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+const runsKey = (last: NonNullable<Kept["last"]>) => `${COST_VERSION}|${algsOf(last)}`;
+const hasRuns = (s: SolveRecord): boolean => {
+  const k = kept.get(s.id);
+  return k?.runs !== undefined && k.algs === runsKey(k.last ?? []);
+};
+function readRuns(record: SolveRecord): void {
+  const k = kept.get(record.id);
+  if (!k) return;
+  let runs: Execution[] = [];
+  try {
+    runs = executionsOf(heldSolve(record), currentBoundaries(record));
+  } catch {
+    // as above
+  }
+  const last = runs.flatMap((x): NonNullable<Kept["last"]> => (x.kind === "f2l" ? [] : [[x.kind, x.name]]));
+  const now: Kept = { ...k, runs: JSON.stringify(runs), last, algs: runsKey(last) };
+  kept.set(record.id, now);
+  unsaved.set(record.id, now);
 }
 /** The track of a solve from another computer can come after it. */
 const isRead = (s: SolveRecord): boolean => {
@@ -256,11 +335,15 @@ async function look(): Promise<void> {
   await Promise.allSettled([load(), loadSolveTracks()]);
   solves = coachSolves().slice(0, READ_LIMIT);
   queue = solves.filter((s) => !isRead(s));
+  runQueue = [];
   steps = null;
+  learnt = false;
   work = true;
 }
 /** Something is to be read or worked out. */
 let work = false;
+/** `cases` are of these solves. */
+let learnt = false;
 
 function* uses(): Generator<DatedUse> {
   for (const s of solves) for (const u of kept.get(s.id)?.uses ?? []) yield { ...u, at: s.endedAt, solve: s.id };
@@ -274,11 +357,22 @@ function slice(): void {
       if (!isRead(next)) read(next);
       continue;
     }
+    if (learnt) {
+      const record = runQueue.shift();
+      if (record) {
+        readRuns(record);
+        continue;
+      }
+      work = false;
+      costsWanted = hash([COST_VERSION, ...solves.map((s) => s.id + kept.get(s.id)?.algs)].join(","));
+      save();
+      return notify();
+    }
     steps ??= learnSteps(uses(), lookup());
     const s = steps.next();
     if (!s.done) continue;
     steps = null;
-    work = false;
+    learnt = true;
     save();
     cases = s.value;
     const lost = new Map<string, number>();
@@ -289,12 +383,44 @@ function slice(): void {
     choose();
     // its own additions are no news
     if (seen === now) seen = state();
+    runQueue = solves.filter((s) => !hasRuns(s));
     return notify();
   }
-  if (Date.now() - lastNotify > NOTIFY_MS && watchers) {
-    save();
-    notify();
-  }
+  if (Date.now() - lastSave > SAVE_MS) save();
+  if (Date.now() - lastNotify > NOTIFY_MS && watchers) notify();
+}
+
+// ─── what they cost ───
+
+function setCosts(list: AlgCost[], of: string): void {
+  costs = new Map(list.map((c) => [costId(c), c]));
+  costsOfNow = of;
+  unsaved.set(COSTS_ID, { key: COSTS_KEY, of, list });
+  save();
+  notify();
+}
+const runsNow = () => solves.flatMap((s) => kept.get(s.id)?.runs ?? []);
+function countCosts(): void {
+  const of = costsWanted;
+  const sets = Object.fromEntries(["alg_group_oll", "alg_group_pll"].flatMap((k) => ((v) => (v === null ? [] : [[k, v]]))(localStorage.getItem(k))));
+  const worker = new Worker(new URL("./algCosts.worker.ts", import.meta.url), { type: "module" });
+  const stop = (stopCounting = () => {
+    worker.terminate();
+    if (stopCounting === stop) stopCounting = null;
+  });
+  const failed = (why: unknown) => {
+    stop();
+    // not again and again: with the next solve
+    costsOfNow = of;
+    console.error("The costs of my algorithms", why);
+  };
+  worker.onerror = (e) => failed(e.message);
+  worker.onmessage = (e: MessageEvent<CostsAnswer>) => {
+    if ("error" in e.data) return failed(e.data.error);
+    stop();
+    setCosts(e.data.costs, of);
+  };
+  worker.postMessage({ runs: runsNow(), sets } satisfies CostsAsked);
 }
 
 /** A page that shows them does not wait for the cube to have been still for a while. */
@@ -305,6 +431,7 @@ async function turn(): Promise<void> {
     try {
       await look();
       if (work && free()) slice();
+      if (!work && ready && watchers && costsWanted !== costsOfNow && !stopCounting && free()) countCosts();
     } catch (err) {
       // not again and again: with the next solve
       console.error("My algorithms", err);
@@ -325,6 +452,7 @@ export function startMyAlgs(): void {
   started = true;
   // the tracks read anew: what was read without them can be read now
   onSolveTracks(() => void (seen = ""));
+  onAttemptStart(() => stopCounting?.());
   soon();
 }
 /** A page shows them: at once. Returns the end of it. */
@@ -335,10 +463,11 @@ export function openMyAlgs(): () => void {
   return () => void watchers--;
 }
 
-/** All of it, now: for scripts and tests. */
-export async function readMyAlgs(): Promise<MyAlgsSnapshot> {
+/** All of it, now: for scripts and tests. `withCosts`: takes a second or more. */
+export async function readMyAlgs({ withCosts = false } = {}): Promise<MyAlgsSnapshot> {
   seen = "";
   await look();
-  while (work) slice();
+  while (work && (withCosts || !learnt)) slice();
+  if (withCosts) setCosts(costsOf(runsNow().flatMap((r) => JSON.parse(r) as Execution[])), costsWanted);
   return myAlgsSnapshot();
 }

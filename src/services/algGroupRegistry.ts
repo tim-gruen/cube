@@ -30,7 +30,7 @@
 import type { AlgGroupMeta, AlgSubgroup, AlgorithmCase, AlgorithmAttempt, DisplayConfig, LearningStatus, StickeringConfig, AlgCategory } from "../types/algorithm";
 import type { StickeringMaskOrbits, VisualizationMode } from "../types/cube";
 import { loadAlgGroup, saveAlgGroupStructural, resetAlgGroup, hydrateCasesFromRaw, bundledCases, type RawCase } from "./algorithmStore";
-import { type AutoChoice, type BuiltInOverlay, type CasesOverlay, forgetHandChoice, loadOverlayed, migrateToBuiltIn, readRawOverlay, saveAuto, saveOverlay, saveOverlayStructural, takeOrphanCases, writeOverlayWithQuotaFallback } from "./algOverlayStore";
+import { type AutoChoice, type BuiltInOverlay, type CasesOverlay, forgetHandChoice, loadOverlayed, migrateToBuiltIn, readRawOverlay, saveAuto, saveHandChoice, saveOverlay, saveOverlayStructural, takeOrphanCases, writeOverlayWithQuotaFallback } from "./algOverlayStore";
 import { buildMaskFromPieceGroups } from "../logic/maskPieceGroups";
 import { rouxBlocksStickeringMask } from "../logic/trainer/trainerMasks";
 import {
@@ -88,6 +88,10 @@ export function bundledDefault(group: string, subgroup: string | undefined, case
 export function saveAutoChoices(group: string, subgroup: string | undefined, choices: ReadonlyMap<string, AutoChoice> | null): boolean {
   const { key, base } = builtInList(group, subgroup);
   return saveAuto(key, base, choices);
+}
+export function chooseByHand(group: string, subgroup: string | undefined, caseName: string, choice: AutoChoice): void {
+  const { key, base } = builtInList(group, subgroup);
+  saveHandChoice(key, base, caseName, choice);
 }
 /** Leave a case to what the solves show again. */
 export const undoHandChoice = (group: string, subgroup: string | undefined, caseName: string): void => forgetHandChoice(builtInList(group, subgroup).key, caseName);

@@ -2,7 +2,13 @@ import { describe, expect, it } from "bun:test";
 import "../../testSetup";
 import { heldSolveOf } from "../../testing/heldSolve";
 import { trimHeld, usesOf } from "./read";
-import { keyOfAlg } from "./turns";
+import { checks, applyMoves, formatMove, invert, parseAlg, solvedState } from "@wodzik/cubecore/core";
+import { recognizeOll } from "@wodzik/cubecore/cfop";
+import { bundledCases } from "../../services/algorithmStore";
+import { leftAt } from "./costs";
+import { keyOfAlg, sideTurns } from "./turns";
+
+const invertText = (alg: string) => invert(parseAlg(sideTurns(alg)!.join(" "))).map(formatMove).join(" ");
 
 const CROSS = "F R' D2 L";
 const PAIRS = ["U R U' R'", "U' L' U L", "U L U' L'", "U' R' U R"];
@@ -49,7 +55,21 @@ it("a turn made and taken back is seen", () => {
 
 it("two algorithms in a row are two", () => {
   const [oll] = uses([CROSS, ...PAIRS, "F R U R' U' F'", "U", SUNE, T]).filter((u) => u.kind === "oll");
-  expect(oll.two).toBe(true);
+  expect(oll).toMatchObject({ two: true });
+  expect(oll.wrong).toBeUndefined();
+});
+
+it("an OLL misremembered, and what is left solved, is a mistake", () => {
+  const right = "r U r' R U R' U' r U' r'";
+  const mixedUp = "r U r' U R U' R' r U' r'";
+  const left = applyMoves(solvedState(), parseAlg(sideTurns(`${invertText(right)} ${mixedUp}`)!.join(" ")));
+  const kase = bundledCases("oll").find((c) => c.name === recognizeOll(left)!.id)!;
+  const rest = ["", "U", "U2", "U'"].flatMap((u) => kase.algList.map((v) => `${u} ${v.alg}`)).find((a) => checks.topOriented(applyMoves(left, parseAlg(sideTurns(a)!.join(" ")))))!;
+  const [oll] = uses([CROSS, ...PAIRS, mixedUp, rest, T], false).filter((u) => u.kind === "oll");
+  expect(oll).toMatchObject({ name: "OLL 16", wrong: true });
+  expect(oll.two).toBeUndefined();
+  // where it left the right one: the fourth turn
+  expect(leftAt(right.split(" "), sideTurns(`${mixedUp} ${rest}`)!)).toBe(3);
 });
 
 it("what is no part of the algorithm goes; tipped over, U is not the top", () => {

@@ -17,7 +17,8 @@
  * slice halves in any order) against the case's algorithms, the ones you
  * added included; the longest ending that is one of them, the moves before
  * it a setup. None matching: done your own way (intuitive, or an algorithm
- * not in the set).
+ * not in the set). Of several that do the same to the cube (a Ub with R and U,
+ * one with M and U) it is the one whose turns were made (myAlgs/turns).
  *
  * Results are cached per solve id (a solve never changes its moves).
  */
@@ -34,6 +35,7 @@ import { recognizeCmllAnywhere, secondBlock } from "@wodzik/cubecore/roux";
 import type { SolveRecord } from "../types/solve";
 import { frameForBottom } from "./trainerCatalog";
 import type { StageBoundary } from "./stageDetection/types";
+import { keyOfAlg, llKey, pairKey } from "./myAlgs/turns";
 
 export type CaseKind = "f2l" | "af2l" | "oll" | "pll" | "cmll";
 
@@ -363,7 +365,17 @@ function execution(record: SolveRecord, frame: Frame, c: StageCase, from: number
   } catch {
     return null;
   }
-  return found ? { variantId: found.data.id, variantIndex: found.data.index, variantName: found.data.name, alg: found.data.alg, setup: found.start } : null;
+  if (!found) return null;
+  const last = c.kind === "oll" || c.kind === "pll" || c.kind === "cmll";
+  const made = moves.slice(found.start);
+  const key = last ? llKey(made) : c.slot && pairKey(made, c.slot);
+  const slot = last ? undefined : c.slot;
+  if (key && keyOfAlg(found.data.alg, slot) !== key) {
+    const index = kase.algList.findIndex((v) => keyOfAlg(v.alg, slot) === key);
+    const v = kase.algList[index];
+    if (v) return { variantId: v.id, variantIndex: index, variantName: v.name, alg: v.alg, setup: found.start };
+  }
+  return { variantId: found.data.id, variantIndex: found.data.index, variantName: found.data.name, alg: found.data.alg, setup: found.start };
 }
 
 function rouxCases(record: SolveRecord, boundaries: readonly StageBoundary[]): Record<string, StageCase> {
