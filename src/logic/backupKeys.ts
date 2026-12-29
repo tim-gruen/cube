@@ -15,6 +15,8 @@ export const KEY_PREFIXES = [
   "alg_subgroup_",
   "attack_sessions_",
   "nact_alg_groups",
+  // whether the algorithms seen in the solves are chosen (services/myAlgs)
+  "nact_my_algs",
   "nact_cube_look",
   "nact_cubes",
   "nact_bld_times",

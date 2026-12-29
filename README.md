@@ -22,7 +22,7 @@ No backend, no accounts — everything is stored locally in your browser
 | **More → Time attack** | Every case of a set in one timed run. |
 | **More → Versus** | Two smart cubes, one scramble, 3-2-1 and race. |
 | **More → Analyze a scramble** | A scramble through CFOP, Roux and ZZ, step by step (optimal cross / blocks, pairs, last-layer cases), each playable on the 3D cube — also opened from any of your solves. |
-| **More → Case times** | Per case: how often it came up in your solves and how fast you solved it, your drill times, your recognition times. Each case opens its algorithms with their stats — ⚡ the fastest, 🏆 the most consistent — and a Drill button. |
+| **More → My cases** | My algorithms: the algorithm you use for each F2L, OLL and PLL case, read from your solves, with how often, what else you did and the cases you have never had. The app then uses yours everywhere, unless you chose another one yourself. Times, per case: how often it came up in your solves and how fast you solved it, your drill times, your recognition times. Each case opens its algorithms with their stats — ⚡ the fastest, 🏆 the most consistent — and a Drill button. |
 | **More → Academy** | Guides to learn solving, from the first layer to F2L. |
 | **Settings** (gear) | Backup (save, add, restore), your data on GitHub and across computers, cube look (skins, stickers, finish, a logo of your own), your smart cubes each with its own settings, turn arrows. |
 | **Check the cube** (gear) | Measures where a late turn comes from: the cube, the radio or the app. Also the raw turns and the gyroscope. |

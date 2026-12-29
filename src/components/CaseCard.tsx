@@ -10,6 +10,7 @@ import { Minus, Bookmark, CheckCircle2, Pencil } from "lucide-react";
 import type { AlgorithmCase, AttemptSource, DisplayConfig, LearningStatus } from "../types/algorithm";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
 import { QUIET } from "./crossTraining/ui";
+import { UsedMark } from "./myAlgs/UsedMark";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
 import { formatTime, computeVariantStatsForSource } from "../logic/statistics";
@@ -31,6 +32,8 @@ export interface CaseCardProps {
   case_: AlgorithmCase;
   /** The group's (or subgroup's) resolved display config — merged here with the case's own Advanced override, if any. */
   groupDisplayConfig: DisplayConfig;
+  /** The solves show that its algorithm is the one the user does: how often. */
+  used?: { uses: number; seen: number } | null;
   /** Training and Attack track stats separately — which one's PB/Avg/Ao5 to show. */
   statsSource: AttemptSource;
   onStatusChange: (status: LearningStatus) => void;
@@ -40,7 +43,7 @@ export interface CaseCardProps {
   onSelect?: () => void;
 }
 
-export function CaseCard({ case_, groupDisplayConfig, statsSource, onStatusChange, onSelectedChange, onEdit, onSelect }: CaseCardProps) {
+export function CaseCard({ case_, used, groupDisplayConfig, statsSource, onStatusChange, onSelectedChange, onEdit, onSelect }: CaseCardProps) {
   const defaultVariant = getDefaultVariant(case_);
   const cleanAlg = defaultVariant?.alg.replace(/[()]/g, "").replace(/\s+/g, " ").trim() ?? "";
   const mean = defaultVariant ? computeVariantStatsForSource(defaultVariant.times, statsSource)?.mean : null;
@@ -70,6 +73,7 @@ export function CaseCard({ case_, groupDisplayConfig, statsSource, onStatusChang
         <span className="mr-auto text-[15px] text-gray-300 tabular-nums" title="Average">
           {mean != null ? `${formatTime(mean)} s` : ""}
         </span>
+        <UsedMark used={used} />
         <button onClick={() => onStatusChange(meta.next)} title={`${meta.label}. Press to change.`} aria-label={`${meta.label}. Press to change.`} className={`${small} ${meta.color}`}>
           {meta.icon}
         </button>

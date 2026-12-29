@@ -1,5 +1,6 @@
 /**
- * Stats: how each case goes. What to train is on the Coach page.
+ * My cases: which algorithm the solves show for each case (components/myAlgs),
+ * and how each case goes. What to train is on the Coach page.
  *
  * Cases: F2L / OLL / PLL / CMLL, per case, from three places:
  *   Solves     — the cases that came up in your solves (CFOP: F2L pairs,
@@ -17,13 +18,13 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { getSolves } from "../services/solveStore";
 import { getTrainerAttempts } from "../services/trainerStore";
-import { getGroupMeta, getSubgroupCases, resolveDisplayConfig, resolveStickeringProps } from "../services/algGroupRegistry";
+import { getSubgroupCases } from "../services/algGroupRegistry";
 import { loadAlgGroup } from "../services/algorithmStore";
-import { getDefaultVariant } from "../logic/algGroupConfig";
 import { type CaseKind, CASE_KIND_LABEL, caseLocation, caseTitle, solveCases } from "../logic/solveCases";
 import { caseKey, collectCaseStats, drillBest, drillStats, fmtMs, fmtSec, recognizeStats } from "../logic/caseStats";
 import { formatRelativeTime } from "../logic/statistics";
-import { AlgCaseVisualisation } from "../components/AlgCaseVisualisation";
+import { CasePicture } from "../components/CasePicture";
+import { MyAlgsView } from "../components/myAlgs/MyAlgsView";
 import { CaseAlgorithmsModal } from "../components/CaseAlgorithmsModal";
 import type { AlgorithmCase } from "../types/algorithm";
 
@@ -37,6 +38,7 @@ const EMPTY_LINK: Record<"solves" | "drill" | "recognize", [string, string]> = {
 };
 
 type Source = "solves" | "drill" | "recognize";
+type View = "mine" | Source;
 const SOURCES: [Source, string, string][] = [
   ["solves", "Solves", "Cases that came up in your solves (CFOP: F2L, OLL, PLL · Roux: CMLL)"],
   ["drill", "Drill", "Algorithms: your attempts at each case's algorithms"],
@@ -103,26 +105,6 @@ function casesOfSet(kind: CaseKind): AlgorithmCase[] {
 /** "OLL 9" < "OLL 10": numbers compared as numbers. */
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
-function CasePicture({ kind, kase }: { kind: CaseKind; kase?: AlgorithmCase }) {
-  const alg = kase ? (getDefaultVariant(kase)?.alg ?? "").replace(/[()]/g, "").replace(/\s+/g, " ").trim() : "";
-  if (!alg) return <div className="size-12 shrink-0" />;
-  const { group, subgroup } = caseLocation(kind);
-  const meta = getGroupMeta(group);
-  const display = resolveDisplayConfig(meta, subgroup ? meta?.subgroups?.find((s) => s.id === subgroup)?.displayConfig : undefined, kase?.displayConfigOverride);
-  return (
-    <div className="size-12 shrink-0">
-      <AlgCaseVisualisation
-        alg={alg}
-        visualization={display.cardVisualization}
-        cameraLatitude={display.cameraLatitude}
-        cameraLongitude={display.cameraLongitude}
-        {...resolveStickeringProps(display.stickering)}
-        className="size-full"
-      />
-    </div>
-  );
-}
-
 function Tabs<T extends string>({ items, value, onChange }: { items: readonly (readonly [T, ReactNode, string?])[]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
@@ -163,11 +145,29 @@ function useSolvedCases() {
 }
 const NOTHING: ReturnType<typeof collectCaseStats> = collectCaseStats([]);
 
+const VIEWS: [View, string, string][] = [["mine", "My algorithms", "The algorithm you use for each case, from your solves"], ...SOURCES.map(([id, label, title]): [View, string, string] => [id, id === "solves" ? "Times" : label, title])];
+
 export default function CaseStatsPage() {
+  const [view, setView] = useState<View>("mine");
+  const views = <Tabs items={VIEWS} value={view} onChange={setView} />;
+  return (
+    <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-3">
+      <div className="flex items-center gap-4 pt-1.5">
+        <PageLabel>My cases</PageLabel>
+        {/* where "What to train" was */}
+        <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
+          What to train is in Coach
+        </button>
+      </div>
+      {view === "mine" ? <MyAlgsView lead={views} /> : <CaseTimes key={view} source={view} lead={views} />}
+    </main>
+  );
+}
+
+function CaseTimes({ source, lead }: { source: Source; lead: ReactNode }) {
   const read = useSolvedCases();
   const solves = read.stats ?? NOTHING;
   const recognized = useMemo(() => recognizeStats(getTrainerAttempts()), []);
-  const [source, setSource] = useState<Source>("solves");
   const [kind, setKind] = useState<CaseKind>("f2l");
   const [sortBy, setSortBy] = useState<string>("count");
   const [showUnseen, setShowUnseen] = useState(false);
@@ -245,16 +245,9 @@ export default function CaseStatsPage() {
   };
 
   return (
-    <main className="w-full px-4 sm:px-6 py-3 flex flex-col gap-4">
-      <div className="flex items-center gap-4 pt-1.5">
-        <PageLabel>Case times</PageLabel>
-        {/* where "What to train" was */}
-        <button onClick={() => openTab("coach")} className="min-h-10 rounded-lg px-2 text-[15px] text-gray-400 hover:text-white">
-          What to train is in Coach
-        </button>
-      </div>
+    <>
       <div className="flex flex-wrap items-center gap-3">
-        <Tabs items={SOURCES} value={source} onChange={(s) => { setSource(s); setSortBy("count"); }} />
+        {lead}
         <Tabs
           items={kinds.map((k) => [k, <>{CASE_KIND_LABEL[k]} <span className="text-gray-500 font-mono">{source !== "solves" || read.stats ? counts[k] : ""}</span></>] as const)}
           value={shownKind}
@@ -328,7 +321,7 @@ export default function CaseStatsPage() {
                   title="Algorithms and drill stats for this case"
                 >
                   <td className="pl-3 py-1.5 w-14">
-                    <CasePicture kind={shownKind} kase={r.kase} />
+                    <CasePicture {...caseLocation(shownKind)} kase={r.kase} />
                   </td>
                   <td className="text-left px-2 py-1.5 font-sans">
                     <div className="text-sm font-semibold text-gray-100">{caseTitle({ kind: shownKind, name: r.name })}</div>
@@ -360,6 +353,6 @@ export default function CaseStatsPage() {
           key={openRow?.name}
         />
       )}
-    </main>
+    </>
   );
 }

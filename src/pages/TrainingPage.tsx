@@ -554,7 +554,7 @@ function AlgorithmDrill({ request, group: backTo, onExercise }: { request: Drill
   /** The user's own choice from now on, also in their solves' statistics: the default of the case. */
   const useAlgorithm = (id: string) => {
     if (!currentCase) return;
-    updateCase(group, { ...currentCase, algList: currentCase.algList.map((v) => ({ ...v, isDefault: v.id === id })) });
+    updateCase(group, { ...currentCase, byHand: true, algList: currentCase.algList.map((v) => ({ ...v, isDefault: v.id === id })) });
     setVersus(null);
     setVariantOverride(null);
     reload();

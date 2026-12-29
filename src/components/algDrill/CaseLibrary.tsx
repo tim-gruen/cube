@@ -102,6 +102,7 @@ export function CaseLibrary({ group, meta, hold, subgroup, cases, ticked, onGoTo
             ) : (
               <AlgorithmListView
                 group={group}
+                subgroup={subgroup?.id}
                 cases={listed}
                 hiddenCount={hiddenCount}
                 showingHidden={showHidden}
