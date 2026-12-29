@@ -19,6 +19,8 @@ import { CheckSquare, ChevronRight, Square, LayoutGrid, List, Minus, Bookmark, C
 import type { AlgGroup, AlgorithmCase, DisplayConfig, LearningStatus } from "../types/algorithm";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { getGroupMeta, resolveDisplayConfig } from "../services/algGroupRegistry";
+import { useMyAlgs } from "../hooks/useMyAlgs";
+import { shownInSolves } from "../services/myAlgs";
 import { CaseCard } from "./CaseCard";
 import { CaseListItem } from "./CaseListItem";
 import { QUIET, SELECT } from "./crossTraining/ui";
@@ -28,6 +30,8 @@ type ViewMode = "grid" | "list";
 
 export interface AlgorithmListViewProps {
   group: AlgGroup;
+  /** The folder it lies in, for F2L the slot. */
+  subgroup?: string;
   cases: AlgorithmCase[];
   onStatusChange: (caseName: string, variantId: string, status: LearningStatus) => void;
   onSelectedChange: (caseName: string, selected: boolean) => void;
@@ -73,6 +77,7 @@ const STATUS_COLOR: Record<LearningStatus, string> = {
 
 export function AlgorithmListView({
   group,
+  subgroup,
   cases,
   onStatusChange,
   onSelectedChange,
@@ -86,6 +91,8 @@ export function AlgorithmListView({
   displayConfigOverride,
 }: AlgorithmListViewProps) {
   const allCategories = useMemo(() => Array.from(new Set(cases.map((c) => c.category))), [cases]);
+  useMyAlgs();
+  const used = (c: AlgorithmCase) => shownInSolves(group, subgroup, c.name, getDefaultVariant(c)?.id);
   const groupDisplayConfig = useMemo(
     () => resolveDisplayConfig(getGroupMeta(group), displayConfigOverride),
     [group, displayConfigOverride]
@@ -216,6 +223,7 @@ export function AlgorithmListView({
               <CaseCard
                 key={c.name}
                 case_={c}
+                used={used(c)}
                 groupDisplayConfig={groupDisplayConfig}
                 statsSource="training"
                 onStatusChange={(status) => {
@@ -238,6 +246,7 @@ export function AlgorithmListView({
               <CaseListItem
                 key={c.name}
                 case_={c}
+                used={used(c)}
                 groupDisplayConfig={groupDisplayConfig}
                 statsSource="training"
                 onEdit={() => onEdit(c)}

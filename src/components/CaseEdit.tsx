@@ -22,11 +22,14 @@ import { useEffect, useMemo, useState } from "react";
 import { X, Star, Trash2, Plus, Check, ChevronLeft, ChevronRight, RotateCcw, ExternalLink, Play, Video, ChevronDown, Eye, EyeOff } from "lucide-react";
 import type { AlgorithmCase, AlgorithmVariant, AlgGroup, DisplayConfig } from "../types/algorithm";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
+import { UsedMark } from "./myAlgs/UsedMark";
+import { shownInSolves } from "../services/myAlgs";
 import { AlgPlaybackModal } from "./AlgPlaybackModal";
 import { VariantTest } from "./VariantTest";
 import { DisplayConfigFields } from "./DisplayConfigFields";
 import { formatTime } from "../logic/statistics";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
+import { isAutoVariant } from "../services/algOverlayStore";
 import { type Long, longIn, longLast, longText } from "../logic/f2lPatterns/long";
 
 interface CaseEditProps {
@@ -71,6 +74,8 @@ const inputClass =
 
 export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, onClose, onAutoSave, onDelete, onShow, onPrev, onNext, position }: CaseEditProps) {
   const [variants, setVariants] = useState<AlgorithmVariant[]>(() => structuredClone(case_.algList));
+  /** Which one is the default was chosen by hand. */
+  const [byHand, setByHand] = useState(case_.byHand);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBuf, setEditBuf] = useState<Partial<AlgorithmVariant>>({});
   const [showAddForm, setShowAddForm] = useState(false);
@@ -136,7 +141,8 @@ export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, o
   function setDefault(id: string) {
     const next = variants.map((v) => ({ ...v, isDefault: v.id === id }));
     setVariants(next);
-    onAutoSave?.({ ...case_, algList: next, displayConfigOverride: overrideEnabled ? overrideDraft : undefined });
+    setByHand(true);
+    onAutoSave?.({ ...case_, algList: next, byHand: true, displayConfigOverride: overrideEnabled ? overrideDraft : undefined });
   }
 
   function startEdit(v: AlgorithmVariant) {
@@ -171,6 +177,8 @@ export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, o
       return;
     }
     setVariants((vs) => vs.filter((v) => v.id !== id));
+    // taken out by hand: the app does not put it back
+    if (isAutoVariant(id)) setByHand(true);
     setConfirmDeleteId(null);
   }
 
@@ -195,7 +203,7 @@ export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, o
   }
 
   function handleSave() {
-    onSave({ ...case_, algList: variants, displayConfigOverride: overrideEnabled ? overrideDraft : undefined });
+    onSave({ ...case_, algList: variants, byHand, displayConfigOverride: overrideEnabled ? overrideDraft : undefined });
   }
 
   return (
@@ -260,6 +268,7 @@ export function CaseEdit({ case_, group, subgroup, groupDisplayConfig, onSave, o
                 key={v.id}
                 variant={v}
                 long={long.get(v.id)}
+                used={shownInSolves(group, subgroup, case_.name, v.id)}
                 onUseShort={(id) => setDefault(id)}
                 isEditing={editingId === v.id}
                 editBuf={editBuf}
@@ -426,6 +435,8 @@ interface VariantRowProps {
   variant: AlgorithmVariant;
   /** A shorter one of the case is easier to turn. */
   long?: Long;
+  /** The solves show that this is the one the user does: how often. */
+  used: { uses: number; seen: number } | null;
   onUseShort: (id: string) => void;
   isEditing: boolean;
   editBuf: Partial<AlgorithmVariant>;
@@ -448,6 +459,7 @@ interface VariantRowProps {
 function VariantRow({
   variant,
   long,
+  used,
   onUseShort,
   isEditing,
   editBuf,
@@ -520,6 +532,7 @@ function VariantRow({
             <div className="flex items-center gap-2">
               <span className="text-sm text-white font-medium truncate">{variant.name}</span>
               {mine && <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-sky-300/80">yours</span>}
+              <UsedMark used={used} words />
               {variant.youtubeUrl && (
                 <a
                   href={variant.youtubeUrl}

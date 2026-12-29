@@ -59,7 +59,7 @@ const MORE: NavItem<Tab>[] = [
   { id: "training", label: "Algorithms", hint: "Learn OLL, PLL and other sets" },
   { id: "steps", label: "Steps", hint: "F2L, last layer, Roux and ZZ, one step at a time" },
   { id: "attack", label: "Time attack", hint: "A whole set of algorithms against the clock" },
-  { id: "stats", label: "Case times", hint: "How fast you are on each case" },
+  { id: "stats", label: "My cases", hint: "Your algorithms for each case, and your times" },
   { id: "analyze", label: "Analyze a scramble", hint: "Good solutions for any scramble" },
   { id: "bld", label: "Blindfolded", hint: "Letters, memo and algorithms" },
   { id: "versus", label: "Versus", hint: "Race someone, each with a cube" },

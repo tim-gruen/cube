@@ -12,6 +12,7 @@
 import { Pencil, Play } from "lucide-react";
 import type { AlgorithmCase, AttemptSource, DisplayConfig } from "../types/algorithm";
 import { AlgCaseVisualisation } from "./AlgCaseVisualisation";
+import { UsedMark } from "./myAlgs/UsedMark";
 import { getDefaultVariant } from "../logic/algGroupConfig";
 import { resolveStickeringProps } from "../services/algGroupRegistry";
 import { formatTime, computeVariantStatsForSource } from "../logic/statistics";
@@ -20,6 +21,8 @@ export interface CaseListItemProps {
   case_: AlgorithmCase;
   /** The group's (or subgroup's) resolved display config — merged here with the case's own Advanced override, if any. */
   groupDisplayConfig: DisplayConfig;
+  /** The solves show that its algorithm is the one the user does: how often. */
+  used?: { uses: number; seen: number } | null;
   /** Training and Attack track stats separately — which one's PB/Avg/Ao5 to show. */
   statsSource: AttemptSource;
   /** Highlight the row (e.g. currently active case). */
@@ -32,7 +35,7 @@ export interface CaseListItemProps {
   className?: string;
 }
 
-export function CaseListItem({ case_, groupDisplayConfig, statsSource, isActive, left, right, onEdit, onSelect, className = "" }: CaseListItemProps) {
+export function CaseListItem({ case_, used, groupDisplayConfig, statsSource, isActive, left, right, onEdit, onSelect, className = "" }: CaseListItemProps) {
   const defV = getDefaultVariant(case_);
   const stats = defV ? computeVariantStatsForSource(defV.times, statsSource) : null;
   const displayConfig: DisplayConfig = { ...groupDisplayConfig, ...case_.displayConfigOverride };
@@ -74,6 +77,7 @@ export function CaseListItem({ case_, groupDisplayConfig, statsSource, isActive,
         title={onSelect ? "Practice this now" : onEdit ? "Edit algorithm" : undefined}
       >
         <p className={`text-[15px] font-medium truncate ${isActive ? "text-white" : "text-gray-300"}`}>{case_.name}</p>
+        <UsedMark used={used} words />
         <p className="text-[13px] text-gray-400 truncate mt-0.5">{defV?.alg ?? ""}</p>
         {stats && stats.count > 0 && (
           <div className="flex items-center gap-2 mt-0.5">
