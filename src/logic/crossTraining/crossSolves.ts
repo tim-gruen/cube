@@ -30,7 +30,7 @@ import { crossKey, readCross } from "../crossCoach/crossModel";
 import { median } from "../insights/baselines";
 import { BOTTOM_COLOURS, frameForBottom } from "../trainerCatalog";
 import { longestPause } from "./execution";
-import { GOAL_WAIT_MS, readFirstPair, whereWasThePair } from "./firstPair";
+import { GOAL_WAIT_MS, pairText, readFirstPair, whereWasThePair } from "./firstPair";
 import { pickMixedLevel } from "./mixed";
 import { DEFAULT_PASS_MARK } from "./passMark";
 import { crossTable } from "./shortScramble";
@@ -83,11 +83,14 @@ export const practiceOf = (start: State, face: Face): CrossPractice => ({ length
 export interface CrossRead {
   length: number;
   moves: number;
-  over: number;
+  /** Turns more than the shortest; null: the pair went in with the cross, whose turns are then those of both. */
+  over: number | null;
   /** The longest stop in the cross, 0 when it ran through. */
   stopMs: number;
   /** From the cross to the first pair; null: the pair went in with it. */
   waitMs: number | null;
+  /** Which one it was: "the green-red pair". */
+  pair: string;
   /** Where the pair was when the cross was done, in a sentence; null: can't be told. */
   where: string | null;
 }
@@ -138,9 +141,10 @@ function readNow({ scramble, moves, crossPractice: p }: Solved): CrossReading {
   return {
     length: p.length,
     moves: pair.crossMoves,
-    over: Math.max(0, pair.crossMoves - p.length),
+    over: pair.waitMs === null ? null : Math.max(0, pair.crossMoves - p.length),
     stopMs: stop > DEFAULT_PASS_MARK.maxPauseMs ? stop : 0,
     waitMs: pair.waitMs,
+    pair: pairText({ firstPair: pair, frameId: mine.id }),
     where: whereWasThePair({ firstPair: pair, frameId: mine.id, caseState: encodeState(start) ?? undefined, moves: upTo }),
   };
 }
@@ -152,15 +156,18 @@ const turns = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
 export function crossWords(r: CrossReading): { what: string; next: string | null } | null {
   if (r === null) return null;
   if (r === "colour") return { what: "The cross was on another colour than your scramble was made for.", next: null };
-  const length = r.over === 0 ? "the shortest there is" : r.over === 1 ? "one more than needed" : `${r.length} would do`;
+  const eyes = "Before you start, go through all of the cross with your eyes closed. You have the time.";
   const flow = r.stopMs ? `with a stop of ${s1(r.stopMs)}` : "without a stop";
-  const pair = r.waitMs === null ? "The first pair went in with it." : r.waitMs <= GOAL_WAIT_MS ? `The first pair came right after it, ${s1(r.waitMs)}.` : `Then ${s1(r.waitMs)} to the first pair.`;
+  if (r.over === null) return { what: `Cross and ${r.pair} in one, ${turns(r.moves)}, ${flow}.`, next: r.stopMs ? eyes : null };
+  const length = r.over === 0 ? "the shortest there is" : r.over === 1 ? "one more than needed" : `${r.length} would do`;
+  const wait = r.waitMs ?? 0;
+  const pair = wait <= GOAL_WAIT_MS ? `Then ${r.pair} right after it, ${s1(wait)}.` : `Then ${s1(wait)} to ${r.pair}.`;
   // the pair can only be planned once the whole cross is, so the cross comes first
   const next = r.stopMs
-    ? "Before you start, go through all of the cross with your eyes closed. You have the time."
+    ? eyes
     : r.over >= 2
       ? `Look for the cross in ${r.length} before you turn. You have the time.`
-      : r.waitMs !== null && r.waitMs > GOAL_WAIT_MS
+      : wait > GOAL_WAIT_MS
         ? `${r.where ? `${r.where} ` : ""}Next time find the pair before your first turn.`
         : null;
   return { what: `Cross in ${turns(r.moves)}, ${length}, ${flow}. ${pair}`, next };
@@ -201,7 +208,7 @@ export function crossTally(solves: readonly Counted[], face: Face): CrossTally |
   const line = (xs: typeof mine): Line => {
     const rs = readOf(xs);
     const waits = rs.flatMap((r) => r.waitMs ?? []);
-    return { n: xs.length, read: rs.length, over: mean(rs.map((r) => r.over)), waitMs: waits.length ? median(waits) : null, timeMs: mean(xs.map((x) => x.timeMs))! };
+    return { n: xs.length, read: rs.length, over: mean(rs.flatMap((r) => r.over ?? [])), waitMs: waits.length ? median(waits) : null, timeMs: mean(xs.map((x) => x.timeMs))! };
   };
   const lengths = [...new Set(mine.map((x) => x.length))].sort((a, b) => a - b);
   const plans = mine.flatMap((x) => x.planMs ?? []);

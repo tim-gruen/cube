@@ -282,6 +282,10 @@ function SolvePageInner({
   const cross = useCrossSolves();
   const crossFace = useMemo(() => bottomColour("cross"), []);
   const crossLength = cross.on && !block && canCrossSolve(session) ? cross.length : null;
+  /** On show or being solved is a scramble picked for its cross. A pasted one is an ordinary solve also while this is on. */
+  const forCross = crossLength !== null && !custom;
+  // …and of the attempt itself: what is chosen by the time it ends may be something else (a block of the coach has begun).
+  const madeForCrossRef = useRef(false);
   const takeForCross = useMemo(() => (crossLength ? () => takeCrossScramble(crossLength, crossFace) : undefined), [crossLength, crossFace]);
 
   // Custom scramble entry — paste/type your own instead of a random one.
@@ -381,6 +385,7 @@ function SolvePageInner({
     // Another scramble instead of a pasted one: a normal solve again.
     isCustomScrambleRef.current = false;
     setCustom(false);
+    madeForCrossRef.current = !!takeForCross;
     if (session.startingStage === "scratch") {
       void generate(takeForCross);
     } else {
@@ -526,10 +531,10 @@ function SolvePageInner({
 
   // Auto-enter inspection the moment the scramble is completed, if configured.
   useEffect(() => {
-    if (state.phase === "ready" && state.config.useInspection && !crossLength) {
+    if (state.phase === "ready" && state.config.useInspection && !forCross) {
       startInspection();
     }
-  }, [state.phase, state.config.useInspection, startInspection, crossLength]);
+  }, [state.phase, state.config.useInspection, startInspection, forCross]);
 
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
   const blockDone = useBlockDone(block);
@@ -672,7 +677,7 @@ function SolvePageInner({
       cube: activeCubeId(),
     };
     const planMs = planFromRef.current !== null && record.firstMoveAt !== null ? Math.round(record.firstMoveAt - planFromRef.current) : 0;
-    if (crossLength && !wasCustomScramble) record.crossPractice = practiceOf(from ?? applyMoves(solvedState(), scramble), crossFace);
+    if (madeForCrossRef.current && !wasCustomScramble) record.crossPractice = practiceOf(from ?? applyMoves(solvedState(), scramble), crossFace);
     if (planMs > 0 && planMs <= (record.crossPractice ? MAX_LONG_PLAN_MS : MAX_PLAN_MS)) record.planMs = planMs;
     if (countRotations && state.moveLog.length > 0) {
       // The solve's moves in the session's stream: the rotations among them (cubecore GripRecorder).
@@ -726,7 +731,7 @@ function SolvePageInner({
     // until the user actually starts performing that scramble (see the
     // dismissing effect below).
     startNextAttempt();
-  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, state.targetNotation, shownScramble, begun, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions, crossLength, crossFace]);
+  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, state.targetNotation, shownScramble, begun, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions, crossFace]);
 
   // Insights: the earlier solves' facts, backfilled in the background — never while a solve is timed or inspected.
   // Primed again when the sessions change (a deleted session, move-count-only switched on) and after the stage heal.
@@ -791,7 +796,8 @@ function SolvePageInner({
   useEffect(() => {
     if (!bySaying) return;
     const tap = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || (e.target instanceof Element && e.target.closest("input, select, textarea"))) return;
+      // (not a select: it keeps the focus after a length was picked, and space opens none here, see useSpacebar)
+      if (e.code !== "Space" || e.repeat || document.querySelector("[data-dialog]") || (e.target instanceof Element && e.target.closest("input, textarea"))) return;
       e.preventDefault();
       confirmManualSetup();
     };
@@ -814,8 +820,8 @@ function SolvePageInner({
           press={pressState}
           // once is enough for a set
           startHint={block && todaysBlock(block)?.done ? "" : buildStartHint(state.config.startMethod)}
-          mode={crossLength ? `Cross: ${choiceText(crossLength)}` : null}
-          focus={!crossLength && focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
+          mode={forCross ? `Cross: ${choiceText(crossLength)}` : null}
+          focus={!forCross && focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
           calm={calmNow === "warm" ? "Loose and easy" : calmNow === "slow" ? "Slowly, without a stop" : null}
           moveCount={session.moveCountOnly ? moveCount : null}
           onCancel={startNextAttempt}

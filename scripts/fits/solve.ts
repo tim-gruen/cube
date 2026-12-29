@@ -75,6 +75,17 @@ export const solvePhases: Record<string, () => Promise<void>> = {
     await solve(false, 60, true);
     await now("a missed one of a set", ["scramble", "result", "words", "line", "step"]);
   },
+  "solve-cross": async () => {
+    page("Solves for the cross");
+    await fresh();
+    await p.press("Options");
+    await p.press(/^Solves for the cross/);
+    await now("the first scramble", ["scramble", "hint", "cube"], 2500);
+    await solve();
+    await now("result", ["scramble", "result", "words", "line", "averages"], 1800);
+    for (let i = 0; i < 3; i++) await solve(false, 60, true);
+    await now("after a few, with a long look before the pair", ["scramble", "result", "words", "line"], 1800);
+  },
   "solve-summary": async () => {
     page("Solve");
     await fresh();
