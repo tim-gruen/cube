@@ -44,10 +44,12 @@ interface Props {
   /** The connected cube's name. */
   cubeName: string | null;
   onDisconnect: () => void;
+  /** The same crosses in whole solves (services/crossSolves); not for every exercise. */
+  onSolveOn?: () => void;
   onClose: () => void;
 }
 
-export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName, onDisconnect, onClose }: Props) {
+export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName, onDisconnect, onSolveOn, onClose }: Props) {
   const bottom = s.bottom[def.family];
   const solve = frameForBottom(bottom);
   const plan = trainModeOf(def, s) === "plan";
@@ -88,6 +90,11 @@ export function TrainerOptions({ def, settings: s, onChange, viewPrefs, cubeName
                 </button>
               );
             })}
+          </Row>
+        )}
+        {onSolveOn && (
+          <Row label={def.pairs === 2 ? "After the pairs" : def.pairs ? "After the pair" : "After the cross"}>
+            <Choices value={false} options={[[false, "Stop there"], [true, "Solve to the end"]] as const} onPick={(on) => on && onSolveOn()} />
           </Row>
         )}
         {canPlan(def.id) && !follows(def.id) && !isDrill(def.id) && (

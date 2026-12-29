@@ -22,7 +22,7 @@ import { type State, applyMoves, formatAlg, invert, solvedState, statesEqual } f
 import { useSession } from "../state/sessionContext";
 import { useSmartCubeConnection } from "./useSmartCube";
 import { cubecoreSolver } from "../services/cubecoreSolver";
-import { takeScramble } from "../services/scrambleQueue";
+import { type ReadyScramble, takeScramble } from "../services/scrambleQueue";
 
 export interface Begun {
   state: State;
@@ -30,8 +30,8 @@ export interface Begun {
 }
 
 export interface UseSolveScrambleReturn {
-  /** A new random scramble. */
-  generate: () => Promise<void>;
+  /** A new random scramble; `take`: from somewhere else than usual (services/crossSolves). The one shown until then is gone at once if it is of another kind. */
+  generate: (take?: () => Promise<ReadyScramble>) => Promise<void>;
   /** A given scramble (pasted, reused from a past solve). */
   use: (scramble: string) => Promise<void>;
   /** The same scramble again, from wherever the cube is now. */
@@ -96,6 +96,8 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   // and that one replaced the first a moment after it was shown, with the first turns already made.
   const askedRef = useRef(0);
   const newOneRef = useRef(false);
+  /** Where the last new one came from. */
+  const takeRef = useRef<() => Promise<ReadyScramble>>(takeScramble);
   /** The cube is set up by hand every time: no scramble is shown. */
   const manualRef = useRef(false);
   const run = useCallback(async (job: (wanted: () => boolean) => Promise<void>) => {
@@ -113,18 +115,26 @@ export function useSolveScramble(): UseSolveScrambleReturn {
   }, []);
 
   const generate = useCallback(
-    () =>
-      run(async (wanted) => {
+    (take: () => Promise<ReadyScramble> = takeScramble) => {
+      if (take !== takeRef.current) {
+        // Turning on along the old one would lead to a solve of the wrong kind.
+        begunRef.current = null;
+        setOfficialScramble(null);
+        setTarget("");
+      }
+      takeRef.current = take;
+      return run(async (wanted) => {
         newOneRef.current = true;
         manualRef.current = false;
         try {
           // One is usually ready (services/scrambleQueue) — no wait for the solver's tables.
-          await arm(await takeScramble(), wanted);
+          await arm(await take(), wanted);
         } finally {
           if (wanted()) newOneRef.current = false;
         }
-      }),
-    [run, arm]
+      });
+    },
+    [run, arm, setTarget]
   );
 
   const use = useCallback(
@@ -140,7 +150,7 @@ export function useSolveScramble(): UseSolveScrambleReturn {
     // A new one on its way starts from wherever the cube is by then.
     if (newOneRef.current) return;
     // Scrambled by hand, and it was turned before anybody knew that scramble: there is none to go back to.
-    if (!officialRef.current && begunRef.current && !manualRef.current) return generate();
+    if (!officialRef.current && begunRef.current && !manualRef.current) return generate(takeRef.current);
     if (officialRef.current) await run((wanted) => arm(officialRef.current!, wanted));
     else setTarget("");
   }, [run, arm, setTarget, generate]);

@@ -12,6 +12,9 @@
  * out of the ordinary itself (a best, a big mistake, lost turns), and during a
  * focus set: passed or missed, and what to try.
  *
+ * A solve for the cross always has words: its cross and what came after it
+ * (logic/crossTraining/crossSolves).
+ *
  * `bare`, in a block of the coach: nothing to open.
  *
  * After a solve that was slow on purpose there are only the words: a time would
@@ -24,7 +27,8 @@ import type { FocusTarget } from "../../logic/insights/types";
 import { useFocusSet } from "../../hooks/useFocusSet";
 import { useTakeaway } from "../../hooks/useTakeaway";
 import { goalById } from "../../logic/focusSet/goals";
-import type { CostId } from "../../logic/insights/takeaway";
+import { type CostId, turnsMissing } from "../../logic/insights/takeaway";
+import { crossWords, readCrossSolve } from "../../logic/crossTraining/crossSolves";
 import { setOf } from "../../services/focusSet";
 import { feedbackOf } from "../../services/solveFeedback";
 import { insideStopOf } from "../../services/f2lPatterns";
@@ -66,7 +70,10 @@ export const SolveResult = memo(function SolveResult({ record, moveCountOnly, sl
 
   const inside = measure === "f2l_inside" || !!where?.inside;
   const stop = useMemo(() => (inside ? insideStopOf(record) : null), [inside, record]);
-  const words = judged
+  const cross = useMemo(() => (record.crossPractice ? crossWords(readCrossSolve(record)) : null), [record]);
+  const words = record.crossPractice
+    ? (cross ?? (takeaway && record.moves.length > 0 && turnsMissing(record) ? { what: takeaway.what, next: null } : null))
+    : judged
     ? solveWords(set!, judged, takeaway?.id === "mistake" ? takeaway.what : null, stop, where)
     : feedback?.exception === null
       ? feedback

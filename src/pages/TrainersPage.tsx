@@ -81,6 +81,8 @@ import { recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import { SessionProvider, useSession } from "../state/sessionContext";
 import { selectCurrentProgress, selectTracking } from "../state/sessionSelectors";
 import type { TrainerRequest } from "../services/trainerNav";
+import { openCrossSolves } from "../services/crossSolves";
+import type { LengthChoice } from "../logic/crossTraining/crossSolves";
 import { isWakingTurn } from "../services/wakingTurns";
 import { activeCubeId } from "../services/cubeRegistry";
 import { cubecoreSolver } from "../services/cubecoreSolver";
@@ -1373,6 +1375,8 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
   const helps = canHelp && !revealed && !(active && pairs > 0);
   const helpLabel = hint ? "Show all of it" : "Help";
   const inBlock = block?.block?.id ?? null;
+  // The exercises that end where a solve would go on (services/crossSolves).
+  const solveOn = !inBlock && ["cross", "cross-pair", "cross-pairs"].includes(def.id) ? () => openCrossSolves(level === null ? "mixed" : (String(level) as LengthChoice)) : undefined;
   /** Nothing about this block was tried yet: how to hold it is still news. */
   const fresh = !inBlock || !todaysBlock(inBlock)?.done;
   const bottomSide = connected ? solveFrame.face.D : null;
@@ -1430,6 +1434,7 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
           viewPrefs={viewPrefs}
           cubeName={connected ? (cube.deviceName ?? "Cube") : null}
           onDisconnect={() => void cube.disconnect()}
+          onSolveOn={solveOn}
           onClose={() => setShowOptions(false)}
         />
       )}
@@ -1503,7 +1508,12 @@ function TrainersInner({ request }: { request: TrainerRequest | null }) {
         <div className={`max-lg:order-last max-lg:w-full lg:ml-4 [&>div]:mt-0! ${active || (ready && planning && connected) ? "invisible" : ""}`}>
           <GoOnLine trainer={def.id} />
         </div>
-        <button className={`${QUIET} ml-auto max-sm:px-2.5!`} aria-label="Options" onClick={() => setShowOptions(true)}>
+        {solveOn && (
+          <button className={`${QUIET} ml-auto max-lg:hidden`} title="Whole solves on the Solve page with a cross of this length, and no time limit to plan" onClick={solveOn}>
+            Solve to the end
+          </button>
+        )}
+        <button className={`${QUIET} ${solveOn ? "max-lg:ml-auto" : "ml-auto"} max-sm:px-2.5!`} aria-label="Options" onClick={() => setShowOptions(true)}>
           <SlidersHorizontal size={16} /> <span className="max-sm:hidden">Options</span>
         </button>
       </header>

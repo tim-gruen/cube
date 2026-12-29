@@ -15,6 +15,10 @@
  * set. Matching and timing come from sessionReducer (cubecore's
  * SequenceTracker), everything about a solve's quality from logic/insights.
  *
+ * Solves for the cross (services/crossSolves) are the same page with another
+ * scramble, no countdown, and another thing to say afterwards. They are marked,
+ * and kept out of the averages and everything else that is about speed.
+ *
  * Nothing here renders per frame; the running time updates itself.
  *
  * The 3D cube mirrors every physical turn in every phase (addMove). That
@@ -43,6 +47,10 @@ import { useSpacebar } from "../hooks/useSpacebar";
 import { useTimerDevice } from "../hooks/useTimerDevice";
 import { useSolvedDetection } from "../hooks/useSolvedDetection";
 import { useSolveScramble } from "../hooks/useSolveScramble";
+import { useCrossSolves } from "../hooks/useCrossSolves";
+import { canCrossSolve, setCrossSolves, takeCrossScramble } from "../services/crossSolves";
+import { choiceText, practiceOf } from "../logic/crossTraining/crossSolves";
+import { CrossSolvesBar, CrossSolvesTally } from "../components/solve/CrossSolves";
 import { IDENTITY_FRAME, applyMoves, solvedState } from "@wodzik/cubecore/core";
 import { scrambleTo } from "../logic/scrambleTo";
 import { useMethodProgress } from "../hooks/useMethodProgress";
@@ -60,7 +68,7 @@ import { SolveStage } from "../components/solve/SolveStage";
 import { useFocusSet } from "../hooks/useFocusSet";
 import { todaysBlock } from "../services/coachPlan";
 import { frameQuaternion } from "../logic/frameView";
-import { gripChoice, scrambleHold, setGripChoice, solveHold, usualGrip } from "../services/holdColour";
+import { bottomColour, gripChoice, scrambleHold, setGripChoice, solveHold, usualGrip } from "../services/holdColour";
 import { gripMatters, holdText, scrambleFrame } from "../logic/crossTraining/grip";
 import { useOpened } from "../hooks/usePractising";
 import { HoldLabel } from "../components/crossTraining/HoldLabel";
@@ -105,6 +113,8 @@ import {
 const NO_MOVES: never[] = [];
 /** A plan longer than this was a break, not planning. */
 const MAX_PLAN_MS = 60_000;
+/** Solving for the cross there is no limit: as long as it takes. */
+const MAX_LONG_PLAN_MS = 600_000;
 
 /** How the solve starts, for the enabled ways to start it. */
 function buildStartHint(methods: readonly StartMethod[]): string {
@@ -114,6 +124,8 @@ function buildStartHint(methods: readonly StartMethod[]): string {
   if (methods.includes("timer-device")) ways.push(ways.length ? "or use the timer" : "Use the timer to start");
   return ways.length ? `${ways.join(", ")}.` : "";
 }
+
+const lastNormal = (solves: readonly SolveRecord[]) => solves.filter((s) => !s.crossPractice).at(-1);
 
 /** The coach's block of solves that is under way. */
 function coachSolvesBlock(): string | null {
@@ -266,6 +278,12 @@ function SolvePageInner({
   const viewPrefs = useCaseViewPrefs(false, "solve");
   const { generate, use: armScramble, rearm, isScrambled, settle, begun, manual, official, isGenerating, error: scrambleError } = useSolveScramble();
 
+  // Solves for the cross (services/crossSolves). Never in a block of the coach: its solves are timed ones.
+  const cross = useCrossSolves();
+  const crossFace = useMemo(() => bottomColour("cross"), []);
+  const crossLength = cross.on && !block && canCrossSolve(session) ? cross.length : null;
+  const takeForCross = useMemo(() => (crossLength ? () => takeCrossScramble(crossLength, crossFace) : undefined), [crossLength, crossFace]);
+
   // Custom scramble entry — paste/type your own instead of a random one.
   const [isPasteOpen, setIsPasteOpen] = useState(false);
   const [pasteInput, setPasteInput] = useState("");
@@ -349,7 +367,7 @@ function SolvePageInner({
     if (summaryRecord?.id === record.id) setSummaryRecord(patched);
   }
   const averages = useMemo(
-    () => solves.filter((s) => !s.excluded).map((s) => (session.moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)),
+    () => solves.filter((s) => !s.excluded && !s.crossPractice).map((s) => (session.moveCountOnly ? s.moveCount : s.isDNF ? Infinity : s.timeMs)),
     [solves, session.moveCountOnly]
   );
 
@@ -364,11 +382,11 @@ function SolvePageInner({
     isCustomScrambleRef.current = false;
     setCustom(false);
     if (session.startingStage === "scratch") {
-      void generate();
+      void generate(takeForCross);
     } else {
       manual();
     }
-  }, [session.startingStage, generate, manual]);
+  }, [session.startingStage, generate, manual, takeForCross]);
 
   // Every physical move mirrors 1:1 into the 3D view, unconditionally —
   // it's a live shadow of the real cube, not phase-aware.
@@ -394,11 +412,12 @@ function SolvePageInner({
   // avoids ever having to ask which one is "active" here.
   const pressState = timer.pressState !== "idle" ? timer.pressState : spacebarPressState;
 
-  // Start the first attempt on mount (scratch: generate; other stages: manual setup).
+  // Start the first attempt on mount (scratch: generate; other stages: manual setup). And when solving for the cross
+  // begins, ends or gets another length: the scramble on show is of the wrong kind then, however far it is done.
   useEffect(() => {
-    startNextAttempt();
+    if (state.phase !== "active") startNextAttempt();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [takeForCross]);
 
   // A cube disconnect mid-attempt resets the session back to "idle" (see
   // sessionContext's abort-on-disconnect effect), which wipes the scramble
@@ -507,10 +526,10 @@ function SolvePageInner({
 
   // Auto-enter inspection the moment the scramble is completed, if configured.
   useEffect(() => {
-    if (state.phase === "ready" && state.config.useInspection) {
+    if (state.phase === "ready" && state.config.useInspection && !crossLength) {
       startInspection();
     }
-  }, [state.phase, state.config.useInspection, startInspection]);
+  }, [state.phase, state.config.useInspection, startInspection, crossLength]);
 
   // Opened for a timer block of the coach (services/practising): the scramble, the solve, one sentence.
   const blockDone = useBlockDone(block);
@@ -653,7 +672,8 @@ function SolvePageInner({
       cube: activeCubeId(),
     };
     const planMs = planFromRef.current !== null && record.firstMoveAt !== null ? Math.round(record.firstMoveAt - planFromRef.current) : 0;
-    if (planMs > 0 && planMs <= MAX_PLAN_MS) record.planMs = planMs;
+    if (crossLength && !wasCustomScramble) record.crossPractice = practiceOf(from ?? applyMoves(solvedState(), scramble), crossFace);
+    if (planMs > 0 && planMs <= (record.crossPractice ? MAX_LONG_PLAN_MS : MAX_PLAN_MS)) record.planMs = planMs;
     if (countRotations && state.moveLog.length > 0) {
       // The solve's moves in the session's stream: the rotations among them (cubecore GripRecorder).
       const rec = gripRecorder(countRotations);
@@ -687,8 +707,9 @@ function SolvePageInner({
     // Its verdict's facts now, from memory (no storage read on this path).
     const facts = addSolveInsights(record, sessions);
     // a scramble picked by hand is no fair test of a goal
-    if (facts && !wasCustomScramble && method === "CFOP") recordFocusSolve(facts);
-    noteSolve(record, facts);
+    if (facts && !wasCustomScramble && !record.crossPractice && method === "CFOP") recordFocusSolve(facts);
+    // what is said after a solve for the cross is about its cross (SolveResult), not about the solves before
+    if (!record.crossPractice) noteSolve(record, facts);
     // Only mirror into the visible "this session" list/stats if it actually
     // landed in this session — a Custom-Scrambles-routed solve is reviewed
     // by switching to that session instead.
@@ -705,7 +726,7 @@ function SolvePageInner({
     // until the user actually starts performing that scramble (see the
     // dismissing effect below).
     startNextAttempt();
-  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, state.targetNotation, shownScramble, begun, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions]);
+  }, [state.phase, solveTimeMs, state.startTime, state.endTime, state.moveLog, state.targetNotation, shownScramble, begun, state.startedBy, state.endedBy, state.config.startMethod, state.config.stopMethod, moveCount, tps, startState, session.id, session.solveMethod, customScramblesSessionId, onSolved, startNextAttempt, countRotations, takeOrientationTrack, sessions, crossLength, crossFace]);
 
   // Insights: the earlier solves' facts, backfilled in the background — never while a solve is timed or inspected.
   // Primed again when the sessions change (a deleted session, move-count-only switched on) and after the stage heal.
@@ -764,6 +785,19 @@ function SolvePageInner({
     manualSetupRef.current = true;
     confirmManualSetup();
   };
+  // Without a smart cube nobody sees the scramble being done: said by a tap of space or the button, and the time to
+  // plan begins. (Nothing else led from the scramble to the start: spacebar sessions stood still here.)
+  const bySaying = scratch && !cube.connected && !isPasteOpen && !analysisRecord && state.phase === "setup" && targetTokens.length > 0 && state.config.startMethod.some((m) => m !== "cube-move");
+  useEffect(() => {
+    if (!bySaying) return;
+    const tap = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || (e.target instanceof Element && e.target.closest("input, select, textarea"))) return;
+      e.preventDefault();
+      confirmManualSetup();
+    };
+    window.addEventListener("keydown", tap);
+    return () => window.removeEventListener("keydown", tap);
+  }, [bySaying, confirmManualSetup]);
 
   return (
     <>
@@ -780,7 +814,8 @@ function SolvePageInner({
           press={pressState}
           // once is enough for a set
           startHint={block && todaysBlock(block)?.done ? "" : buildStartHint(state.config.startMethod)}
-          focus={focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
+          mode={crossLength ? `Cross: ${choiceText(crossLength)}` : null}
+          focus={!crossLength && focusSet && focusSet.endedAt === null ? { title: block ? null : focusSet.title, cue: focusSet.cue } : null}
           calm={calmNow === "warm" ? "Loose and easy" : calmNow === "slow" ? "Slowly, without a stop" : null}
           moveCount={session.moveCountOnly ? moveCount : null}
           onCancel={startNextAttempt}
@@ -793,6 +828,7 @@ function SolvePageInner({
         ) : (
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <SessionPicker sessions={sessions} activeSessionId={activeSessionId} onSwitch={onSwitchSession} onCreate={onCreateSession} onEdit={onEditSession} onDelete={onDeleteSession} />
+          {crossLength && <CrossSolvesBar length={crossLength} />}
           <div className="flex flex-wrap items-center gap-2">
             <SolveOptions
               level={level}
@@ -805,6 +841,17 @@ function SolvePageInner({
             >
               {(close) => (
                 <>
+                  {canCrossSolve(session) && (
+                    <OptionButton
+                      hint={crossLength ? "Random scrambles, timed as usual." : "Whole solves with a cross as long as you choose, and no time limit to plan. They stay out of your averages."}
+                      onClick={() => {
+                        setCrossSolves({ on: !crossLength });
+                        close();
+                      }}
+                    >
+                      {crossLength ? "Back to normal solves" : "Solves for the cross"}
+                    </OptionButton>
+                  )}
                   {scratch && (
                     <OptionButton
                       onClick={() => {
@@ -933,6 +980,11 @@ function SolvePageInner({
                   loadingText={isGenerating ? "Finding a scramble…" : (scrambleError ?? undefined)}
                 />
               </div>
+              {bySaying && (
+                <button onClick={confirmManualSetup} className="mt-3 min-h-11 rounded-lg bg-white/[0.06] px-4 text-[15px] font-medium text-gray-200 hover:bg-white/[0.12]">
+                  Scrambled <span className="text-gray-400 max-sm:hidden">(or press space)</span>
+                </button>
+              )}
             </>
           ) : (
             <div className="flex flex-wrap items-center gap-4">
@@ -979,8 +1031,9 @@ function SolvePageInner({
           {/* what there is to do stands beside it, the averages at the foot */}
           {!block && (
             <aside className="flex flex-col gap-5 lg:max-h-[26rem] lg:pt-2">
-              {session.solveMethod === "CFOP" && !session.moveCountOnly && scratch && <FocusSetPanel cube={cube.session !== null} lastSolveAt={solves.at(-1)?.endedAt ?? 0} />}
-              {calm === null && (
+              {crossLength && <CrossSolvesTally face={crossFace} solves={solves} />}
+              {!crossLength && canCrossSolve(session) && <FocusSetPanel cube={cube.session !== null} lastSolveAt={lastNormal(solves)?.endedAt ?? 0} />}
+              {calm === null && !crossLength && (
                 // before the first solve it says how to begin
                 <div data-now="averages" className={averages.length ? "mt-auto" : "order-first"}>
                   <SessionAverages values={averages} level={level} />
