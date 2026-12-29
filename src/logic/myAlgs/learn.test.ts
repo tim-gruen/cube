@@ -89,3 +89,18 @@ it("solvesCase does it on a cube", () => {
   expect(solvesCase("R U R'", { kind: "f2l", name: "F2L 4", slot: "FR" })).toBe("yes");
   expect(solvesCase("L U L' R U R'", { kind: "f2l", name: "F2L 4", slot: "FR" })).toBe("open");
 });
+
+describe("what went wrong and was put right", () => {
+  it("is no algorithm of theirs, however often it came the same way", () => {
+    const c = learnCase("x", [1, 2, 3, 4].map(() => use(SUNE, { wrong: true })), []);
+    expect(c).toMatchObject({ ways: [], main: null, chosen: null, wrong: 4, messy: 0 });
+  });
+  it("one the set has is that one, also if it is made of two", () => {
+    expect(learnCase("x", [use(SUNE, { wrong: true }), use(SUNE, { wrong: true })], listed)).toMatchObject({ confidence: "sure", wrong: 0 });
+  });
+  it("two steps in a case they know in one are a mistake as well", () => {
+    const c = learnCase("x", [use("L' U2 L U L' U L"), use("L' U2 L U L' U L"), use(SUNE, { two: true }), use(SUNE, { two: true })], [listed[1]]);
+    expect(c.ways.map((w) => w.listed)).toEqual(["other"]);
+    expect(c.wrong).toBe(2);
+  });
+});

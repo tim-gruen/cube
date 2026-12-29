@@ -19,10 +19,13 @@
  * a new algorithm takes over once it is most of what is seen.
  *
  * WHAT IS NO ALGORITHM. Turns that came once and are in no set (a slip, a
- * rescue) are counted as `messy`. A last layer done in two steps by way of
- * another case is shown, but never chosen: the coach's advice is to learn that
- * case in one. The same for a pair that goes in with the help of another slot
- * that was still open: it only works while it is.
+ * rescue) are counted as `messy`. A last layer that went wrong and was then
+ * solved from where it was (read.ts `wrong`) is a mistake however often it came
+ * the same way: counted as `wrong`, never listed. Two steps on purpose are
+ * listed while the case has no way in one, but never chosen: the coach's advice
+ * is to learn that case in one; who does have one took the wrong algorithm
+ * first. A pair that goes in with the help of another slot that was still open
+ * is not chosen either: it only works while it is.
  *
  * Pure.
  */
@@ -86,6 +89,8 @@ export interface LearnedCase {
   ways: Way[];
   /** Times it was none of them. */
   messy: number;
+  /** Last layer: times something went wrong, and what was left was solved. */
+  wrong: number;
   confidence: Confidence;
   /** What is used now; null: nothing can be said. */
   main: Way | null;
@@ -146,8 +151,13 @@ export function learnCase(id: string, uses: readonly DatedUse[], listed: readonl
   for (const u of sorted) byKey.set(u.key, [...(byKey.get(u.key) ?? []), u]);
 
   const ways = new Map<string, Way>();
+  let wrong = 0;
   for (const [key, us] of byKey) {
     const same = inSet.get(key) ?? [];
+    if (!same.length && us.some((u) => u.wrong)) {
+      wrong += us.length;
+      continue;
+    }
     if (!same.length && us.length < 2) continue;
     const written = writingOf(key, us, same, kind, slot);
     if (!written) continue;
@@ -158,6 +168,11 @@ export function learnCase(id: string, uses: readonly DatedUse[], listed: readonl
     // It cannot be written so that it does what was done: nothing to show anybody.
     if (fits === "no") continue;
     ways.set(key, way);
+  }
+
+  if ([...ways.values()].some((w) => !w.two)) {
+    for (const [key, w] of ways) if (w.two) ways.delete(key);
+    wrong += sorted.filter((u) => u.two && !inSet.has(u.key)).length;
   }
 
   // Turn by turn of the calendar. A messy last layer says nothing about the algorithm; a messy pair says there is no fixed way.
@@ -188,7 +203,8 @@ export function learnCase(id: string, uses: readonly DatedUse[], listed: readonl
     seen: sorted.length,
     last: sorted.at(-1)!.at,
     ways: list,
-    messy: sorted.length - list.reduce((n, w) => n + w.uses, 0),
+    messy: sorted.length - wrong - list.reduce((n, w) => n + w.uses, 0),
+    wrong,
     confidence,
     main: top,
     chosen,
