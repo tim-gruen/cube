@@ -95,7 +95,7 @@ describe("computeFacts — fixtures", () => {
     const pll = f.units.find((u) => u.id === "pll")!;
     expect(pll.broken).toBe(true);
     expect(pll.moves).toBe(63);
-    expect(pll.alg).toEqual({ kind: "execution", alg: "F R' F L2 F' R F L2 F2", step: 4, expected: "L2", played: "L'", atMove: 59, finalCase: "Rb" });
+    expect(pll.alg).toEqual({ kind: "execution", alg: "F R' F L2 F' R F L2 F2", step: 4, expected: "L2", played: "L'", atMove: 59, finalCase: "Rb", slip: { alg: "F R' F L2 F' R F L2 F2", token: 3, right: "L2", made: "L'" } });
     expect(pll.aufMs).toBe(347);
     expect(f.mistakes).toEqual([{ kind: "broken", unit: "pll", fromMove: 58, toMove: 112, fromMs: expect.any(Number), toMs: expect.any(Number), ms: 16824 }]);
     expect(f.budget).toEqual({
@@ -113,10 +113,10 @@ describe("computeFacts — fixtures", () => {
     expect(f.budget.idle).toMatchObject({ oll_recog: 500, auf: 0 });
   });
 
-  it("solve 2: pair BL went in twisted (0.59 s); f2l-3 has a pair mistake", () => {
+  it("solve 2: BL's pieces fell into BL twisted when L U' L' took the next pair's piece out: no pair mistake", () => {
     const f = factsOf(solves.s2);
-    expect(f.mistakes.find((m) => m.kind === "twisted")).toMatchObject({ pair: "BL", slot: "BL", fromMove: 31, toMove: 33, ms: 589 });
-    expect(f.units.find((u) => u.id === "f2l-3")!.pairMistake).toBe(true);
+    expect(f.mistakes.some((m) => m.kind === "twisted")).toBe(false);
+    expect(f.units.find((u) => u.id === "f2l-3")!.pairMistake).toBeUndefined();
   });
 
   it("solve 7: pair FR misslotted into BR (0.95 s); the cross's U U' is a misturn, the top-layer searches are not mistakes", () => {
@@ -132,9 +132,10 @@ describe("computeFacts — fixtures", () => {
     expect(f.units.find((u) => u.id === "oll")!.auf).toEqual({ turns: 3, spanMs: 761, costMs: 461 });
   });
 
-  it("solve 16: pair FR went in twisted and was parked while BL was finished (0.81 s)", () => {
+  it("solve 16: FR's pieces fell into FR twisted and lay there while BL was finished: the 0.81 s before FR is a wait", () => {
     const f = factsOf(solves.s16);
-    expect(f.mistakes.find((m) => m.kind === "twisted")).toMatchObject({ pair: "FR", slot: "FR", fromMove: 37, toMove: 38, ms: 811, parked: true });
+    expect(f.mistakes.some((m) => m.kind === "twisted")).toBe(false);
+    expect(f.units.find((u) => u.id === "f2l-4")!.gapMs).toBeGreaterThan(800);
   });
 });
 

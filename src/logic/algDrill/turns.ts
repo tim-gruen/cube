@@ -11,6 +11,7 @@
 import "../sameSideTwice";
 import { SequenceTracker, parseAlg, solvedState } from "@wodzik/cubecore/core";
 import type { Orientation } from "../../types/cube";
+import type { AlgSlip } from "../insights/types";
 import { orientationToFrame } from "../cubecoreSequence";
 import { parseMove } from "../moveParser";
 
@@ -24,6 +25,8 @@ export interface TurnTrace {
   stall?: number;
   /** Of a try without a wrong turn: ms from the turn before to each written move, 0 where there was none (the first, a rotation). */
   gaps?: number[];
+  /** Of a solve: which turns were made at the slip, and which are right. Not kept with a try. */
+  wrong?: Pick<AlgSlip, "right" | "made" | "leftOut" | "back">;
 }
 
 /** So many tries keep the time of every turn: older ones say how it was, and cost room. */

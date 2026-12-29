@@ -45,14 +45,14 @@ describe("buildVerdict — fixtures", () => {
   it("solve 13 as the latest: mixed, against all the others", () => {
     const v = latest("s13");
     expect(v.state).toBe("mixed");
-    expect(v.headline).toBe("Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.");
+    expect(v.headline).toBe("Fast cross and OLL — but 2.3 s extra waiting before F2L pairs.");
     expect(v.subline).toBe("−0.49 vs your usual 14.89");
     expect(items(v.good)).toEqual([
       ["stage:oll", 426],
       ["stage:cross", 405],
     ]);
     expect(items(v.bad)).toEqual([
-      ["f2l_between", 2396],
+      ["f2l_between", 2336],
       ["mistake:undo", 820],
       // no row for the PLL: 3.21 s is long against all PLLs, but this V perm has no history of its own
     ]);
@@ -84,7 +84,7 @@ describe("buildVerdict — fixtures", () => {
     expect(a.subline).toBeNull();
     expect(items(a.bad)).toEqual([["mistake:broken:pll", 16824]]);
     expect(a.bad[0].title).toBe("Your PLL Ab went wrong at turn 4 (L' instead of L2)");
-    expect(a.bad[0].evidence).toBe("F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.");
+    expect(a.bad[0].evidence).toBe("F R' F L2 F' R F L2 F2. You turned L' after F R' F. It is L2. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.");
     // Show me starts a second before the divergence, at most 4 s (UX S8)
     expect(a.bad[0].replay).toEqual({ fromMs: 11662, toMs: 15662, fromMove: 59, toMove: 112 });
     const b = latest("s1");
@@ -98,7 +98,7 @@ describe("buildVerdict — fixtures", () => {
     expect(items(b.bad)).toEqual([["mistake:broken:pll", 18091]]);
   });
 
-  it("from facts alone: the 18 solves' states, a repeat in solve 9, a faster solve 10", () => {
+  it("from facts alone: the 18 solves' states, a repeat in solve 14, a faster solve 10", () => {
     const vs = allFacts.map((facts) => buildVerdict({ rec: null, facts, earlier: allFacts }));
     expect(vs.map((v) => v.state)).toEqual([
       "broken",
@@ -116,11 +116,11 @@ describe("buildVerdict — fixtures", () => {
       "mixed",
       "mixed",
       "bad",
-      "mixed",
+      "good",
       "mixed",
       "good",
     ]);
-    expect(vs[8].bad.find((x) => x.id === "f2l_inside")).toMatchObject({ streak: 2, show: "repeat" });
+    expect(vs[13].bad.find((x) => x.id === "mistake:undo")).toMatchObject({ streak: 2, show: "repeat" });
     expect(vs[9].headline).toBe("1.9 s under your usual — but 0.5 s lost to an undone turn in pair 2.");
   });
 
@@ -157,7 +157,7 @@ describe("buildVerdict — streaks and DNF", () => {
     // with a baseline (the export, days earlier), a repeat still leads the headline, in short form
     const third = buildVerdict({ rec: null, facts: fs[2], earlier: [...allFacts, ...fs] });
     expect(third.bad.find((x) => x.id === "mistake:undo")).toMatchObject({ streak: 3, show: "repeat" });
-    expect(third.headline).toBe("Fast cross — but 2.3 s extra waiting before F2L pairs again.");
+    expect(third.headline).toBe("Fast cross — but 2.2 s extra waiting before F2L pairs again.");
   });
 
   it("a break of more than 30 minutes resets the streak", () => {

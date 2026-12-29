@@ -529,7 +529,7 @@
       "confidence": "high",
       "unit": "pll",
       "title": "Your PLL Ab went wrong at turn 4 (L' instead of L2)",
-      "evidence": "F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
+      "evidence": "F R' F L2 F' R F L2 F2. You turned L' after F R' F. It is L2. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
       "phrase": "PLL Ab fell apart",
       "replay": {
        "fromMs": 11662,
@@ -691,66 +691,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1866,
-       "mad": 285,
-       "n": 15
+       "median": 1893,
+       "mad": 317,
+       "n": 17
       },
       "lookMs": {
-       "median": 45,
-       "mad": 45,
-       "n": 15
+       "median": 156,
+       "mad": 156,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "turnMs": {
-       "median": 1436,
-       "mad": 278,
-       "n": 15
+       "median": 1446,
+       "mad": 381,
+       "n": 17
       },
       "moves": {
        "median": 8,
-       "mad": 1,
-       "n": 15
+       "mad": 2,
+       "n": 17
       }
      },
      "f2l-4": {
       "totalMs": {
-       "median": 1499,
+       "median": 1548,
        "mad": 260,
-       "n": 16
+       "n": 17
       },
       "lookMs": {
-       "median": 217,
-       "mad": 164,
-       "n": 16
+       "median": 227,
+       "mad": 175,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1122,
-       "mad": 287,
-       "n": 16
+       "median": 1168,
+       "mad": 282,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 16
+       "n": 17
       }
      },
      "oll": {
@@ -859,8 +859,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1116,
-       "mad": 385,
+       "median": 1204,
+       "mad": 452,
        "n": 17
       },
       "aufMs": {
@@ -874,8 +874,8 @@
        "n": 17
       },
       "turnMs": {
-       "median": 5977,
-       "mad": 524,
+       "median": 6199,
+       "mad": 516,
        "n": 17
       },
       "moves": {
@@ -964,8 +964,8 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1116,
-      "mad": 385,
+      "median": 1204,
+      "mad": 452,
       "n": 17
      },
      "f2l_inside": {
@@ -1388,7 +1388,7 @@
       "confidence": "high",
       "unit": "pll",
       "title": "Your PLL Ab went wrong at turn 4 (L' instead of L2)",
-      "evidence": "F R' F L2 F' R F L2 F2 — turn 4 was L'. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
+      "evidence": "F R' F L2 F' R F L2 F2. You turned L' after F R' F. It is L2. 16.82 s until a clean PLL (Rb) came up. Not counted in your PLL average.",
       "phrase": "PLL Ab fell apart",
       "replay": {
        "fromMs": 11662,
@@ -1733,7 +1733,7 @@
     "unit": "f2l-3",
     "fromMs": 7142,
     "toMs": 7247,
-    "mistake": true,
+    "mistake": false,
     "first": false,
     "auf": false
    },
@@ -2285,30 +2285,6 @@
       },
       "streak": 1,
       "show": "row"
-     },
-     {
-      "id": "mistake:pair",
-      "kind": "bad",
-      "ms": 589,
-      "confidence": "medium",
-      "unit": "f2l-3",
-      "title": "Pair BL went in twisted and flipped",
-      "evidence": "At L' (turn 32) — out again 0.59 s later at B.",
-      "phrase": "0.6 s lost to a twisted pair",
-      "replay": {
-       "fromMs": 6854,
-       "toMs": 7547,
-       "fromMove": 31,
-       "toMove": 33
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3",
-       "slot": "BL"
-      },
-      "streak": 1,
-      "show": "row"
      }
     ],
     "moreGood": 0,
@@ -2456,66 +2432,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1880,
-       "mad": 269,
-       "n": 16
+       "median": 1893,
+       "mad": 271,
+       "n": 17
       },
       "lookMs": {
-       "median": 73,
-       "mad": 73,
-       "n": 16
+       "median": 100,
+       "mad": 100,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1441,
-       "mad": 267,
-       "n": 16
+       "median": 1446,
+       "mad": 288,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 16
+       "n": 17
       }
      },
      "f2l-4": {
       "totalMs": {
-       "median": 1383,
-       "mad": 316,
-       "n": 16
+       "median": 1450,
+       "mad": 323,
+       "n": 17
       },
       "lookMs": {
-       "median": 217,
-       "mad": 164,
-       "n": 16
+       "median": 227,
+       "mad": 175,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1045,
-       "mad": 258,
-       "n": 16
+       "median": 1075,
+       "mad": 261,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 16
+       "n": 17
       }
      },
      "oll": {
@@ -2624,8 +2600,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1056,
-       "mad": 325,
+       "median": 1116,
+       "mad": 385,
        "n": 17
       },
       "aufMs": {
@@ -2640,7 +2616,7 @@
       },
       "turnMs": {
        "median": 5977,
-       "mad": 524,
+       "mad": 593,
        "n": 17
       },
       "moves": {
@@ -2729,8 +2705,8 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1056,
-      "mad": 325,
+      "median": 1116,
+      "mad": 385,
       "n": 17
      },
      "f2l_inside": {
@@ -3124,11 +3100,11 @@
      {
       "id": "f2l_between",
       "kind": "bad",
-      "ms": 835,
+      "ms": 775,
       "confidence": "medium",
       "unit": "f2l-1",
       "title": "Pauses before F2L pairs",
-      "evidence": "1.19 + 0.37 + 0.33 + 0.00 s = 1.89 s, your usual is 1.06 s.",
+      "evidence": "1.19 + 0.37 + 0.33 + 0.00 s = 1.89 s, your usual is 1.12 s.",
       "phrase": "0.8 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 1357,
@@ -3168,32 +3144,31 @@
       "show": "row"
      },
      {
-      "id": "mistake:pair",
+      "id": "ll_inside",
       "kind": "bad",
-      "ms": 589,
-      "confidence": "medium",
-      "unit": "f2l-3",
-      "title": "Pair BL went in twisted and flipped",
-      "evidence": "At L' (turn 32) — out again 0.59 s later at B.",
-      "phrase": "0.6 s lost to a twisted pair",
+      "ms": 502,
+      "confidence": "high",
+      "unit": "oll",
+      "title": "Pauses inside OLL 4",
+      "evidence": "Longest: 0.81 s before L. 0.51 s in all, your usual is 0.01 s.",
+      "phrase": "0.5 s extra pauses inside OLL 4",
       "replay": {
-       "fromMs": 6854,
-       "toMs": 7547,
-       "fromMove": 31,
-       "toMove": 33
+       "fromMs": 12619,
+       "toMs": 13427,
+       "fromMove": 67,
+       "toMove": 68
       },
       "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3",
-       "slot": "BL"
+       "type": "drill",
+       "kind": "oll",
+       "name": "OLL 4"
       },
       "streak": 1,
       "show": "row"
      }
     ],
     "moreGood": 0,
-    "moreBad": 1,
+    "moreBad": 0,
     "focus": null
    },
    "tones": [
@@ -3631,34 +3606,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1911,
-       "mad": 45,
-       "n": 2
+       "median": 1956,
+       "mad": 90,
+       "n": 3
       },
       "lookMs": {
-       "median": 50,
-       "mad": 50,
-       "n": 2
+       "median": 100,
+       "mad": 100,
+       "n": 3
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 2
+       "n": 3
       },
       "pauseMs": {
-       "median": 292,
-       "mad": 128,
-       "n": 2
+       "median": 164,
+       "mad": 59,
+       "n": 3
       },
       "turnMs": {
-       "median": 1569,
-       "mad": 123,
-       "n": 2
+       "median": 1692,
+       "mad": 246,
+       "n": 3
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 2
+       "n": 3
       }
      },
      "f2l-4": {
@@ -3809,8 +3784,8 @@
        "n": 3
       },
       "pauseMs": {
-       "median": 355,
-       "mad": 11,
+       "median": 460,
+       "mad": 116,
        "n": 3
       },
       "turnMs": {
@@ -3909,8 +3884,8 @@
       "n": 3
      },
      "f2l_inside": {
-      "median": 355,
-      "mad": 11,
+      "median": 460,
+      "mad": 116,
       "n": 3
      },
      "oll_recog": {
@@ -4201,66 +4176,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1893,
-       "mad": 258,
-       "n": 15
+       "median": 1938,
+       "mad": 316,
+       "n": 17
       },
       "lookMs": {
-       "median": 45,
-       "mad": 45,
-       "n": 15
+       "median": 100,
+       "mad": 100,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 15
+       "median": 4,
+       "mad": 4,
+       "n": 17
       },
       "turnMs": {
-       "median": 1446,
-       "mad": 246,
-       "n": 15
+       "median": 1636,
+       "mad": 430,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 15
+       "n": 17
       }
      },
      "f2l-4": {
       "totalMs": {
-       "median": 1383,
-       "mad": 325,
-       "n": 16
+       "median": 1450,
+       "mad": 323,
+       "n": 17
       },
       "lookMs": {
-       "median": 201,
-       "mad": 175,
-       "n": 16
+       "median": 206,
+       "mad": 206,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1045,
-       "mad": 326,
-       "n": 16
+       "median": 1075,
+       "mad": 331,
+       "n": 17
       },
       "moves": {
        "median": 8,
-       "mad": 2,
-       "n": 16
+       "mad": 3,
+       "n": 17
       }
      },
      "oll": {
@@ -4369,8 +4344,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1056,
-       "mad": 426,
+       "median": 1116,
+       "mad": 451,
        "n": 17
       },
       "aufMs": {
@@ -4384,8 +4359,8 @@
        "n": 17
       },
       "turnMs": {
-       "median": 5977,
-       "mad": 518,
+       "median": 6199,
+       "mad": 516,
        "n": 17
       },
       "moves": {
@@ -4474,8 +4449,8 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1056,
-      "mad": 426,
+      "median": 1116,
+      "mad": 451,
       "n": 17
      },
      "f2l_inside": {
@@ -5414,34 +5389,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1956,
-       "mad": 90,
-       "n": 5
+       "median": 1978,
+       "mad": 140,
+       "n": 6
       },
       "lookMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 5
+       "median": 50,
+       "mad": 50,
+       "n": 6
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 5
+       "n": 6
       },
       "pauseMs": {
-       "median": 164,
-       "mad": 164,
-       "n": 5
+       "median": 135,
+       "mad": 133,
+       "n": 6
       },
       "turnMs": {
-       "median": 1636,
-       "mad": 190,
-       "n": 5
+       "median": 1664,
+       "mad": 348,
+       "n": 6
       },
       "moves": {
-       "median": 8,
+       "median": 9,
        "mad": 2,
-       "n": 5
+       "n": 6
       }
      },
      "f2l-4": {
@@ -5592,12 +5567,12 @@
        "n": 6
       },
       "pauseMs": {
-       "median": 474,
-       "mad": 302,
+       "median": 526,
+       "mad": 354,
        "n": 6
       },
       "turnMs": {
-       "median": 5865,
+       "median": 6107,
        "mad": 413,
        "n": 6
       },
@@ -5692,8 +5667,8 @@
       "n": 6
      },
      "f2l_inside": {
-      "median": 474,
-      "mad": 302,
+      "median": 526,
+      "mad": 354,
       "n": 6
      },
      "oll_recog": {
@@ -6108,66 +6083,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1893,
-       "mad": 258,
-       "n": 15
+       "median": 1938,
+       "mad": 316,
+       "n": 17
       },
       "lookMs": {
-       "median": 45,
-       "mad": 45,
-       "n": 15
+       "median": 100,
+       "mad": 100,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 15
+       "median": 4,
+       "mad": 4,
+       "n": 17
       },
       "turnMs": {
-       "median": 1446,
-       "mad": 246,
-       "n": 15
+       "median": 1636,
+       "mad": 430,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 15
+       "n": 17
       }
      },
      "f2l-4": {
       "totalMs": {
-       "median": 1499,
-       "mad": 287,
-       "n": 16
+       "median": 1548,
+       "mad": 260,
+       "n": 17
       },
       "lookMs": {
-       "median": 201,
-       "mad": 164,
-       "n": 16
+       "median": 206,
+       "mad": 174,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1122,
-       "mad": 287,
-       "n": 16
+       "median": 1168,
+       "mad": 282,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 16
+       "n": 17
       }
      },
      "oll": {
@@ -6276,8 +6251,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1056,
-       "mad": 325,
+       "median": 1116,
+       "mad": 385,
        "n": 17
       },
       "aufMs": {
@@ -6291,8 +6266,8 @@
        "n": 17
       },
       "turnMs": {
-       "median": 5940,
-       "mad": 555,
+       "median": 5977,
+       "mad": 593,
        "n": 17
       },
       "moves": {
@@ -6381,8 +6356,8 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1056,
-      "mad": 325,
+      "median": 1116,
+      "mad": 385,
       "n": 17
      },
      "f2l_inside": {
@@ -7338,34 +7313,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1956,
-       "mad": 190,
-       "n": 7
+       "median": 1978,
+       "mad": 231,
+       "n": 8
       },
       "lookMs": {
-       "median": 100,
-       "mad": 100,
-       "n": 7
+       "median": 156,
+       "mad": 156,
+       "n": 8
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 7
+       "n": 8
       },
       "pauseMs": {
-       "median": 4,
-       "mad": 4,
-       "n": 7
+       "median": 55,
+       "mad": 55,
+       "n": 8
       },
       "turnMs": {
-       "median": 1636,
-       "mad": 312,
-       "n": 7
+       "median": 1664,
+       "mad": 381,
+       "n": 8
       },
       "moves": {
-       "median": 8,
-       "mad": 2,
-       "n": 7
+       "median": 9,
+       "mad": 3,
+       "n": 8
       }
      },
      "f2l-4": {
@@ -7516,13 +7491,13 @@
        "n": 8
       },
       "pauseMs": {
-       "median": 474,
+       "median": 526,
        "mad": 311,
        "n": 8
       },
       "turnMs": {
-       "median": 6218,
-       "mad": 396,
+       "median": 6460,
+       "mad": 188,
        "n": 8
       },
       "moves": {
@@ -7616,7 +7591,7 @@
       "n": 8
      },
      "f2l_inside": {
-      "median": 474,
+      "median": 526,
       "mad": 311,
       "n": 8
      },
@@ -7871,29 +7846,6 @@
       "show": "row"
      },
      {
-      "id": "f2l_inside",
-      "kind": "bad",
-      "ms": 625,
-      "confidence": "medium",
-      "unit": "f2l-3",
-      "title": "Pauses inside F2L pairs",
-      "evidence": "Longest: 0.73 s in pair 3, before U'. 1.10 s in all, your usual is 0.47 s.",
-      "phrase": "0.6 s extra pauses inside F2L pairs",
-      "replay": {
-       "fromMs": 6675,
-       "toMs": 7403,
-       "fromMove": 26,
-       "toMove": 27
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3"
-      },
-      "streak": 2,
-      "show": "repeat"
-     },
-     {
       "id": "auf:oll",
       "kind": "bad",
       "ms": 461,
@@ -8080,66 +8032,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1866,
-       "mad": 280,
-       "n": 15
+       "median": 1893,
+       "mad": 271,
+       "n": 17
       },
       "lookMs": {
-       "median": 100,
-       "mad": 100,
-       "n": 15
+       "median": 156,
+       "mad": 156,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "turnMs": {
-       "median": 1436,
-       "mad": 256,
-       "n": 15
-      },
-      "moves": {
-       "median": 8,
-       "mad": 1,
-       "n": 15
-      }
-     },
-     "f2l-4": {
-      "totalMs": {
-       "median": 1499,
-       "mad": 260,
-       "n": 16
-      },
-      "lookMs": {
-       "median": 212,
-       "mad": 190,
-       "n": 16
-      },
-      "aufMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 16
-      },
-      "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 16
-      },
-      "turnMs": {
-       "median": 1122,
-       "mad": 293,
-       "n": 16
+       "median": 1446,
+       "mad": 288,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 2,
-       "n": 16
+       "n": 17
+      }
+     },
+     "f2l-4": {
+      "totalMs": {
+       "median": 1548,
+       "mad": 260,
+       "n": 17
+      },
+      "lookMs": {
+       "median": 227,
+       "mad": 201,
+       "n": 17
+      },
+      "aufMs": {
+       "median": 0,
+       "mad": 0,
+       "n": 17
+      },
+      "pauseMs": {
+       "median": 0,
+       "mad": 0,
+       "n": 17
+      },
+      "turnMs": {
+       "median": 1168,
+       "mad": 282,
+       "n": 17
+      },
+      "moves": {
+       "median": 8,
+       "mad": 3,
+       "n": 17
       }
      },
      "oll": {
@@ -8248,8 +8200,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1116,
-       "mad": 377,
+       "median": 1204,
+       "mad": 425,
        "n": 17
       },
       "aufMs": {
@@ -8258,13 +8210,13 @@
        "n": 17
       },
       "pauseMs": {
-       "median": 442,
-       "mad": 150,
+       "median": 460,
+       "mad": 153,
        "n": 17
       },
       "turnMs": {
-       "median": 5940,
-       "mad": 556,
+       "median": 5977,
+       "mad": 593,
        "n": 17
       },
       "moves": {
@@ -8353,13 +8305,13 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1116,
-      "mad": 377,
+      "median": 1204,
+      "mad": 425,
       "n": 17
      },
      "f2l_inside": {
-      "median": 442,
-      "mad": 150,
+      "median": 460,
+      "mad": 153,
       "n": 17
      },
      "oll_recog": {
@@ -8747,10 +8699,10 @@
      {
       "id": "f2l_between",
       "kind": "good",
-      "ms": 525,
+      "ms": 613,
       "confidence": "high",
       "title": "Smooth F2L transitions",
-      "evidence": "0.59 s of waiting before pairs, your usual is 1.12 s.",
+      "evidence": "0.59 s of waiting before pairs, your usual is 1.20 s.",
       "phrase": "smooth F2L transitions",
       "streak": 1,
       "show": "row"
@@ -8783,12 +8735,12 @@
      {
       "id": "f2l_inside",
       "kind": "bad",
-      "ms": 657,
+      "ms": 639,
       "confidence": "medium",
       "unit": "f2l-3",
       "title": "Pauses inside F2L pairs",
-      "evidence": "Longest: 0.73 s in pair 3, before U'. 1.10 s in all, your usual is 0.44 s.",
-      "phrase": "0.7 s extra pauses inside F2L pairs",
+      "evidence": "Longest: 0.73 s in pair 3, before U'. 1.10 s in all, your usual is 0.46 s.",
+      "phrase": "0.6 s extra pauses inside F2L pairs",
       "replay": {
        "fromMs": 6675,
        "toMs": 7403,
@@ -9282,34 +9234,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1893,
-       "mad": 317,
-       "n": 11
+       "median": 1925,
+       "mad": 348,
+       "n": 12
       },
       "lookMs": {
-       "median": 45,
-       "mad": 45,
-       "n": 11
+       "median": 73,
+       "mad": 73,
+       "n": 12
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 11
+       "n": 12
       },
       "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 11
+       "median": 2,
+       "mad": 2,
+       "n": 12
       },
       "turnMs": {
-       "median": 1446,
-       "mad": 246,
-       "n": 11
+       "median": 1541,
+       "mad": 371,
+       "n": 12
       },
       "moves": {
-       "median": 8,
+       "median": 9,
        "mad": 2,
-       "n": 11
+       "n": 12
       }
      },
      "f2l-4": {
@@ -9465,8 +9417,8 @@
        "n": 12
       },
       "turnMs": {
-       "median": 6088,
-       "mad": 416,
+       "median": 6312,
+       "mad": 369,
        "n": 12
       },
       "moves": {
@@ -10086,66 +10038,66 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1866,
-       "mad": 285,
-       "n": 15
+       "median": 1893,
+       "mad": 317,
+       "n": 17
       },
       "lookMs": {
-       "median": 45,
-       "mad": 45,
-       "n": 15
+       "median": 100,
+       "mad": 100,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 15
+       "n": 17
       },
       "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 15
+       "median": 4,
+       "mad": 4,
+       "n": 17
       },
       "turnMs": {
-       "median": 1446,
-       "mad": 246,
-       "n": 15
-      },
-      "moves": {
-       "median": 8,
-       "mad": 1,
-       "n": 15
-      }
-     },
-     "f2l-4": {
-      "totalMs": {
-       "median": 1383,
-       "mad": 305,
-       "n": 16
-      },
-      "lookMs": {
-       "median": 201,
-       "mad": 164,
-       "n": 16
-      },
-      "aufMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 16
-      },
-      "pauseMs": {
-       "median": 0,
-       "mad": 0,
-       "n": 16
-      },
-      "turnMs": {
-       "median": 1122,
-       "mad": 296,
-       "n": 16
+       "median": 1636,
+       "mad": 430,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 2,
-       "n": 16
+       "n": 17
+      }
+     },
+     "f2l-4": {
+      "totalMs": {
+       "median": 1450,
+       "mad": 323,
+       "n": 17
+      },
+      "lookMs": {
+       "median": 206,
+       "mad": 174,
+       "n": 17
+      },
+      "aufMs": {
+       "median": 0,
+       "mad": 0,
+       "n": 17
+      },
+      "pauseMs": {
+       "median": 0,
+       "mad": 0,
+       "n": 17
+      },
+      "turnMs": {
+       "median": 1168,
+       "mad": 336,
+       "n": 17
+      },
+      "moves": {
+       "median": 8,
+       "mad": 3,
+       "n": 17
       }
      },
      "oll": {
@@ -10254,8 +10206,8 @@
        "n": 17
       },
       "lookMs": {
-       "median": 1056,
-       "mad": 325,
+       "median": 1116,
+       "mad": 385,
        "n": 17
       },
       "aufMs": {
@@ -10269,8 +10221,8 @@
        "n": 17
       },
       "turnMs": {
-       "median": 5977,
-       "mad": 518,
+       "median": 6199,
+       "mad": 516,
        "n": 17
       },
       "moves": {
@@ -10359,8 +10311,8 @@
       "n": 17
      },
      "f2l_between": {
-      "median": 1056,
-      "mad": 325,
+      "median": 1116,
+      "mad": 385,
       "n": 17
      },
      "f2l_inside": {
@@ -10745,7 +10697,7 @@
    },
    "verdict": {
     "state": "mixed",
-    "headline": "Fast cross and OLL — but 2.4 s extra waiting before F2L pairs.",
+    "headline": "Fast cross and OLL — but 2.3 s extra waiting before F2L pairs.",
     "subline": "−0.49 vs your usual 14.89",
     "deltaMs": -493,
     "provisional": false,
@@ -10779,12 +10731,12 @@
      {
       "id": "f2l_between",
       "kind": "bad",
-      "ms": 2396,
+      "ms": 2336,
       "confidence": "medium",
       "unit": "f2l-2",
       "title": "Pauses before F2L pairs",
-      "evidence": "0.72 + 1.12 + 0.78 + 0.83 s = 3.45 s, your usual is 1.06 s.",
-      "phrase": "2.4 s extra waiting before F2L pairs",
+      "evidence": "0.72 + 1.12 + 0.78 + 0.83 s = 3.45 s, your usual is 1.12 s.",
+      "phrase": "2.3 s extra waiting before F2L pairs",
       "replay": {
        "fromMs": 2822,
        "toMs": 4238,
@@ -11155,7 +11107,7 @@
     "unit": "f2l-4",
     "fromMs": 8381,
     "toMs": 8892,
-    "mistake": true,
+    "mistake": false,
     "first": true,
     "auf": false
    },
@@ -11305,34 +11257,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1880,
-       "mad": 262,
-       "n": 14
+       "median": 1893,
+       "mad": 271,
+       "n": 15
       },
       "lookMs": {
-       "median": 73,
-       "mad": 73,
-       "n": 14
+       "median": 100,
+       "mad": 100,
+       "n": 15
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 14
+       "n": 15
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 14
+       "n": 15
       },
       "turnMs": {
-       "median": 1441,
-       "mad": 267,
-       "n": 14
+       "median": 1446,
+       "mad": 288,
+       "n": 15
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 14
+       "n": 15
       }
      },
      "f2l-4": {
@@ -11483,13 +11435,13 @@
        "n": 15
       },
       "pauseMs": {
-       "median": 434,
-       "mad": 158,
+       "median": 460,
+       "mad": 153,
        "n": 15
       },
       "turnMs": {
-       "median": 5940,
-       "mad": 561,
+       "median": 5977,
+       "mad": 593,
        "n": 15
       },
       "moves": {
@@ -11583,8 +11535,8 @@
       "n": 15
      },
      "f2l_inside": {
-      "median": 434,
-      "mad": 158,
+      "median": 460,
+      "mad": 153,
       "n": 15
      },
      "oll_recog": {
@@ -11915,8 +11867,8 @@
     }
    },
    "verdict": {
-    "state": "mixed",
-    "headline": "Fast PLL — but 0.8 s lost to a twisted pair.",
+    "state": "good",
+    "headline": "Fast PLL.",
     "subline": "+0.15 vs your usual 14.89",
     "deltaMs": 146,
     "provisional": false,
@@ -11934,55 +11886,7 @@
       "show": "row"
      }
     ],
-    "bad": [
-     {
-      "id": "mistake:pair",
-      "kind": "bad",
-      "ms": 811,
-      "confidence": "medium",
-      "unit": "f2l-4",
-      "title": "Pair FR went in twisted and flipped",
-      "evidence": "At R' (turn 34). You finished 1 other pair first; taking it out cost 0.81 s.",
-      "phrase": "0.8 s lost to a twisted pair",
-      "replay": {
-       "fromMs": 7628,
-       "toMs": 9192,
-       "fromMove": 33,
-       "toMove": 38
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3",
-       "slot": "FR"
-      },
-      "streak": 1,
-      "show": "row"
-     },
-     {
-      "id": "f2l_inside",
-      "kind": "bad",
-      "ms": 518,
-      "confidence": "medium",
-      "unit": "f2l-3",
-      "title": "Pauses inside F2L pairs",
-      "evidence": "Longest: 1.02 s in pair 3, before L. 0.95 s in all, your usual is 0.43 s.",
-      "phrase": "0.5 s extra pauses inside F2L pairs",
-      "replay": {
-       "fromMs": 5506,
-       "toMs": 6530,
-       "fromMove": 27,
-       "toMove": 28
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3"
-      },
-      "streak": 1,
-      "show": "row"
-     }
-    ],
+    "bad": [],
     "moreGood": 0,
     "moreBad": 0,
     "focus": null
@@ -12145,34 +12049,34 @@
      },
      "f2l-3": {
       "totalMs": {
-       "median": 1880,
-       "mad": 269,
-       "n": 16
+       "median": 1893,
+       "mad": 271,
+       "n": 17
       },
       "lookMs": {
-       "median": 73,
-       "mad": 73,
-       "n": 16
+       "median": 100,
+       "mad": 100,
+       "n": 17
       },
       "aufMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "pauseMs": {
        "median": 0,
        "mad": 0,
-       "n": 16
+       "n": 17
       },
       "turnMs": {
-       "median": 1441,
-       "mad": 267,
-       "n": 16
+       "median": 1446,
+       "mad": 288,
+       "n": 17
       },
       "moves": {
        "median": 8,
        "mad": 1,
-       "n": 16
+       "n": 17
       }
      },
      "f2l-4": {
@@ -12323,13 +12227,13 @@
        "n": 17
       },
       "pauseMs": {
-       "median": 442,
-       "mad": 150,
+       "median": 460,
+       "mad": 153,
        "n": 17
       },
       "turnMs": {
-       "median": 5940,
-       "mad": 556,
+       "median": 5977,
+       "mad": 524,
        "n": 17
       },
       "moves": {
@@ -12423,8 +12327,8 @@
       "n": 17
      },
      "f2l_inside": {
-      "median": 442,
-      "mad": 150,
+      "median": 460,
+      "mad": 153,
       "n": 17
      },
      "oll_recog": {
@@ -12791,8 +12695,8 @@
     }
    },
    "verdict": {
-    "state": "mixed",
-    "headline": "Fast PLL — but 0.8 s lost to a twisted pair.",
+    "state": "good",
+    "headline": "Fast PLL.",
     "subline": "+0.39 vs your usual 14.65",
     "deltaMs": 387,
     "provisional": false,
@@ -12810,55 +12714,7 @@
       "show": "row"
      }
     ],
-    "bad": [
-     {
-      "id": "mistake:pair",
-      "kind": "bad",
-      "ms": 811,
-      "confidence": "medium",
-      "unit": "f2l-4",
-      "title": "Pair FR went in twisted and flipped",
-      "evidence": "At R' (turn 34). You finished 1 other pair first; taking it out cost 0.81 s.",
-      "phrase": "0.8 s lost to a twisted pair",
-      "replay": {
-       "fromMs": 7628,
-       "toMs": 9192,
-       "fromMove": 33,
-       "toMove": 38
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3",
-       "slot": "FR"
-      },
-      "streak": 1,
-      "show": "row"
-     },
-     {
-      "id": "f2l_inside",
-      "kind": "bad",
-      "ms": 510,
-      "confidence": "medium",
-      "unit": "f2l-3",
-      "title": "Pauses inside F2L pairs",
-      "evidence": "Longest: 1.02 s in pair 3, before L. 0.95 s in all, your usual is 0.44 s.",
-      "phrase": "0.5 s extra pauses inside F2L pairs",
-      "replay": {
-       "fromMs": 5506,
-       "toMs": 6530,
-       "fromMove": 27,
-       "toMove": 28
-      },
-      "drill": {
-       "type": "trainer",
-       "trainer": "f2l",
-       "stage": "f2l-3"
-      },
-      "streak": 1,
-      "show": "row"
-     }
-    ],
+    "bad": [],
     "moreGood": 0,
     "moreBad": 0,
     "focus": null

@@ -41,6 +41,7 @@ import { boundariesOf } from "./facts";
 import { f2lFlow, gapBefore, pairUnits, type PairFlow } from "./f2lFlow";
 import { CROSS_GAP_MS, GAP_TARGETS } from "./gapTargets";
 import { type Level, autoLevel } from "./levels";
+import { placeWords, slipWords } from "./slipWords";
 import { BAD_MADS, type Baselines, caseUsual, MIN_CASE_SAMPLES, MIN_SAMPLES, type Mistake, type SolveFacts, TURN_ALLOWANCE_MS, type UnitFacts } from "./types";
 
 /** Nothing under this is worth a sentence. */
@@ -210,6 +211,12 @@ function mistakeText(f: SolveFacts, m: Mistake, ms: number, nameOf: (i: number) 
       if (a?.kind === "misrecognition") {
         const did = a.did === u?.case?.name ? name : u?.group === "pll" ? `the ${a.did} perm` : caseTitle({ kind: "oll", name: a.did });
         return { what: `You did ${did}, but the case was ${name}. That cost ${cost}.`, next: u?.case ? cueFor({ id: "misread", kind: u.group === "pll" ? "pll" : "oll", name: u.case.name, did: a.did }) : again };
+      }
+      if (a?.kind === "wrongSide")
+        return { what: `You did ${name} from the wrong side: the top was not turned into place before it. That cost ${cost}.`, next: cueFor({ id: "auf-before" }) };
+      if (a?.kind === "execution" && a.slip) {
+        const where = placeWords(a.slip);
+        return { what: `${name[0].toUpperCase()}${name.slice(1)} went wrong and cost ${cost}: ${slipWords(a.slip, where)}.`, next: again };
       }
       if (a?.kind === "execution")
         return { what: `A slip in ${name} cost ${cost}: turn ${a.step} was ${a.played}, not ${a.expected}.`, next: again };

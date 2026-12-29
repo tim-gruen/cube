@@ -11,6 +11,7 @@ import { ChevronRight } from "lucide-react";
 import type { AlgorithmAttempt } from "../../types/algorithm";
 import { type Part, partAround, tokensOf, turnNumber } from "../../logic/algDrill/turns";
 import { type SlowTurn, saysWrong, toPractise } from "../../logic/algDrill/slowTurn";
+import { slipWords } from "../../logic/insights/slipWords";
 import type { WeakTurn } from "../../logic/algDrill/weakTurn";
 import { SolveLine } from "../SolveLine";
 import { StatsChart } from "../StatsChart";
@@ -37,6 +38,11 @@ function Average({ times }: { times: readonly AlgorithmAttempt[] }) {
       {wrong === 0 ? "No wrong turn." : `${wrong} with a wrong turn.`}
     </p>
   );
+}
+
+/** "Turn 4 is where it goes wrong. In your solves you turned U R U' R' there. It is R U R' U'." */
+function SlipPlace({ weak, n }: { weak: Extract<WeakTurn, { state: "slip" | "stall" }>; n: number }) {
+  return <>{`Turn ${n} is where it goes wrong.${weak.wrong ? ` In your solves ${slipWords(weak.wrong, "there")}.` : ""}`}</>;
 }
 
 /** The turns of a part, the one it is about standing out. */
@@ -73,7 +79,7 @@ function Weak({ weak, alg, withSolves }: Pick<Props, "alg" | "withSolves"> & { w
   return (
     <div className="flex flex-col items-start gap-3" data-testid="weak-turn">
       <p className="text-[18px] text-gray-300 max-w-[46ch] text-pretty">
-        <span className="font-semibold text-white">{weak.state === "slip" ? `Turn ${n} is where it goes wrong.` : `You often stop before turn ${n}.`}</span>{" "}
+        <span className="font-semibold text-white">{weak.state === "slip" ? <SlipPlace weak={weak} n={n} /> : `You often stop before turn ${n}.`}</span>{" "}
         {weak.state === "stall"
           ? `In ${weak.times} of the last ${tries(weak.tries)}${solves}.`
           : `${weak.times === weak.all ? `All ${weak.all}` : `${weak.times} of the ${weak.all}`} slips in the last ${tries(weak.tries)}${solves}.`}
@@ -158,7 +164,7 @@ export function DrillResults({ times, alg, weak, slow, withSolves, onPart, botto
     const n = turnNumber(tokens, offer.at);
     return (
       <div className="flex flex-col items-start gap-4" data-testid="results">
-        <p className="text-[22px] leading-snug text-gray-100">{weak?.state === "slip" ? `Turn ${n} is where it goes wrong.` : weak?.state === "stall" && weak.at === offer.at ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[offer.at]}.`}</p>
+        <p className="text-[22px] leading-snug text-gray-100">{weak?.state === "slip" ? <SlipPlace weak={weak} n={n} /> : weak?.state === "stall" && weak.at === offer.at ? `You often stop before turn ${n}.` : `You are slow at turn ${n}, ${tokens[offer.at]}.`}</p>
         {button}
       </div>
     );

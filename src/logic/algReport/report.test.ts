@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SolveRecord } from "../../types/solve";
-import { recordOf, rng, turns } from "../../testing/madeSolve";
+import { type Step, lastLayerSolve as made, quartersOf, rng, turns } from "../../testing/madeSolve";
 import { casesOf } from "../coach/cases";
 import { variants } from "../insights/algCompare";
 import { falseShare, pullIn, pullRates } from "./chance";
@@ -10,34 +10,11 @@ import { executionsOf, keyOf, undoneIn } from "./read";
 import { algReport, reportOf } from "./report";
 import type { AlgReportRow, Execution } from "./types";
 
-const FIRST = ["F", "R'", "D", "L", "B'", "D'", "F'"];
-const PAIRS = ["U R U' R'", "U' L' U L", "U L U' L'", "U' R' U R"];
 const T_OLL = "R U R' U' R' F R F'"; // OLL 33
 const T_PLL = "R U R' U' R' F R2 U' R' U' R U R' F'";
 const UB = "R' U R' U' R' U' R' U R U R2";
 const UB_SLICE = "M2 U' M U2 M' U' M2";
 
-type Step = string | { move: string; gap: number };
-/** Every step a list of turns, 100 ms apart, a half turn in two quarters as the cube reports it. */
-const quartersOf = (alg: string): string[] => turns(alg).flatMap((m) => (m.endsWith("2") ? [m[0], m[0]] : [m]));
-
-let count = 0;
-/** A solve with these turns in the last layer; how it got there is always the same. */
-function made(oll: readonly Step[], pll: readonly Step[], look = 800): SolveRecord {
-  let at = 0;
-  const timed: { move: string; relativeMs: number }[] = [];
-  const add = (steps: readonly Step[], first: number, gap = 100) =>
-    steps.forEach((s, i) => {
-      const { move, gap: own } = typeof s === "string" ? { move: s, gap: i ? gap : first } : s;
-      timed.push({ move, relativeMs: (at += own) });
-    });
-  add(FIRST, 0);
-  for (const p of PAIRS) add(quartersOf(p), 500);
-  add(oll, look);
-  add(pll, look);
-  const id = `s${count++}`;
-  return recordOf({ id, sessionId: "a", timed, endedAt: 1_700_000_000_000 + count * 60_000, moveCount: timed.length });
-}
 const last = (r: SolveRecord, kind: "oll" | "pll"): Execution => executionsOf(r).find((x) => x.kind === kind)!;
 const paced = (alg: string, gapOf: (i: number) => number): Step[] => quartersOf(alg).map((move, i) => (i ? { move, gap: Math.round(gapOf(i)) } : move));
 

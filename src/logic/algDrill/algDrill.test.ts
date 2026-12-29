@@ -156,7 +156,15 @@ describe("the weak turn", () => {
   const clean = { of: 14 };
   const n = (k: number, t: object) => Array.from({ length: k }, () => ({ ...clean, ...t }));
   test("says nothing with few tries", () => {
-    expect(weakTurn(n(5, { slip: 6 }), 14)).toEqual({ state: "few", have: 5, need: MIN_TRIES });
+    expect(weakTurn([...n(2, { slip: 6 }), ...n(3, {})], 14)).toEqual({ state: "few", have: 5, need: MIN_TRIES });
+    expect(weakTurn([...n(3, { slip: 6 }), ...n(4, {})], 14)).toEqual({ state: "few", have: 7, need: MIN_TRIES });
+    expect(weakTurn([1, 3, 6, 9].flatMap((slip) => n(1, { slip })), 14).state).toBe("few");
+  });
+  test("but three at one place, in half of the tries, are enough: with what was turned there in solves", () => {
+    const wrong = { right: "R U R' U'", made: "U R U' R'" };
+    expect(weakTurn([...n(1, {}), ...n(3, { slip: 3, wrong })], 14)).toEqual({ state: "slip", at: 3, times: 3, all: 3, tries: 4, wrong });
+    // now this, now that: only the place
+    expect(weakTurn(["U", "F", "L"].flatMap((made) => n(1, { slip: 3, wrong: { right: "R", made } })), 14)).toEqual({ state: "slip", at: 3, times: 3, all: 3, tries: 3 });
   });
   test("names the turn most go wrong at", () => {
     expect(weakTurn([...n(9, {}), ...n(4, { slip: 6 }), ...n(1, { slip: 2 })], 14)).toEqual({ state: "slip", at: 6, times: 4, all: 5, tries: 14 });

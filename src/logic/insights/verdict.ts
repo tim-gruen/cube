@@ -26,6 +26,7 @@ import { type CaseKind, caseTitle } from "../solveCases";
 import { buildBaselines, groupOf, idleSample, idleValue, skipAuf, skipOf, stageTones, usable } from "./baselines";
 import { idleSpans, refMoves, type IdleSpan } from "./facts";
 import { heldName } from "./held";
+import { placeWords, slipWords } from "./slipWords";
 import {
   BAD_MADS,
   type Baselines,
@@ -134,7 +135,7 @@ export function candidates(
   // ── mistakes (need no baseline) ──
   const algTexts = (u: UnitFacts, m: Mistake) => {
     const a = u.alg;
-    if (!a || (a.kind !== "execution" && a.kind !== "misrecognition")) return null;
+    if (!a || (a.kind !== "execution" && a.kind !== "misrecognition" && a.kind !== "wrongSide")) return null;
     const kindWord = groupWord(u.group);
     const caseName = caseOrGroup(u);
     if (a.kind === "misrecognition") {
@@ -147,10 +148,20 @@ export function candidates(
         drill: { type: "trainer" as const, trainer: u.group as "oll" | "pll", stage: u.id, caseName: u.case!.name },
       };
     }
+    if (a.kind === "wrongSide")
+      return {
+        title: `You did ${caseName} from the wrong side`,
+        evidence: `The right algorithm, but the top was not turned into place before it. ${sec(m.ms)} s in all.`,
+        phrase: (d: number) => `${sec(d, 1)} s lost: ${caseName} from the wrong side`,
+        replay: { fromMs: lead(a.atMove), toMs: t[a.cleanAt] ?? m.toMs, fromMove: a.atMove, toMove: a.cleanAt },
+        drill: { type: "trainer" as const, trainer: u.group as "oll" | "pll", stage: u.id, caseName: u.case!.name },
+      };
+    // which turns were made says more than the first of them alone
+    const slip = a.slip ? slipWords(a.slip, placeWords(a.slip)) : `turn ${a.step} was ${a.played}`;
     const until = a.restart ? "you started again" : a.finalCase ? `a clean ${kindWord} (${a.finalCase}) came up` : "the end";
     return {
       title: `Your ${caseName} went wrong at turn ${a.step} (${a.played} instead of ${a.expected})${a.restart ? "; you started again" : ""}`,
-      evidence: `${a.alg} — turn ${a.step} was ${a.played}. ${sec(m.ms)} s until ${until}.`,
+      evidence: `${a.alg}. ${slip[0].toUpperCase()}${slip.slice(1)}. ${sec(m.ms)} s until ${until}.`,
       phrase: (d: number) => `${sec(d, 1)} s lost to a slip in ${caseName}`,
       replay: { fromMs: Math.max(0, (t[a.atMove] ?? 0) - 1000), toMs: Math.min(m.toMs, (t[a.atMove] ?? 0) + 3000), fromMove: a.atMove, toMove: m.toMove },
       drill: { type: "drill" as const, kind: u.case!.kind, name: u.case!.name },

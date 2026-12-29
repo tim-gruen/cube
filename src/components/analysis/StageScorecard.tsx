@@ -41,6 +41,7 @@ import { type StageCase, caseTitle, isRealCase } from "../../logic/solveCases";
 import { LEVELS, type Level, levelCells } from "../../logic/insights/levels";
 import { MIN_CASE_SAMPLES, MIN_SAMPLES, PROVISIONAL_BELOW, type Baselines, type SolveFacts, type SolverFacts, type Stat, type UnitFacts } from "../../logic/insights/types";
 import { sec, signed } from "../../logic/insights/verdict";
+import { placeWords, slipWords } from "../../logic/insights/slipWords";
 import type { PairEfficiency } from "../../logic/insights/pairEfficiency";
 import { type PairChoice, caseWords, optionCost, pairChoices } from "../../logic/insights/pairChoice";
 import { type UnitRotations, unitRotations } from "../../logic/insights/rotations";
@@ -236,14 +237,16 @@ function AlgLine({ unit }: { unit: UnitFacts }) {
   const kind = unit.group.toUpperCase();
   const text =
     a.kind === "execution"
-      ? `Went wrong at turn ${a.step}: ${a.played} instead of ${a.expected} (${a.alg})${a.restart ? " — started again" : a.finalCase ? ` — then ${kind} ${a.finalCase}` : ""}`
+      ? `Went wrong ${a.slip ? `${placeWords(a.slip) || "at the first turn"}: ${slipWords(a.slip)}` : `at turn ${a.step}: ${a.played} instead of ${a.expected}`} (${a.alg})${a.restart ? " — started again" : a.finalCase ? ` — then ${kind} ${a.finalCase}` : ""}`
       : a.kind === "misrecognition"
         ? `Did the ${kind} ${a.did} — the case was ${kind} ${a.was}`
         : a.kind === "twoLook"
           ? `Two looks: ${kind} ${a.did} first`
-          : "Not one of your algorithms";
+          : a.kind === "wrongSide"
+            ? `The right algorithm from the wrong side: the top was not turned into place first${a.finalCase ? ` — then ${kind} ${a.finalCase}` : ""}`
+            : "Not one of your algorithms";
   return (
-    <p className="text-[13px]" style={{ color: a.kind === "execution" || a.kind === "misrecognition" ? "var(--insight-slow)" : undefined }}>
+    <p className="text-[13px]" style={{ color: a.kind === "execution" || a.kind === "misrecognition" || a.kind === "wrongSide" ? "var(--insight-slow)" : undefined }}>
       {text}
     </p>
   );

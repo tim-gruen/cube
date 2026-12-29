@@ -87,7 +87,7 @@ describe("algorithm mistakes (addendum 2.2)", () => {
     const f = factsOf(synthetic.F);
     const pll = f.units.find((u) => u.id === "pll")!;
     expect(pll.case).toMatchObject({ name: "T", done: true, setup: 22 });
-    expect(pll.alg).toEqual({ kind: "execution", restart: true, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", step: 10, expected: "U'", played: "U", atMove: 11 });
+    expect(pll.alg).toEqual({ kind: "execution", restart: true, alg: "R U R' U' R' F R2 U' R' U' R U R' F'", step: 10, expected: "U'", played: "U", atMove: 11, slip: { alg: "R U R' U' R' F R2 U' R' U' R U R' F'", token: 9, right: "U'", made: "U" } });
     expect(f.mistakes.map(strip)).toEqual([{ kind: "alg", unit: "pll", fromMove: 10, toMove: 23, ms: 2760 }]);
   });
 });
