@@ -137,6 +137,10 @@ All are "about" on the page. Subjects without a figure (one slot, cases that loo
 
 A result after every try. Whether less is better is open: a [2022 meta-analysis](https://www.aminer.org/pub/623008115aee126c0fa6459b/meta-analysis-of-the-reduced-relative-feedback-frequency-effect-on-motor-learning) found no reliable gain, [an older one of 2007](https://orbilu.uni.lu/bitstream/10993/4589/1/Publikation_Marschall_Bund_Wiemeyer_2007_EJournal%20Bewegung%20und%20Training.PDF) favoured less. So: one sentence with one cue after a miss, nothing after a pass. The first session asks once whether to talk, where this computer has a voice of its own. Spoken only when switched on, only by a voice of the computer itself, never during a solve or the last seconds of inspection, and no times in the warm-up.
 
+## Solves for the cross
+
+Whole solves with a cross of a chosen length and no limit to plan (`src/logic/crossTraining/crossSolves.ts`, `src/services/crossSolves.ts`) are the user's own practice. No block uses them: while one runs the mode is off, and it comes back afterwards. Such a solve carries `crossPractice`. It does not count in a block of timed solves, for the level, the goal, or any time, wait or cross trend, because the cross was chosen and the plan had no limit. Its F2L, OLL and PLL cases, algorithms and mistakes after the cross do count.
+
 ## Not done, and why
 
 - The critique's "They do not count for the coach" for the warm-up: they are ordinary timed solves and do count in the average. Saying otherwise would be untrue.
