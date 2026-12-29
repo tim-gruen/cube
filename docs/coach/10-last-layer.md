@@ -69,6 +69,14 @@ Which corners stay together through the user's own OLL can be computed. It is no
 
 The user's own question, asked in the drill of any OLL or PLL. Both in turn, five each without a mistake, neither always the warmer one. The fastest and slowest fifth are left out. One day decides nothing; from the second day on a difference is named only when chance alone would show it less than 1 in 20 times. A made-up history without a difference is called one in fewer than 9 of 100 (test). It never changes what the site recommends. The untried ones are listed with the easiest to turn first (`algEffort`), and the own one written another way is left out. Idea: McNeill, "Time your algorithms" [C]; the numbers are ours.
 
+## Which algorithms cost most (`logic/algReport`, `scripts/alg-report.ts`)
+
+Every OLL, PLL and pair of the user's solves, by the algorithm actually turned. Three parts, in ms a solve: turned slowly for how easy it is, seen late, gone wrong.
+
+- **Fair time.** `a + b · turns + c · effort` (`algEffort`), fitted to all the user's other algorithms. It is an estimate of ours: no source with a fair time for each case was found. With 12 % of error in the finger model and no weakness at all, about 13 of 74 cases still come out as likely or clearly slow; without that error, none. So "slow" alone is a reason to look, not a finding; a slip or a stop at the same turn is one.
+- **Gone wrong** is read from the cube: where it is again as it was some turns before, everything between was for nothing. Slices in two halves, wide turns and a U inside the algorithm can not be taken for a mistake.
+- Few times seen: pulled towards the user's usual; failure rates are corrected for the number of cases asked.
+
 ## Not built
 
 1. **Grip at the start.** The same algorithm right after a last pair and alone, compared. Shows a regrip without claiming one.

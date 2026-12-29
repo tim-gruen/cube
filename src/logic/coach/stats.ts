@@ -23,7 +23,7 @@ function lnGamma(x: number): number {
   return -t + Math.log((2.5066282746310005 * s) / x);
 }
 /** Regularised incomplete beta (continued fraction). */
-function betaInc(x: number, a: number, b: number): number {
+export function betaInc(x: number, a: number, b: number): number {
   if (x <= 0) return 0;
   if (x >= 1) return 1;
   const front = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
