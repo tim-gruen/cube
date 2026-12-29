@@ -30,7 +30,7 @@
 import type { AlgGroupMeta, AlgSubgroup, AlgorithmCase, AlgorithmAttempt, DisplayConfig, LearningStatus, StickeringConfig, AlgCategory } from "../types/algorithm";
 import type { StickeringMaskOrbits, VisualizationMode } from "../types/cube";
 import { loadAlgGroup, saveAlgGroupStructural, resetAlgGroup, hydrateCasesFromRaw, bundledCases, type RawCase } from "./algorithmStore";
-import { type BuiltInOverlay, type CasesOverlay, loadOverlayed, migrateToBuiltIn, readRawOverlay, saveOverlay, saveOverlayStructural, takeOrphanCases, writeOverlayWithQuotaFallback } from "./algOverlayStore";
+import { type AutoChoice, type BuiltInOverlay, type CasesOverlay, forgetHandChoice, loadOverlayed, migrateToBuiltIn, readRawOverlay, saveAuto, saveOverlay, saveOverlayStructural, takeOrphanCases, writeOverlayWithQuotaFallback } from "./algOverlayStore";
 import { buildMaskFromPieceGroups } from "../logic/maskPieceGroups";
 import { rouxBlocksStickeringMask } from "../logic/trainer/trainerMasks";
 import {
@@ -76,6 +76,21 @@ function subgroupBase(groupId: string, subgroupId: string): AlgorithmCase[] {
   if (groupId === "f2l") return bundledCases(`f2l-${subgroupId}`);
   return [];
 }
+
+/** Where a built-in list lies in the storage, and what it is without anything of the user's. */
+const builtInList = (group: string, subgroup?: string) => (subgroup ? { key: subgroupKey(group, subgroup), base: subgroupBase(group, subgroup) } : { key: `alg_group_${group}`, base: bundledCases(group) });
+/** The variant a case has as its default while nobody has chosen one. */
+export function bundledDefault(group: string, subgroup: string | undefined, caseName: string): string | undefined {
+  const c = builtInList(group, subgroup).base.find((x) => x.name === caseName);
+  return (c?.algList.find((v) => v.isDefault) ?? c?.algList[0])?.id;
+}
+/** What the solves show for the cases of a list (services/myAlgs); null: take it all back. True if something changed. */
+export function saveAutoChoices(group: string, subgroup: string | undefined, choices: ReadonlyMap<string, AutoChoice> | null): boolean {
+  const { key, base } = builtInList(group, subgroup);
+  return saveAuto(key, base, choices);
+}
+/** Leave a case to what the solves show again. */
+export const undoHandChoice = (group: string, subgroup: string | undefined, caseName: string): void => forgetHandChoice(builtInList(group, subgroup).key, caseName);
 
 interface RawSubgroup {
   id: string;
@@ -1023,6 +1038,7 @@ function mergeBuiltIn(a: BuiltInOverlay, b: BuiltInOverlay): BuiltInOverlay {
     cases: { ...(a.cases ?? {}), ...(b.cases ?? {}) },
     ...(Object.keys(extra).length ? { extra } : {}),
     defaults: { ...(a.defaults ?? {}), ...(b.defaults ?? {}) },
+    ...(a.auto || b.auto ? { auto: { ...a.auto, ...b.auto } } : {}),
     ...(hidden.length ? { hidden } : {}),
     display: { ...(a.display ?? {}), ...(b.display ?? {}) },
   };

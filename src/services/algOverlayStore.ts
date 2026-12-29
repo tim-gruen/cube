@@ -214,7 +214,10 @@ export function loadOverlayed(key: string, base: AlgorithmCase[]): AlgorithmCase
 //   variants  times + learning status (bundled variants and your own)
 //   cases     selected for drilling
 //   extra     variants of your own added to a built-in case
-//   defaults  the variant you made the default, where it isn't the bundled one
+//   defaults  the variant you made the default, by hand
+//   auto      the one your solves show you use (services/myAlgs): the default
+//             while there is none by hand. What the app adds to a case for it
+//             is an extra like yours, with an id that starts with "m-".
 //   hidden    cases you hid (built-in cases are hidden, never deleted)
 //   display   a case's own look ("Advanced" in the case editor)
 // Older data (sparse, keyed by list position — or a "full" copy after an edit)
@@ -233,6 +236,7 @@ export interface BuiltInOverlay {
   cases?: Record<string, StoredCaseOverlay>;
   extra?: Record<string, ExtraVariant[]>;
   defaults?: Record<string, string>;
+  auto?: Record<string, string>;
   hidden?: string[];
   display?: Record<string, Partial<DisplayConfig>>;
 }
@@ -331,8 +335,11 @@ function applyBuiltIn(base: AlgorithmCase[], ov: BuiltInOverlay): AlgorithmCase[
       variant({ id: e.id, name: e.name, alg: e.alg, youtubeUrl: e.youtubeUrl, isDefault: false, times: [], ao5: null, ao12: null, ao100: null, bestTime: null, learningStatus: "not-started" })
     );
     let algList = [...c.algList.map(variant), ...extras];
-    const chosen = ov.defaults?.[c.name];
-    if (chosen && algList.some((v) => v.id === chosen)) algList = algList.map((v) => ({ ...v, isDefault: v.id === chosen }));
+    const here = (id: string | undefined) => (id && algList.some((v) => v.id === id) ? id : undefined);
+    const hand = here(ov.defaults?.[c.name]);
+    const auto = here(ov.auto?.[c.name]);
+    const chosen = hand ?? auto;
+    if (chosen) algList = algList.map((v) => ({ ...v, isDefault: v.id === chosen }));
     const selected = ov.cases?.[c.name]?.selected;
     const display = ov.display?.[c.name];
     return {
@@ -341,6 +348,8 @@ function applyBuiltIn(base: AlgorithmCase[], ov: BuiltInOverlay): AlgorithmCase[
       ...(selected !== undefined ? { selected } : {}),
       ...(display ? { displayConfigOverride: display } : {}),
       ...(hidden.has(c.name) ? { hidden: true } : {}),
+      ...(auto ? { auto } : {}),
+      ...(hand ? { byHand: true } : {}),
     };
   });
 }
@@ -359,7 +368,9 @@ export function buildBuiltInOverlay(cases: AlgorithmCase[], base: AlgorithmCase[
     }
     const def = (c.algList.find((v) => v.isDefault) ?? c.algList[0])?.id;
     const baseDef = (bc.algList.find((v) => v.isDefault) ?? bc.algList[0])?.id;
-    if (def && def !== baseDef) (ov.defaults ??= {})[c.name] = def;
+    const auto = c.auto && c.algList.some((v) => v.id === c.auto) ? c.auto : undefined;
+    if (auto) (ov.auto ??= {})[c.name] = auto;
+    if (def && (c.byHand || def !== (auto ?? baseDef))) (ov.defaults ??= {})[c.name] = def;
     if (c.selected !== undefined) (ov.cases ??= {})[c.name] = { selected: c.selected };
     if (c.hidden) (ov.hidden ??= []).push(c.name);
     if (c.displayConfigOverride && !sameJson(c.displayConfigOverride, bc.displayConfigOverride)) (ov.display ??= {})[c.name] = c.displayConfigOverride;
@@ -376,4 +387,84 @@ function loadBuiltIn(key: string, base: AlgorithmCase[]): AlgorithmCase[] {
     raw = overlay;
   }
   return applyBuiltIn(base, (raw as BuiltInOverlay | null) ?? { v: 2 });
+}
+
+// ─── What the solves show (services/myAlgs) ───
+
+/** What to choose for a case. */
+export interface AutoChoice {
+  alg: string;
+  /** The variant that has it; absent: it is not in the set. */
+  listed?: string;
+  /** The same turns written differently: such an addition of the app's is replaced rather than joined. */
+  same: (alg: string) => boolean;
+}
+export const AUTO_PREFIX = "m-";
+export const isAutoVariant = (id: string): boolean => id.startsWith(AUTO_PREFIX);
+export const autoVariantId = (caseName: string, alg: string): string => AUTO_PREFIX + stableHash(`${caseName}\n${normAlg(alg)}`);
+function stableHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+const without = <T,>(all: Record<string, T> | undefined, name: string): Record<string, T> | undefined => {
+  const { [name]: _, ...rest } = all ?? {};
+  return Object.keys(rest).length ? rest : undefined;
+};
+const setIn = <T,>(all: Record<string, T> | undefined, name: string, value: T | undefined) => (value === undefined ? without(all, name) : { ...all, [name]: value });
+/** An addition of the app's that nobody has chosen or drilled. */
+const untouched = (ov: BuiltInOverlay, name: string, id: string) => isAutoVariant(id) && !ov.variants?.[id] && ov.defaults?.[name] !== id;
+
+/** `choices` by case name. A case with a choice by hand stays as it is, others keep what they have. */
+export function withAuto(ov: BuiltInOverlay, base: readonly AlgorithmCase[], choices: ReadonlyMap<string, AutoChoice>): BuiltInOverlay {
+  const out = { ...ov };
+  for (const c of base) {
+    const choice = choices.get(c.name);
+    if (!choice || out.defaults?.[c.name]) continue;
+    let id = choice.listed;
+    if (!id) {
+      id = autoVariantId(c.name, choice.alg);
+      const extras = out.extra?.[c.name] ?? [];
+      if (!extras.some((e) => e.id === id)) {
+        const stay = extras.filter((e) => !(untouched(out, c.name, e.id) && choice.same(e.alg)));
+        out.extra = { ...out.extra, [c.name]: [...stay, { id, name: "From your solves", alg: choice.alg }] };
+      }
+    }
+    const bundled = (c.algList.find((v) => v.isDefault) ?? c.algList[0])?.id;
+    out.auto = setIn(out.auto, c.name, id === bundled ? undefined : id);
+  }
+  return out;
+}
+/** As if the app had never chosen anything; what was drilled of it stays. */
+export function withoutAuto(ov: BuiltInOverlay): BuiltInOverlay {
+  const out = { ...ov, auto: undefined };
+  for (const [name, list] of Object.entries(ov.extra ?? {})) {
+    const stay = list.filter((e) => !untouched(ov, name, e.id));
+    out.extra = setIn(out.extra, name, stay.length ? stay : undefined);
+  }
+  return out;
+}
+
+/** Writes only if something is another one than before; true if it did. `choices` null: take them all back. */
+export function saveAuto(key: string, base: AlgorithmCase[], choices: ReadonlyMap<string, AutoChoice> | null): boolean {
+  if (!isBuiltInList(base)) return false;
+  if (readBuiltIn(key) && (readBuiltIn(key) as BuiltInOverlay).v !== 2) loadBuiltIn(key, base);
+  const before = (readBuiltIn(key) as BuiltInOverlay | null) ?? { v: 2 };
+  const after = choices ? withAuto(before, base, choices) : withoutAuto(before);
+  if (sameJson(before, after)) return false;
+  algorithmsChanged();
+  writeOverlayWithQuotaFallback(key, after as unknown as CasesOverlay);
+  return true;
+}
+
+/** A choice by hand is given back: what the solves show counts again. */
+export function forgetHandChoice(key: string, caseName: string): void {
+  const ov = readBuiltIn(key) as BuiltInOverlay | null;
+  if (ov?.v !== 2 || !ov.defaults?.[caseName]) return;
+  algorithmsChanged();
+  writeOverlayWithQuotaFallback(key, { ...ov, defaults: without(ov.defaults, caseName) } as unknown as CasesOverlay);
 }

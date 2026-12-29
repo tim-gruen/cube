@@ -27,7 +27,8 @@ import { AlgMatcher } from "@wodzik/cubecore/core";
 import { F2LCaseTable, type F2LSlot, isTrappedF2L, recognizeF2L, recognizeOll, recognizePll } from "@wodzik/cubecore/cfop";
 import advancedF2lJson from "../algs/advanced-f2l.json";
 import { loadAlgGroup } from "../services/algorithmStore";
-import { getSubgroupCases } from "../services/algGroupRegistry";
+import { bundledDefault, getSubgroupCases } from "../services/algGroupRegistry";
+import { isAutoVariant } from "../services/algOverlayStore";
 import type { AlgorithmCase } from "../types/algorithm";
 import { recognizeCmllAnywhere, secondBlock } from "@wodzik/cubecore/roux";
 import type { SolveRecord } from "../types/solve";
@@ -236,15 +237,20 @@ function advancedTables(): Map<F2LSlot, F2LCaseTable> {
   return advanced;
 }
 
+/** The Advanced F2L case of a pair, named as the cube is held in `state`. */
+export function recognizeAdvanced(state: State, slot: F2LSlot): { name: string; subgroup: string; preAuf: string } | null {
+  const adv = advancedTables().get(slot)?.recognize(state);
+  if (!adv) return null;
+  const [subgroup, name] = adv.id.split("|");
+  return { name, subgroup, preAuf: adv.preAuf };
+}
+
 function f2lCase(record: SolveRecord, frame: Frame, before: State, slot: F2LSlot, from: number, to: number): StageCase {
   const match = recognizeF2L(before, slot);
   if (match && match !== "solved") return { kind: "f2l", name: match.id, preAuf: match.preAuf, slot };
   if (!isTrappedF2L(before, slot)) return { kind: "f2l", name: "other", slot };
-  const adv = advancedTables().get(slot)?.recognize(before);
-  if (adv) {
-    const [subgroup, name] = adv.id.split("|");
-    return { kind: "af2l", name, subgroup, preAuf: adv.preAuf, slot };
-  }
+  const adv = recognizeAdvanced(before, slot);
+  if (adv) return { kind: "af2l", ...adv, slot };
   // Not in the set: the case the pair became once the stuck piece was out.
   const counts = Array.from({ length: to - from + 1 }, (_, k) => from + k);
   const states = statesAt(record, counts);
@@ -288,8 +294,20 @@ function algorithmsOf(c: StageCase): AlgorithmCase | undefined {
   return setAt(group, subgroup).get(c.name);
 }
 
-/** Every algorithm a case has (those you added included), the one you have chosen first. */
-export const algsOf = (c: StageCase): string[] => (isRealCase(c) ? [...(algorithmsOf(c)?.algList ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((v) => v.alg) : []);
+/**
+ * Every algorithm a case has (those you added included), the one you have
+ * chosen first. What the app chose or added itself (services/myAlgs) is left
+ * out of it: how a solve was held is read with these, and that is what it
+ * chooses by.
+ */
+export function algsOf(c: StageCase): string[] {
+  const kase = isRealCase(c) ? algorithmsOf(c) : undefined;
+  if (!kase) return [];
+  const { group, subgroup } = caseLocation(c.kind, c.kind === "f2l" && c.slot ? SLOT_SUBGROUP[c.slot] : c.subgroup);
+  const base = kase.auto && !kase.byHand ? bundledDefault(group, subgroup, c.name) : undefined;
+  const first = (v: AlgorithmCase["algList"][number]) => Number(base ? v.id === base : v.isDefault);
+  return kase.algList.filter((v) => !isAutoVariant(v.id) || (kase.byHand && v.isDefault)).sort((a, b) => first(b) - first(a)).map((v) => v.alg);
+}
 
 /** A face as the cube was held in `frame` (canonical letter for a physical face). */
 const heldLetter = (frame: Frame, move: string) => {

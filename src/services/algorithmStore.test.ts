@@ -13,6 +13,7 @@ import {
   setCaseHidden,
 } from "./algorithmStore";
 import { takeOrphanCases } from "./algOverlayStore";
+import { saveAutoChoices } from "./algGroupRegistry";
 import type { AlgorithmCase } from "../types/algorithm";
 
 /** Raw on-disk value for a group's key — asserting on this (not loadAlgGroup's hydrated output) is how these tests confirm WHAT'S actually persisted, not just what's readable back. */
@@ -331,5 +332,43 @@ describe("algorithmStore", () => {
     saveAlgGroupStructural("registry-like-group", [makeCase("Imported Case")]);
     expect(loadAlgGroup("registry-like-group")).toHaveLength(1);
     expect((rawStored("registry-like-group") as { full?: unknown }).full).toBeDefined();
+  });
+});
+
+describe("what the app chose from the solves (auto)", () => {
+  beforeEach(() => localStorage.clear());
+  const at = () => loadAlgGroup("oll").find((c) => c.name === "OLL 27")!;
+  const chosen = () => at().algList.find((v) => v.isDefault)!;
+  const choice = (alg: string, listed?: string) => new Map([["OLL 27", { alg, listed, same: (a: string) => a === "same turns" }]]);
+
+  it("lies beside the choices by hand, and stays through other changes of the set", () => {
+    const other = at().algList.find((v) => !v.isDefault)!;
+    expect(saveAutoChoices("oll", undefined, choice(other.alg, other.id))).toBe(true);
+    expect(saveAutoChoices("oll", undefined, choice(other.alg, other.id))).toBe(false);
+    setCaseSelected("oll", "OLL 1", true);
+    recordAttempt("oll", "OLL 27", other.id, { time: 1, hadErrors: false });
+    expect(chosen().id).toBe(other.id);
+    expect(rawStored("oll")).toMatchObject({ auto: { "OLL 27": other.id } });
+    expect((rawStored("oll") as { defaults?: unknown }).defaults).toBeUndefined();
+  });
+
+  it("does not touch a choice by hand, of the time before there was this as well", () => {
+    const [bundled, second, third] = at().algList;
+    localStorage.setItem("alg_group_oll", JSON.stringify({ v: 2, defaults: { "OLL 27": second.id } }));
+    expect(saveAutoChoices("oll", undefined, choice(third.alg, third.id))).toBe(false);
+    expect(chosen().id).toBe(second.id);
+    updateCase("oll", { ...at(), byHand: true, algList: at().algList.map((v) => ({ ...v, isDefault: v.id === bundled.id })) });
+    expect(saveAutoChoices("oll", undefined, choice(third.alg, third.id))).toBe(false);
+    expect(chosen().id).toBe(bundled.id);
+  });
+
+  it("an addition of its own is replaced by a better writing of the same, unless it was drilled", () => {
+    saveAutoChoices("oll", undefined, choice("same turns"));
+    const n = at().algList.length;
+    saveAutoChoices("oll", undefined, choice("R U R'"));
+    expect(at().algList).toHaveLength(n);
+    recordAttempt("oll", "OLL 27", chosen().id, { time: 1, hadErrors: false });
+    saveAutoChoices("oll", undefined, new Map([["OLL 27", { alg: "L U L'", same: () => true }]]));
+    expect(at().algList).toHaveLength(n + 1);
   });
 });

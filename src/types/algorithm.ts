@@ -176,4 +176,8 @@ export interface AlgorithmCase {
   builtIn?: boolean;
   /** Hidden from its list (built-in cases are hidden rather than deleted). */
   hidden?: boolean;
+  /** The variant the app chose because the solves show it (services/myAlgs). Only counts while nothing was chosen by hand. */
+  auto?: string;
+  /** The default was chosen by hand: whoever sets `isDefault` for the user sets this too. Nothing else may change it then. */
+  byHand?: boolean;
 }
