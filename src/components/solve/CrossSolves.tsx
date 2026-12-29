@@ -58,7 +58,7 @@ export const CrossSolvesTally = memo(function CrossSolvesTally({ face, solves }:
           <tr className="border-b border-white/10 text-right text-[13px]">
             <th className="py-1 text-left font-medium">Cross</th>
             <th className="py-1 pl-3 font-medium">Solves</th>
-            <th className="py-1 pl-3 font-medium">Turns over</th>
+            <th className="py-1 pl-3 font-medium">Extra turns</th>
             <th className="py-1 pl-3 font-medium">Before pair</th>
             <th className="py-1 pl-3 font-medium">Time</th>
           </tr>

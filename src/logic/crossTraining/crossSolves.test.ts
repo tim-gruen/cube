@@ -91,14 +91,14 @@ describe("the solve", () => {
   test("the cross against the shortest, its stop, the wait for the pair", () => {
     const r = readCrossSolve(solve(`${CROSS} R:300 U R'`, "a", four)) as CrossRead;
     expect(r).toMatchObject({ length: 4, moves: 4, over: 0, stopMs: 0, waitMs: 300 });
-    expect(crossWords(r)!.what).toContain("without a stop. The first pair came right after it, 0.3 s.");
+    expect(crossWords(r)!.what).toMatch(/without a stop\. Then the \w+-\w+ pair right after it, 0\.3 s\.$/);
     expect(crossWords(r)!.next).toBeNull();
   });
 
   test("one thing for the next solve: the cross first, then the pair", () => {
     const stopped = readCrossSolve(solve("F' D:900 R2 D' R:1200 U R'")) as CrossRead;
     expect(stopped).toMatchObject({ stopMs: 900, waitMs: 1200 });
-    expect(crossWords(stopped)).toMatchObject({ what: expect.stringContaining("with a stop of 0.9 s. Then 1.2 s to the first pair."), next: expect.stringContaining("all of the cross") });
+    expect(crossWords(stopped)).toMatchObject({ what: expect.stringMatching(/with a stop of 0\.9 s\. Then 1\.2 s to the \w+-\w+ pair\.$/), next: expect.stringContaining("all of the cross") });
     const late = readCrossSolve(solve(`${CROSS} R:1200 U R'`, "a", four)) as CrossRead;
     expect(crossWords(late)!.next).toMatch(/^When the cross was done, its corner was .* and its edge .*\. Next time find the pair before your first turn\.$/);
     const long = readCrossSolve(solve(`${CROSS} R:1200 U R'`)) as CrossRead;
@@ -106,9 +106,15 @@ describe("the solve", () => {
     expect(crossWords(long)!.next).toContain("Look for the cross in 2");
   });
 
-  test("a pair that went in with the cross was not waited for", () => {
-    const words = crossWords({ length: 6, moves: 6, over: 0, stopMs: 0, waitMs: null, where: null })!;
-    expect(words).toEqual({ what: "Cross in 6 turns, the shortest there is, without a stop. The first pair went in with it.", next: null });
+  test("a pair that went in with the cross: its turns are not held against the shortest cross, in the words or the tally", () => {
+    // the cross alone is one turn, D'; the pair goes in before it
+    const x = solve("R U R' D'", "x");
+    const r = readCrossSolve(x) as CrossRead;
+    expect(r).toMatchObject({ length: 1, moves: 4, over: null, waitMs: null });
+    expect(crossWords(r)!.what).toMatch(/^Cross and the \w+-\w+ pair in one, 4 turns, without a stop\.$/);
+    expect(crossWords(r)!.next).toBeNull();
+    expect(crossWords({ ...r, stopMs: 900 })!.next).toContain("all of the cross");
+    expect(crossTally([x], "D")).toMatchObject({ n: 1, read: 1, over: null, waitMs: null });
   });
 
   test("another colour, missing turns, no turns, no mark: nothing is made up", () => {
